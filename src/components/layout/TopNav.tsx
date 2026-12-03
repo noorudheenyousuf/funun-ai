@@ -153,7 +153,7 @@ export function TopNav({ user, counts }: TopNavProps) {
             {user.isAdmin && (
               <Link
                 href="/admin"
-                className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-white text-[#96473E] hover:bg-white/90 shadow-sm transition-colors"
+                className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-white text-[#059669] hover:bg-white/90 shadow-sm transition-colors"
               >
                 Admin Console
               </Link>

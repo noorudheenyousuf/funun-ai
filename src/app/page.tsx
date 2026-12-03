@@ -83,7 +83,7 @@ export default async function HomePage() {
         }}
       />
 
-      {/* Mobile-First Full-Height Warm Scholarly Red Hero */}
+      {/* Mobile-First Full-Height Mint / Emerald Hero */}
       <section className="bg-hero text-white min-h-[calc(100dvh-4rem)] sm:min-h-[540px] flex flex-col justify-between px-4 sm:px-6 lg:px-8 pt-8 pb-8 sm:py-16">
         {/* Top Centered Brand & Headline */}
         <div className="max-w-3xl mx-auto text-center space-y-3 my-auto pb-8 sm:pb-10">

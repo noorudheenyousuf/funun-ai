@@ -9,7 +9,7 @@ interface FununLogoProps {
 /**
  * Funun AI (فنون AI) Original Scholarly Emblem & Wordmark
  * Combines an 8-pointed classical Islamic star (Rub el Hizb scholarly seal)
- * with an open manuscript book and golden nib point inside Deep Scholarly Red.
+ * with an open manuscript book and golden nib point inside Mint / Emerald.
  */
 export function FununLogo({
   size = 'md',
@@ -25,7 +25,7 @@ export function FununLogo({
   return (
     <div className={`inline-flex items-center gap-3 select-none ${className}`}>
       <div
-        className={`${dimensions.box} relative flex items-center justify-center rounded-xl bg-gradient-to-br from-[#8B1E24] via-[#7A191F] to-[#571418] text-[#FAF7F2] shadow-md ring-1 ring-[#D6BD89]/30`}
+        className={`${dimensions.box} relative flex items-center justify-center rounded-xl bg-gradient-to-br from-[#059669] via-[#047857] to-[#064E3B] text-[#FAF7F2] shadow-md ring-1 ring-[#D6BD89]/30`}
         aria-hidden="true"
       >
         <svg

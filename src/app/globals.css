@@ -4,34 +4,34 @@
 
 @layer base {
   :root {
-    /* Funun AI Clean Light Theme — Warm Scholarly Terracotta Red + Pure White Canvas */
+    /* Funun AI Clean Light Theme — Mint / Emerald + Pure White Canvas */
     --background: #FFFFFF;
     --foreground: #18181B;
     --surface: #FFFFFF;
     --surface-elevated: #FAF8F5;
     --border: #E8E4DF;
-    --primary: #96473E;
-    --primary-hover: #7D3931;
+    --primary: #059669;
+    --primary-hover: #047857;
     --primary-foreground: #FFFFFF;
     --muted: #F5F2EE;
     --muted-foreground: #66615B;
-    --hero-bg: #96473E;
+    --hero-bg: #059669;
     --hero-fg: #FFFFFF;
   }
 
   .dark {
-    /* Funun AI Dark Theme — Deep Charcoal with Warm Scholarly Red Accents */
+    /* Funun AI Dark Theme — Deep Charcoal with Emerald Accents */
     --background: #111215;
     --foreground: #F4F2EE;
     --surface: #181A1F;
     --surface-elevated: #20232A;
     --border: #2A2D36;
-    --primary: #C4574B;
-    --primary-hover: #D96B5E;
+    --primary: #10B981;
+    --primary-hover: #34D399;
     --primary-foreground: #FFFFFF;
     --muted: #1E2027;
     --muted-foreground: #9CA3AF;
-    --hero-bg: #6D2F28;
+    --hero-bg: #065F46;
     --hero-fg: #FFFFFF;
   }
 

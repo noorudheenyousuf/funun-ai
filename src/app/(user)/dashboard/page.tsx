@@ -57,7 +57,7 @@ export default async function UserHomeDashboardPage() {
   return (
     <div className="space-y-8">
       {/* Welcome Banner */}
-      <div className="rounded-2xl bg-gradient-to-r from-[#8B1E24] via-[#75181D] to-[#571418] text-[#FAF7F2] p-6 sm:p-8 shadow-md">
+      <div className="rounded-2xl bg-gradient-to-r from-[#059669] via-[#047857] to-[#064E3B] text-[#FAF7F2] p-6 sm:p-8 shadow-md">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black/25 text-xs font-mono">
@@ -76,7 +76,7 @@ export default async function UserHomeDashboardPage() {
           <div className="flex flex-wrap gap-3">
             <Link
               href="/research"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FAF7F2] text-[#8B1E24] font-semibold text-sm hover:bg-[#F4ECD8] transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FAF7F2] text-[#047857] font-semibold text-sm hover:bg-[#F4ECD8] transition-colors"
             >
               <Sparkles className="w-4 h-4" />
               <span>Launch AI Research</span>

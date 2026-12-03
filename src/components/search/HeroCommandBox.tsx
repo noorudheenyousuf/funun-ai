@@ -210,7 +210,7 @@ export function HeroCommandBox() {
             <button
               type="submit"
               aria-label={mode === 'ai' ? 'Submit AI Question' : 'Run Text Search'}
-              className="w-10 h-10 rounded-full bg-[#96473E] hover:bg-[#7D3931] text-white flex items-center justify-center shadow-sm transition-colors shrink-0"
+              className="w-10 h-10 rounded-full bg-primary hover:bg-primary-hover text-white flex items-center justify-center shadow-sm transition-colors shrink-0"
             >
               {mode === 'ai' ? (
                 <ArrowUp className="w-4 h-4" />
@@ -236,7 +236,7 @@ export function HeroCommandBox() {
                 setQuery(chip.prompt);
               }
             }}
-            className="rounded-full bg-white/95 hover:bg-white text-[#2B1B19] px-4 py-2 text-xs font-semibold shadow-sm transition-all"
+            className="rounded-full bg-white/95 hover:bg-white text-[#064E3B] px-4 py-2 text-xs font-semibold shadow-sm transition-all"
           >
             {chip.label}
           </button>
