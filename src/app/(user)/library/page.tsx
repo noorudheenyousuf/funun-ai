@@ -68,7 +68,12 @@ export default async function UserBooksLibraryPage() {
               </div>
               <div className="pt-3 border-t border-border flex items-center justify-between text-xs">
                 <span className="text-muted-foreground">Source: {book.original_source}</span>
-                <span className="font-semibold text-primary">Turathi Reader (Phase 2)</span>
+                <Link
+                  href={`/read/${book.slug}/1`}
+                  className="font-semibold text-primary hover:underline"
+                >
+                  Open Turathi Reader →
+                </Link>
               </div>
             </div>
           ))}

@@ -164,49 +164,77 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* Quick Workspace Access Strip */}
-        <section className="border-t border-border bg-surface-elevated/60 py-10">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <Link
-              href="/library"
-              className="rounded-2xl border border-border bg-surface p-5 flex items-center gap-4 hover:border-primary/40 transition-colors"
-            >
-              <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <BookOpen className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="text-sm font-bold text-foreground">Shared Books Library</div>
-                <div className="text-xs text-muted-foreground">Turathi Arabic Reader</div>
-              </div>
-            </Link>
+        {/* Quick Workspace Access Strip & Theme-Colored Footer */}
+        <footer className="bg-hero text-white">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <Link
+                href="/library"
+                className="rounded-2xl border border-white/15 bg-white/10 hover:bg-white/20 p-5 flex items-center gap-4 transition-colors"
+              >
+                <div className="w-10 h-10 rounded-xl bg-white/15 text-white flex items-center justify-center shrink-0">
+                  <BookOpen className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-sm font-bold text-white">Shared Books Library</div>
+                  <div className="text-xs text-white/80">Turathi Arabic Reader</div>
+                </div>
+              </Link>
 
-            <Link
-              href="/search"
-              className="rounded-2xl border border-border bg-surface p-5 flex items-center gap-4 hover:border-primary/40 transition-colors"
-            >
-              <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <Search className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="text-sm font-bold text-foreground">Global Text Search</div>
-                <div className="text-xs text-muted-foreground">With or without Harakat</div>
-              </div>
-            </Link>
+              <Link
+                href="/search"
+                className="rounded-2xl border border-white/15 bg-white/10 hover:bg-white/20 p-5 flex items-center gap-4 transition-colors"
+              >
+                <div className="w-10 h-10 rounded-xl bg-white/15 text-white flex items-center justify-center shrink-0">
+                  <Search className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-sm font-bold text-white">Global Text Search</div>
+                  <div className="text-xs text-white/80">With or without Harakat</div>
+                </div>
+              </Link>
 
-            <Link
-              href="/dashboard"
-              className="rounded-2xl border border-border bg-surface p-5 flex items-center gap-4 hover:border-primary/40 transition-colors"
-            >
-              <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <Layers className="w-5 h-5" />
+              <Link
+                href="/dashboard"
+                className="rounded-2xl border border-white/15 bg-white/10 hover:bg-white/20 p-5 flex items-center gap-4 transition-colors"
+              >
+                <div className="w-10 h-10 rounded-xl bg-white/15 text-white flex items-center justify-center shrink-0">
+                  <Layers className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-sm font-bold text-white">Scholar Workspace</div>
+                  <div className="text-xs text-white/80">Bookmarks, Notes &amp; History</div>
+                </div>
+              </Link>
+            </div>
+
+            <div className="border-t border-white/15 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/80">
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-white">FUNUN AI</span>
+                <span aria-hidden="true">•</span>
+                <span dir="rtl" lang="ar" className="font-classical text-sm text-white/95">
+                  فُنُون
+                </span>
+                <span aria-hidden="true">•</span>
+                <span>Islamic Scholarly Research &amp; Digital Library</span>
               </div>
-              <div>
-                <div className="text-sm font-bold text-foreground">Scholar Workspace</div>
-                <div className="text-xs text-muted-foreground">Bookmarks, Notes &amp; History</div>
+              <div className="flex items-center gap-4">
+                <Link href="/library" className="hover:text-white transition-colors">
+                  Library
+                </Link>
+                <Link href="/research" className="hover:text-white transition-colors">
+                  AI Search
+                </Link>
+                <Link href="/search" className="hover:text-white transition-colors">
+                  Text Search
+                </Link>
+                <Link href="/dashboard" className="hover:text-white transition-colors">
+                  Workspace
+                </Link>
               </div>
-            </Link>
+            </div>
           </div>
-        </section>
+        </footer>
       </main>
     </div>
   );

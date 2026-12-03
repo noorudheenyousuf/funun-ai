@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { BookOpen, PlusCircle, Upload } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { adminSetBookStatusAction } from '@/lib/library/actions';
 import type { BookRecord } from '@/types/database';
 
 export default async function AdminBooksPage() {
@@ -66,13 +67,16 @@ export default async function AdminBooksPage() {
                 <th className="px-4 py-3 font-semibold">Source</th>
                 <th className="px-4 py-3 font-semibold">Volumes</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
+                <th className="px-4 py-3 font-semibold">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {books.map((book) => (
                 <tr key={book.id} className="hover:bg-muted/30">
                   <td className="px-4 py-3 font-classical text-base font-bold text-foreground" dir="rtl">
-                    {book.title_ar}
+                    <Link href={`/read/${book.slug}/1`} className="hover:text-primary hover:underline">
+                      {book.title_ar}
+                    </Link>
                   </td>
                   <td className="px-4 py-3">{book.madhhab}</td>
                   <td className="px-4 py-3 uppercase font-mono">{book.original_source}</td>
@@ -81,6 +85,22 @@ export default async function AdminBooksPage() {
                     <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary font-semibold uppercase text-[10px]">
                       {book.publication_status}
                     </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <form action={adminSetBookStatusAction}>
+                      <input type="hidden" name="book_id" value={book.id} />
+                      <input
+                        type="hidden"
+                        name="next_status"
+                        value={book.publication_status === 'published' ? 'draft' : 'published'}
+                      />
+                      <button
+                        type="submit"
+                        className="px-3 py-1 rounded-lg border border-border hover:border-primary/50 text-xs font-semibold"
+                      >
+                        {book.publication_status === 'published' ? 'Unpublish' : 'Publish'}
+                      </button>
+                    </form>
                   </td>
                 </tr>
               ))}
