@@ -1,0 +1,74 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Funun AI Clean Light Theme — Warm Scholarly Terracotta Red + Pure White Canvas */
+    --background: #FFFFFF;
+    --foreground: #18181B;
+    --surface: #FFFFFF;
+    --surface-elevated: #FAF8F5;
+    --border: #E8E4DF;
+    --primary: #96473E;
+    --primary-hover: #7D3931;
+    --primary-foreground: #FFFFFF;
+    --muted: #F5F2EE;
+    --muted-foreground: #66615B;
+    --hero-bg: #96473E;
+    --hero-fg: #FFFFFF;
+  }
+
+  .dark {
+    /* Funun AI Dark Theme — Deep Charcoal with Warm Scholarly Red Accents */
+    --background: #111215;
+    --foreground: #F4F2EE;
+    --surface: #181A1F;
+    --surface-elevated: #20232A;
+    --border: #2A2D36;
+    --primary: #C4574B;
+    --primary-hover: #D96B5E;
+    --primary-foreground: #FFFFFF;
+    --muted: #1E2027;
+    --muted-foreground: #9CA3AF;
+    --hero-bg: #6D2F28;
+    --hero-fg: #FFFFFF;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-feature-settings: "kern" 1, "liga" 1;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior-y: none;
+  }
+}
+
+.bg-hero {
+  background-color: var(--hero-bg);
+  color: var(--hero-fg);
+}
+
+/* Classical Turathi Arabic Typography Utilities */
+.arabic-classical {
+  font-family: var(--font-amiri), var(--font-scheherazade), serif;
+  direction: rtl;
+  text-align: right;
+  line-height: 2.15;
+  letter-spacing: 0;
+}
+
+.reader-theme-light {
+  background-color: #FFFFFF;
+  color: #18181B;
+}
+
+.reader-theme-parchment {
+  background-color: #F4ECD8;
+  color: #261C14;
+}
+
+.reader-theme-dark {
+  background-color: #15171C;
+  color: #EAE4D7;
+}

@@ -1,0 +1,293 @@
+'use server';
+
+import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
+import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createServiceRoleClient } from '@/lib/supabase/admin';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
+import { requireAdminUser, requireAuthenticatedUser } from '@/lib/auth/guards';
+
+/**
+ * Method B1: Sign in using either Funun User ID (e.g., FN-10001) OR Email + Password.
+ */
+export async function signInWithIdentifierAction(formData: FormData) {
+  if (!isSupabaseConfigured()) {
+    redirect('/login?error=supabase_not_configured');
+  }
+
+  const rawIdentifier = String(formData.get('identifier') || '').trim();
+  const password = String(formData.get('password') || '');
+
+  if (!rawIdentifier || !password) {
+    redirect('/login?error=missing_credentials');
+  }
+
+  let resolvedEmail = rawIdentifier;
+
+  // If the user entered their internal Funun User ID (e.g. FN-10001) instead of an email
+  if (!rawIdentifier.includes('@')) {
+    const normalizedCode = rawIdentifier.toUpperCase();
+    const adminClient = createServiceRoleClient();
+
+    if (!adminClient) {
+      redirect('/login?error=user_id_lookup_requires_service_key');
+    }
+
+    const { data: matchedProfile, error: lookupError } = await adminClient
+      .from('profiles')
+      .select('email, is_active')
+      .ilike('user_code', normalizedCode)
+      .maybeSingle();
+
+    if (lookupError || !matchedProfile) {
+      redirect('/login?error=invalid_user_id_or_password');
+    }
+
+    if (!matchedProfile.is_active) {
+      redirect('/login?error=account_deactivated');
+    }
+
+    resolvedEmail = matchedProfile.email;
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { data: authData, error: signInError } = await supabase.auth.signInWithPassword({
+    email: resolvedEmail,
+    password,
+  });
+
+  if (signInError || !authData.user) {
+    redirect('/login?error=invalid_credentials');
+  }
+
+  // Verify account active status and role for routing
+  const [{ data: profile }, { data: roles }] = await Promise.all([
+    supabase.from('profiles').select('is_active').eq('id', authData.user.id).maybeSingle(),
+    supabase.from('user_roles').select('role').eq('user_id', authData.user.id),
+  ]);
+
+  if (profile && !profile.is_active) {
+    await supabase.auth.signOut();
+    redirect('/login?error=account_deactivated');
+  }
+
+  const isAdmin = roles?.some((r) => r.role === 'ADMIN') ?? false;
+  revalidatePath('/', 'layout');
+  redirect(isAdmin ? '/admin' : '/dashboard');
+}
+
+/**
+ * Method B2: Register a new user account with automatic internal User ID assignment.
+ */
+export async function registerAccountAction(formData: FormData) {
+  if (!isSupabaseConfigured()) {
+    redirect('/register?error=supabase_not_configured');
+  }
+
+  const fullName = String(formData.get('full_name') || '').trim();
+  const arabicName = String(formData.get('arabic_name') || '').trim();
+  const email = String(formData.get('email') || '').trim().toLowerCase();
+  const password = String(formData.get('password') || '');
+
+  if (!fullName || !email || password.length < 8) {
+    redirect('/register?error=invalid_registration_fields');
+  }
+
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+  const supabase = await createServerSupabaseClient();
+
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: {
+      emailRedirectTo: `${siteUrl}/auth/callback`,
+      data: {
+        full_name: fullName,
+        arabic_name: arabicName,
+      },
+    },
+  });
+
+  if (error) {
+    redirect(`/register?error=${encodeURIComponent(error.message)}`);
+  }
+
+  if (data.session) {
+    revalidatePath('/', 'layout');
+    redirect('/dashboard');
+  }
+
+  redirect('/login?message=verification_email_sent');
+}
+
+/**
+ * Method A: Continue with Google OAuth
+ */
+export async function signInWithGoogleAction() {
+  if (!isSupabaseConfigured()) {
+    redirect('/login?error=supabase_not_configured');
+  }
+
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+  const supabase = await createServerSupabaseClient();
+
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: `${siteUrl}/auth/callback`,
+      queryParams: {
+        access_type: 'offline',
+        prompt: 'consent',
+      },
+    },
+  });
+
+  if (error || !data.url) {
+    redirect('/login?error=google_oauth_failed');
+  }
+
+  redirect(data.url);
+}
+
+/**
+ * Password Recovery Request
+ */
+export async function requestPasswordResetAction(formData: FormData) {
+  if (!isSupabaseConfigured()) {
+    redirect('/forgot-password?error=supabase_not_configured');
+  }
+
+  const email = String(formData.get('email') || '').trim().toLowerCase();
+  if (!email) {
+    redirect('/forgot-password?error=missing_email');
+  }
+
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+  const supabase = await createServerSupabaseClient();
+
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${siteUrl}/auth/callback?next=/profile`,
+  });
+
+  if (error) {
+    redirect(`/forgot-password?error=${encodeURIComponent(error.message)}`);
+  }
+
+  redirect('/forgot-password?message=reset_link_sent');
+}
+
+/**
+ * Update User Profile (Full Name, Arabic Name)
+ */
+export async function updateProfileAction(formData: FormData) {
+  const ctx = await requireAuthenticatedUser();
+  if (!ctx.isConfigured || !ctx.user) {
+    redirect('/profile?error=supabase_not_configured');
+  }
+
+  const fullName = String(formData.get('full_name') || '').trim();
+  const arabicName = String(formData.get('arabic_name') || '').trim();
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase
+    .from('profiles')
+    .update({
+      full_name: fullName,
+      arabic_name: arabicName,
+    })
+    .eq('id', ctx.user.id);
+
+  if (error) {
+    redirect(`/profile?error=${encodeURIComponent(error.message)}`);
+  }
+
+  revalidatePath('/profile');
+  redirect('/profile?message=profile_updated');
+}
+
+/**
+ * Update User Arabic Reading Preferences
+ */
+export async function updateReadingPreferencesAction(formData: FormData) {
+  const ctx = await requireAuthenticatedUser();
+  if (!ctx.isConfigured || !ctx.user) {
+    redirect('/settings?error=supabase_not_configured');
+  }
+
+  const fontFamily = String(formData.get('fontFamily') || 'amiri');
+  const fontSize = Number(formData.get('fontSize') || 22);
+  const lineHeight = Number(formData.get('lineHeight') || 2.1);
+  const showHarakat = formData.get('showHarakat') === 'true';
+  const readerTheme = String(formData.get('readerTheme') || 'parchment');
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase
+    .from('profiles')
+    .update({
+      reading_preferences: {
+        fontFamily,
+        fontSize,
+        lineHeight,
+        showHarakat,
+        readerTheme,
+      },
+    })
+    .eq('id', ctx.user.id);
+
+  if (error) {
+    redirect(`/settings?error=${encodeURIComponent(error.message)}`);
+  }
+
+  revalidatePath('/settings');
+  redirect('/settings?message=preferences_saved');
+}
+
+/**
+ * Admin Action: Toggle User Active Status or Grant/Revoke Admin Role
+ */
+export async function adminToggleUserStatusAction(formData: FormData) {
+  const ctx = await requireAdminUser();
+  if (!ctx.isConfigured || !ctx.user) {
+    redirect('/admin/users?error=supabase_not_configured');
+  }
+
+  const targetUserId = String(formData.get('target_user_id') || '');
+  const nextActive = formData.get('next_active') === 'true';
+
+  if (!targetUserId || targetUserId === ctx.user.id) {
+    redirect('/admin/users?error=cannot_deactivate_self');
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase
+    .from('profiles')
+    .update({ is_active: nextActive })
+    .eq('id', targetUserId);
+
+  if (error) {
+    redirect(`/admin/users?error=${encodeURIComponent(error.message)}`);
+  }
+
+  await supabase.from('audit_logs').insert({
+    actor_user_id: ctx.user.id,
+    action: nextActive ? 'USER_ACTIVATED' : 'USER_DEACTIVATED',
+    target_table: 'profiles',
+    target_record_id: targetUserId,
+    metadata: { is_active: nextActive },
+  });
+
+  revalidatePath('/admin/users');
+  redirect('/admin/users?message=user_status_updated');
+}
+
+/**
+ * Sign Out Action
+ */
+export async function signOutAction() {
+  if (isSupabaseConfigured()) {
+    const supabase = await createServerSupabaseClient();
+    await supabase.auth.signOut();
+  }
+  revalidatePath('/', 'layout');
+  redirect('/login');
+}

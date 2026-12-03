@@ -1,0 +1,133 @@
+import { redirect } from 'next/navigation';
+import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
+import type { ProfileRecord, UserRole } from '@/types/database';
+
+export interface AuthenticatedContext {
+  isConfigured: boolean;
+  user: {
+    id: string;
+    email: string;
+  } | null;
+  profile: ProfileRecord | null;
+  roles: UserRole[];
+  isAdmin: boolean;
+}
+
+const DEFAULT_PREFERENCES = {
+  fontFamily: 'amiri' as const,
+  fontSize: 22,
+  lineHeight: 2.1,
+  showHarakat: true,
+  readerTheme: 'parchment' as const,
+};
+
+/**
+ * Fetches the authenticated user's session, internal profile (with Funun User ID FN-XXXXX),
+ * and verified database roles from user_roles.
+ */
+export async function getAuthContext(): Promise<AuthenticatedContext> {
+  const configured = isSupabaseConfigured();
+  if (!configured) {
+    return {
+      isConfigured: false,
+      user: null,
+      profile: null,
+      roles: [],
+      isAdmin: false,
+    };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return {
+      isConfigured: true,
+      user: null,
+      profile: null,
+      roles: [],
+      isAdmin: false,
+    };
+  }
+
+  const [{ data: profileData }, { data: rolesData }] = await Promise.all([
+    supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
+    supabase.from('user_roles').select('role').eq('user_id', user.id),
+  ]);
+
+  const roles: UserRole[] =
+    rolesData && rolesData.length > 0
+      ? (rolesData.map((r) => r.role as UserRole) ?? ['USER'])
+      : ['USER'];
+
+  const profile: ProfileRecord = profileData
+    ? {
+        ...profileData,
+        reading_preferences: profileData.reading_preferences ?? DEFAULT_PREFERENCES,
+      }
+    : {
+        id: user.id,
+        user_code: 'FN-10001',
+        email: user.email || '',
+        full_name: user.user_metadata?.full_name || 'Scholar',
+        arabic_name: user.user_metadata?.arabic_name || '',
+        avatar_url: user.user_metadata?.avatar_url || null,
+        auth_provider: 'email',
+        is_active: true,
+        reading_preferences: DEFAULT_PREFERENCES,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+  return {
+    isConfigured: true,
+    user: {
+      id: user.id,
+      email: user.email || '',
+    },
+    profile,
+    roles,
+    isAdmin: roles.includes('ADMIN') && profile.is_active,
+  };
+}
+
+/**
+ * Server-side guard requiring an active authenticated user.
+ */
+export async function requireAuthenticatedUser(): Promise<AuthenticatedContext> {
+  const ctx = await getAuthContext();
+  if (!ctx.isConfigured) {
+    return ctx;
+  }
+  if (!ctx.user || !ctx.profile) {
+    redirect('/login');
+  }
+  if (!ctx.profile.is_active) {
+    redirect('/login?error=account_deactivated');
+  }
+  return ctx;
+}
+
+/**
+ * Server-side guard requiring an active ADMIN role verified against PostgreSQL user_roles.
+ * Never relies on frontend visibility alone.
+ */
+export async function requireAdminUser(): Promise<AuthenticatedContext> {
+  const ctx = await getAuthContext();
+  if (!ctx.isConfigured) {
+    return ctx;
+  }
+  if (!ctx.user || !ctx.profile) {
+    redirect('/login?next=/admin');
+  }
+  if (!ctx.profile.is_active) {
+    redirect('/login?error=account_deactivated');
+  }
+  if (!ctx.isAdmin) {
+    redirect('/dashboard?error=admin_access_required');
+  }
+  return ctx;
+}
