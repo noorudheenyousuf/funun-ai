@@ -100,9 +100,8 @@ export async function signInWithIdentifierAction(formData: FormData) {
     redirect('/login?error=account_deactivated');
   }
 
-  const isAdmin = roles?.some((r) => r.role === 'ADMIN') ?? false;
   revalidatePath('/', 'layout');
-  redirect(isAdmin ? '/admin' : '/');
+  redirect('/');
 }
 
 /**

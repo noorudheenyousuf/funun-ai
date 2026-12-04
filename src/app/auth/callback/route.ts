@@ -101,8 +101,7 @@ export async function GET(request: NextRequest) {
       .eq('id', data.user.id);
   }
 
-  const isAdmin = roles?.some((r) => r.role === 'ADMIN') ?? false;
-  const destination = safeNext || (isAdmin ? '/admin' : '/');
+  const destination = safeNext || '/';
   const response = NextResponse.redirect(`${redirectOrigin}${destination}`);
 
   // Attach every session cookie directly onto the redirect response

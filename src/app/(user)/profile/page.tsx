@@ -1,7 +1,10 @@
+import Link from 'next/link';
 import {
   BadgeCheck,
   Mail,
   Shield,
+  ShieldCheck,
+  ArrowUpRight,
   CheckCircle2,
   BookOpen,
   Info,
@@ -73,6 +76,35 @@ export default async function UserProfilePage({
         <div className="rounded-xl border border-primary/50 bg-primary-soft p-3.5 text-xs text-foreground flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
           <span>{dict.settingsPage.savedSuccess}</span>
+        </div>
+      )}
+
+      {/* Admin Console Access Card (visible only to ADMIN role) */}
+      {ctx.isAdmin && (
+        <div className="rounded-2xl border border-primary/50 bg-primary-soft/60 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div className="space-y-0.5">
+              <h2 className="text-sm font-bold text-foreground">
+                {locale === 'ar' ? 'لوحة الإدارة (Admin Console)' : 'Admin Console'}
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                {locale === 'ar'
+                  ? 'إدارة الكتب، المؤلفين، استيراد الشاملة، المستخدمين، وإعدادات الذكاء الاصطناعي.'
+                  : 'Manage books, authors, Shamela imports, users, and AI provider settings.'}
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href="/admin"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors shrink-0"
+          >
+            <span>{locale === 'ar' ? 'فتح لوحة الإدارة' : 'Open Admin Console'}</span>
+            <ArrowUpRight className="w-4 h-4" />
+          </Link>
         </div>
       )}
 
