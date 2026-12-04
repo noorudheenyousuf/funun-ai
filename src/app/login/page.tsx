@@ -59,10 +59,10 @@ export default async function LoginPage({
               <FununLogo size="md" />
             </div>
             <h1 className="text-2xl font-bold text-foreground">
-              Scholar Sign In
+              Sign In
             </h1>
             <p className="text-xs text-muted-foreground">
-              Sign in with Google or your internal Funun User ID (<code className="font-mono">FN-10001</code>) / Email
+              Sign in with Google or your internal Funun User ID
             </p>
           </div>
 
@@ -128,7 +128,7 @@ export default async function LoginPage({
                   name="identifier"
                   type="text"
                   required
-                  placeholder="FN-10001 or scholar@example.com"
+                  placeholder="example@gmail.com"
                   className="w-full rounded-xl border border-border bg-background pl-9 pr-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
