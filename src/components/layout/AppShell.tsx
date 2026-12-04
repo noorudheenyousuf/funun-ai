@@ -245,7 +245,7 @@ export function AppShell({
                   href="/profile"
                   aria-label={user.fullName || dict.nav.profile}
                   title={user.fullName || dict.nav.profile}
-                  className="w-9 h-9 rounded-xl overflow-hidden border border-[#292929] dark:border-[#C49A3A]/60 flex items-center justify-center shrink-0 hover:opacity-90 transition-opacity"
+                  className="w-9 h-9 rounded-xl overflow-hidden ring-2 ring-[#FFFDF7]/80 dark:ring-[#C49A3A]/60 shadow-sm flex items-center justify-center shrink-0 hover:opacity-90 transition-opacity"
                 >
                   {user.avatarUrl && !avatarFailed ? (
                     // eslint-disable-next-line @next/next/no-img-element
