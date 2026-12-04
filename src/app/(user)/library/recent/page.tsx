@@ -8,8 +8,6 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
-  ArrowRight,
-  ArrowLeft,
   X,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
@@ -19,7 +17,7 @@ import {
 } from '@/components/home/RecentBooksSection';
 
 export default function RecentBooksPage() {
-  const { locale, dict } = useUI();
+  const { locale } = useUI();
   const [books, setBooks] = useState<RecentBookEntry[]>([]);
   const [query, setQuery] = useState('');
 
@@ -61,157 +59,151 @@ export default function RecentBooksPage() {
   };
 
   const BackIcon = locale === 'ar' ? ChevronRight : ChevronLeft;
-  const ArrowIcon = locale === 'ar' ? ArrowLeft : ArrowRight;
+  const NavArrow = locale === 'ar' ? ChevronLeft : ChevronRight;
 
   return (
-    <div className="w-full min-h-[calc(100dvh-7.5rem)] lg:min-h-[calc(100dvh-4rem)] bg-gold-hero px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-      <div className="max-w-4xl mx-auto space-y-5">
-        {/* Header & Back to Library */}
-        <div className="space-y-1">
-          <Link
-            href="/library"
-            className="inline-flex items-center gap-1 text-xs font-bold text-[#292929] dark:text-primary hover:underline mb-1"
+    <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      {/* Header */}
+      <header className="space-y-1.5">
+        <Link
+          href="/library"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-primary-strong hover:underline mb-1"
+        >
+          <BackIcon className="w-4 h-4" />
+          <span>{locale === 'ar' ? 'العودة إلى المكتبة' : 'Back to Library'}</span>
+        </Link>
+
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-primary-strong">
+          {locale === 'ar' ? 'المفتوحة مؤخراً' : 'Recently Opened'}
+        </h1>
+        <p className="text-xs sm:text-sm text-muted-foreground">
+          {locale === 'ar'
+            ? 'آخر كتاب فتحته يظهر دائماً في الأعلى.'
+            : 'Your most recently opened book appears at the very top.'}
+        </p>
+      </header>
+
+      {/* Top Search Bar (Book Title & Author Name — No Filter Button) */}
+      <div className="flex items-center gap-2.5 rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface px-4 py-3 shadow-xs focus-within:border-primary transition-colors">
+        <Search className="w-4 h-4 text-primary shrink-0" />
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={
+            locale === 'ar'
+              ? 'ابحث باسم الكتاب أو المؤلف...'
+              : 'Search by book title or author...'
+          }
+          className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none font-arabic"
+        />
+        {query && (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            aria-label="Clear search"
+            className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
           >
-            <BackIcon className="w-4 h-4" />
-            <span>{locale === 'ar' ? 'العودة إلى المكتبة' : 'Back to Library'}</span>
-          </Link>
-          <div className="flex items-center gap-2.5">
-            <Clock className="w-6 h-6 text-[#292929] dark:text-primary shrink-0" />
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#292929] dark:text-[#F5F5F5]">
-              {locale === 'ar' ? 'الكتب المقروءة مؤخراً' : 'Recent Books'}
-            </h1>
-          </div>
-          <p className="text-xs sm:text-sm text-[#292929]/80 dark:text-[#A3A3A3]">
-            {locale === 'ar'
-              ? 'آخر كتاب فتحته يظهر دائماً في الأعلى.'
-              : 'Your most recently opened book appears at the very top.'}
-          </p>
-        </div>
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </div>
 
-        {/* Top Search Bar (Kitab Title or Author) */}
-        <div className="flex items-center gap-2 rounded-2xl border border-[#A77D24]/30 dark:border-border bg-surface px-4 py-2.5 shadow-sm focus-within:border-[#A77D24] transition-colors">
-          <Search className="w-4 h-4 text-primary shrink-0" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={
-              locale === 'ar'
-                ? 'ابحث باسم الكتاب أو المؤلف...'
-                : 'Search by Kitab title or Author...'
-            }
-            className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none font-arabic"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              aria-label="Clear search"
-              className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
+      {/* Compact Recent Book Entries */}
+      {filteredBooks.length > 0 ? (
+        <div className="space-y-2.5">
+          {filteredBooks.map((book) => (
+            <div
+              key={book.slug}
+              className="rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-primary p-3.5 sm:p-4 shadow-xs transition-all flex items-center justify-between gap-3"
             >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-
-        {/* Most-Recent-First List */}
-        {filteredBooks.length > 0 ? (
-          <div className="space-y-3">
-            {filteredBooks.map((book, idx) => (
-              <div
-                key={book.slug}
-                className="rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-[#A77D24] dark:hover:border-primary p-4 sm:p-5 shadow-sm transition-all flex items-center justify-between gap-4"
+              <Link
+                href={`/read/${book.slug}/${book.page_number}`}
+                className="flex items-center gap-3.5 flex-1 min-w-0"
               >
-                <Link
-                  href={`/read/${book.slug}/${book.page_number}`}
-                  className="flex-1 min-w-0 space-y-1.5"
-                >
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    {idx === 0 && !query && (
-                      <span className="px-2 py-0.5 rounded-full bg-primary text-primary-foreground text-[10px] font-bold">
-                        {locale === 'ar' ? 'الأحدث' : 'Latest'}
-                      </span>
-                    )}
-                    <span className="inline-flex items-center gap-1 font-semibold text-primary-strong">
-                      <BookOpen className="w-3.5 h-3.5 text-primary" />
-                      <span>
-                        {book.volume_label ? `ج ${book.volume_label} • ` : ''}
-                        ص {book.page_number}
-                      </span>
-                    </span>
-                    {book.openedAt && (
-                      <span className="text-[11px] text-muted-foreground">
-                        • {new Date(book.openedAt).toLocaleDateString()}
-                      </span>
-                    )}
-                  </div>
+                <div className="w-11 h-12 rounded-xl bg-[#F5EEDB] dark:bg-[#2E2616] text-[#A77D24] dark:text-[#E8D5A5] flex items-center justify-center shrink-0">
+                  <BookOpen className="w-5 h-5" />
+                </div>
 
+                <div className="min-w-0 space-y-0.5">
                   <h2
                     dir="rtl"
                     lang="ar"
-                    className="font-classical text-lg sm:text-xl font-bold text-foreground truncate"
+                    className="font-classical text-base sm:text-lg font-bold text-foreground truncate"
                   >
                     {book.title_ar}
                   </h2>
-
                   {book.author_name_ar && (
-                    <p dir="rtl" lang="ar" className="text-xs font-arabic text-muted-foreground truncate">
+                    <p
+                      dir="rtl"
+                      lang="ar"
+                      className="text-xs font-arabic text-muted-foreground truncate"
+                    >
                       {book.author_name_ar}
                     </p>
                   )}
-                </Link>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <Link
-                    href={`/read/${book.slug}/${book.page_number}`}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
-                  >
-                    <span className="hidden sm:inline">{dict.home.continueReading}</span>
-                    <ArrowIcon className="w-3.5 h-3.5" />
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => removeBook(book.slug)}
-                    aria-label="Remove from recent"
-                    title="Remove from recent"
-                    className="p-2 rounded-xl border border-border text-muted-foreground hover:text-red-600 hover:border-red-400/50 transition-colors"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                  <p className="text-[11px] font-medium text-primary-strong">
+                    {locale === 'ar' ? 'فُتح مؤخراً' : 'Recently opened'} •{' '}
+                    {book.volume_label ? `ج ${book.volume_label} / ` : ''}ص {book.page_number}
+                  </p>
                 </div>
+              </Link>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => removeBook(book.slug)}
+                  aria-label="Remove from recent"
+                  title="Remove from recent"
+                  className="p-2 rounded-xl text-muted-foreground hover:text-red-600 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+                <Link
+                  href={`/read/${book.slug}/${book.page_number}`}
+                  aria-label="Continue Reading"
+                  className="p-1.5 text-primary-strong"
+                >
+                  <NavArrow className="w-4 h-4" />
+                </Link>
               </div>
-            ))}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-10 text-center space-y-3 shadow-xs">
+          <div className="relative w-16 h-16 mx-auto flex items-center justify-center">
+            <div className="absolute inset-0 rounded-2xl bg-[#E8D5A5]/45 dark:bg-[#C49A3A]/15 rotate-6" />
+            <div className="relative w-14 h-14 rounded-2xl bg-surface border border-[#E8D5A5] dark:border-[#C49A3A]/35 flex items-center justify-center shadow-xs">
+              <Clock className="w-6 h-6 text-[#A77D24] dark:text-[#E8D5A5]" />
+            </div>
           </div>
-        ) : (
-          <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-3 shadow-sm">
-            <Clock className="w-8 h-8 text-primary mx-auto" />
-            <h2 className="text-base font-bold text-foreground">
-              {query
-                ? locale === 'ar'
-                  ? 'لا توجد نتائج مطابقة في السجل الأخير'
-                  : 'No Matching Recent Books'
-                : locale === 'ar'
-                ? 'لا توجد كتب مقروءة مؤخراً'
-                : 'No Recently Opened Books Yet'}
-            </h2>
-            <p className="text-xs text-muted-foreground max-w-md mx-auto">
-              {query
-                ? locale === 'ar'
-                  ? 'جرّب البحث في جميع كتب المكتبة.'
-                  : 'Try searching across all books in the Library.'
-                : locale === 'ar'
-                ? 'عندما تفتح أي كتاب من المكتبة سيظهر هنا تلقائياً.'
-                : 'Open any book from the Library and it will appear here automatically.'}
-            </p>
-            <Link
-              href="/library?view=books"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
-            >
-              <span>{locale === 'ar' ? 'تصفح جميع الكتب' : 'Browse All Books'}</span>
-            </Link>
-          </div>
-        )}
-      </div>
+          <h2 className="text-base font-bold text-foreground">
+            {query
+              ? locale === 'ar'
+                ? 'لا توجد نتائج مطابقة'
+                : 'No Matching Recent Books'
+              : locale === 'ar'
+              ? 'لا توجد كتب مفتوحة مؤخراً'
+              : 'No Recently Opened Books Yet'}
+          </h2>
+          <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+            {query
+              ? locale === 'ar'
+                ? 'جرّب البحث في جميع كتب المكتبة.'
+                : 'Try searching across all books in the Library.'
+              : locale === 'ar'
+              ? 'عندما تفتح أي كتاب من المكتبة سيظهر هنا تلقائياً.'
+              : 'Open any book from the Library and it will appear here automatically.'}
+          </p>
+          <Link
+            href="/library?view=books"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
+          >
+            <span>{locale === 'ar' ? 'تصفح الكتب' : 'Browse Books'}</span>
+          </Link>
+        </div>
+      )}
     </div>
   );
 }
