@@ -8,6 +8,7 @@ interface UserDashboardShellProps {
   userCode: string;
   fullName: string;
   email: string;
+  avatarUrl?: string | null;
   isAdmin: boolean;
   isConfigured: boolean;
   isAuthenticated?: boolean;
@@ -18,6 +19,7 @@ export function UserDashboardShell({
   userCode,
   fullName,
   email,
+  avatarUrl,
   isAdmin,
   isConfigured,
   isAuthenticated = true,
@@ -31,6 +33,7 @@ export function UserDashboardShell({
         fullName,
         email,
         userCode,
+        avatarUrl,
         isAdmin,
       }}
     >

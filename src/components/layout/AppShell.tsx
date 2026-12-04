@@ -23,6 +23,7 @@ export interface AppShellUser {
   fullName?: string;
   email?: string;
   userCode?: string;
+  avatarUrl?: string | null;
   isAdmin?: boolean;
 }
 
@@ -41,6 +42,7 @@ export function AppShell({
 }: AppShellProps) {
   const pathname = usePathname();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   useEffect(() => {
     setPendingHref(null);
@@ -243,9 +245,20 @@ export function AppShell({
                   href="/profile"
                   className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-[#292929]/20 bg-[#FFFDF7]/45 hover:bg-[#FFFDF7]/75 text-xs font-semibold text-[#292929] dark:border-[#383838] dark:bg-[#292929] dark:hover:border-[#C49A3A] dark:text-[#F5F5F5] transition-colors"
                 >
-                  <span className="w-6 h-6 rounded-full bg-[#292929] dark:bg-[#C49A3A] text-[#FFFDF7] dark:text-[#171717] flex items-center justify-center text-[11px] font-bold">
-                    {(user.fullName || 'S').charAt(0).toUpperCase()}
-                  </span>
+                  {user.avatarUrl && !avatarFailed ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={user.avatarUrl}
+                      alt={user.fullName || dict.nav.profile}
+                      referrerPolicy="no-referrer"
+                      onError={() => setAvatarFailed(true)}
+                      className="w-6 h-6 rounded-full object-cover ring-1 ring-[#292929]/20 dark:ring-[#C49A3A]/40 shrink-0"
+                    />
+                  ) : (
+                    <span className="w-6 h-6 rounded-full bg-[#292929] dark:bg-[#C49A3A] text-[#FFFDF7] dark:text-[#171717] flex items-center justify-center text-[11px] font-bold shrink-0">
+                      {(user.fullName || 'S').charAt(0).toUpperCase()}
+                    </span>
+                  )}
                   <span className="hidden sm:inline max-w-[110px] truncate">
                     {user.fullName || dict.nav.profile}
                   </span>

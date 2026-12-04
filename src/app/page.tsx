@@ -28,6 +28,7 @@ export default async function SearchLandingPage() {
         fullName: ctx.profile?.full_name || 'Scholar',
         email: ctx.profile?.email || '',
         userCode: ctx.profile?.user_code || 'FN-10001',
+        avatarUrl: ctx.profile?.avatar_url || null,
         isAdmin: ctx.isAdmin,
       }}
     >

@@ -65,18 +65,24 @@ export const getAuthContext = cache(async (): Promise<AuthenticatedContext> => {
       ? (rolesData.map((r) => r.role as UserRole) ?? ['USER'])
       : ['USER'];
 
+  const oauthAvatar =
+    (user.user_metadata?.avatar_url as string | undefined) ||
+    (user.user_metadata?.picture as string | undefined) ||
+    null;
+
   const profile: ProfileRecord = profileData
     ? {
         ...profileData,
+        avatar_url: profileData.avatar_url || oauthAvatar,
         reading_preferences: profileData.reading_preferences ?? DEFAULT_PREFERENCES,
       }
     : {
         id: user.id,
         user_code: 'FN-10001',
         email: user.email || '',
-        full_name: user.user_metadata?.full_name || 'Scholar',
+        full_name: user.user_metadata?.full_name || user.user_metadata?.name || 'Scholar',
         arabic_name: user.user_metadata?.arabic_name || '',
-        avatar_url: user.user_metadata?.avatar_url || null,
+        avatar_url: oauthAvatar,
         auth_provider: 'email',
         is_active: true,
         reading_preferences: DEFAULT_PREFERENCES,

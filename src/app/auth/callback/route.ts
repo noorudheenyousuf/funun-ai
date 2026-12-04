@@ -70,7 +70,7 @@ export async function GET(request: NextRequest) {
   const [{ data: profile }, { data: roles }] = await Promise.all([
     supabase
       .from('profiles')
-      .select('is_active')
+      .select('is_active, avatar_url')
       .eq('id', data.user.id)
       .maybeSingle(),
     supabase
@@ -84,6 +84,18 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(
       `${redirectOrigin}/login?error=account_deactivated`
     );
+  }
+
+  // Sync Google profile photo into public.profiles if not stored yet
+  const googleAvatar =
+    (data.user.user_metadata?.avatar_url as string | undefined) ||
+    (data.user.user_metadata?.picture as string | undefined) ||
+    null;
+  if (googleAvatar && (!profile || !profile.avatar_url)) {
+    await supabase
+      .from('profiles')
+      .update({ avatar_url: googleAvatar })
+      .eq('id', data.user.id);
   }
 
   const isAdmin = roles?.some((r) => r.role === 'ADMIN') ?? false;
