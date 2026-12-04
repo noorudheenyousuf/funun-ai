@@ -87,9 +87,12 @@ export async function GET(request: NextRequest) {
   }
 
   // Sync Google profile photo into public.profiles if not stored yet
+  const googleIdentity = data.user.identities?.find((id) => id.provider === 'google');
   const googleAvatar =
     (data.user.user_metadata?.avatar_url as string | undefined) ||
     (data.user.user_metadata?.picture as string | undefined) ||
+    (googleIdentity?.identity_data?.avatar_url as string | undefined) ||
+    (googleIdentity?.identity_data?.picture as string | undefined) ||
     null;
   if (googleAvatar && (!profile || !profile.avatar_url)) {
     await supabase

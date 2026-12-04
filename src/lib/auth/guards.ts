@@ -65,9 +65,16 @@ export const getAuthContext = cache(async (): Promise<AuthenticatedContext> => {
       ? (rolesData.map((r) => r.role as UserRole) ?? ['USER'])
       : ['USER'];
 
+  const googleIdentity = user.identities?.find((id) => id.provider === 'google');
+  const identityAvatar =
+    (googleIdentity?.identity_data?.avatar_url as string | undefined) ||
+    (googleIdentity?.identity_data?.picture as string | undefined) ||
+    null;
+
   const oauthAvatar =
     (user.user_metadata?.avatar_url as string | undefined) ||
     (user.user_metadata?.picture as string | undefined) ||
+    identityAvatar ||
     null;
 
   const profile: ProfileRecord = profileData
