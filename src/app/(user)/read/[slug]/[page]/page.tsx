@@ -62,13 +62,14 @@ export default async function BookReaderPage({
     notFound();
   }
 
-  const [{ data: pageRow }, { data: volumes }, { data: sections }] = await Promise.all([
+  const [{ data: initialPages }, { data: volumes }, { data: sections }] = await Promise.all([
     supabase
       .from('pages')
       .select('id, volume_id, volume_number, volume_label, page_number, printed_page_number')
       .eq('edition_id', edition.id)
-      .eq('page_number', pageNumber)
-      .maybeSingle(),
+      .gte('page_number', pageNumber)
+      .order('page_number', { ascending: true })
+      .limit(3),
     supabase
       .from('volumes')
       .select('id, volume_number, volume_label, title_ar, start_page, end_page')
@@ -76,21 +77,24 @@ export default async function BookReaderPage({
       .order('volume_number', { ascending: true }),
     supabase
       .from('book_sections')
-      .select('id, title_ar, section_level, start_page_number')
+      .select('id, volume_id, title_ar, section_level, start_page_number')
       .eq('edition_id', edition.id)
       .order('sort_order', { ascending: true })
-      .limit(200),
+      .limit(2500),
   ]);
 
+  const pageRow = initialPages?.find((p) => p.page_number === pageNumber);
   if (!pageRow) {
     notFound();
   }
 
-  const [{ data: blocks }, { data: prevPage }, { data: nextPage }] = await Promise.all([
+  const initialPageIds = (initialPages || []).map((p) => p.id);
+
+  const [{ data: allInitialBlocks }, { data: prevPage }, { data: nextPage }] = await Promise.all([
     supabase
       .from('text_blocks')
-      .select('id, block_position, original_text, block_type')
-      .eq('page_id', pageRow.id)
+      .select('id, page_id, block_position, original_text, block_type')
+      .in('page_id', initialPageIds)
       .order('block_position', { ascending: true }),
     supabase
       .from('pages')
@@ -109,6 +113,29 @@ export default async function BookReaderPage({
       .limit(1)
       .maybeSingle(),
   ]);
+
+  const blocksByPageId = new Map<
+    string,
+    Array<{ id: string; block_position: number; original_text: string; block_type: string }>
+  >();
+  for (const b of allInitialBlocks || []) {
+    const list = blocksByPageId.get(b.page_id) || [];
+    list.push({
+      id: b.id,
+      block_position: b.block_position,
+      original_text: b.original_text,
+      block_type: b.block_type,
+    });
+    blocksByPageId.set(b.page_id, list);
+  }
+
+  const blocks = blocksByPageId.get(pageRow.id) || [];
+  const initialExtraPages = (initialPages || [])
+    .filter((p) => p.id !== pageRow.id)
+    .map((p) => ({
+      page: p,
+      blocks: blocksByPageId.get(p.id) || [],
+    }));
 
   type AuthorMeta = {
     name_ar?: string;
@@ -164,7 +191,8 @@ export default async function BookReaderPage({
         shorts: bookShorts,
       }}
       page={pageRow}
-      blocks={blocks ?? []}
+      blocks={blocks}
+      initialExtraPages={initialExtraPages}
       volumes={volumes ?? []}
       sections={sections ?? []}
       prevPageNumber={prevPage?.page_number ?? null}

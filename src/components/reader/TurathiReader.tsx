@@ -67,6 +67,7 @@ export interface ReaderVolume {
 
 export interface ReaderSection {
   id: string;
+  volume_id?: string | null;
   title_ar: string;
   section_level: number;
   start_page_number: number;
@@ -136,6 +137,7 @@ interface TurathiReaderProps {
   };
   page: ReaderPageData;
   blocks: ReaderBlock[];
+  initialExtraPages?: Array<{ page: ReaderPageData; blocks: ReaderBlock[] }>;
   volumes: ReaderVolume[];
   sections: ReaderSection[];
   prevPageNumber: number | null;
@@ -156,6 +158,7 @@ export function TurathiReader({
   book,
   page,
   blocks,
+  initialExtraPages = [],
   volumes,
   sections,
   prevPageNumber,
@@ -183,6 +186,7 @@ export function TurathiReader({
   // Drawers & Modals
   const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
   const [rightIndexOpen, setRightIndexOpen] = useState(false);
+  const [selectedIndexVol, setSelectedIndexVol] = useState<number>(page.volume_number);
   const [activeModal, setActiveModal] = useState<
     'none' | 'search' | 'ai' | 'note' | 'about_book' | 'about_author'
   >('none');
@@ -213,11 +217,13 @@ export function TurathiReader({
   const [noteSaving, setNoteSaving] = useState(false);
   const [noteMessage, setNoteMessage] = useState<string | null>(null);
 
-  // Scrollable Mode lazy-loaded pages
+  // Scrollable Mode lazy-loaded pages (pre-hydrated with initialExtraPages from SSR)
   const [loadedPages, setLoadedPages] = useState<
     Array<{ page: ReaderPageData; blocks: ReaderBlock[] }>
-  >([{ page, blocks }]);
-  const [hasMoreScroll, setHasMoreScroll] = useState(Boolean(nextPageNumber));
+  >(() => [{ page, blocks }, ...initialExtraPages]);
+  const [hasMoreScroll, setHasMoreScroll] = useState(
+    initialExtraPages.length > 0 ? initialExtraPages.length >= 2 : Boolean(nextPageNumber)
+  );
   const [loadingMoreScroll, setLoadingMoreScroll] = useState(false);
   const scrollSentinelRef = useRef<HTMLDivElement | null>(null);
 
@@ -284,11 +290,14 @@ export function TurathiReader({
     return () => window.clearTimeout(timer);
   }, [zoom, fontFamily, showHarakat, pageMode, prefsStorageKey, userId]);
 
-  // Sync loadedPages when route page changes
+  // Sync loadedPages & selectedIndexVol when route page changes
   useEffect(() => {
-    setLoadedPages([{ page, blocks }]);
-    setHasMoreScroll(Boolean(nextPageNumber));
-  }, [page, blocks, nextPageNumber]);
+    setLoadedPages([{ page, blocks }, ...initialExtraPages]);
+    setHasMoreScroll(
+      initialExtraPages.length > 0 ? initialExtraPages.length >= 2 : Boolean(nextPageNumber)
+    );
+    setSelectedIndexVol(page.volume_number);
+  }, [page, blocks, initialExtraPages, nextPageNumber]);
 
   // Record recent book visit
   useEffect(() => {
@@ -321,7 +330,9 @@ export function TurathiReader({
     try {
       const nextStart = lastLoaded.page.page_number + 1;
       const res = await fetch(
-        `/api/v1/books/${encodeURIComponent(book.slug)}/pages?start=${nextStart}&limit=5`
+        `/api/v1/books/${encodeURIComponent(book.slug)}/pages?editionId=${encodeURIComponent(
+          book.edition_id
+        )}&start=${nextStart}&limit=8`
       );
       if (!res.ok) {
         setHasMoreScroll(false);
@@ -344,7 +355,7 @@ export function TurathiReader({
     } finally {
       setLoadingMoreScroll(false);
     }
-  }, [book.slug, hasMoreScroll, loadedPages, loadingMoreScroll]);
+  }, [book.slug, book.edition_id, hasMoreScroll, loadedPages, loadingMoreScroll]);
 
   // IntersectionObserver for smooth Scrollable Mode lazy loading
   useEffect(() => {
@@ -358,7 +369,7 @@ export function TurathiReader({
           void loadMorePages();
         }
       },
-      { rootMargin: '320px' }
+      { rootMargin: '900px' }
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -566,7 +577,7 @@ export function TurathiReader({
   return (
     <div className="w-full pb-24">
       {/* 1. Sticky Lighter Sub-Header (Modern SVG Icons Only) */}
-      <div className="sticky top-14 sm:top-16 z-20 border-b border-[#E8D5A5]/70 dark:border-border bg-[#FFFDF7]/95 dark:bg-[#1E1E1E]/95 backdrop-blur-md">
+      <div className="sticky top-14 sm:top-16 z-20 border-b border-[#E8D5A5]/70 dark:border-border bg-[#FFFDF7]/98 dark:bg-[#1E1E1E]/98">
         <div className="max-w-5xl mx-auto px-3 sm:px-6 h-12 flex items-center justify-between gap-2">
           {/* Left: Reading Settings Slide Trigger */}
           <button
@@ -772,11 +783,11 @@ export function TurathiReader({
                 return (
                   <div
                     key={entry.page.id}
-                    className={
+                    className={`[content-visibility:auto] [contain-intrinsic-size:auto_700px] ${
                       pageIdx > 0
                         ? 'mt-8 pt-8 border-t-2 border-[#C49A3A]/50'
                         : ''
-                    }
+                    }`}
                   >
                     {entry.blocks.length === 0 ? (
                       <p className="text-center text-sm font-sans text-muted-foreground py-12">
@@ -1270,48 +1281,82 @@ export function TurathiReader({
 
             <div className="flex-1 overflow-y-auto p-3 space-y-3">
               {volumes.length > 1 && (
-                <div className="flex flex-wrap gap-1.5 pb-2.5 border-b border-[#C49A3A]/25">
-                  {volumes.map((vol) => (
-                    <button
-                      key={vol.id}
-                      type="button"
-                      onClick={() => {
-                        setRightIndexOpen(false);
-                        router.push(`/read/${book.slug}/${vol.start_page}`);
-                      }}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${
-                        vol.volume_number === page.volume_number
-                          ? 'gold-glass-item-active'
-                          : 'gold-glass-item'
-                      }`}
-                    >
-                      {dict.reader.volume} {vol.volume_label || vol.volume_number}
-                    </button>
-                  ))}
+                <div className="space-y-2 pb-2.5 border-b border-[#C49A3A]/25">
+                  <div className="flex flex-wrap gap-1.5">
+                    {volumes.map((vol) => (
+                      <button
+                        key={vol.id}
+                        type="button"
+                        onClick={() => setSelectedIndexVol(vol.volume_number)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                          vol.volume_number === selectedIndexVol
+                            ? 'gold-glass-item-active'
+                            : 'gold-glass-item'
+                        }`}
+                      >
+                        {dict.reader.volume} {vol.volume_label || vol.volume_number}
+                      </button>
+                    ))}
+                  </div>
+                  {(() => {
+                    const activeVol = volumes.find(
+                      (v) => v.volume_number === selectedIndexVol
+                    );
+                    if (!activeVol) return null;
+                    return (
+                      <Link
+                        href={`/read/${book.slug}/${activeVol.start_page}`}
+                        onClick={() => setRightIndexOpen(false)}
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#C49A3A]/15 hover:bg-[#C49A3A]/25 text-xs font-bold text-primary-strong transition-colors"
+                      >
+                        <span>
+                          {locale === 'ar'
+                            ? `الانتقال إلى بداية ${dict.reader.volume} ${activeVol.volume_label || activeVol.volume_number}`
+                            : `Go to ${dict.reader.volume} ${activeVol.volume_label || activeVol.volume_number} Start`}
+                        </span>
+                        <span className="font-mono">ص {activeVol.start_page}</span>
+                      </Link>
+                    );
+                  })()}
                 </div>
               )}
 
-              {sections.length > 0 ? (
-                <div className="space-y-1">
-                  {sections.map((sec) => (
-                    <Link
-                      key={sec.id}
-                      href={`/read/${book.slug}/${sec.start_page_number}`}
-                      onClick={() => setRightIndexOpen(false)}
-                      dir="rtl"
-                      lang="ar"
-                      className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl gold-glass-item text-sm font-arabic"
-                    >
-                      <span className="truncate">{sec.title_ar}</span>
-                      <span className="text-xs font-mono opacity-75 shrink-0">
-                        {sec.start_page_number}
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs opacity-75 p-2">{dict.reader.noToc}</p>
-              )}
+              {(() => {
+                const activeVol =
+                  volumes.length > 1
+                    ? volumes.find((v) => v.volume_number === selectedIndexVol)
+                    : null;
+                const visibleSections = activeVol
+                  ? sections.filter((sec) =>
+                      sec.volume_id
+                        ? sec.volume_id === activeVol.id
+                        : sec.start_page_number >= activeVol.start_page &&
+                          sec.start_page_number <= activeVol.end_page
+                    )
+                  : sections;
+
+                return visibleSections.length > 0 ? (
+                  <div className="space-y-1">
+                    {visibleSections.map((sec) => (
+                      <Link
+                        key={sec.id}
+                        href={`/read/${book.slug}/${sec.start_page_number}`}
+                        onClick={() => setRightIndexOpen(false)}
+                        dir="rtl"
+                        lang="ar"
+                        className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl gold-glass-item text-sm font-arabic"
+                      >
+                        <span className="truncate">{sec.title_ar}</span>
+                        <span className="text-xs font-mono opacity-75 shrink-0">
+                          {sec.start_page_number}
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs opacity-75 p-2">{dict.reader.noToc}</p>
+                );
+              })()}
             </div>
           </aside>
         </div>

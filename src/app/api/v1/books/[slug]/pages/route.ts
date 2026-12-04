@@ -17,36 +17,41 @@ export async function GET(
   const { slug } = await context.params;
   const { searchParams } = new URL(request.url);
   const start = Math.max(1, Number.parseInt(searchParams.get('start') || '1', 10) || 1);
-  const limit = Math.min(10, Math.max(1, Number.parseInt(searchParams.get('limit') || '5', 10) || 5));
+  const limit = Math.min(10, Math.max(1, Number.parseInt(searchParams.get('limit') || '8', 10) || 8));
+  const editionIdParam = searchParams.get('editionId')?.trim() || '';
 
   const supabase = await createServerSupabaseClient();
 
-  const { data: book } = await supabase
-    .from('books')
-    .select('id')
-    .eq('slug', slug)
-    .maybeSingle();
+  let editionId = editionIdParam;
+  if (!editionId) {
+    const { data: book } = await supabase
+      .from('books')
+      .select('id')
+      .eq('slug', slug)
+      .maybeSingle();
 
-  if (!book) {
-    return NextResponse.json({ error: 'Book not found', pages: [] }, { status: 404 });
-  }
+    if (!book) {
+      return NextResponse.json({ error: 'Book not found', pages: [] }, { status: 404 });
+    }
 
-  const { data: edition } = await supabase
-    .from('book_editions')
-    .select('id')
-    .eq('book_id', book.id)
-    .order('is_default', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    const { data: edition } = await supabase
+      .from('book_editions')
+      .select('id')
+      .eq('book_id', book.id)
+      .order('is_default', { ascending: false })
+      .limit(1)
+      .maybeSingle();
 
-  if (!edition) {
-    return NextResponse.json({ pages: [], hasMore: false });
+    if (!edition) {
+      return NextResponse.json({ pages: [], hasMore: false });
+    }
+    editionId = edition.id;
   }
 
   const { data: pageRows } = await supabase
     .from('pages')
     .select('id, volume_id, volume_number, volume_label, page_number, printed_page_number')
-    .eq('edition_id', edition.id)
+    .eq('edition_id', editionId)
     .gte('page_number', start)
     .order('page_number', { ascending: true })
     .limit(limit + 1);
@@ -87,5 +92,12 @@ export async function GET(
     blocks: blocksByPage.get(p.id) || [],
   }));
 
-  return NextResponse.json({ pages, hasMore });
+  return NextResponse.json(
+    { pages, hasMore },
+    {
+      headers: {
+        'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600',
+      },
+    }
+  );
 }
