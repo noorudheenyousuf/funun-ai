@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { StorageMonitor, type DatabaseStorageStats } from '@/components/admin/StorageMonitor';
 
 export default async function AdminOverviewPage() {
   const ctx = await getAuthContext();
@@ -23,16 +24,19 @@ export default async function AdminOverviewPage() {
     importJobs: 0,
     aiProviders: 3,
   };
+  let storageStats: DatabaseStorageStats | null = null;
+  let storageRpcMissing = false;
 
   if (ctx.isConfigured) {
     const supabase = await createServerSupabaseClient();
-    const [b, a, c, u, j, p] = await Promise.all([
+    const [b, a, c, u, j, p, storageRes] = await Promise.all([
       supabase.from('books').select('id', { count: 'exact', head: true }),
       supabase.from('authors').select('id', { count: 'exact', head: true }),
       supabase.from('categories').select('id', { count: 'exact', head: true }),
       supabase.from('profiles').select('id', { count: 'exact', head: true }),
       supabase.from('import_jobs').select('id', { count: 'exact', head: true }),
       supabase.from('ai_provider_settings').select('id', { count: 'exact', head: true }),
+      supabase.rpc('get_database_storage_stats'),
     ]);
 
     stats = {
@@ -43,6 +47,12 @@ export default async function AdminOverviewPage() {
       importJobs: j.count ?? 0,
       aiProviders: p.count ?? 3,
     };
+
+    if (storageRes.error) {
+      storageRpcMissing = true;
+    } else if (storageRes.data) {
+      storageStats = storageRes.data as DatabaseStorageStats;
+    }
   }
 
   const cards = [
@@ -102,6 +112,9 @@ export default async function AdminOverviewPage() {
           );
         })}
       </div>
+
+      {/* Live Supabase Storage Gauge Strip */}
+      <StorageMonitor stats={storageStats} rpcMissing={storageRpcMissing} compact />
 
       <div className="rounded-2xl border border-border bg-surface p-6 flex items-start gap-3">
         <Database className="w-5 h-5 text-primary shrink-0 mt-0.5" />
