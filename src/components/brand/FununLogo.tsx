@@ -7,6 +7,7 @@ interface FununLogoProps {
   size?: 'sm' | 'md' | 'lg';
   showSubtitle?: boolean;
   iconOnly?: boolean;
+  onGold?: boolean;
   className?: string;
 }
 
@@ -19,6 +20,7 @@ export function FununLogo({
   size = 'md',
   showSubtitle = false,
   iconOnly = false,
+  onGold = false,
   className = '',
 }: FununLogoProps) {
   const { locale, dict } = useUI();
@@ -84,16 +86,42 @@ export function FununLogo({
       {!iconOnly && (
         <div className="flex flex-col leading-tight min-w-0">
           {locale === 'ar' ? (
-            <span className={`font-classical font-bold text-foreground ${dimensions.titleAr}`}>
-              فُنُون <span className="text-primary-strong font-sans text-sm font-extrabold">AI</span>
+            <span
+              className={`font-classical font-bold ${
+                onGold ? 'text-[#123C32] dark:text-[#F7F5EF]' : 'text-foreground'
+              } ${dimensions.titleAr}`}
+            >
+              فُنُون{' '}
+              <span
+                className={`font-sans text-sm font-extrabold ${
+                  onGold ? 'text-[#123C32]/85 dark:text-primary' : 'text-primary-strong'
+                }`}
+              >
+                AI
+              </span>
             </span>
           ) : (
-            <span className={`font-bold tracking-tight text-foreground ${dimensions.titleEn}`}>
-              FUNUN <span className="text-primary-strong font-extrabold">AI</span>
+            <span
+              className={`font-bold tracking-tight ${
+                onGold ? 'text-[#123C32] dark:text-[#F7F5EF]' : 'text-foreground'
+              } ${dimensions.titleEn}`}
+            >
+              FUNUN{' '}
+              <span
+                className={`font-extrabold ${
+                  onGold ? 'text-[#123C32]/85 dark:text-primary' : 'text-primary-strong'
+                }`}
+              >
+                AI
+              </span>
             </span>
           )}
           {showSubtitle && (
-            <span className="text-[11px] text-muted-foreground truncate">
+            <span
+              className={`text-[11px] truncate ${
+                onGold ? 'text-[#123C32]/75 dark:text-[#F7F5EF]/75' : 'text-muted-foreground'
+              }`}
+            >
               {dict.brand.tagline}
             </span>
           )}

@@ -266,27 +266,24 @@ export function AppShell({
 
       {/* Main Content Area — auto-adjusts width based on sidebar state */}
       <div
-        className={`flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out pb-20 lg:pb-0 ${
-          sidebarExpanded ? 'lg:ps-60' : 'lg:ps-[72px]'
-        }`}
+        className={`flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out ${
+          variant === 'home' ? '' : 'pb-24 lg:pb-0'
+        } ${sidebarExpanded ? 'lg:ps-60' : 'lg:ps-[72px]'}`}
       >
-        {/* Compact Top Header */}
-        <header
-          className={`sticky top-0 z-20 h-14 sm:h-16 border-b backdrop-blur-md transition-colors ${
-            variant === 'home'
-              ? 'bg-surface/90 border-primary/25'
-              : 'bg-surface/95 border-border'
-          }`}
-        >
+        {/* Compact Theme-Colored Top Header */}
+        <header className="sticky top-0 z-20 h-14 sm:h-16 border-b bg-[#C49A52] text-[#123C32] border-[#123C32]/15 dark:bg-[#123C32] dark:text-[#F7F5EF] dark:border-primary/25 transition-colors">
           <div className="h-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
             {/* Left / Start: Brand on mobile or compact title on desktop */}
             <div className="flex items-center gap-3 min-w-0">
               <Link href="/" className="lg:hidden">
-                <FununLogo size="sm" />
+                <FununLogo size="sm" onGold />
               </Link>
               <div className="hidden lg:flex items-center gap-2.5 min-w-0">
-                <span className="w-2 h-2 rounded-full bg-primary shrink-0" aria-hidden="true" />
-                <span className="text-xs font-semibold text-foreground truncate">
+                <span
+                  className="w-2 h-2 rounded-full bg-[#123C32] dark:bg-primary shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="text-xs font-semibold text-[#123C32] dark:text-[#F7F5EF] truncate">
                   {dict.brand.tagline}
                 </span>
               </div>
@@ -298,9 +295,9 @@ export function AppShell({
                 type="button"
                 onClick={toggleLocale}
                 aria-label={locale === 'en' ? dict.nav.switchToArabic : dict.nav.switchToEnglish}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border bg-background hover:border-primary/50 text-xs font-semibold text-foreground transition-colors"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#123C32]/20 bg-[#123C32]/10 hover:bg-[#123C32]/20 text-xs font-semibold text-[#123C32] dark:border-white/15 dark:bg-white/10 dark:hover:bg-white/15 dark:text-[#F7F5EF] transition-colors"
               >
-                <Languages className="w-3.5 h-3.5 text-primary" />
+                <Languages className="w-3.5 h-3.5 text-[#123C32] dark:text-primary" />
                 <span>{locale === 'en' ? 'العربية' : 'EN'}</span>
               </button>
 
@@ -308,21 +305,21 @@ export function AppShell({
                 type="button"
                 onClick={toggleTheme}
                 aria-label={dict.nav.toggleTheme}
-                className="w-9 h-9 rounded-xl border border-border bg-background hover:border-primary/50 flex items-center justify-center text-foreground transition-colors"
+                className="w-9 h-9 rounded-xl border border-[#123C32]/20 bg-[#123C32]/10 hover:bg-[#123C32]/20 flex items-center justify-center text-[#123C32] dark:border-white/15 dark:bg-white/10 dark:hover:bg-white/15 dark:text-[#F7F5EF] transition-colors"
               >
                 {resolvedTheme === 'dark' ? (
                   <Sun className="w-4 h-4 text-primary" />
                 ) : (
-                  <Moon className="w-4 h-4 text-foreground" />
+                  <Moon className="w-4 h-4 text-[#123C32]" />
                 )}
               </button>
 
               {user.isAuthenticated ? (
                 <Link
                   href="/profile"
-                  className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-border bg-background hover:border-primary/50 text-xs font-semibold text-foreground transition-colors"
+                  className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-[#123C32]/20 bg-[#123C32]/10 hover:bg-[#123C32]/20 text-xs font-semibold text-[#123C32] dark:border-white/15 dark:bg-white/10 dark:hover:bg-white/15 dark:text-[#F7F5EF] transition-colors"
                 >
-                  <span className="w-6 h-6 rounded-full bg-[#123C32] text-[#F7F5EF] flex items-center justify-center text-[11px] font-bold">
+                  <span className="w-6 h-6 rounded-full bg-[#123C32] dark:bg-primary text-[#F7F5EF] dark:text-[#123C32] flex items-center justify-center text-[11px] font-bold">
                     {(user.fullName || 'S').charAt(0).toUpperCase()}
                   </span>
                   <span className="hidden sm:inline max-w-[110px] truncate">
@@ -332,9 +329,9 @@ export function AppShell({
               ) : (
                 <Link
                   href="/login"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#123C32] hover:bg-[#17483D] text-[#F7F5EF] text-xs font-semibold transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#123C32] hover:bg-[#17483D] text-[#F7F5EF] dark:bg-primary dark:hover:bg-primary-hover dark:text-[#123C32] text-xs font-semibold transition-colors"
                 >
-                  <LogIn className="w-3.5 h-3.5 text-primary" />
+                  <LogIn className="w-3.5 h-3.5 text-primary dark:text-[#123C32]" />
                   <span>{dict.nav.signIn}</span>
                 </Link>
               )}

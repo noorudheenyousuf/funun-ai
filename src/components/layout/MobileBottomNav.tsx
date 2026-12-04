@@ -44,36 +44,45 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-surface/95 backdrop-blur-md border-t border-border shadow-[0_-4px_20px_rgba(18,60,50,0.06)] safe-area-bottom"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-40 shadow-[0_-4px_20px_rgba(18,60,50,0.06)]"
     >
-      <div className="grid grid-cols-5 h-16 max-w-lg mx-auto px-1">
-        {items.map((item) => {
-          const Icon = item.icon;
-          const active = item.match(pathname);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`relative flex flex-col items-center justify-center gap-1 rounded-xl transition-colors min-h-[48px] ${
-                active
-                  ? 'text-primary-strong font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {active && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-0 inset-x-4 h-0.5 rounded-full bg-primary"
-                />
-              )}
-              <Icon className={`w-5 h-5 ${active ? 'text-primary' : ''}`} />
-              <span className="text-[11px] leading-none truncate max-w-full px-1">
-                {item.label}
-              </span>
-            </Link>
-          );
-        })}
+      {/* Keep Bottom Navigation Bar in its current surface color */}
+      <div className="bg-surface/95 backdrop-blur-md border-t border-border">
+        <div className="grid grid-cols-5 h-16 max-w-lg mx-auto px-1">
+          {items.map((item) => {
+            const Icon = item.icon;
+            const active = item.match(pathname);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`relative flex flex-col items-center justify-center gap-1 rounded-xl transition-colors min-h-[48px] ${
+                  active
+                    ? 'text-primary-strong font-semibold'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 inset-x-4 h-0.5 rounded-full bg-primary"
+                  />
+                )}
+                <Icon className={`w-5 h-5 ${active ? 'text-primary' : ''}`} />
+                <span className="text-[11px] leading-none truncate max-w-full px-1">
+                  {item.label}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
       </div>
+
+      {/* Small theme-colored portion below the bottom navigation bar */}
+      <div
+        aria-hidden="true"
+        className="w-full min-h-[8px] bg-[#C49A52] dark:bg-[#123C32] safe-area-bottom"
+      />
     </nav>
   );
 }
