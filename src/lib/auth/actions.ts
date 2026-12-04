@@ -1,11 +1,40 @@
 'use server';
 
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { requireAdminUser, requireAuthenticatedUser } from '@/lib/auth/guards';
+
+/**
+ * Dynamically resolve the active site origin so OAuth & email callbacks
+ * work reliably on localhost, Vercel production, and preview deployments.
+ */
+async function getRequestOrigin(): Promise<string> {
+  try {
+    const hdrs = await headers();
+    const forwardedHost = hdrs.get('x-forwarded-host');
+    const host = forwardedHost || hdrs.get('host');
+    const proto =
+      hdrs.get('x-forwarded-proto') ||
+      (host && host.startsWith('localhost') ? 'http' : 'https');
+    if (host) {
+      return `${proto}://${host}`;
+    }
+  } catch {
+    // Fallback to env vars
+  }
+
+  if (process.env.NEXT_PUBLIC_SITE_URL) {
+    return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, '');
+  }
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL}`;
+  }
+  return 'http://localhost:3000';
+}
 
 /**
  * Method B1: Sign in using either Funun User ID (e.g., FN-10001) OR Email + Password.
@@ -93,7 +122,7 @@ export async function registerAccountAction(formData: FormData) {
     redirect('/register?error=invalid_registration_fields');
   }
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+  const siteUrl = await getRequestOrigin();
   const supabase = await createServerSupabaseClient();
 
   const { data, error } = await supabase.auth.signUp({
@@ -123,18 +152,26 @@ export async function registerAccountAction(formData: FormData) {
 /**
  * Method A: Continue with Google OAuth
  */
-export async function signInWithGoogleAction() {
+export async function signInWithGoogleAction(formData?: FormData) {
   if (!isSupabaseConfigured()) {
     redirect('/login?error=supabase_not_configured');
   }
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+  const rawNext = formData ? String(formData.get('next') || '').trim() : '';
+  const safeNext =
+    rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '';
+
+  const siteUrl = await getRequestOrigin();
+  const callbackUrl = safeNext
+    ? `${siteUrl}/auth/callback?next=${encodeURIComponent(safeNext)}`
+    : `${siteUrl}/auth/callback`;
+
   const supabase = await createServerSupabaseClient();
 
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
-      redirectTo: `${siteUrl}/auth/callback`,
+      redirectTo: callbackUrl,
       queryParams: {
         access_type: 'offline',
         prompt: 'consent',
@@ -162,7 +199,7 @@ export async function requestPasswordResetAction(formData: FormData) {
     redirect('/forgot-password?error=missing_email');
   }
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+  const siteUrl = await getRequestOrigin();
   const supabase = await createServerSupabaseClient();
 
   const { error } = await supabase.auth.resetPasswordForEmail(email, {

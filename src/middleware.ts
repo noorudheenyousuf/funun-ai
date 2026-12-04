@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 
 const USER_PROTECTED_PREFIXES = [
+  '/workspace',
   '/dashboard',
   '/research',
   '/library',
@@ -71,10 +72,10 @@ export async function middleware(request: NextRequest) {
 
     const hasAdminRole = roles?.some((r) => r.role === 'ADMIN') ?? false;
     if (!hasAdminRole) {
-      const userDashboardUrl = request.nextUrl.clone();
-      userDashboardUrl.pathname = '/dashboard';
-      userDashboardUrl.searchParams.set('error', 'unauthorized_admin_route');
-      return NextResponse.redirect(userDashboardUrl);
+      const userHomeUrl = request.nextUrl.clone();
+      userHomeUrl.pathname = '/';
+      userHomeUrl.searchParams.set('error', 'unauthorized_admin_route');
+      return NextResponse.redirect(userHomeUrl);
     }
   }
 

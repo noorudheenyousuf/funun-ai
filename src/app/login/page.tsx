@@ -32,7 +32,7 @@ const INFO_MESSAGES: Record<string, string> = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; message?: string }>;
+  searchParams: Promise<{ error?: string; message?: string; next?: string }>;
 }) {
   const params = await searchParams;
   const configured = isSupabaseConfigured();
@@ -95,14 +95,15 @@ export default async function LoginPage({
           )}
 
           {infoMsg && (
-            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-xs text-emerald-800 dark:text-emerald-300 flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="rounded-xl border border-primary/50 bg-primary-soft p-3.5 text-xs text-foreground flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 text-primary shrink-0 mt-0.5" />
               <span>{infoMsg}</span>
             </div>
           )}
 
           {/* Method A: Google OAuth Login */}
           <form action={signInWithGoogleAction}>
+            {params.next && <input type="hidden" name="next" value={params.next} />}
             <button
               type="submit"
               className="w-full flex items-center justify-center gap-2.5 rounded-xl border border-border bg-background hover:bg-muted px-4 py-2.5 text-sm font-semibold text-foreground transition-colors"
