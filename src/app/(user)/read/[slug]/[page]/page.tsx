@@ -169,6 +169,7 @@ export default async function BookReaderPage({
       sections={sections ?? []}
       prevPageNumber={prevPage?.page_number ?? null}
       nextPageNumber={nextPage?.page_number ?? null}
+      userId={ctx.user?.id ?? null}
       initialPrefs={
         ctx.profile?.reading_preferences || {
           fontFamily: 'amiri',
@@ -176,6 +177,8 @@ export default async function BookReaderPage({
           lineHeight: 2.1,
           showHarakat: true,
           readerTheme: 'parchment',
+          zoom: 100,
+          pageMode: 'scrollable',
         }
       }
     />

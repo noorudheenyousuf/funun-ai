@@ -21,6 +21,8 @@ const DEFAULT_PREFERENCES = {
   lineHeight: 2.1,
   showHarakat: true,
   readerTheme: 'parchment' as const,
+  zoom: 100,
+  pageMode: 'scrollable' as const,
 };
 
 /**

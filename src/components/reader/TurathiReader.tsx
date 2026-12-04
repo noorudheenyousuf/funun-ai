@@ -21,8 +21,6 @@ import {
   PenTool,
   ZoomIn,
   ZoomOut,
-  Plus,
-  Minus,
   Info,
   User,
   SlidersHorizontal,
@@ -142,12 +140,15 @@ interface TurathiReaderProps {
   sections: ReaderSection[];
   prevPageNumber: number | null;
   nextPageNumber: number | null;
+  userId: string | null;
   initialPrefs: {
     fontFamily: 'amiri' | 'scheherazade' | 'naskh';
     fontSize: number;
     lineHeight: number;
     showHarakat: boolean;
     readerTheme: 'light' | 'parchment' | 'dark';
+    zoom?: number;
+    pageMode?: 'single' | 'scrollable';
   };
 }
 
@@ -159,6 +160,7 @@ export function TurathiReader({
   sections,
   prevPageNumber,
   nextPageNumber,
+  userId,
   initialPrefs,
 }: TurathiReaderProps) {
   const router = useRouter();
@@ -166,14 +168,17 @@ export function TurathiReader({
 
   // Core Reader State
   const [readerMode, setReaderMode] = useState<ReaderMode>('read');
-  const [pageMode, setPageMode] = useState<PageDisplayMode>('single');
+  const [pageMode, setPageMode] = useState<PageDisplayMode>(
+    initialPrefs.pageMode ?? 'scrollable'
+  );
   const [layerFilter, setLayerFilter] = useState<string>('all');
   const [showHarakat, setShowHarakat] = useState(initialPrefs.showHarakat);
   const [fontFamily, setFontFamily] = useState(initialPrefs.fontFamily);
-  const [fontSize, setFontSize] = useState(initialPrefs.fontSize);
+  const baseFontSize = initialPrefs.fontSize || 22;
   const [lineHeight] = useState(initialPrefs.lineHeight);
   const [readerTheme] = useState(initialPrefs.readerTheme);
-  const [zoom, setZoom] = useState(100);
+  const [zoom, setZoom] = useState(initialPrefs.zoom ?? 100);
+  const prefsHydratedRef = useRef(false);
 
   // Drawers & Modals
   const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
@@ -219,6 +224,65 @@ export function TurathiReader({
   const volDisplay = page.volume_label || String(page.volume_number);
   const pageDisplay = page.printed_page_number ?? page.page_number;
   const highlightsKey = `funun_highlights_v1_${book.slug}_${page.page_number}`;
+  const prefsStorageKey = `funun_reader_prefs_v1_${userId ?? 'guest'}`;
+
+  // Hydrate guest/local preferences on mount
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(prefsStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<{
+          zoom: number;
+          fontFamily: 'amiri' | 'scheherazade' | 'naskh';
+          showHarakat: boolean;
+          pageMode: PageDisplayMode;
+        }>;
+        if (!userId) {
+          if (typeof parsed.zoom === 'number') setZoom(parsed.zoom);
+          if (
+            parsed.fontFamily === 'amiri' ||
+            parsed.fontFamily === 'scheherazade' ||
+            parsed.fontFamily === 'naskh'
+          ) {
+            setFontFamily(parsed.fontFamily);
+          }
+          if (typeof parsed.showHarakat === 'boolean') {
+            setShowHarakat(parsed.showHarakat);
+          }
+          if (parsed.pageMode === 'single' || parsed.pageMode === 'scrollable') {
+            setPageMode(parsed.pageMode);
+          }
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    } finally {
+      prefsHydratedRef.current = true;
+    }
+  }, [prefsStorageKey, userId]);
+
+  // Auto-save reader settings for this user (localStorage + Supabase profile)
+  useEffect(() => {
+    if (!prefsHydratedRef.current) return;
+
+    const payload = { zoom, fontFamily, showHarakat, pageMode };
+    try {
+      localStorage.setItem(prefsStorageKey, JSON.stringify(payload));
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (!userId) return;
+    const timer = window.setTimeout(() => {
+      void fetch('/api/v1/auth/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }).catch(() => {});
+    }, 400);
+
+    return () => window.clearTimeout(timer);
+  }, [zoom, fontFamily, showHarakat, pageMode, prefsStorageKey, userId]);
 
   // Sync loadedPages when route page changes
   useEffect(() => {
@@ -497,7 +561,7 @@ export function TurathiReader({
   const pagesToRender =
     pageMode === 'scrollable' ? loadedPages : [{ page, blocks }];
 
-  const scaledFontPx = Math.round((fontSize * zoom) / 100);
+  const scaledFontPx = Math.round((baseFontSize * zoom) / 100);
 
   return (
     <div className="w-full pb-24">
@@ -702,9 +766,6 @@ export function TurathiReader({
                     item.layer.isHashiyah &&
                     (activeLayerFilter === 'all' || activeLayerFilter === item.layer.key)
                 );
-                const distinctHashiyahKeys = Array.from(
-                  new Set(hashiyahItems.map((h) => h.layer.key))
-                );
                 const entryPageNum =
                   entry.page.printed_page_number ?? entry.page.page_number;
 
@@ -713,7 +774,7 @@ export function TurathiReader({
                     key={entry.page.id}
                     className={
                       pageIdx > 0
-                        ? 'mt-8 pt-8 border-t-2 border-[#C49A3A]/35'
+                        ? 'mt-8 pt-8 border-t-2 border-[#C49A3A]/50'
                         : ''
                     }
                   >
@@ -819,28 +880,23 @@ export function TurathiReader({
                           </section>
                         )}
 
-                        {/* LAYERS 2 & 3: Commentary / Hashiyahs — SAME FONT SIZE & LINE HEIGHT */}
+                        {/* LAYERS 2 & 3: Commentary / Hashiyahs — Free-flowing with clear dividers */}
                         {hashiyahItems.length > 0 && (
                           <section
                             className={
                               matnItems.length > 0
-                                ? 'border-t-2 border-[#C49A3A]/40 pt-4 mt-3'
+                                ? 'border-t-2 border-[#C49A3A]/45 pt-5 mt-5'
                                 : ''
                             }
                           >
-                            <div
-                              className={`grid gap-3 sm:gap-4 ${
-                                distinctHashiyahKeys.length > 1
-                                  ? 'grid-cols-1 md:grid-cols-2'
-                                  : 'grid-cols-1'
-                              }`}
-                            >
-                              {hashiyahItems.map(({ block, layer, itemKey }) => {
+                            <div className="space-y-4">
+                              {hashiyahItems.map(({ block, layer, itemKey }, hIdx) => {
                                 const hl = highlights[itemKey];
                                 const isFirstHashiyah = layer.key === 's0';
-                                const frameStyle = isFirstHashiyah
-                                  ? 'bg-black/[0.025] dark:bg-white/[0.03] border-[#C49A3A]/40'
-                                  : 'bg-black/[0.045] dark:bg-white/[0.05] border-current/20';
+                                const prevLayerKey =
+                                  hIdx > 0 ? hashiyahItems[hIdx - 1].layer.key : null;
+                                const isNewLayerGroup =
+                                  prevLayerKey !== null && prevLayerKey !== layer.key;
 
                                 return (
                                   <div
@@ -848,20 +904,22 @@ export function TurathiReader({
                                     onClick={() => {
                                       if (readerMode === 'annotate') toggleBlockHighlight(itemKey);
                                     }}
-                                    className={`group relative rounded-xl border p-3.5 sm:p-4 transition-colors ${frameStyle} ${
-                                      hl ? HIGHLIGHT_STYLES[hl] : ''
-                                    } ${
+                                    className={`group relative rounded-xl px-2 py-1.5 transition-colors ${
+                                      isNewLayerGroup
+                                        ? 'border-t border-[#C49A3A]/35 pt-5 mt-5'
+                                        : ''
+                                    } ${hl ? HIGHLIGHT_STYLES[hl] : ''} ${
                                       readerMode === 'annotate'
                                         ? 'cursor-pointer hover:ring-1 hover:ring-primary/60'
                                         : ''
                                     }`}
                                   >
-                                    <div className="flex items-center justify-between gap-2 border-b border-current/15 pb-2 mb-2.5">
+                                    <div className="flex items-center justify-between gap-2 border-b border-[#C49A3A]/20 pb-1.5 mb-2.5">
                                       <span
                                         className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-xs font-arabic font-bold ${
                                           isFirstHashiyah
-                                            ? 'bg-[#C49A3A]/20 text-primary-strong'
-                                            : 'bg-muted text-foreground'
+                                            ? 'bg-[#C49A3A]/15 text-primary-strong'
+                                            : 'bg-[#C49A3A]/10 text-foreground'
                                         }`}
                                       >
                                         <span>{isFirstHashiyah ? '٢' : '٣'}</span>
@@ -1075,7 +1133,7 @@ export function TurathiReader({
                 <div className="flex items-center justify-between gap-2 rounded-xl gold-glass-item px-3 py-2">
                   <button
                     type="button"
-                    onClick={() => setZoom((z) => Math.max(80, z - 10))}
+                    onClick={() => setZoom((z) => Math.max(70, z - 10))}
                     aria-label="Zoom Out"
                     className="p-1.5 rounded-lg hover:bg-[#C49A3A]/20"
                   >
@@ -1093,33 +1151,7 @@ export function TurathiReader({
                 </div>
               </div>
 
-              {/* 3. Font Size + / - */}
-              <div className="space-y-1.5">
-                <span className="text-xs font-semibold opacity-80">
-                  {dict.reader.fontSize}
-                </span>
-                <div className="flex items-center justify-between gap-2 rounded-xl gold-glass-item px-3 py-2">
-                  <button
-                    type="button"
-                    onClick={() => setFontSize((s) => Math.max(16, s - 2))}
-                    aria-label="Decrease Font Size"
-                    className="p-1.5 rounded-lg hover:bg-[#C49A3A]/20"
-                  >
-                    <Minus className="w-4 h-4 text-primary-strong" />
-                  </button>
-                  <span className="font-mono text-xs font-bold">{fontSize}px</span>
-                  <button
-                    type="button"
-                    onClick={() => setFontSize((s) => Math.min(38, s + 2))}
-                    aria-label="Increase Font Size"
-                    className="p-1.5 rounded-lg hover:bg-[#C49A3A]/20"
-                  >
-                    <Plus className="w-4 h-4 text-primary-strong" />
-                  </button>
-                </div>
-              </div>
-
-              {/* 4. Font Text Selector */}
+              {/* 3. Font Text Selector */}
               <div className="space-y-1.5">
                 <span className="text-xs font-semibold opacity-80">
                   {dict.reader.fontFamily}

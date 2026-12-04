@@ -17,6 +17,8 @@ export interface ReadingPreferences {
   lineHeight: number;
   showHarakat: boolean;
   readerTheme: 'light' | 'parchment' | 'dark';
+  zoom?: number;
+  pageMode?: 'single' | 'scrollable';
 }
 
 // 1. profiles
