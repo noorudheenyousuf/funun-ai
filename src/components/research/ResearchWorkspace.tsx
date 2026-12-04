@@ -69,7 +69,7 @@ export function ResearchWorkspace({ conversations }: ResearchWorkspaceProps) {
                 onClick={() => setProvider(m.key)}
                 className={`px-3 py-1.5 rounded-lg transition-colors ${
                   provider === m.key
-                    ? 'bg-[#123C32] text-[#F7F5EF]'
+                    ? 'bg-primary text-primary-foreground'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -135,7 +135,7 @@ export function ResearchWorkspace({ conversations }: ResearchWorkspaceProps) {
 
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#123C32] hover:bg-[#17483D] text-[#F7F5EF] text-xs font-semibold transition-colors"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
                 >
                   <Send className="w-3.5 h-3.5 text-primary" />
                   <span>{dict.researchPage.send}</span>

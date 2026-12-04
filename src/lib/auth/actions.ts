@@ -73,7 +73,7 @@ export async function signInWithIdentifierAction(formData: FormData) {
 
   const isAdmin = roles?.some((r) => r.role === 'ADMIN') ?? false;
   revalidatePath('/', 'layout');
-  redirect(isAdmin ? '/admin' : '/dashboard');
+  redirect(isAdmin ? '/admin' : '/');
 }
 
 /**
@@ -114,7 +114,7 @@ export async function registerAccountAction(formData: FormData) {
 
   if (data.session) {
     revalidatePath('/', 'layout');
-    redirect('/dashboard');
+    redirect('/');
   }
 
   redirect('/login?message=verification_email_sent');
@@ -234,12 +234,16 @@ export async function updateReadingPreferencesAction(formData: FormData) {
     })
     .eq('id', ctx.user.id);
 
+  const redirectTarget = String(formData.get('redirectTo') || '/profile');
+  const safeTarget = redirectTarget === '/settings' ? '/settings' : '/profile';
+
   if (error) {
-    redirect(`/settings?error=${encodeURIComponent(error.message)}`);
+    redirect(`${safeTarget}?error=${encodeURIComponent(error.message)}`);
   }
 
   revalidatePath('/settings');
-  redirect('/settings?message=preferences_saved');
+  revalidatePath('/profile');
+  redirect(`${safeTarget}?message=preferences_saved`);
 }
 
 /**

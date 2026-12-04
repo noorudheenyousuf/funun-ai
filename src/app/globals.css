@@ -4,41 +4,39 @@
 
 @layer base {
   :root {
-    /* Funun AI Light Theme — Warm Ivory & White Dominant with Antique Gold & Deep Emerald */
-    --background: #F7F5EF;
-    --foreground: #123C32;
+    /* Funun AI Refined Light Theme — Pure White, Warm Ivory & Primary Gold */
+    --background: #F7F6F2;
+    --foreground: #252525;
     --surface: #FFFFFF;
-    --surface-elevated: #FBF9F4;
-    --border: #E5DFD2;
-    --primary: #C49A52;
-    --primary-strong: #9A7432;
-    --primary-hover: #AD8440;
+    --surface-elevated: #F7F6F2;
+    --border: #E6E4DE;
+    --primary: #C5A15D;
+    --primary-strong: #9E7C3B;
+    --primary-hover: #B38E49;
+    --primary-soft: #F2E8D3;
     --primary-foreground: #FFFFFF;
-    --emerald: #123C32;
-    --charcoal-green: #26332F;
-    --muted: #EFECE3;
-    --muted-foreground: #52615C;
-    --hero-bg: #C49A52;
-    --hero-fg: #123C32;
+    --muted: #F1F1EF;
+    --muted-foreground: #737373;
+    --hero-bg: #FFFFFF;
+    --hero-fg: #252525;
   }
 
   .dark {
-    /* Funun AI Dark Theme — Deep Emerald-Charcoal with Luminous Antique Gold Accents */
-    --background: #0E1714;
-    --foreground: #F4F1EA;
-    --surface: #14211C;
-    --surface-elevated: #1A2B24;
-    --border: #253831;
-    --primary: #D4AF6A;
-    --primary-strong: #E0C07F;
-    --primary-hover: #C49A52;
-    --primary-foreground: #0E1714;
-    --emerald: #1A4D40;
-    --charcoal-green: #D8E2DD;
-    --muted: #1B2A24;
-    --muted-foreground: #9FB0A9;
-    --hero-bg: #123C32;
-    --hero-fg: #F7F5EF;
+    /* Funun AI Refined Dark Theme — Pure Charcoal & Secondary Gold */
+    --background: #171717;
+    --foreground: #F5F5F5;
+    --surface: #222222;
+    --surface-elevated: #292929;
+    --border: #383838;
+    --primary: #D6B875;
+    --primary-strong: #E2C98E;
+    --primary-hover: #C5A15D;
+    --primary-soft: #2E281C;
+    --primary-foreground: #171717;
+    --muted: #292929;
+    --muted-foreground: #A3A3A3;
+    --hero-bg: #171717;
+    --hero-fg: #F5F5F5;
   }
 
   html {
@@ -52,21 +50,11 @@
     -webkit-font-smoothing: antialiased;
     overscroll-behavior-y: none;
   }
-}
 
-.bg-hero-gold {
-  background: linear-gradient(155deg, #D5B16D 0%, #C49A52 52%, #B58B43 100%);
-  color: #123C32;
-}
-
-.dark .bg-hero-gold {
-  background: linear-gradient(155deg, #163E34 0%, #12322A 58%, #0E2620 100%);
-  color: #F7F5EF;
-}
-
-.bg-hero {
-  background-color: var(--hero-bg);
-  color: var(--hero-fg);
+  *:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
 }
 
 /* Classical Turathi Arabic Typography Utilities */
@@ -80,17 +68,17 @@
 
 .reader-theme-light {
   background-color: #FFFFFF;
-  color: #1A2622;
+  color: #252525;
 }
 
 .reader-theme-parchment {
-  background-color: #F7F5EF;
-  color: #202C28;
+  background-color: #F7F6F2;
+  color: #252525;
 }
 
 .reader-theme-dark {
-  background-color: #111C18;
-  color: #ECE7DC;
+  background-color: #1D1D1D;
+  color: #F5F5F5;
 }
 
 .safe-area-bottom {

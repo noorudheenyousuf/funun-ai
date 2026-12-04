@@ -173,7 +173,7 @@ export default async function UserSettingsPage({
 
           <button
             type="submit"
-            className="px-5 py-2.5 rounded-xl bg-[#123C32] hover:bg-[#17483D] text-[#F7F5EF] text-xs font-semibold transition-colors"
+            className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
           >
             {dict.settingsPage.saveReading}
           </button>

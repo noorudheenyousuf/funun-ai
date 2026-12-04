@@ -1,0 +1,586 @@
+'use client';
+
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import {
+  Sparkles,
+  Search,
+  SlidersHorizontal,
+  BookOpen,
+  Loader2,
+  ArrowUpRight,
+  ArrowUp,
+  ShieldCheck,
+  Layers,
+  MessageSquare,
+} from 'lucide-react';
+import { useUI } from '@/components/layout/UIProvider';
+import type { AIProviderKey, ConversationRecord } from '@/types/database';
+
+type MainSearchMode = 'ai' | 'text';
+type TextSearchScope = 'content' | 'titles' | 'authors';
+
+interface TextSearchHit {
+  text_block_id: string;
+  book_slug: string;
+  book_title_ar: string;
+  author_name_ar: string | null;
+  edition_name_ar: string;
+  volume_number: number;
+  volume_label: string | null;
+  page_number: number;
+  printed_page_number: number | null;
+  section_title_ar: string | null;
+  original_text: string;
+  readerUrl: string;
+}
+
+interface CatalogHit {
+  kind: 'book' | 'author';
+  id: string;
+  slug: string;
+  name_ar: string;
+  name_en: string;
+}
+
+function highlightMatch(text: string, term: string): React.ReactNode {
+  const clean = term.trim();
+  if (clean.length < 2) return text;
+  const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
+  if (parts.length <= 1) return text;
+  return parts.map((part, i) =>
+    part.toLowerCase() === clean.toLowerCase() ? (
+      <mark key={i} className="bg-primary-soft text-foreground rounded px-0.5">
+        {part}
+      </mark>
+    ) : (
+      <React.Fragment key={i}>{part}</React.Fragment>
+    )
+  );
+}
+
+interface UnifiedSearchLandingProps {
+  defaultMode?: MainSearchMode;
+  conversations?: ConversationRecord[];
+}
+
+function UnifiedSearchInner({
+  defaultMode = 'ai',
+  conversations = [],
+}: UnifiedSearchLandingProps) {
+  const searchParams = useSearchParams();
+  const { dict, locale } = useUI();
+
+  const urlQuery = searchParams.get('q') || '';
+  const urlMode = searchParams.get('mode');
+  const initialMode: MainSearchMode =
+    urlMode === 'text' ? 'text' : urlMode === 'ai' ? 'ai' : urlQuery ? 'text' : defaultMode;
+
+  const [mode, setMode] = useState<MainSearchMode>(initialMode);
+
+  // AI Search state
+  const [aiQuery, setAiQuery] = useState(initialMode === 'ai' ? urlQuery : '');
+  const [provider, setProvider] = useState<AIProviderKey>('gemini');
+  const [aiScope, setAiScope] = useState<'all' | 'category' | 'books'>('all');
+  const [aiSubmitted, setAiSubmitted] = useState(false);
+
+  // Text Search state
+  const [textQuery, setTextQuery] = useState(initialMode === 'text' ? urlQuery : '');
+  const [textScope, setTextScope] = useState<TextSearchScope>('content');
+  const [matchMode, setMatchMode] = useState<'keyword' | 'phrase'>('keyword');
+  const [madhhab, setMadhhab] = useState('all');
+  const [matchHarakat, setMatchHarakat] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [textHits, setTextHits] = useState<TextSearchHit[]>([]);
+  const [catalogHits, setCatalogHits] = useState<CatalogHit[]>([]);
+
+  const executeTextSearch = useCallback(
+    async (rawQuery: string) => {
+      const trimmed = rawQuery.trim();
+      if (trimmed.length < 2) {
+        setError(dict.searchPage.minCharsError);
+        return;
+      }
+
+      setLoading(true);
+      setError(null);
+      setHasSearched(true);
+
+      try {
+        if (textScope === 'titles' || textScope === 'authors') {
+          const res = await fetch(`/api/v1/catalog?q=${encodeURIComponent(trimmed)}`);
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Catalog search failed.');
+          const filtered = (data.results || []).filter((item: CatalogHit) =>
+            textScope === 'titles' ? item.kind === 'book' : item.kind === 'author'
+          );
+          setCatalogHits(filtered);
+          setTextHits([]);
+        } else {
+          const res = await fetch('/api/v1/search', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              query: trimmed,
+              mode: matchMode,
+              matchDiacritics: matchHarakat,
+              madhhabs: madhhab === 'all' ? undefined : [madhhab],
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Search failed.');
+          setTextHits(data.results || []);
+          setCatalogHits([]);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Search request failed.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [dict.searchPage.minCharsError, madhhab, matchHarakat, matchMode, textScope]
+  );
+
+  useEffect(() => {
+    if (urlQuery.trim().length >= 2 && initialMode === 'text') {
+      setMode('text');
+      setTextQuery(urlQuery);
+      void executeTextSearch(urlQuery);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlQuery]);
+
+  const handleAiSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!aiQuery.trim()) return;
+    setAiSubmitted(true);
+  };
+
+  return (
+    <div className="max-w-3xl mx-auto py-4 sm:py-10 space-y-8">
+      {/* Minimal Scholarly Heading */}
+      <div className="text-center space-y-2.5">
+        <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+          {locale === 'ar' ? 'استكشف المعرفة الإسلامية' : 'Explore Islamic Knowledge'}
+        </h1>
+        <p className="text-sm sm:text-base text-muted-foreground max-w-xl mx-auto">
+          {locale === 'ar'
+            ? 'اكتشف التراث الإسلامي الكلاسيكي عبر البحث الذكي والبحث النصي الدقيق.'
+            : 'Discover classical Islamic knowledge through intelligent search.'}
+        </p>
+      </div>
+
+      {/* Segmented Mode Switch: AI SEARCH vs TEXT SEARCH */}
+      <div className="flex justify-center">
+        <div
+          role="tablist"
+          aria-label="Search Modes"
+          className="inline-grid grid-cols-2 rounded-2xl border border-border bg-surface p-1.5 shadow-xs w-full max-w-sm"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'ai'}
+            onClick={() => setMode('ai')}
+            className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+              mode === 'ai'
+                ? 'bg-primary text-primary-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>{dict.searchBox.aiMode}</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'text'}
+            onClick={() => setMode('text')}
+            className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+              mode === 'text'
+                ? 'bg-primary text-primary-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Search className="w-4 h-4" />
+            <span>{dict.searchBox.textMode}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* MODE A: AI SEARCH */}
+      {mode === 'ai' && (
+        <div className="space-y-6">
+          <form
+            onSubmit={handleAiSubmit}
+            className="rounded-2xl border border-border bg-surface p-4 sm:p-5 space-y-4 focus-within:border-primary transition-colors"
+          >
+            <textarea
+              rows={3}
+              value={aiQuery}
+              onChange={(e) => {
+                setAiQuery(e.target.value);
+                setAiSubmitted(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  if (aiQuery.trim()) setAiSubmitted(true);
+                }
+              }}
+              placeholder={
+                locale === 'ar'
+                  ? 'اطرح سؤالك العلمي بالعربية أو المالايالامية أو الإنجليزية...'
+                  : 'Ask a scholarly question in Arabic, Malayalam, or English...'
+              }
+              className="w-full resize-none bg-transparent text-sm sm:text-base text-foreground placeholder:text-muted-foreground focus:outline-none leading-relaxed font-arabic"
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <select
+                  aria-label={dict.researchPage.modelLabel}
+                  value={provider}
+                  onChange={(e) => setProvider(e.target.value as AIProviderKey)}
+                  className="rounded-xl border border-border bg-background px-3 py-1.5 font-semibold text-foreground focus:border-primary focus:outline-none"
+                >
+                  <option value="gemini">Gemini</option>
+                  <option value="openai">ChatGPT</option>
+                  <option value="anthropic">Claude</option>
+                </select>
+
+                <div className="inline-flex items-center gap-1 rounded-xl border border-border bg-background px-2.5 py-1.5 text-muted-foreground">
+                  <Layers className="w-3.5 h-3.5 text-primary" />
+                  <select
+                    aria-label={dict.researchPage.scopeLabel}
+                    value={aiScope}
+                    onChange={(e) => setAiScope(e.target.value as 'all' | 'category' | 'books')}
+                    className="bg-transparent font-medium text-foreground focus:outline-none"
+                  >
+                    <option value="all">{dict.researchPage.scopeAll}</option>
+                    <option value="category">{dict.researchPage.scopeCategory}</option>
+                    <option value="books">{dict.researchPage.scopeBooks}</option>
+                  </select>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={!aiQuery.trim()}
+                aria-label={dict.searchBox.submitAi}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors disabled:opacity-50"
+              >
+                <span>{dict.researchPage.send}</span>
+                <ArrowUp className="w-4 h-4" />
+              </button>
+            </div>
+          </form>
+
+          {/* Verified Citation Contract Notice */}
+          <div
+            className={`rounded-2xl border p-5 space-y-2.5 transition-colors ${
+              aiSubmitted
+                ? 'border-primary bg-primary-soft/60'
+                : 'border-border bg-surface'
+            }`}
+          >
+            <div className="flex items-center gap-2 text-primary-strong font-bold text-sm">
+              <ShieldCheck className="w-4 h-4 text-primary" />
+              <span>{dict.researchPage.ragNoticeTitle}</span>
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              {dict.researchPage.ragNoticeBody}
+            </p>
+            {aiQuery.trim() && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('text');
+                    setTextQuery(aiQuery);
+                    void executeTextSearch(aiQuery);
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary-strong hover:underline"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  <span>{dict.researchPage.tryTextSearch}</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Saved AI Research Sessions (real DB records) */}
+          {conversations.length > 0 && (
+            <div className="space-y-3">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                <MessageSquare className="w-3.5 h-3.5 text-primary" />
+                <span>{dict.researchPage.recentSessions}</span>
+              </h2>
+              <div className="space-y-2">
+                {conversations.map((conv) => (
+                  <div
+                    key={conv.id}
+                    className="rounded-xl border border-border bg-surface p-3.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground truncate">{conv.title}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {conv.selected_provider} • {conv.selected_model}
+                      </p>
+                    </div>
+                    <span className="text-[11px] text-muted-foreground shrink-0">
+                      {new Date(conv.updated_at).toLocaleDateString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* MODE B: TEXT SEARCH */}
+      {mode === 'text' && (
+        <div className="space-y-5">
+          {/* Search Input Bar */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void executeTextSearch(textQuery);
+            }}
+            className="flex items-center gap-2 rounded-2xl border border-border bg-surface ps-4 pe-2 py-2 focus-within:border-primary transition-colors"
+          >
+            <input
+              type="text"
+              value={textQuery}
+              onChange={(e) => setTextQuery(e.target.value)}
+              placeholder={dict.searchPage.placeholder}
+              className="flex-1 bg-transparent text-sm sm:text-base text-foreground placeholder:text-muted-foreground focus:outline-none font-arabic"
+            />
+            <button
+              type="button"
+              onClick={() => setShowFilters((v) => !v)}
+              aria-label={dict.searchPage.toggleFilters}
+              className={`p-2 rounded-xl transition-colors ${
+                showFilters
+                  ? 'bg-primary-soft text-primary-strong'
+                  : 'text-muted-foreground hover:bg-muted'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+            </button>
+            <button
+              type="submit"
+              disabled={loading}
+              aria-label={dict.searchBox.submitText}
+              className="w-10 h-10 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground flex items-center justify-center shrink-0 transition-colors disabled:opacity-60"
+            >
+              {loading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Search className="w-4 h-4" />
+              )}
+            </button>
+          </form>
+
+          {/* Scope Pills */}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {(
+              [
+                { id: 'content', label: dict.searchPage.scopeContent },
+                { id: 'titles', label: dict.searchPage.scopeTitles },
+                { id: 'authors', label: dict.searchPage.scopeAuthors },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTextScope(item.id)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                  textScope === item.id
+                    ? 'border-primary bg-primary-soft text-primary-strong'
+                    : 'border-border bg-surface text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Collapsible Filter Panel */}
+          {showFilters && (
+            <div className="rounded-2xl border border-border bg-surface p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block font-semibold text-muted-foreground mb-1">
+                  {dict.searchPage.matchMode}
+                </label>
+                <select
+                  value={matchMode}
+                  onChange={(e) => setMatchMode(e.target.value as 'keyword' | 'phrase')}
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                >
+                  <option value="keyword">{dict.searchPage.modeKeyword}</option>
+                  <option value="phrase">{dict.searchPage.modePhrase}</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-muted-foreground mb-1">
+                  {dict.searchPage.madhhab}
+                </label>
+                <select
+                  value={madhhab}
+                  onChange={(e) => setMadhhab(e.target.value)}
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                >
+                  <option value="all">{dict.searchPage.allMadhhabs}</option>
+                  <option value="Shafii">Shafi&apos;i (الشافعي)</option>
+                  <option value="Hanafi">Hanafi (الحنفي)</option>
+                  <option value="Maliki">Maliki (المالكي)</option>
+                  <option value="Hanbali">Hanbali (الحنبلي)</option>
+                </select>
+              </div>
+              <label className="sm:col-span-2 flex items-center gap-2 pt-1 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={matchHarakat}
+                  onChange={(e) => setMatchHarakat(e.target.checked)}
+                  className="rounded border-border accent-[#C5A15D]"
+                />
+                <span className="text-foreground font-medium">{dict.searchPage.matchHarakat}</span>
+              </label>
+            </div>
+          )}
+
+          {error && (
+            <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3.5 text-xs text-red-700 dark:text-red-300">
+              {error}
+            </div>
+          )}
+
+          {/* Results */}
+          {hasSearched && !loading && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>
+                  {dict.searchPage.foundResults.replace(
+                    '{count}',
+                    String(textHits.length + catalogHits.length)
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHasSearched(false);
+                    setTextHits([]);
+                    setCatalogHits([]);
+                  }}
+                  className="text-primary-strong font-semibold hover:underline"
+                >
+                  {dict.searchPage.clearResults}
+                </button>
+              </div>
+
+              {textHits.length === 0 && catalogHits.length === 0 && !error && (
+                <div className="rounded-2xl border border-border bg-surface p-8 text-center space-y-2">
+                  <BookOpen className="w-7 h-7 text-primary mx-auto" />
+                  <p className="text-sm font-bold text-foreground">
+                    {dict.searchPage.noResultsTitle}
+                  </p>
+                  <p className="text-xs text-muted-foreground">{dict.searchPage.noResultsDesc}</p>
+                </div>
+              )}
+
+              {catalogHits.map((hit) => (
+                <div
+                  key={`${hit.kind}-${hit.id}`}
+                  className="rounded-2xl border border-border bg-surface p-4 flex items-center justify-between gap-4"
+                >
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-primary-strong">
+                      {hit.kind}
+                    </span>
+                    <h3
+                      dir="rtl"
+                      lang="ar"
+                      className="font-classical text-lg font-bold text-foreground"
+                    >
+                      {hit.name_ar}
+                    </h3>
+                  </div>
+                  {hit.kind === 'book' && hit.slug && (
+                    <Link
+                      href={`/read/${hit.slug}/1`}
+                      className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
+                    >
+                      <span>{dict.searchPage.read}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
+                </div>
+              ))}
+
+              {textHits.map((hit) => (
+                <div
+                  key={hit.text_block_id}
+                  className="rounded-2xl border border-border bg-surface p-5 space-y-3 hover:border-primary/60 transition-colors"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-border pb-2.5">
+                    <div dir="rtl" lang="ar" className="font-arabic font-bold text-primary-strong">
+                      {hit.book_title_ar}
+                      {hit.author_name_ar ? ` — ${hit.author_name_ar}` : ''}
+                    </div>
+                    <span className="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-muted text-foreground">
+                      ج {hit.volume_label || hit.volume_number} / ص{' '}
+                      {hit.printed_page_number ?? hit.page_number}
+                    </span>
+                  </div>
+
+                  <blockquote
+                    dir="rtl"
+                    lang="ar"
+                    className="arabic-classical text-lg text-foreground leading-loose"
+                  >
+                    {highlightMatch(hit.original_text, textQuery)}
+                  </blockquote>
+
+                  <div className="flex items-center justify-between pt-1 text-xs">
+                    <span className="text-muted-foreground font-arabic">
+                      {hit.section_title_ar || hit.edition_name_ar}
+                    </span>
+                    <Link
+                      href={hit.readerUrl}
+                      className="inline-flex items-center gap-1 font-semibold text-primary-strong hover:underline"
+                    >
+                      <span>{dict.searchPage.openExactPage}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function UnifiedSearchLanding(props: UnifiedSearchLandingProps) {
+  return (
+    <Suspense
+      fallback={
+        <div className="py-16 flex justify-center">
+          <Loader2 className="w-6 h-6 animate-spin text-primary" />
+        </div>
+      }
+    >
+      <UnifiedSearchInner {...props} />
+    </Suspense>
+  );
+}

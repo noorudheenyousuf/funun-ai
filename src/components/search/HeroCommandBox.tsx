@@ -71,7 +71,7 @@ export function HeroCommandBox() {
       {/* Main Floating White Command Card */}
       <form
         onSubmit={handleSubmit}
-        className="rounded-2xl bg-surface text-foreground shadow-xl border border-[#123C32]/10 dark:border-primary/25 p-3.5 sm:p-4 space-y-3"
+        className="rounded-2xl bg-surface text-foreground shadow-sm border border-border p-3.5 sm:p-4 space-y-3"
       >
         {/* Top Mode Tabs: AI Search vs Exact Text Search */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-border">
@@ -90,7 +90,7 @@ export function HeroCommandBox() {
               }}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
                 mode === 'ai'
-                  ? 'bg-[#123C32] text-[#F7F5EF] shadow-xs'
+                  ? 'bg-primary text-primary-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -104,7 +104,7 @@ export function HeroCommandBox() {
               onClick={() => setMode('text')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
                 mode === 'text'
-                  ? 'bg-[#123C32] text-[#F7F5EF] shadow-xs'
+                  ? 'bg-primary text-primary-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -165,7 +165,7 @@ export function HeroCommandBox() {
             <button
               type="submit"
               aria-label={mode === 'ai' ? dict.searchBox.submitAi : dict.searchBox.submitText}
-              className="w-10 h-10 rounded-xl bg-[#123C32] hover:bg-[#17483D] text-[#F7F5EF] flex items-center justify-center shadow-sm transition-colors shrink-0"
+              className="w-10 h-10 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground flex items-center justify-center shadow-sm transition-colors shrink-0"
             >
               {mode === 'ai' ? (
                 <ArrowUp className="w-4 h-4 text-primary" />
@@ -227,7 +227,7 @@ export function HeroCommandBox() {
                 setQuery(chip.prompt);
               }
             }}
-            className="rounded-full bg-surface/90 dark:bg-surface/95 hover:bg-surface text-[#123C32] dark:text-foreground border border-[#123C32]/15 dark:border-primary/30 px-3.5 py-1.5 text-xs font-semibold shadow-xs transition-all"
+            className="rounded-full bg-surface hover:bg-primary-soft text-foreground border border-border px-3.5 py-1.5 text-xs font-semibold shadow-xs transition-all"
           >
             {chip.label}
           </button>

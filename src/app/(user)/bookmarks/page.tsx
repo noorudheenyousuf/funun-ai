@@ -63,7 +63,7 @@ export default async function UserBookmarksPage() {
           <div className="pt-1">
             <Link
               href="/library"
-              className="inline-flex items-center px-4 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] text-xs font-semibold"
+              className="inline-flex items-center px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
             >
               {dict.bookmarksPage.exploreLibrary}
             </Link>
