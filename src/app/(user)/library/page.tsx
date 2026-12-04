@@ -10,7 +10,7 @@ import type { AuthorRecord, BookRecord, CategoryRecord } from '@/types/database'
 export default async function UserBooksLibraryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string }>;
+  searchParams: Promise<{ category?: string; view?: string }>;
 }) {
   const params = await searchParams;
   let books: LibraryBookWithMeta[] = [];
@@ -91,6 +91,7 @@ export default async function UserBooksLibraryPage({
       authors={authors}
       categories={categories}
       initialCategorySlug={params.category || ''}
+      initialView={params.view || ''}
     />
   );
 }

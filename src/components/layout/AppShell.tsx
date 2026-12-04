@@ -90,6 +90,7 @@ export function AppShell({
   ];
 
   const isReaderPage = pathname.startsWith('/read/');
+  const isFullBleedLibrary = pathname === '/library' || pathname.startsWith('/library/');
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
@@ -288,7 +289,7 @@ export function AppShell({
 
         <main
           className={
-            variant === 'home'
+            variant === 'home' || isFullBleedLibrary
               ? 'flex-1 w-full'
               : isReaderPage
               ? 'flex-1 w-full px-3 sm:px-6 lg:px-10 py-4 sm:py-6'

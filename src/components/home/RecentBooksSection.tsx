@@ -25,7 +25,7 @@ export function recordRecentBook(entry: Omit<RecentBookEntry, 'openedAt'>) {
     const next: RecentBookEntry[] = [
       { ...entry, openedAt: Date.now() },
       ...filtered,
-    ].slice(0, 6);
+    ].slice(0, 30);
     localStorage.setItem(RECENT_BOOKS_STORAGE_KEY, JSON.stringify(next));
   } catch {
     // Ignore storage quota errors
