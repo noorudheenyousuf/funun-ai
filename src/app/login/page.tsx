@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { KeyRound, Mail, ShieldAlert, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { FununLogo } from '@/components/brand/FununLogo';
-import { ThemeAndDirectionControls } from '@/components/layout/ThemeAndDirectionControls';
+import { AuthThemeButton } from '@/components/auth/AuthThemeButton';
 import {
   signInWithIdentifierAction,
 } from '@/lib/auth/actions';
@@ -40,26 +40,26 @@ export default async function LoginPage({
   const infoMsg = params.message ? INFO_MESSAGES[params.message] || params.message : null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-background text-foreground">
-      <header className="border-b border-border bg-surface px-4 sm:px-8 h-16 flex items-center justify-between">
+    <div className="min-h-screen flex flex-col bg-gold-hero text-foreground">
+      <header className="sticky top-0 z-20 h-14 sm:h-16 border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 dark:bg-[#222222] dark:text-[#F5F5F5] dark:border-[#C49A3A]/30 px-4 sm:px-8 flex items-center justify-between transition-colors">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-[#292929] hover:opacity-80 dark:text-[#F5F5F5] transition-opacity"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Funun AI</span>
         </Link>
-        <ThemeAndDirectionControls />
+        <AuthThemeButton />
       </header>
 
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 sm:p-8 shadow-lg space-y-6">
+        <div className="w-full max-w-md rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-6 sm:p-8 shadow-lg space-y-6">
           <div className="space-y-2 text-center">
             <div className="flex justify-center mb-2">
               <FununLogo size="md" />
             </div>
             <h1 className="text-2xl font-bold text-foreground">
-              Scholar Sign In • تسجيل الدخول
+              Scholar Sign In
             </h1>
             <p className="text-xs text-muted-foreground">
               Sign in with Google or your internal Funun User ID (<code className="font-mono">FN-10001</code>) / Email
