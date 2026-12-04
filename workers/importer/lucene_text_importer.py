@@ -132,9 +132,14 @@ def find_shamela_jvm(shamela_root: Path) -> str:
 
 def read_lucene_store_for_book(shamela_root: Path, book_id: int) -> Tuple[Dict[int, str], Dict[int, str]]:
     jvm_dll = find_shamela_jvm(shamela_root)
-    jars = glob.glob(str(shamela_root / "app" / "lucene" / "2" / "*.jar"))
-    if not jars:
-        raise FileNotFoundError(f"No Lucene jars found under {shamela_root / 'app' / 'lucene' / '2'}")
+    lucene_dirs = sorted(
+        [d for d in (shamela_root / "app" / "lucene").iterdir() if d.is_dir() and list(d.glob("*.jar"))],
+        key=lambda p: p.name,
+        reverse=True,
+    )
+    if not lucene_dirs:
+        raise FileNotFoundError(f"No Lucene jar folder found under {shamela_root / 'app' / 'lucene'}")
+    jars = [str(p) for p in lucene_dirs[0].glob("*.jar")]
 
     if not jpype.isJVMStarted():
         jpype.startJVM(jvm_dll, classpath=jars)
@@ -218,6 +223,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Import Shamela Lucene text & TOC into Supabase")
     parser.add_argument("--book-id", type=int, required=True, help="Shamela book ID (e.g. 9059)")
     parser.add_argument("--shamela-root", default=os.environ.get("SHAMELA_ROOT", r"D:\shamela5"))
+    parser.add_argument("--resume", action="store_true", help="Keep existing sections/blocks and upload only missing pages")
+    parser.add_argument("--batch-size", type=int, default=20, help="Text blocks per POST batch (default: 20)")
     args = parser.parse_args()
 
     shamela_root = Path(args.shamela_root)
@@ -242,48 +249,64 @@ def main() -> None:
     pages_map = sb.select_all_pages(edition_id)
     print(f"   Loaded {len(pages_map)} page records.", flush=True)
 
-    # Check existing sections/blocks before deleting (avoids empty-scan timeout)
-    existing_blocks = sb.req("GET", f"text_blocks?book_id=eq.{book_id_uuid}&select=id&limit=1") or []
-    if existing_blocks:
-        sb.req("DELETE", f"text_blocks?book_id=eq.{book_id_uuid}")
-    existing_sections = sb.req("GET", f"book_sections?book_id=eq.{book_id_uuid}&select=id&limit=1") or []
-    if existing_sections:
-        sb.req("DELETE", f"book_sections?book_id=eq.{book_id_uuid}")
+    existing_page_ids: set[str] = set()
+    if args.resume:
+        offset = 0
+        while True:
+            rows = sb.req(
+                "GET",
+                f"text_blocks?book_id=eq.{book_id_uuid}&select=page_id&limit=1000&offset={offset}",
+            ) or []
+            for r in rows:
+                existing_page_ids.add(r["page_id"])
+            if len(rows) < 1000:
+                break
+            offset += 1000
+        print(f"   Resume mode: {len(existing_page_ids)} pages already have text_blocks; skipping them.", flush=True)
+    else:
+        # Check existing sections/blocks before deleting (avoids empty-scan timeout)
+        existing_blocks = sb.req("GET", f"text_blocks?book_id=eq.{book_id_uuid}&select=id&limit=1") or []
+        if existing_blocks:
+            sb.req("DELETE", f"text_blocks?book_id=eq.{book_id_uuid}")
+        existing_sections = sb.req("GET", f"book_sections?book_id=eq.{book_id_uuid}&select=id&limit=1") or []
+        if existing_sections:
+            sb.req("DELETE", f"book_sections?book_id=eq.{book_id_uuid}")
 
     # 3. Upload Table of Contents (book_sections)
-    print(f"3. Uploading {len(title_rows)} chapter sections (TOC)...", flush=True)
     sections_payload = []
-    for idx, tr in enumerate(title_rows):
-        tid = tr["id"]
-        title_ar = title_texts.get(tid, f"قسم {tid}")
-        page_meta = pages_map.get(tr["page"])
-        sections_payload.append(
-            {
-                "book_id": book_id_uuid,
-                "edition_id": edition_id,
-                "volume_id": page_meta["volume_id"] if page_meta else None,
-                "title_ar": title_ar,
-                "section_level": 1 if tr["parent"] == 0 else 2,
-                "sort_order": idx + 1,
-                "start_page_number": tr["page"],
-                "start_page_id": page_meta["id"] if page_meta else None,
-                "external_section_id": tid,
-            }
-        )
+    if not args.resume:
+        print(f"3. Uploading {len(title_rows)} chapter sections (TOC)...", flush=True)
+        for idx, tr in enumerate(title_rows):
+            tid = tr["id"]
+            title_ar = title_texts.get(tid, f"قسم {tid}")
+            page_meta = pages_map.get(tr["page"])
+            sections_payload.append(
+                {
+                    "book_id": book_id_uuid,
+                    "edition_id": edition_id,
+                    "volume_id": page_meta["volume_id"] if page_meta else None,
+                    "title_ar": title_ar,
+                    "section_level": 1 if tr["parent"] == 0 else 2,
+                    "sort_order": idx + 1,
+                    "start_page_number": tr["page"],
+                    "start_page_id": page_meta["id"] if page_meta else None,
+                    "external_section_id": tid,
+                }
+            )
 
-    for i in range(0, len(sections_payload), 200):
-        sb.req("POST", "book_sections", payload=sections_payload[i : i + 200])
-    print(f"   Uploaded {len(sections_payload)} chapter sections.", flush=True)
+        for i in range(0, len(sections_payload), 200):
+            sb.req("POST", "book_sections", payload=sections_payload[i : i + 200])
+        print(f"   Uploaded {len(sections_payload)} chapter sections.", flush=True)
 
-    # 4. Upload verbatim text_blocks in batches of 50 (keeps FTS/trigram trigger fast)
-    print("4. Uploading verbatim Arabic text_blocks (preserving full Harakat)...", flush=True)
+    # 4. Upload verbatim text_blocks in resilient batches
+    print(f"4. Uploading verbatim Arabic text_blocks (batch_size={args.batch_size})...", flush=True)
     blocks_buffer: List[Dict[str, Any]] = []
     total_blocks = 0
-    batch_size = 50
+    batch_size = max(5, args.batch_size)
 
     for ext_pid in sorted(page_texts.keys()):
         page_meta = pages_map.get(ext_pid)
-        if not page_meta:
+        if not page_meta or page_meta["id"] in existing_page_ids:
             continue
         raw_body = page_texts[ext_pid]
         for pos, (btype, btext) in enumerate(split_page_into_blocks(raw_body), start=1):

@@ -25,6 +25,7 @@ import re
 import socket
 import sqlite3
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -126,14 +127,27 @@ class SupabaseRestClient:
             headers.update(extra_headers)
 
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
-        req = urllib.request.Request(url, data=data, headers=headers, method=method)
-        try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                raw = resp.read().decode("utf-8")
-                return json.loads(raw) if raw else None
-        except urllib.error.HTTPError as e:
-            err_body = e.read().decode("utf-8", errors="replace")
-            raise RuntimeError(f"Supabase REST {method} {path} failed ({e.code}): {err_body}") from e
+        last_err: Optional[Exception] = None
+        for attempt in range(1, 6):
+            req = urllib.request.Request(url, data=data, headers=headers, method=method)
+            try:
+                with urllib.request.urlopen(req, timeout=90) as resp:
+                    raw = resp.read().decode("utf-8")
+                    return json.loads(raw) if raw else None
+            except urllib.error.HTTPError as e:
+                err_body = e.read().decode("utf-8", errors="replace")
+                if e.code in (429, 500, 502, 503, 504) and attempt < 5:
+                    time.sleep(attempt * 2)
+                    last_err = RuntimeError(f"Supabase REST {method} {path} failed ({e.code}): {err_body}")
+                    continue
+                raise RuntimeError(f"Supabase REST {method} {path} failed ({e.code}): {err_body}") from e
+            except (urllib.error.URLError, ConnectionResetError, TimeoutError, OSError) as e:
+                last_err = e
+                if attempt < 5:
+                    time.sleep(attempt * 2)
+                    continue
+                raise
+        raise last_err if last_err else RuntimeError(f"Supabase REST {method} {path} failed")
 
     def select(self, table: str, query: str) -> List[Dict[str, Any]]:
         return self.request("GET", f"{table}?{query}") or []
