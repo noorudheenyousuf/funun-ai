@@ -69,7 +69,7 @@ export const en = {
   },
   searchBox: {
     aiMode: 'AI Search',
-    textMode: 'Exact Text Search',
+    textMode: 'Text Search',
     aiPlaceholder: 'Ask a scholarly question in Arabic or English...',
     textPlaceholder: 'Search classical Arabic texts, phrases, or titles...',
     filters: 'Filters',
@@ -360,7 +360,7 @@ export const ar: Dictionary = {
   },
   searchBox: {
     aiMode: 'البحث الذكي',
-    textMode: 'البحث النصي الدقيق',
+    textMode: 'البحث النصي',
     aiPlaceholder: 'اكتب سؤالك العلمي بالعربية أو الإنجليزية...',
     textPlaceholder: 'ابحث في نصوص الكتب التراثية أو العناوين أو المؤلفين...',
     filters: 'تصفية',
