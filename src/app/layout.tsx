@@ -32,7 +32,7 @@ const scheherazade = Scheherazade_New({
 });
 
 export const viewport: Viewport = {
-  themeColor: '#C5A15D',
+  themeColor: '#C49A3A',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,

@@ -206,16 +206,19 @@ export function AppShell({
           sidebarExpanded ? 'lg:ps-56' : 'lg:ps-[72px]'
         }`}
       >
-        {/* Minimal Clean Header (White in Light Mode, Charcoal in Dark Mode, Gold Accent) */}
-        <header className="sticky top-0 z-20 h-14 sm:h-16 border-b border-border bg-surface/95 backdrop-blur-md">
+        {/* Full Gold Theme Header (Primary Gold #C49A3A in Light Mode, Charcoal + Gold in Dark Mode) */}
+        <header className="sticky top-0 z-20 h-14 sm:h-16 border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 dark:bg-[#222222] dark:text-[#F5F5F5] dark:border-[#C49A3A]/30 transition-colors">
           <div className="h-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <Link href="/" className="lg:hidden">
-                <FununLogo size="sm" />
+                <FununLogo size="sm" onGold />
               </Link>
               <div className="hidden lg:flex items-center gap-2.5 min-w-0">
-                <span className="w-2 h-2 rounded-full bg-primary shrink-0" aria-hidden="true" />
-                <span className="text-xs font-medium text-muted-foreground truncate">
+                <span
+                  className="w-2 h-2 rounded-full bg-[#292929] dark:bg-[#C49A3A] shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="text-xs font-semibold text-[#292929] dark:text-[#F5F5F5] truncate">
                   {dict.brand.tagline}
                 </span>
               </div>
@@ -226,9 +229,9 @@ export function AppShell({
                 type="button"
                 onClick={toggleLocale}
                 aria-label={locale === 'en' ? dict.nav.switchToArabic : dict.nav.switchToEnglish}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border bg-background hover:border-primary text-xs font-medium text-foreground transition-colors"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#292929]/20 bg-[#FFFDF7]/35 hover:bg-[#FFFDF7]/60 text-xs font-semibold text-[#292929] dark:border-[#383838] dark:bg-[#292929] dark:hover:border-[#C49A3A] dark:text-[#F5F5F5] transition-colors"
               >
-                <Languages className="w-3.5 h-3.5 text-primary" />
+                <Languages className="w-3.5 h-3.5 text-[#292929] dark:text-[#E8D5A5]" />
                 <span>{locale === 'en' ? 'العربية' : 'EN'}</span>
               </button>
 
@@ -236,21 +239,21 @@ export function AppShell({
                 type="button"
                 onClick={toggleTheme}
                 aria-label={dict.nav.toggleTheme}
-                className="w-9 h-9 rounded-xl border border-border bg-background hover:border-primary flex items-center justify-center text-foreground transition-colors"
+                className="w-9 h-9 rounded-xl border border-[#292929]/20 bg-[#FFFDF7]/35 hover:bg-[#FFFDF7]/60 flex items-center justify-center text-[#292929] dark:border-[#383838] dark:bg-[#292929] dark:hover:border-[#C49A3A] dark:text-[#F5F5F5] transition-colors"
               >
                 {resolvedTheme === 'dark' ? (
-                  <Sun className="w-4 h-4 text-primary" />
+                  <Sun className="w-4 h-4 text-[#E8D5A5]" />
                 ) : (
-                  <Moon className="w-4 h-4 text-foreground" />
+                  <Moon className="w-4 h-4 text-[#292929]" />
                 )}
               </button>
 
               {user.isAuthenticated ? (
                 <Link
                   href="/profile"
-                  className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-border bg-background hover:border-primary text-xs font-medium text-foreground transition-colors"
+                  className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-[#292929]/20 bg-[#FFFDF7]/45 hover:bg-[#FFFDF7]/75 text-xs font-semibold text-[#292929] dark:border-[#383838] dark:bg-[#292929] dark:hover:border-[#C49A3A] dark:text-[#F5F5F5] transition-colors"
                 >
-                  <span className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-[11px] font-bold">
+                  <span className="w-6 h-6 rounded-full bg-[#292929] dark:bg-[#C49A3A] text-[#FFFDF7] dark:text-[#171717] flex items-center justify-center text-[11px] font-bold">
                     {(user.fullName || 'S').charAt(0).toUpperCase()}
                   </span>
                   <span className="hidden sm:inline max-w-[110px] truncate">
@@ -260,9 +263,9 @@ export function AppShell({
               ) : (
                 <Link
                   href="/login"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#292929] hover:bg-[#171717] text-[#FFFDF7] dark:bg-[#C49A3A] dark:hover:bg-[#A77D24] dark:text-[#171717] text-xs font-semibold transition-colors"
                 >
-                  <LogIn className="w-3.5 h-3.5" />
+                  <LogIn className="w-3.5 h-3.5 text-[#E8D5A5] dark:text-[#171717]" />
                   <span>{dict.nav.signIn}</span>
                 </Link>
               )}
@@ -283,7 +286,9 @@ export function AppShell({
 
         <main
           className={
-            isReaderPage
+            variant === 'home'
+              ? 'flex-1 w-full'
+              : isReaderPage
               ? 'flex-1 w-full px-3 sm:px-6 lg:px-10 py-4 sm:py-6'
               : 'flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8'
           }

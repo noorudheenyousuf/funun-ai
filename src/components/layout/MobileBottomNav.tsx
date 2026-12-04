@@ -46,7 +46,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Bottom Navigation"
-      className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-surface/95 backdrop-blur-md border-t border-border safe-area-bottom"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFFFF]/95 dark:bg-[#222222]/95 backdrop-blur-md border-t border-[#E6E4DE] dark:border-[#383838] safe-area-bottom"
     >
       <div className="grid grid-cols-4 h-16 max-w-lg mx-auto px-2">
         {items.map((item) => {

@@ -12,23 +12,23 @@ const config: Config = {
       colors: {
         funun: {
           gold: {
-            50: '#FBF8F1',
-            100: '#F2E8D3', // Soft Gold
-            200: '#E5D3AC',
-            300: '#D6B875', // Secondary Gold
-            400: '#C5A15D', // Primary Gold
-            500: '#B38E49',
-            600: '#9E7C3B',
-            700: '#7D602C',
-            800: '#5E4720',
-            900: '#423216',
+            50: '#FFFDF7',
+            100: '#F5EEDB',
+            200: '#E8D5A5', // Light Gold
+            300: '#D8B96B',
+            400: '#C49A3A', // Primary Gold
+            500: '#B58B2E',
+            600: '#A77D24', // Deep Gold
+            700: '#84611B',
+            800: '#634814',
+            900: '#45320E',
           },
           ivory: {
             50: '#FFFFFF', // Pure White
-            100: '#F7F6F2', // Warm Ivory
-            200: '#F1F1EF', // Light Grey
-            300: '#E6E4DE',
-            400: '#D4D1C8',
+            100: '#FFFDF7', // Warm Ivory
+            200: '#F5F1E6',
+            300: '#E8DFC8',
+            400: '#D6C9A8',
           },
           charcoal: {
             500: '#737373', // Neutral Grey

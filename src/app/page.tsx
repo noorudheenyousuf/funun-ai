@@ -21,7 +21,7 @@ export default async function SearchLandingPage() {
 
   return (
     <AppShell
-      variant="internal"
+      variant="home"
       isConfigured={ctx.isConfigured}
       user={{
         isAuthenticated: Boolean(ctx.user),
