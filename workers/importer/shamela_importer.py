@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import re
+import socket
 import sqlite3
 import sys
 import urllib.error
@@ -32,6 +33,18 @@ from typing import Any, Dict, List, Optional, Tuple
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
+
+# Prefer IPv4 to avoid 30-60s Windows IPv6 fallback stalls against Cloudflare/Supabase
+_orig_getaddrinfo = socket.getaddrinfo
+
+
+def _ipv4_first_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
+    res = _orig_getaddrinfo(host, port, family, type, proto, flags)
+    ipv4 = [r for r in res if r[0] == socket.AF_INET]
+    return ipv4 if ipv4 else res
+
+
+socket.getaddrinfo = _ipv4_first_getaddrinfo
 
 
 # ---------------------------------------------------------------------------
@@ -103,10 +116,12 @@ class SupabaseRestClient:
         url = f"{self.base_url}/rest/v1/{path.lstrip('/')}"
         headers = {
             "apikey": self.service_key,
-            "Authorization": f"Bearer {self.service_key}",
             "Content-Type": "application/json",
             "Prefer": "return=representation",
+            "User-Agent": "funun-ai-importer/1.0",
         }
+        if not self.service_key.startswith("sb_secret_"):
+            headers["Authorization"] = f"Bearer {self.service_key}"
         if extra_headers:
             headers.update(extra_headers)
 
@@ -363,22 +378,29 @@ def cmd_import(
             raise RuntimeError(f"Funun category '{cat_slug}' missing. Run supabase/apply_all_migrations.sql first.")
         category_id = cat_rows[0]["id"]
 
-        # 3. Upsert authors
+        # 3. Select or insert authors (avoids partial-index ON CONFLICT issues)
         author_records: List[Tuple[str, int]] = []
         for a in entry["authors"]:
-            res = sb.upsert(
+            existing_author = sb.select(
                 "authors",
-                {
-                    "external_source": "shamela",
-                    "external_source_id": a["external_source_id"],
-                    "name_ar": a["name_ar"],
-                    "death_year_hijri": a["death_year_hijri"],
-                    "death_text": a["death_text"],
-                    "madhhab": madhhab,
-                },
-                on_conflict="external_source,external_source_id",
+                f"external_source=eq.shamela&external_source_id=eq.{a['external_source_id']}&select=id",
             )
-            author_records.append((res[0]["id"], a["order"]))
+            if existing_author:
+                author_records.append((existing_author[0]["id"], a["order"]))
+            else:
+                res = sb.insert(
+                    "authors",
+                    {
+                        "external_source": "shamela",
+                        "external_source_id": a["external_source_id"],
+                        "name_ar": a["name_ar"],
+                        "death_year_hijri": a["death_year_hijri"],
+                        "death_text": a["death_text"],
+                        "madhhab": madhhab,
+                    },
+                )
+                author_records.append((res[0]["id"], a["order"]))
+        print(f"  Synced {len(author_records)} author(s).", flush=True)
 
         # 4. Insert book as DRAFT for admin review
         slug = f"shamela-{book_id}"
