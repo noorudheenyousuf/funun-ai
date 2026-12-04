@@ -2,13 +2,17 @@
 
 import React, { useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
 
 interface GoogleSignInButtonProps {
   nextPath?: string;
   label?: string;
 }
 
+/**
+ * Initiates Google OAuth via our server-side Route Handler (/api/v1/auth/google)
+ * so the PKCE code_verifier cookie is set atomically on the HTTP redirect response.
+ */
 export function GoogleSignInButton({
   nextPath,
   label = 'Continue with Google',
@@ -16,7 +20,7 @@ export function GoogleSignInButton({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = () => {
     if (!isSupabaseConfigured()) {
       setError('Supabase environment variables are not configured.');
       return;
@@ -25,37 +29,16 @@ export function GoogleSignInButton({
     setLoading(true);
     setError(null);
 
-    try {
-      const supabase = createClient();
-      const safeNext =
-        nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//')
-          ? nextPath
-          : '';
-      const redirectTo = safeNext
-        ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`
-        : `${window.location.origin}/auth/callback`;
+    const safeNext =
+      nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//')
+        ? nextPath
+        : '';
 
-      const { error: oauthError } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo,
-          queryParams: {
-            access_type: 'offline',
-            prompt: 'select_account',
-          },
-        },
-      });
+    const target = safeNext
+      ? `/api/v1/auth/google?next=${encodeURIComponent(safeNext)}`
+      : '/api/v1/auth/google';
 
-      if (oauthError) {
-        setError(oauthError.message);
-        setLoading(false);
-      }
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Could not start Google sign-in.'
-      );
-      setLoading(false);
-    }
+    window.location.assign(target);
   };
 
   return (

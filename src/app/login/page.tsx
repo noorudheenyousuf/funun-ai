@@ -36,7 +36,12 @@ export default async function LoginPage({
 }) {
   const params = await searchParams;
   const configured = isSupabaseConfigured();
-  const errorMsg = params.error ? ERROR_MESSAGES[params.error] || params.error : null;
+  const rawError = params.error || '';
+  const errorMsg = rawError
+    ? rawError.toLowerCase().includes('pkce') || rawError.toLowerCase().includes('code verifier')
+      ? 'Your Google sign-in session expired. Please click "Continue with Google" again.'
+      : ERROR_MESSAGES[rawError] || rawError
+    : null;
   const infoMsg = params.message ? INFO_MESSAGES[params.message] || params.message : null;
 
   return (
