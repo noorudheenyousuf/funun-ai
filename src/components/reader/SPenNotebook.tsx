@@ -22,7 +22,72 @@ import { useUI } from '@/components/layout/UIProvider';
 import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
 
 type DrawTool = 'pen' | 'highlighter' | 'eraser';
+type EraserMode = 'stroke' | 'area';
+type EraserSize = 'sm' | 'md' | 'lg';
 type PaperStyle = 'blank' | 'lined' | 'grid';
+
+const ERASER_RADII: Record<EraserSize, number> = {
+  sm: 14,
+  md: 26,
+  lg: 44,
+};
+
+function isSPenButtonPressed(e: React.PointerEvent<HTMLCanvasElement>): boolean {
+  if (e.pointerType !== 'pen') return false;
+  return (
+    (e.buttons & 32) !== 0 ||
+    (e.buttons & 2) !== 0 ||
+    e.button === 5 ||
+    e.button === 2
+  );
+}
+
+function pointToSegmentDistSq(
+  px: number,
+  py: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number
+): number {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return (px - x1) ** 2 + (py - y1) ** 2;
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+  const projX = x1 + t * dx;
+  const projY = y1 + t * dy;
+  return (px - projX) ** 2 + (py - projY) ** 2;
+}
+
+function doesEraserHitStroke(
+  pt: StrokePoint,
+  prevPt: StrokePoint,
+  stroke: Stroke,
+  radius: number
+): boolean {
+  if (stroke.tool === 'eraser') return false;
+  const strokeHalfW =
+    stroke.tool === 'highlighter' ? stroke.width * 2.5 : stroke.width * 0.6;
+  const hitRadiusSq = (radius + strokeHalfW) ** 2;
+
+  for (let i = 0; i < stroke.points.length; i++) {
+    const p1 = stroke.points[i];
+    if (pointToSegmentDistSq(p1.x, p1.y, prevPt.x, prevPt.y, pt.x, pt.y) <= hitRadiusSq) {
+      return true;
+    }
+    if (i > 0) {
+      const p0 = stroke.points[i - 1];
+      if (
+        pointToSegmentDistSq(pt.x, pt.y, p0.x, p0.y, p1.x, p1.y) <= hitRadiusSq ||
+        pointToSegmentDistSq(prevPt.x, prevPt.y, p0.x, p0.y, p1.x, p1.y) <= hitRadiusSq
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 interface StrokePoint {
   x: number;
@@ -78,8 +143,16 @@ export function SPenNotebook({
     { id: 'p-1', paper: 'lined', strokes: [] },
   ]);
   const [pageIdx, setPageIdx] = useState(0);
-  const [redoStack, setRedoStack] = useState<Stroke[]>([]);
+  const [undoStack, setUndoStack] = useState<Stroke[][]>([]);
+  const [redoStack, setRedoStack] = useState<Stroke[][]>([]);
   const [tool, setTool] = useState<DrawTool>('pen');
+  const [eraserMode, setEraserMode] = useState<EraserMode>('stroke');
+  const [eraserSize, setEraserSize] = useState<EraserSize>('md');
+  const [sPenButtonErase, setSPenButtonErase] = useState(true);
+  const [eraserCursor, setEraserCursor] = useState<{
+    xPct: number;
+    yPct: number;
+  } | null>(null);
   const [color, setColor] = useState('#252525');
   const [thickness, setThickness] = useState(3);
   const [zoom, setZoom] = useState(100);
@@ -87,10 +160,16 @@ export function SPenNotebook({
   const [synced, setSynced] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const inkLayerRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
+  const strokeErasingRef = useRef(false);
+  const preEraseSnapshotRef = useRef<Stroke[] | null>(null);
+  const didEraseAnyRef = useRef(false);
+  const lastErasePtRef = useRef<StrokePoint | null>(null);
   const activeStrokeRef = useRef<Stroke | null>(null);
 
   const currentPage = pages[pageIdx] || pages[0];
+  const eraserRadius = ERASER_RADII[eraserSize];
 
   // Load saved local notebook on mount
   useEffect(() => {
@@ -166,7 +245,8 @@ export function SPenNotebook({
     ctx.lineJoin = 'round';
 
     if (stroke.tool === 'eraser') {
-      ctx.strokeStyle = '#FFFFFF';
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.strokeStyle = 'rgba(0,0,0,1)';
       ctx.globalAlpha = 1;
     } else if (stroke.tool === 'highlighter') {
       ctx.strokeStyle = stroke.color;
@@ -184,7 +264,7 @@ export function SPenNotebook({
         stroke.tool === 'highlighter'
           ? stroke.width * 5
           : stroke.tool === 'eraser'
-          ? stroke.width * 6
+          ? stroke.width * 2
           : stroke.width;
 
       ctx.lineWidth = baseWidth * pressureFactor;
@@ -204,12 +284,25 @@ export function SPenNotebook({
       if (!ctx) return;
 
       drawPaperBackground(ctx, currentPage.paper);
+
+      // Composite ink onto an offscreen canvas so area-eraser never erases paper lines
+      if (!inkLayerRef.current) {
+        inkLayerRef.current = document.createElement('canvas');
+        inkLayerRef.current.width = CANVAS_W;
+        inkLayerRef.current.height = CANVAS_H;
+      }
+      const inkCanvas = inkLayerRef.current;
+      const inkCtx = inkCanvas.getContext('2d');
+      if (!inkCtx) return;
+
+      inkCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
       for (const s of currentPage.strokes) {
-        renderStroke(ctx, s);
+        renderStroke(inkCtx, s);
       }
       if (extraStroke) {
-        renderStroke(ctx, extraStroke);
+        renderStroke(inkCtx, extraStroke);
       }
+      ctx.drawImage(inkCanvas, 0, 0);
     },
     [currentPage, drawPaperBackground, renderStroke]
   );
@@ -230,20 +323,75 @@ export function SPenNotebook({
     };
   };
 
+  const updateEraserCursor = (e: React.PointerEvent<HTMLCanvasElement>, show: boolean) => {
+    if (!show) {
+      setEraserCursor(null);
+      return;
+    }
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const xPct = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+    const yPct = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+    setEraserCursor({ xPct, yPct });
+  };
+
+  const eraseStrokesAt = (pt: StrokePoint, prevPt: StrokePoint) => {
+    setPages((prev) =>
+      prev.map((p, idx) => {
+        if (idx !== pageIdx) return p;
+        const remaining = p.strokes.filter(
+          (s) => !doesEraserHitStroke(pt, prevPt, s, eraserRadius)
+        );
+        if (remaining.length !== p.strokes.length) {
+          didEraseAnyRef.current = true;
+          return { ...p, strokes: remaining };
+        }
+        return p;
+      })
+    );
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const sPenErase = sPenButtonErase && isSPenButtonPressed(e);
+    const isErasing = tool === 'eraser' || sPenErase;
     e.currentTarget.setPointerCapture(e.pointerId);
-    drawingRef.current = true;
     const pt = getCanvasPoint(e);
+
+    if (isErasing && (eraserMode === 'stroke' || sPenErase)) {
+      strokeErasingRef.current = true;
+      preEraseSnapshotRef.current = currentPage.strokes;
+      didEraseAnyRef.current = false;
+      lastErasePtRef.current = pt;
+      updateEraserCursor(e, true);
+      eraseStrokesAt(pt, pt);
+      return;
+    }
+
+    drawingRef.current = true;
+    if (isErasing) updateEraserCursor(e, true);
     activeStrokeRef.current = {
-      tool,
+      tool: isErasing ? 'eraser' : tool,
       color,
-      width: thickness,
+      width: isErasing ? eraserRadius : thickness,
       points: [pt, pt],
     };
     redrawCanvas(activeStrokeRef.current);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const sPenErase = sPenButtonErase && isSPenButtonPressed(e);
+    const showRing = tool === 'eraser' || sPenErase;
+    updateEraserCursor(e, showRing);
+
+    if (strokeErasingRef.current) {
+      const pt = getCanvasPoint(e);
+      const prevPt = lastErasePtRef.current ?? pt;
+      lastErasePtRef.current = pt;
+      eraseStrokesAt(pt, prevPt);
+      return;
+    }
+
     if (!drawingRef.current || !activeStrokeRef.current) return;
     const pt = getCanvasPoint(e);
     activeStrokeRef.current.points.push(pt);
@@ -251,10 +399,26 @@ export function SPenNotebook({
   };
 
   const finishStroke = () => {
+    if (strokeErasingRef.current) {
+      strokeErasingRef.current = false;
+      lastErasePtRef.current = null;
+      if (didEraseAnyRef.current && preEraseSnapshotRef.current) {
+        const snapshot = preEraseSnapshotRef.current;
+        setUndoStack((u) => [...u, snapshot]);
+        setRedoStack([]);
+      }
+      preEraseSnapshotRef.current = null;
+      didEraseAnyRef.current = false;
+      setEraserCursor(null);
+      return;
+    }
+
     if (!drawingRef.current || !activeStrokeRef.current) return;
     const finished = activeStrokeRef.current;
     drawingRef.current = false;
     activeStrokeRef.current = null;
+    const snapshot = currentPage.strokes;
+    setUndoStack((u) => [...u, snapshot]);
     setRedoStack([]);
     setPages((prev) =>
       prev.map((p, idx) =>
@@ -264,28 +428,39 @@ export function SPenNotebook({
   };
 
   const handleUndo = () => {
+    if (undoStack.length > 0) {
+      const prevSnapshot = undoStack[undoStack.length - 1];
+      setUndoStack((u) => u.slice(0, -1));
+      setRedoStack((r) => [...r, currentPage.strokes]);
+      setPages((prev) =>
+        prev.map((p, idx) => (idx === pageIdx ? { ...p, strokes: prevSnapshot } : p))
+      );
+      return;
+    }
     if (currentPage.strokes.length === 0) return;
     const last = currentPage.strokes[currentPage.strokes.length - 1];
-    setRedoStack((r) => [...r, last]);
+    setRedoStack((r) => [...r, currentPage.strokes]);
     setPages((prev) =>
       prev.map((p, idx) =>
-        idx === pageIdx ? { ...p, strokes: p.strokes.slice(0, -1) } : p
+        idx === pageIdx ? { ...p, strokes: p.strokes.filter((s) => s !== last) } : p
       )
     );
   };
 
   const handleRedo = () => {
     if (redoStack.length === 0) return;
-    const restored = redoStack[redoStack.length - 1];
+    const nextSnapshot = redoStack[redoStack.length - 1];
     setRedoStack((r) => r.slice(0, -1));
+    setUndoStack((u) => [...u, currentPage.strokes]);
     setPages((prev) =>
-      prev.map((p, idx) =>
-        idx === pageIdx ? { ...p, strokes: [...p.strokes, restored] } : p
-      )
+      prev.map((p, idx) => (idx === pageIdx ? { ...p, strokes: nextSnapshot } : p))
     );
   };
 
   const handleClearPage = () => {
+    if (currentPage.strokes.length > 0) {
+      setUndoStack((u) => [...u, currentPage.strokes]);
+    }
     setRedoStack([]);
     setPages((prev) =>
       prev.map((p, idx) => (idx === pageIdx ? { ...p, strokes: [] } : p))
@@ -306,6 +481,7 @@ export function SPenNotebook({
     };
     setPages((prev) => [...prev, nextPage]);
     setPageIdx(pages.length);
+    setUndoStack([]);
     setRedoStack([]);
   };
 
@@ -431,7 +607,7 @@ export function SPenNotebook({
           <button
             type="button"
             onClick={handleUndo}
-            disabled={currentPage.strokes.length === 0}
+            disabled={undoStack.length === 0 && currentPage.strokes.length === 0}
             title="Undo"
             className="p-2 rounded-xl border border-border bg-background text-foreground disabled:opacity-40 hover:border-primary"
           >
@@ -497,11 +673,82 @@ export function SPenNotebook({
         </div>
       </div>
 
+      {/* Easy Eraser Options Bar (shown when Eraser is selected) */}
+      {tool === 'eraser' && (
+        <div className="rounded-2xl border border-[#C49A3A]/35 bg-[#FFFDF7] dark:bg-surface px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-muted-foreground">
+              {locale === 'ar' ? 'نوع الممحاة:' : 'Eraser:'}
+            </span>
+            <div className="inline-flex rounded-xl border border-border bg-background p-0.5">
+              {(
+                [
+                  { id: 'stroke', label: locale === 'ar' ? 'مسح الخط كاملًا' : 'Stroke' },
+                  { id: 'area', label: locale === 'ar' ? 'مسح جزئي' : 'Area' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setEraserMode(m.id)}
+                  className={`px-2.5 py-1 rounded-lg font-semibold transition-colors ${
+                    eraserMode === m.id
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            <span className="font-semibold text-muted-foreground ms-1">
+              {locale === 'ar' ? 'الحجم:' : 'Size:'}
+            </span>
+            <div className="inline-flex rounded-xl border border-border bg-background p-0.5">
+              {(
+                [
+                  { id: 'sm', label: 'S' },
+                  { id: 'md', label: 'M' },
+                  { id: 'lg', label: 'L' },
+                ] as const
+              ).map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setEraserSize(s.id)}
+                  className={`px-2.5 py-1 rounded-lg font-mono font-bold transition-colors ${
+                    eraserSize === s.id
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSPenButtonErase((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border font-semibold transition-colors ${
+              sPenButtonErase
+                ? 'border-[#C49A3A]/50 bg-[#C49A3A]/15 text-primary-strong'
+                : 'border-border bg-background text-muted-foreground'
+            }`}
+          >
+            <span>{locale === 'ar' ? 'زر القلم للمسح:' : 'S Pen Button:'}</span>
+            <span>{sPenButtonErase ? 'ON' : 'OFF'}</span>
+          </button>
+        </div>
+      )}
+
       {/* S Pen Ready Drawing Canvas (touch-action: none prevents accidental scrolling while writing) */}
       <div className="rounded-2xl border border-border bg-muted p-3 sm:p-5 overflow-auto max-h-[75vh]">
         <div
           style={{ width: `${zoom}%`, minWidth: '100%' }}
-          className="mx-auto transition-[width] duration-150"
+          className="relative mx-auto transition-[width] duration-150"
         >
           <canvas
             ref={canvasRef}
@@ -511,9 +758,28 @@ export function SPenNotebook({
             onPointerMove={handlePointerMove}
             onPointerUp={finishStroke}
             onPointerCancel={finishStroke}
+            onPointerLeave={() => {
+              setEraserCursor(null);
+              if (strokeErasingRef.current || drawingRef.current) finishStroke();
+            }}
+            onContextMenu={(e) => e.preventDefault()}
             style={{ touchAction: 'none' }}
-            className="w-full h-auto rounded-xl shadow-sm border border-border bg-white cursor-crosshair"
+            className={`w-full h-auto rounded-xl shadow-sm border border-border bg-white ${
+              tool === 'eraser' ? 'cursor-none' : 'cursor-crosshair'
+            }`}
           />
+          {eraserCursor && (
+            <div
+              aria-hidden="true"
+              style={{
+                left: `${eraserCursor.xPct}%`,
+                top: `${eraserCursor.yPct}%`,
+                width: `${(eraserRadius * 2 * 100) / CANVAS_W}%`,
+                aspectRatio: '1 / 1',
+              }}
+              className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary-strong bg-primary/15 shadow-xs"
+            />
+          )}
         </div>
       </div>
 
@@ -525,6 +791,7 @@ export function SPenNotebook({
             disabled={pageIdx === 0}
             onClick={() => {
               setPageIdx((i) => Math.max(0, i - 1));
+              setUndoStack([]);
               setRedoStack([]);
             }}
             className="p-2 rounded-xl border border-border bg-surface disabled:opacity-40"
@@ -539,6 +806,7 @@ export function SPenNotebook({
             disabled={pageIdx >= pages.length - 1}
             onClick={() => {
               setPageIdx((i) => Math.min(pages.length - 1, i + 1));
+              setUndoStack([]);
               setRedoStack([]);
             }}
             className="p-2 rounded-xl border border-border bg-surface disabled:opacity-40"
