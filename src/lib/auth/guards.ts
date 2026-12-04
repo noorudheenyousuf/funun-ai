@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
@@ -25,8 +26,9 @@ const DEFAULT_PREFERENCES = {
 /**
  * Fetches the authenticated user's session, internal profile (with Funun User ID FN-XXXXX),
  * and verified database roles from user_roles.
+ * Wrapped in React.cache() so layout.tsx and page.tsx share a single request-level fetch.
  */
-export async function getAuthContext(): Promise<AuthenticatedContext> {
+export const getAuthContext = cache(async (): Promise<AuthenticatedContext> => {
   const configured = isSupabaseConfigured();
   if (!configured) {
     return {
@@ -92,7 +94,7 @@ export async function getAuthContext(): Promise<AuthenticatedContext> {
     roles,
     isAdmin: roles.includes('ADMIN') && profile.is_active,
   };
-}
+});
 
 /**
  * Server-side guard requiring an active authenticated user.

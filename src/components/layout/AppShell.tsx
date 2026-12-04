@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -42,6 +42,12 @@ export function AppShell({
   isConfigured = true,
 }: AppShellProps) {
   const pathname = usePathname();
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
+
   const {
     resolvedTheme,
     toggleTheme,
@@ -135,11 +141,13 @@ export function AppShell({
         <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1.5">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const active = item.match(pathname);
+            const active = pendingHref ? pendingHref === item.href : item.match(pathname);
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={true}
+                onClick={() => setPendingHref(item.href)}
                 title={!sidebarExpanded ? item.label : undefined}
                 aria-current={active ? 'page' : undefined}
                 className={`group relative flex items-center rounded-xl transition-colors ${

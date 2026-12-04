@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Search, BookOpen, FolderKanban, User } from 'lucide-react';
@@ -9,6 +9,11 @@ import { useUI } from '@/components/layout/UIProvider';
 export function MobileBottomNav() {
   const pathname = usePathname();
   const { dict } = useUI();
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
 
   const items = [
     {
@@ -51,11 +56,13 @@ export function MobileBottomNav() {
       <div className="grid grid-cols-4 h-16 max-w-lg mx-auto px-2">
         {items.map((item) => {
           const Icon = item.icon;
-          const active = item.match(pathname);
+          const active = pendingHref ? pendingHref === item.href : item.match(pathname);
           return (
             <Link
               key={item.href}
               href={item.href}
+              prefetch={true}
+              onClick={() => setPendingHref(item.href)}
               aria-current={active ? 'page' : undefined}
               className={`relative flex flex-col items-center justify-center gap-1 rounded-xl transition-colors min-h-[48px] ${
                 active

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -53,6 +53,11 @@ export function AdminDashboardShell({
 }: AdminDashboardShellProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
 
   return (
     <div className="min-h-screen flex bg-background text-foreground">
@@ -91,14 +96,17 @@ export function AdminDashboardShell({
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Admin Navigation">
           {ADMIN_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const active =
-              item.href === '/admin'
-                ? pathname === '/admin'
-                : pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active = pendingHref
+              ? pendingHref === item.href
+              : item.href === '/admin'
+              ? pathname === '/admin'
+              : pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={true}
+                onClick={() => setPendingHref(item.href)}
                 className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                   active
                     ? 'bg-primary text-primary-foreground shadow-sm'
