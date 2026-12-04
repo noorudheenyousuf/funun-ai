@@ -289,10 +289,8 @@ export function AppShell({
 
         <main
           className={
-            variant === 'home' || isFullBleedLibrary
+            variant === 'home' || isFullBleedLibrary || isReaderPage
               ? 'flex-1 w-full'
-              : isReaderPage
-              ? 'flex-1 w-full px-3 sm:px-6 lg:px-10 py-4 sm:py-6'
               : 'flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8'
           }
         >

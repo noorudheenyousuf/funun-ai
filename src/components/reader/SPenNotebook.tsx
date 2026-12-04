@@ -48,6 +48,7 @@ interface SPenNotebookProps {
   bookSlug: string;
   bookTitleAr: string;
   pageId: string;
+  pageNumber: number;
   pageLabel: string;
 }
 
@@ -67,10 +68,11 @@ export function SPenNotebook({
   bookSlug,
   bookTitleAr,
   pageId,
+  pageNumber,
   pageLabel,
 }: SPenNotebookProps) {
   const { locale } = useUI();
-  const storageKey = `funun_notebook_v1_${bookSlug}`;
+  const storageKey = `funun_notebook_v1_${bookSlug}_page_${pageNumber}`;
 
   const [pages, setPages] = useState<NotebookPageData[]>([
     { id: 'p-1', paper: 'lined', strokes: [] },

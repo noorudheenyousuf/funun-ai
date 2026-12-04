@@ -20,7 +20,9 @@ export default async function BookReaderPage({
 
   const { data: book } = await supabase
     .from('books')
-    .select('id, slug, title_ar, source_metadata')
+    .select(
+      'id, slug, title_ar, title_en, category_id, madhhab, subject, original_source, total_volumes, description_ar, description_en, source_metadata'
+    )
     .eq('slug', slug)
     .maybeSingle();
 
@@ -28,21 +30,32 @@ export default async function BookReaderPage({
     notFound();
   }
 
-  const [{ data: authorJoin }, { data: edition }] = await Promise.all([
+  const [{ data: authorJoin }, { data: edition }, { data: categoryRow }] = await Promise.all([
     supabase
       .from('book_authors')
-      .select('authors(name_ar)')
+      .select(
+        'authors(name_ar, name_en, kunya_ar, laqab_ar, death_year_hijri, death_year_gregorian, madhhab, biography_ar, biography_en)'
+      )
       .eq('book_id', book.id)
       .order('author_order', { ascending: true })
       .limit(1)
       .maybeSingle(),
     supabase
       .from('book_editions')
-      .select('id, edition_name_ar')
+      .select(
+        'id, edition_name_ar, edition_name_en, publisher_ar, publisher_en, investigator_ar, edition_number, publication_year_hijri, publication_year_gregorian'
+      )
       .eq('book_id', book.id)
       .order('is_default', { ascending: false })
       .limit(1)
       .maybeSingle(),
+    book.category_id
+      ? supabase
+          .from('categories')
+          .select('name_ar, name_en')
+          .eq('id', book.category_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
 
   if (!edition) {
@@ -97,10 +110,20 @@ export default async function BookReaderPage({
       .maybeSingle(),
   ]);
 
-  const authorObj = authorJoin?.authors as { name_ar?: string } | Array<{ name_ar?: string }> | null | undefined;
-  const authorNameAr = Array.isArray(authorObj)
-    ? authorObj[0]?.name_ar || ''
-    : authorObj?.name_ar || '';
+  type AuthorMeta = {
+    name_ar?: string;
+    name_en?: string;
+    kunya_ar?: string;
+    laqab_ar?: string;
+    death_year_hijri?: number | null;
+    death_year_gregorian?: number | null;
+    madhhab?: string;
+    biography_ar?: string;
+    biography_en?: string;
+  };
+
+  const authorObj = authorJoin?.authors as AuthorMeta | AuthorMeta[] | null | undefined;
+  const author = Array.isArray(authorObj) ? authorObj[0] : authorObj;
 
   const rawMeta = book.source_metadata as { shorts?: Record<string, string> } | null | undefined;
   const bookShorts = rawMeta?.shorts ?? undefined;
@@ -111,9 +134,33 @@ export default async function BookReaderPage({
         id: book.id,
         slug: book.slug,
         title_ar: book.title_ar,
-        author_name_ar: authorNameAr,
-        edition_name_ar: edition.edition_name_ar,
+        title_en: book.title_en || '',
+        madhhab: book.madhhab || '',
+        subject: book.subject || '',
+        original_source: book.original_source || '',
+        total_volumes: book.total_volumes || 1,
+        description_ar: book.description_ar || '',
+        description_en: book.description_en || '',
+        category_name_ar: categoryRow?.name_ar || '',
+        category_name_en: categoryRow?.name_en || '',
+        author_name_ar: author?.name_ar || '',
+        author_name_en: author?.name_en || '',
+        author_kunya_ar: author?.kunya_ar || '',
+        author_laqab_ar: author?.laqab_ar || '',
+        author_death_hijri: author?.death_year_hijri ?? null,
+        author_death_gregorian: author?.death_year_gregorian ?? null,
+        author_madhhab: author?.madhhab || '',
+        author_biography_ar: author?.biography_ar || '',
+        author_biography_en: author?.biography_en || '',
         edition_id: edition.id,
+        edition_name_ar: edition.edition_name_ar || '',
+        edition_name_en: edition.edition_name_en || '',
+        publisher_ar: edition.publisher_ar || '',
+        publisher_en: edition.publisher_en || '',
+        investigator_ar: edition.investigator_ar || '',
+        edition_number: edition.edition_number || '',
+        publication_year_hijri: edition.publication_year_hijri ?? null,
+        publication_year_gregorian: edition.publication_year_gregorian ?? null,
         shorts: bookShorts,
       }}
       page={pageRow}

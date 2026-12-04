@@ -1,0 +1,91 @@
+import { NextResponse, type NextRequest } from 'next/server';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
+import { createServerSupabaseClient } from '@/lib/supabase/server';
+
+/**
+ * GET /api/v1/books/[slug]/pages?start=2&limit=5
+ * Read-only paginated endpoint for Scrollable Mode lazy loading in TurathiReader.
+ */
+export async function GET(
+  request: NextRequest,
+  context: { params: Promise<{ slug: string }> }
+) {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json({ pages: [], hasMore: false }, { status: 503 });
+  }
+
+  const { slug } = await context.params;
+  const { searchParams } = new URL(request.url);
+  const start = Math.max(1, Number.parseInt(searchParams.get('start') || '1', 10) || 1);
+  const limit = Math.min(10, Math.max(1, Number.parseInt(searchParams.get('limit') || '5', 10) || 5));
+
+  const supabase = await createServerSupabaseClient();
+
+  const { data: book } = await supabase
+    .from('books')
+    .select('id')
+    .eq('slug', slug)
+    .maybeSingle();
+
+  if (!book) {
+    return NextResponse.json({ error: 'Book not found', pages: [] }, { status: 404 });
+  }
+
+  const { data: edition } = await supabase
+    .from('book_editions')
+    .select('id')
+    .eq('book_id', book.id)
+    .order('is_default', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (!edition) {
+    return NextResponse.json({ pages: [], hasMore: false });
+  }
+
+  const { data: pageRows } = await supabase
+    .from('pages')
+    .select('id, volume_id, volume_number, volume_label, page_number, printed_page_number')
+    .eq('edition_id', edition.id)
+    .gte('page_number', start)
+    .order('page_number', { ascending: true })
+    .limit(limit + 1);
+
+  const allRows = pageRows || [];
+  const hasMore = allRows.length > limit;
+  const slice = allRows.slice(0, limit);
+
+  if (slice.length === 0) {
+    return NextResponse.json({ pages: [], hasMore: false });
+  }
+
+  const pageIds = slice.map((p) => p.id);
+  const { data: blockRows } = await supabase
+    .from('text_blocks')
+    .select('id, page_id, block_position, original_text, block_type')
+    .in('page_id', pageIds)
+    .order('block_position', { ascending: true });
+
+  const blocksByPage = new Map<
+    string,
+    Array<{ id: string; block_position: number; original_text: string; block_type: string }>
+  >();
+
+  for (const b of blockRows || []) {
+    const list = blocksByPage.get(b.page_id) || [];
+    list.push({
+      id: b.id,
+      block_position: b.block_position,
+      original_text: b.original_text,
+      block_type: b.block_type,
+    });
+    blocksByPage.set(b.page_id, list);
+  }
+
+  const pages = slice.map((p) => ({
+    page: p,
+    blocks: blocksByPage.get(p.id) || [],
+  }));
+
+  return NextResponse.json({ pages, hasMore });
+}

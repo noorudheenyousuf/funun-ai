@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -9,9 +9,9 @@ import {
   Bookmark,
   Copy,
   Check,
-  ListTree,
-  SlidersHorizontal,
+  List,
   Search,
+  Sparkles,
   StickyNote,
   X,
   Loader2,
@@ -19,10 +19,15 @@ import {
   BookOpen,
   Highlighter,
   PenTool,
-  Maximize2,
-  Minimize2,
   ZoomIn,
   ZoomOut,
+  Plus,
+  Minus,
+  Info,
+  User,
+  SlidersHorizontal,
+  ScrollText,
+  FileText,
 } from 'lucide-react';
 import { stripHarakatForDisplay } from '@/lib/arabic/normalize';
 import {
@@ -34,12 +39,23 @@ import { saveBookmarkAction, savePersonalNoteAction } from '@/lib/library/action
 import { useUI } from '@/components/layout/UIProvider';
 import { recordRecentBook } from '@/components/home/RecentBooksSection';
 import { SPenNotebook } from '@/components/reader/SPenNotebook';
+import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
+import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
 
 export interface ReaderBlock {
   id: string;
   block_position: number;
   original_text: string;
   block_type: string;
+}
+
+export interface ReaderPageData {
+  id: string;
+  volume_id: string;
+  volume_number: number;
+  volume_label: string | null;
+  page_number: number;
+  printed_page_number: number | null;
 }
 
 export interface ReaderVolume {
@@ -69,33 +85,58 @@ interface InBookHit {
 }
 
 type ReaderMode = 'read' | 'annotate' | 'notebook';
+type PageDisplayMode = 'single' | 'scrollable';
 type HighlightColor = 'gold' | 'amber' | 'rose' | 'sky';
 
 const HIGHLIGHT_STYLES: Record<HighlightColor, string> = {
   gold: 'bg-[#F2E8D3] dark:bg-[#4A3E24]',
-  amber: 'bg-amber-100 dark:bg-amber-900/40',
-  rose: 'bg-rose-100 dark:bg-rose-900/40',
-  sky: 'bg-sky-100 dark:bg-sky-900/40',
+  amber: 'bg-amber-100 dark:bg-amber-900/45',
+  rose: 'bg-rose-100 dark:bg-rose-900/45',
+  sky: 'bg-sky-100 dark:bg-sky-900/45',
 };
+
+const HIGHLIGHT_SWATCHES: Array<{ id: HighlightColor; hex: string }> = [
+  { id: 'gold', hex: '#C49A3A' },
+  { id: 'amber', hex: '#F59E0B' },
+  { id: 'rose', hex: '#F43F5E' },
+  { id: 'sky', hex: '#0EA5E9' },
+];
 
 interface TurathiReaderProps {
   book: {
     id: string;
     slug: string;
     title_ar: string;
+    title_en: string;
+    madhhab: string;
+    subject: string;
+    original_source: string;
+    total_volumes: number;
+    description_ar: string;
+    description_en: string;
+    category_name_ar: string;
+    category_name_en: string;
     author_name_ar: string;
-    edition_name_ar: string;
+    author_name_en: string;
+    author_kunya_ar: string;
+    author_laqab_ar: string;
+    author_death_hijri: number | null;
+    author_death_gregorian: number | null;
+    author_madhhab: string;
+    author_biography_ar: string;
+    author_biography_en: string;
     edition_id: string;
+    edition_name_ar: string;
+    edition_name_en: string;
+    publisher_ar: string;
+    publisher_en: string;
+    investigator_ar: string;
+    edition_number: string;
+    publication_year_hijri: number | null;
+    publication_year_gregorian: number | null;
     shorts?: Record<string, string>;
   };
-  page: {
-    id: string;
-    volume_id: string;
-    volume_number: number;
-    volume_label: string | null;
-    page_number: number;
-    printed_page_number: number | null;
-  };
+  page: ReaderPageData;
   blocks: ReaderBlock[];
   volumes: ReaderVolume[];
   sections: ReaderSection[];
@@ -123,30 +164,43 @@ export function TurathiReader({
   const router = useRouter();
   const { dict, locale } = useUI();
 
+  // Core Reader State
   const [readerMode, setReaderMode] = useState<ReaderMode>('read');
+  const [pageMode, setPageMode] = useState<PageDisplayMode>('single');
   const [layerFilter, setLayerFilter] = useState<string>('all');
   const [showHarakat, setShowHarakat] = useState(initialPrefs.showHarakat);
   const [fontFamily, setFontFamily] = useState(initialPrefs.fontFamily);
   const [fontSize, setFontSize] = useState(initialPrefs.fontSize);
-  const [lineHeight, setLineHeight] = useState(initialPrefs.lineHeight);
-  const [readerTheme, setReaderTheme] = useState(initialPrefs.readerTheme);
+  const [lineHeight] = useState(initialPrefs.lineHeight);
+  const [readerTheme] = useState(initialPrefs.readerTheme);
   const [zoom, setZoom] = useState(100);
-  const [isFullscreen, setIsFullscreen] = useState(false);
 
-  const [activePanel, setActivePanel] = useState<'none' | 'controls' | 'toc' | 'search' | 'note'>('none');
+  // Drawers & Modals
+  const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
+  const [rightIndexOpen, setRightIndexOpen] = useState(false);
+  const [activeModal, setActiveModal] = useState<
+    'none' | 'search' | 'ai' | 'note' | 'about_book' | 'about_author'
+  >('none');
+
+  // Action feedback
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [bookmarked, setBookmarked] = useState(false);
 
-  // Annotate mode state (transparent personal layer — never mutates original_text)
+  // Annotate mode state (block highlights + text selection highlights)
   const [highlightColor, setHighlightColor] = useState<HighlightColor>('gold');
   const [highlights, setHighlights] = useState<Record<string, HighlightColor>>({});
+  const [selectedQuote, setSelectedQuote] = useState('');
   const [annotatingBlockId, setAnnotatingBlockId] = useState<string | null>(null);
+  const [annotateToast, setAnnotateToast] = useState<string | null>(null);
 
-  // In-book search state
+  // In-book Search state
   const [bookQuery, setBookQuery] = useState('');
   const [bookSearchLoading, setBookSearchLoading] = useState(false);
   const [bookHits, setBookHits] = useState<InBookHit[]>([]);
   const [bookSearchDone, setBookSearchDone] = useState(false);
+
+  // AI Search state (scoped to this book)
+  const [aiQuery, setAiQuery] = useState('');
 
   // Quick personal note / annotation state
   const [noteTitle, setNoteTitle] = useState('');
@@ -154,15 +208,25 @@ export function TurathiReader({
   const [noteSaving, setNoteSaving] = useState(false);
   const [noteMessage, setNoteMessage] = useState<string | null>(null);
 
+  // Scrollable Mode lazy-loaded pages
+  const [loadedPages, setLoadedPages] = useState<
+    Array<{ page: ReaderPageData; blocks: ReaderBlock[] }>
+  >([{ page, blocks }]);
+  const [hasMoreScroll, setHasMoreScroll] = useState(Boolean(nextPageNumber));
+  const [loadingMoreScroll, setLoadingMoreScroll] = useState(false);
+  const scrollSentinelRef = useRef<HTMLDivElement | null>(null);
+
   const volDisplay = page.volume_label || String(page.volume_number);
   const pageDisplay = page.printed_page_number ?? page.page_number;
   const highlightsKey = `funun_highlights_v1_${book.slug}_${page.page_number}`;
 
-  // Calculate reading progress percentage if volume page range is available
-  const maxEndPage = volumes.reduce((max, v) => Math.max(max, v.end_page || 0), 0);
-  const progressPct =
-    maxEndPage > 0 ? Math.min(100, Math.round((page.page_number / maxEndPage) * 100)) : null;
+  // Sync loadedPages when route page changes
+  useEffect(() => {
+    setLoadedPages([{ page, blocks }]);
+    setHasMoreScroll(Boolean(nextPageNumber));
+  }, [page, blocks, nextPageNumber]);
 
+  // Record recent book visit
   useEffect(() => {
     recordRecentBook({
       slug: book.slug,
@@ -173,6 +237,7 @@ export function TurathiReader({
     });
   }, [book.slug, book.title_ar, book.author_name_ar, volDisplay, page.page_number]);
 
+  // Load saved highlights for this page
   useEffect(() => {
     try {
       const raw = localStorage.getItem(highlightsKey);
@@ -183,13 +248,65 @@ export function TurathiReader({
     }
   }, [highlightsKey]);
 
-  const toggleBlockHighlight = (blockId: string) => {
+  const loadMorePages = useCallback(async () => {
+    if (loadingMoreScroll || !hasMoreScroll) return;
+    const lastLoaded = loadedPages[loadedPages.length - 1];
+    if (!lastLoaded) return;
+
+    setLoadingMoreScroll(true);
+    try {
+      const nextStart = lastLoaded.page.page_number + 1;
+      const res = await fetch(
+        `/api/v1/books/${encodeURIComponent(book.slug)}/pages?start=${nextStart}&limit=5`
+      );
+      if (!res.ok) {
+        setHasMoreScroll(false);
+        return;
+      }
+      const data = await res.json();
+      const incoming = Array.isArray(data.pages) ? data.pages : [];
+      if (incoming.length > 0) {
+        setLoadedPages((prev) => {
+          const existingIds = new Set(prev.map((p) => p.page.id));
+          const uniqueNew = incoming.filter(
+            (item: { page: ReaderPageData }) => !existingIds.has(item.page.id)
+          );
+          return [...prev, ...uniqueNew];
+        });
+      }
+      setHasMoreScroll(Boolean(data.hasMore));
+    } catch {
+      setHasMoreScroll(false);
+    } finally {
+      setLoadingMoreScroll(false);
+    }
+  }, [book.slug, hasMoreScroll, loadedPages, loadingMoreScroll]);
+
+  // IntersectionObserver for smooth Scrollable Mode lazy loading
+  useEffect(() => {
+    if (pageMode !== 'scrollable' || !hasMoreScroll || readerMode === 'notebook') return;
+    const el = scrollSentinelRef.current;
+    if (!el) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void loadMorePages();
+        }
+      },
+      { rootMargin: '320px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [pageMode, hasMoreScroll, readerMode, loadMorePages]);
+
+  const toggleBlockHighlight = (itemKey: string) => {
     setHighlights((prev) => {
       const next = { ...prev };
-      if (next[blockId] === highlightColor) {
-        delete next[blockId];
+      if (next[itemKey] === highlightColor) {
+        delete next[itemKey];
       } else {
-        next[blockId] = highlightColor;
+        next[itemKey] = highlightColor;
       }
       try {
         localStorage.setItem(highlightsKey, JSON.stringify(next));
@@ -200,14 +317,33 @@ export function TurathiReader({
     });
   };
 
-  const toggleFullscreen = () => {
-    if (typeof document === 'undefined') return;
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
-      setIsFullscreen(true);
-    } else {
-      document.exitFullscreen?.().catch(() => {});
-      setIsFullscreen(false);
+  // Capture text selection in Annotate mode
+  const handleTextSelectionCapture = () => {
+    if (readerMode !== 'annotate') return;
+    const sel = window.getSelection()?.toString().trim() || '';
+    if (sel.length >= 2) {
+      setSelectedQuote(sel);
+    }
+  };
+
+  const handleSaveSelectedHighlight = async () => {
+    if (!selectedQuote) return;
+    const res = await saveBookmarkAction({
+      bookId: book.id,
+      editionId: book.edition_id,
+      volumeId: page.volume_id,
+      pageId: page.id,
+      bookmarkType: 'quotation',
+      quotedOriginalText: selectedQuote,
+      label: `${book.title_ar} — ج ${volDisplay} / ص ${pageDisplay}`,
+    });
+    if (res.ok) {
+      setAnnotateToast(
+        locale === 'ar' ? 'تم حفظ الاقتباس والتظليل في مساحتك' : 'Highlight saved to your Workspace'
+      );
+      setSelectedQuote('');
+      window.getSelection()?.removeAllRanges();
+      setTimeout(() => setAnnotateToast(null), 2500);
     }
   };
 
@@ -224,10 +360,6 @@ export function TurathiReader({
       : readerTheme === 'light'
       ? 'reader-theme-light'
       : 'reader-theme-parchment';
-
-  const togglePanel = (panel: 'controls' | 'toc' | 'search' | 'note') => {
-    setActivePanel((curr) => (curr === panel ? 'none' : panel));
-  };
 
   const copyQuoteWithCitation = async (blockId: string, rawText: string, layerLabel?: string) => {
     const cleanText = cleanShamelaPlainText(rawText);
@@ -291,9 +423,7 @@ export function TurathiReader({
       textBlockId: annotatingBlockId,
       title: noteTitle,
       content: noteContent,
-      tags: annotatingBlockId || readerMode === 'annotate'
-        ? ['annotation', book.title_ar]
-        : [book.title_ar],
+      tags: ['annotation', book.title_ar],
     });
     setNoteSaving(false);
     if (res.ok) {
@@ -321,35 +451,39 @@ export function TurathiReader({
     itemKey: string;
   };
 
-  const layeredItems: LayeredBlockItem[] = [];
-  for (const block of blocks) {
-    const parsedLayers = parseShamelaPage(block.original_text, mainBookLabel, book.shorts);
-    if (parsedLayers.length === 0) {
-      layeredItems.push({
-        block,
-        itemKey: `${block.id}-matn`,
-        layer: {
-          key: 'matn',
-          labelAr: mainBookLabel,
-          isHashiyah: false,
-          segments: [{ type: 'text', text: block.original_text }],
-          plainText: block.original_text,
-        },
-      });
-    } else {
-      for (const layer of parsedLayers) {
-        layeredItems.push({
+  const buildLayeredItems = (pageBlocks: ReaderBlock[]) => {
+    const items: LayeredBlockItem[] = [];
+    for (const block of pageBlocks) {
+      const parsedLayers = parseShamelaPage(block.original_text, mainBookLabel, book.shorts);
+      if (parsedLayers.length === 0) {
+        items.push({
           block,
-          layer,
-          itemKey: `${block.id}-${layer.key}`,
+          itemKey: `${block.id}-matn`,
+          layer: {
+            key: 'matn',
+            labelAr: mainBookLabel,
+            isHashiyah: false,
+            segments: [{ type: 'text', text: block.original_text }],
+            plainText: block.original_text,
+          },
         });
+      } else {
+        for (const layer of parsedLayers) {
+          items.push({
+            block,
+            layer,
+            itemKey: `${block.id}-${layer.key}`,
+          });
+        }
       }
     }
-  }
+    return items;
+  };
 
-  // Unique layers present on this page (for quick mobile/desktop filter pills)
+  // Available layers for current primary page
+  const primaryLayered = buildLayeredItems(blocks);
   const availableLayers: Array<{ key: string; labelAr: string }> = [];
-  for (const item of layeredItems) {
+  for (const item of primaryLayered) {
     if (!availableLayers.some((l) => l.key === item.layer.key)) {
       availableLayers.push({ key: item.layer.key, labelAr: item.layer.labelAr });
     }
@@ -360,349 +494,775 @@ export function TurathiReader({
       ? layerFilter
       : 'all';
 
-  const matnItems = layeredItems.filter(
-    (item) => !item.layer.isHashiyah && (activeLayerFilter === 'all' || activeLayerFilter === 'matn')
-  );
-  const hashiyahItems = layeredItems.filter(
-    (item) =>
-      item.layer.isHashiyah &&
-      (activeLayerFilter === 'all' || activeLayerFilter === item.layer.key)
-  );
-  const distinctHashiyahKeys = Array.from(new Set(hashiyahItems.map((h) => h.layer.key)));
+  const pagesToRender =
+    pageMode === 'scrollable' ? loadedPages : [{ page, blocks }];
+
+  const scaledFontPx = Math.round((fontSize * zoom) / 100);
 
   return (
-    <div className={`${hasMultipleLayers ? 'max-w-6xl' : 'max-w-4xl'} mx-auto space-y-4 pb-20`}>
-      {/* Top Book Header + Mode Switcher */}
-      <div className="flex flex-col gap-3 border-b border-border pb-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 space-y-0.5">
-            <Link
-              href="/library"
-              className="text-xs font-semibold text-primary-strong hover:underline inline-block"
-            >
-              {dict.reader.backToLibrary}
-            </Link>
-            <h1
-              dir="rtl"
-              lang="ar"
-              className="font-classical text-xl sm:text-2xl font-bold text-foreground truncate"
-            >
-              {book.title_ar}
-            </h1>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-              {book.author_name_ar && (
-                <span dir="rtl" lang="ar" className="font-arabic">
-                  {book.author_name_ar}
-                </span>
-              )}
-              <span>•</span>
-              <span>
-                {dict.reader.volume} {volDisplay} — {dict.reader.page} {pageDisplay}
-              </span>
-              {progressPct !== null && (
-                <>
-                  <span>•</span>
-                  <span className="font-mono text-primary-strong">{progressPct}%</span>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* 3-Mode Switcher: Read | Annotate | Notebook */}
-          <div
-            role="tablist"
-            aria-label="Reader Modes"
-            className="inline-flex rounded-xl border border-border bg-surface p-1 text-xs font-semibold"
+    <div className="w-full pb-24">
+      {/* 1. Sticky Lighter Sub-Header (Modern SVG Icons Only) */}
+      <div className="sticky top-14 sm:top-16 z-20 border-b border-[#E8D5A5]/70 dark:border-border bg-[#FFFDF7]/95 dark:bg-[#1E1E1E]/95 backdrop-blur-md">
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 h-12 flex items-center justify-between gap-2">
+          {/* Left: Reading Settings Slide Trigger */}
+          <button
+            type="button"
+            onClick={() => setLeftDrawerOpen(true)}
+            aria-label="Reading Settings & Book Info"
+            title="Reading Settings & Book Info"
+            className="w-9 h-9 rounded-xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors"
           >
-            {(
-              [
-                { id: 'read', label: locale === 'ar' ? 'قراءة' : 'Read', icon: BookOpen },
-                { id: 'annotate', label: locale === 'ar' ? 'تظليل' : 'Annotate', icon: Highlighter },
-                { id: 'notebook', label: locale === 'ar' ? 'الدفتر' : 'Notebook', icon: PenTool },
-              ] as const
-            ).map((m) => {
-              const Icon = m.icon;
-              const active = readerMode === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setReaderMode(m.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
-                    active
-                      ? 'bg-primary text-primary-foreground'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{m.label}</span>
-                </button>
-              );
-            })}
+            <SlidersHorizontal className="w-4 h-4 text-primary-strong" />
+          </button>
+
+          {/* Right: 3 Icon-Only Buttons (AI Search, Text Search in Book, Index) */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setActiveModal('ai')}
+              aria-label="AI Search"
+              title="AI Search"
+              className="w-9 h-9 rounded-xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors"
+            >
+              <Sparkles className="w-4 h-4 text-primary-strong" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveModal('search')}
+              aria-label={dict.reader.inBookSearch}
+              title={dict.reader.inBookSearch}
+              className="w-9 h-9 rounded-xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors"
+            >
+              <Search className="w-4 h-4 text-primary-strong" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setRightIndexOpen(true)}
+              aria-label={dict.reader.toc}
+              title={dict.reader.toc}
+              className="w-9 h-9 rounded-xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors"
+            >
+              <List className="w-4 h-4 text-primary-strong" />
+            </button>
           </div>
         </div>
+      </div>
 
-        {/* Reading Progress Bar */}
-        {progressPct !== null && (
-          <div className="w-full h-1 rounded-full bg-muted overflow-hidden">
-            <div
-              className="h-full bg-primary transition-all"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-        )}
+      <div className={`${hasMultipleLayers ? 'max-w-5xl' : 'max-w-4xl'} mx-auto px-3 sm:px-6 pt-5 space-y-4`}>
+        {/* 2. Book Title (Arabic, Right-Aligned) + Author Name in Small Text Below */}
+        <div dir="rtl" lang="ar" className="text-right space-y-0.5 px-1">
+          <h1 className="font-classical text-xl sm:text-2xl font-bold text-foreground leading-snug">
+            {book.title_ar}
+          </h1>
+          {book.author_name_ar && (
+            <p className="text-xs font-arabic text-muted-foreground">
+              {book.author_name_ar}
+            </p>
+          )}
+        </div>
 
-        {/* Secondary Reader Action Controls (visible in Read & Annotate modes) */}
-        {readerMode !== 'notebook' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setShowHarakat((v) => !v)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                  showHarakat
-                    ? 'bg-primary text-primary-foreground border-primary'
-                    : 'bg-surface text-foreground border-border hover:border-primary'
-                }`}
-              >
-                {showHarakat ? dict.reader.harakatOn : dict.reader.harakatOff}
-              </button>
+        {/* MODE 3: S PEN DIGITAL NOTEBOOK (Linked per Book + Page) */}
+        {readerMode === 'notebook' ? (
+          <SPenNotebook
+            bookId={book.id}
+            bookSlug={book.slug}
+            bookTitleAr={book.title_ar}
+            pageId={page.id}
+            pageNumber={page.page_number}
+            pageLabel={`ج ${volDisplay} / ص ${pageDisplay}`}
+          />
+        ) : (
+          <>
+            {/* Annotate Mode Active Toolbar (Color Swatches + Selected Quote Actions) */}
+            {readerMode === 'annotate' && (
+              <div className="rounded-2xl border border-[#C49A3A]/45 bg-[#F5EEDB]/80 dark:bg-[#2E2616]/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2">
+                  <Highlighter className="w-4 h-4 text-primary-strong shrink-0" />
+                  <span className="font-semibold text-foreground">
+                    {locale === 'ar' ? 'اختر لون التظليل أو حدد نصاً' : 'Tap a paragraph or select text'}
+                  </span>
+                </div>
 
-              {readerMode === 'annotate' && (
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-border bg-surface">
-                  {(
-                    [
-                      { id: 'gold', swatch: '#C5A15D' },
-                      { id: 'amber', swatch: '#F59E0B' },
-                      { id: 'rose', swatch: '#F43F5E' },
-                      { id: 'sky', swatch: '#0EA5E9' },
-                    ] as const
-                  ).map((c) => (
+                <div className="flex items-center gap-1.5">
+                  {HIGHLIGHT_SWATCHES.map((c) => (
                     <button
                       key={c.id}
                       type="button"
                       onClick={() => setHighlightColor(c.id)}
-                      style={{ backgroundColor: c.swatch }}
+                      style={{ backgroundColor: c.hex }}
                       aria-label={`Highlight ${c.id}`}
-                      className={`w-5 h-5 rounded-full border-2 ${
-                        highlightColor === c.id ? 'border-foreground scale-110' : 'border-transparent'
+                      className={`w-5 h-5 rounded-full border-2 transition-transform ${
+                        highlightColor === c.id
+                          ? 'border-foreground scale-115'
+                          : 'border-transparent'
                       }`}
                     />
                   ))}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setZoom((z) => Math.max(85, z - 10))}
-                aria-label="Zoom Out"
-                className="p-2 rounded-xl border border-border bg-surface text-foreground hover:border-primary"
+            {/* Floating Selection Bar when text is selected in Annotate mode */}
+            {readerMode === 'annotate' && selectedQuote && (
+              <div className="rounded-2xl gold-glass-surface animate-gold-glass-in p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <p dir="rtl" lang="ar" className="font-arabic truncate max-w-xs sm:max-w-md font-medium">
+                  «{selectedQuote}»
+                </p>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleSaveSelectedHighlight}
+                    className="px-3 py-1.5 rounded-xl bg-primary text-primary-foreground font-semibold"
+                  >
+                    {locale === 'ar' ? 'حفظ التظليل' : 'Save Highlight'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNoteTitle(`${book.title_ar} — ص ${pageDisplay}`);
+                      setNoteContent(`«${selectedQuote}»\n\n`);
+                      setActiveModal('note');
+                    }}
+                    className="px-3 py-1.5 rounded-xl border border-[#C49A3A]/40 bg-surface font-semibold"
+                  >
+                    {dict.reader.addNote}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedQuote('')}
+                    className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {annotateToast && (
+              <div className="rounded-xl border border-primary/50 bg-primary-soft px-3.5 py-2 text-xs font-semibold text-foreground">
+                {annotateToast}
+              </div>
+            )}
+
+            {/* 3-Book Layer Filter Pills (if multiple layers exist) */}
+            {hasMultipleLayers && (
+              <div
+                dir="rtl"
+                lang="ar"
+                className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-border bg-surface p-2 text-xs font-arabic"
               >
-                <ZoomOut className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setZoom((z) => Math.min(150, z + 10))}
-                aria-label="Zoom In"
-                className="p-2 rounded-xl border border-border bg-surface text-foreground hover:border-primary"
-              >
-                <ZoomIn className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => togglePanel('search')}
-                aria-label={dict.reader.inBookSearch}
-                className={`p-2 rounded-xl border transition-colors ${
-                  activePanel === 'search'
-                    ? 'border-primary bg-primary-soft text-primary-strong'
-                    : 'border-border bg-surface text-foreground hover:border-primary'
-                }`}
-              >
-                <Search className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => togglePanel('toc')}
-                aria-label={dict.reader.toc}
-                className={`p-2 rounded-xl border transition-colors ${
-                  activePanel === 'toc'
-                    ? 'border-primary bg-primary-soft text-primary-strong'
-                    : 'border-border bg-surface text-foreground hover:border-primary'
-                }`}
-              >
-                <ListTree className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => togglePanel('note')}
-                aria-label={dict.reader.addNote}
-                className={`p-2 rounded-xl border transition-colors ${
-                  activePanel === 'note'
-                    ? 'border-primary bg-primary-soft text-primary-strong'
-                    : 'border-border bg-surface text-foreground hover:border-primary'
-                }`}
-              >
-                <StickyNote className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={handleBookmarkPage}
-                aria-label={dict.reader.bookmarkPage}
-                className={`p-2 rounded-xl border transition-colors ${
-                  bookmarked
-                    ? 'border-primary bg-primary-soft text-primary-strong'
-                    : 'border-border bg-surface text-foreground hover:border-primary'
-                }`}
-              >
-                <Bookmark className={`w-4 h-4 ${bookmarked ? 'fill-current' : ''}`} />
-              </button>
-              <button
-                type="button"
-                onClick={() => togglePanel('controls')}
-                aria-label={dict.reader.readingControls}
-                className={`p-2 rounded-xl border transition-colors ${
-                  activePanel === 'controls'
-                    ? 'border-primary bg-primary-soft text-primary-strong'
-                    : 'border-border bg-surface text-foreground hover:border-primary'
-                }`}
-              >
-                <SlidersHorizontal className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={toggleFullscreen}
-                aria-label="Toggle Fullscreen"
-                className="p-2 rounded-xl border border-border bg-surface text-foreground hover:border-primary"
-              >
-                {isFullscreen ? (
-                  <Minimize2 className="w-4 h-4" />
-                ) : (
-                  <Maximize2 className="w-4 h-4" />
+                <button
+                  type="button"
+                  onClick={() => setLayerFilter('all')}
+                  className={`px-3 py-1.5 rounded-xl font-bold transition-colors ${
+                    activeLayerFilter === 'all'
+                      ? 'bg-primary text-primary-foreground shadow-xs'
+                      : 'bg-background text-muted-foreground hover:text-foreground border border-border'
+                  }`}
+                >
+                  {`الكل (${availableLayers.length})`}
+                </button>
+                {availableLayers.map((layer) => (
+                  <button
+                    key={layer.key}
+                    type="button"
+                    onClick={() => setLayerFilter(layer.key)}
+                    className={`px-3 py-1.5 rounded-xl font-semibold transition-colors ${
+                      activeLayerFilter === layer.key
+                        ? 'bg-primary text-primary-foreground shadow-xs'
+                        : 'bg-background text-muted-foreground hover:text-foreground border border-border'
+                    }`}
+                  >
+                    {layer.labelAr}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Reading Canvas (Single Page or Scrollable Pages) */}
+            <article
+              dir="rtl"
+              lang="ar"
+              onMouseUp={handleTextSelectionCapture}
+              onTouchEnd={handleTextSelectionCapture}
+              style={{ fontSize: `${scaledFontPx}px`, lineHeight }}
+              className={`rounded-2xl px-4 py-5 sm:px-9 sm:py-8 transition-colors ${surfaceClass} ${fontClass}`}
+            >
+              {pagesToRender.map((entry, pageIdx) => {
+                const entryItems = buildLayeredItems(entry.blocks);
+                const matnItems = entryItems.filter(
+                  (item) =>
+                    !item.layer.isHashiyah &&
+                    (activeLayerFilter === 'all' || activeLayerFilter === 'matn')
+                );
+                const hashiyahItems = entryItems.filter(
+                  (item) =>
+                    item.layer.isHashiyah &&
+                    (activeLayerFilter === 'all' || activeLayerFilter === item.layer.key)
+                );
+                const distinctHashiyahKeys = Array.from(
+                  new Set(hashiyahItems.map((h) => h.layer.key))
+                );
+                const entryPageNum =
+                  entry.page.printed_page_number ?? entry.page.page_number;
+
+                return (
+                  <div
+                    key={entry.page.id}
+                    className={
+                      pageIdx > 0
+                        ? 'mt-8 pt-8 border-t-2 border-[#C49A3A]/35'
+                        : ''
+                    }
+                  >
+                    {entry.blocks.length === 0 ? (
+                      <p className="text-center text-sm font-sans text-muted-foreground py-12">
+                        {dict.reader.emptyPage}
+                      </p>
+                    ) : (
+                      <div className="space-y-5">
+                        {/* LAYER 1: Main Book (Uniform Font Size) */}
+                        {matnItems.length > 0 && (
+                          <section className="space-y-3">
+                            {hasMultipleLayers && (
+                              <div className="flex items-center justify-between gap-2 border-b border-[#C49A3A]/35 pb-2">
+                                <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#C49A3A]/15 px-2.5 py-1 text-xs font-arabic font-bold text-primary-strong">
+                                  <span>١</span>
+                                  <span>•</span>
+                                  <span>{mainBookLabel}</span>
+                                </span>
+                              </div>
+                            )}
+
+                            <div className="space-y-3">
+                              {matnItems.map(({ block, layer, itemKey }) => {
+                                const hl = highlights[itemKey];
+                                return (
+                                  <div
+                                    key={itemKey}
+                                    onClick={() => {
+                                      if (readerMode === 'annotate') toggleBlockHighlight(itemKey);
+                                    }}
+                                    className={`group relative rounded-xl px-2 py-1.5 transition-colors ${
+                                      hl ? HIGHLIGHT_STYLES[hl] : ''
+                                    } ${
+                                      readerMode === 'annotate'
+                                        ? 'cursor-pointer hover:ring-1 hover:ring-primary/60'
+                                        : ''
+                                    }`}
+                                  >
+                                    <div className="space-y-2.5">
+                                      {layer.segments.map((seg, sIdx) => {
+                                        const displayText = showHarakat
+                                          ? seg.text
+                                          : stripHarakatForDisplay(seg.text);
+                                        return seg.type === 'title' ? (
+                                          <h3
+                                            key={sIdx}
+                                            className="font-bold text-primary-strong text-center py-1.5 px-3 rounded-lg bg-[#C49A3A]/10 border border-[#C49A3A]/25"
+                                          >
+                                            {displayText}
+                                          </h3>
+                                        ) : (
+                                          <p
+                                            key={sIdx}
+                                            className="text-justify whitespace-pre-line"
+                                          >
+                                            {displayText}
+                                          </p>
+                                        );
+                                      })}
+                                    </div>
+
+                                    <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity absolute -top-2 -left-1 flex items-center gap-1">
+                                      {readerMode === 'annotate' && (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setAnnotatingBlockId(block.id);
+                                            setNoteTitle(`${layer.labelAr} — ص ${entryPageNum}`);
+                                            setActiveModal('note');
+                                          }}
+                                          title={dict.reader.addNote}
+                                          className="p-1.5 rounded-lg bg-surface border border-border text-muted-foreground hover:text-primary-strong shadow-xs"
+                                        >
+                                          <StickyNote className="w-3.5 h-3.5" />
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void copyQuoteWithCitation(
+                                            itemKey,
+                                            layer.plainText,
+                                            layer.labelAr
+                                          );
+                                        }}
+                                        title={dict.reader.copyCitation}
+                                        className="p-1.5 rounded-lg bg-surface border border-border text-muted-foreground hover:text-primary-strong shadow-xs"
+                                      >
+                                        {copiedId === itemKey ? (
+                                          <Check className="w-3.5 h-3.5 text-primary" />
+                                        ) : (
+                                          <Copy className="w-3.5 h-3.5" />
+                                        )}
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </section>
+                        )}
+
+                        {/* LAYERS 2 & 3: Commentary / Hashiyahs — SAME FONT SIZE & LINE HEIGHT */}
+                        {hashiyahItems.length > 0 && (
+                          <section
+                            className={
+                              matnItems.length > 0
+                                ? 'border-t-2 border-[#C49A3A]/40 pt-4 mt-3'
+                                : ''
+                            }
+                          >
+                            <div
+                              className={`grid gap-3 sm:gap-4 ${
+                                distinctHashiyahKeys.length > 1
+                                  ? 'grid-cols-1 md:grid-cols-2'
+                                  : 'grid-cols-1'
+                              }`}
+                            >
+                              {hashiyahItems.map(({ block, layer, itemKey }) => {
+                                const hl = highlights[itemKey];
+                                const isFirstHashiyah = layer.key === 's0';
+                                const frameStyle = isFirstHashiyah
+                                  ? 'bg-black/[0.025] dark:bg-white/[0.03] border-[#C49A3A]/40'
+                                  : 'bg-black/[0.045] dark:bg-white/[0.05] border-current/20';
+
+                                return (
+                                  <div
+                                    key={itemKey}
+                                    onClick={() => {
+                                      if (readerMode === 'annotate') toggleBlockHighlight(itemKey);
+                                    }}
+                                    className={`group relative rounded-xl border p-3.5 sm:p-4 transition-colors ${frameStyle} ${
+                                      hl ? HIGHLIGHT_STYLES[hl] : ''
+                                    } ${
+                                      readerMode === 'annotate'
+                                        ? 'cursor-pointer hover:ring-1 hover:ring-primary/60'
+                                        : ''
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-2 border-b border-current/15 pb-2 mb-2.5">
+                                      <span
+                                        className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-xs font-arabic font-bold ${
+                                          isFirstHashiyah
+                                            ? 'bg-[#C49A3A]/20 text-primary-strong'
+                                            : 'bg-muted text-foreground'
+                                        }`}
+                                      >
+                                        <span>{isFirstHashiyah ? '٢' : '٣'}</span>
+                                        <span>•</span>
+                                        <span>{layer.labelAr}</span>
+                                      </span>
+
+                                      <div className="flex items-center gap-1">
+                                        {readerMode === 'annotate' && (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setAnnotatingBlockId(block.id);
+                                              setNoteTitle(
+                                                `${layer.labelAr} — ص ${entryPageNum}`
+                                              );
+                                              setActiveModal('note');
+                                            }}
+                                            title={dict.reader.addNote}
+                                            className="p-1 rounded-md bg-surface/80 border border-border text-muted-foreground hover:text-primary-strong"
+                                          >
+                                            <StickyNote className="w-3.5 h-3.5" />
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            void copyQuoteWithCitation(
+                                              itemKey,
+                                              layer.plainText,
+                                              layer.labelAr
+                                            );
+                                          }}
+                                          title={dict.reader.copyCitation}
+                                          className="p-1 rounded-md bg-surface/80 border border-border text-muted-foreground hover:text-primary-strong"
+                                        >
+                                          {copiedId === itemKey ? (
+                                            <Check className="w-3.5 h-3.5 text-primary" />
+                                          ) : (
+                                            <Copy className="w-3.5 h-3.5" />
+                                          )}
+                                        </button>
+                                      </div>
+                                    </div>
+
+                                    {/* Exact Same Font Size & Line Height as Matn */}
+                                    <div className="space-y-2.5">
+                                      {layer.segments.map((seg, sIdx) => {
+                                        const displayText = showHarakat
+                                          ? seg.text
+                                          : stripHarakatForDisplay(seg.text);
+                                        return seg.type === 'title' ? (
+                                          <h4
+                                            key={sIdx}
+                                            className="font-bold text-primary-strong py-1"
+                                          >
+                                            {displayText}
+                                          </h4>
+                                        ) : (
+                                          <p
+                                            key={sIdx}
+                                            className="text-justify whitespace-pre-line"
+                                          >
+                                            {displayText}
+                                          </p>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </section>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Page Number Centered at the Bottom of Every Page in Scrollable Mode */}
+                    {pageMode === 'scrollable' && (
+                      <div className="mt-5 pt-2 text-center font-mono text-xs text-muted-foreground select-none">
+                        — {entryPageNum} —
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </article>
+
+            {/* Bottom Page Navigation */}
+            {pageMode === 'scrollable' ? (
+              <div ref={scrollSentinelRef} className="flex justify-center pt-2">
+                {hasMoreScroll && (
+                  <button
+                    type="button"
+                    onClick={loadMorePages}
+                    disabled={loadingMoreScroll}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[#C49A3A]/40 bg-surface hover:border-primary text-xs font-semibold text-foreground transition-colors"
+                  >
+                    {loadingMoreScroll && <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />}
+                    <span>
+                      {locale === 'ar' ? 'تحميل الصفحات التالية' : 'Load More Pages'}
+                    </span>
+                  </button>
                 )}
-              </button>
-            </div>
-          </div>
+              </div>
+            ) : (
+              /* Compact Usul-Style Single Page Navigation: [ < ]  3  [ > ] */
+              <div className="flex items-center justify-center gap-3 pt-2">
+                {prevPageNumber ? (
+                  <Link
+                    href={`/read/${book.slug}/${prevPageNumber}`}
+                    aria-label={dict.reader.prevPage}
+                    className="w-9 h-9 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground flex items-center justify-center shadow-xs transition-colors"
+                  >
+                    <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
+                  </Link>
+                ) : (
+                  <span className="w-9 h-9 rounded-lg bg-muted text-muted-foreground/40 flex items-center justify-center">
+                    <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
+                  </span>
+                )}
+
+                <span className="min-w-[2.25rem] text-center font-mono text-sm font-bold text-foreground">
+                  {pageDisplay}
+                </span>
+
+                {nextPageNumber ? (
+                  <Link
+                    href={`/read/${book.slug}/${nextPageNumber}`}
+                    aria-label={dict.reader.nextPage}
+                    className="w-9 h-9 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground flex items-center justify-center shadow-xs transition-colors"
+                  >
+                    <ChevronRight className="w-4 h-4 rtl:rotate-180" />
+                  </Link>
+                ) : (
+                  <span className="w-9 h-9 rounded-lg bg-muted text-muted-foreground/40 flex items-center justify-center">
+                    <ChevronRight className="w-4 h-4 rtl:rotate-180" />
+                  </span>
+                )}
+              </div>
+            )}
+          </>
         )}
       </div>
 
-      {/* MODE 3: S PEN DIGITAL NOTEBOOK */}
-      {readerMode === 'notebook' ? (
-        <SPenNotebook
-          bookId={book.id}
-          bookSlug={book.slug}
-          bookTitleAr={book.title_ar}
-          pageId={page.id}
-          pageLabel={`ج ${volDisplay} / ص ${pageDisplay}`}
-        />
-      ) : (
-        <>
-          {/* Expandable Utility Panels */}
-          {activePanel === 'controls' && (
-            <div className="rounded-2xl border border-border bg-surface p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-              <div className="space-y-1.5">
-                <label className="font-semibold text-muted-foreground">
-                  {dict.reader.fontFamily}
-                </label>
-                <select
-                  value={fontFamily}
-                  onChange={(e) =>
-                    setFontFamily(e.target.value as 'amiri' | 'scheherazade' | 'naskh')
-                  }
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
-                >
-                  <option value="amiri">Amiri Classical</option>
-                  <option value="scheherazade">Scheherazade New</option>
-                  <option value="naskh">IBM Plex Naskh</option>
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="font-semibold text-muted-foreground">
-                  {dict.reader.fontSize}: {fontSize}px
-                </label>
-                <input
-                  type="range"
-                  min={18}
-                  max={36}
-                  value={fontSize}
-                  onChange={(e) => setFontSize(Number(e.target.value))}
-                  className="w-full accent-[#C5A15D]"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="font-semibold text-muted-foreground">
-                  {dict.reader.lineSpacing}: {lineHeight.toFixed(1)}
-                </label>
-                <input
-                  type="range"
-                  min={1.6}
-                  max={2.8}
-                  step={0.1}
-                  value={lineHeight}
-                  onChange={(e) => setLineHeight(Number(e.target.value))}
-                  className="w-full accent-[#C5A15D]"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="font-semibold text-muted-foreground">
-                  {dict.reader.paperTheme}
-                </label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      { id: 'parchment', label: dict.reader.themeParchment },
-                      { id: 'light', label: dict.reader.themeLight },
-                      { id: 'dark', label: dict.reader.themeDark },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setReaderTheme(opt.id)}
-                      className={`px-2 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
-                        readerTheme === opt.id
-                          ? 'border-primary bg-primary-soft text-primary-strong'
-                          : 'border-border bg-background text-muted-foreground'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activePanel === 'toc' && (
-            <div className="rounded-2xl border border-border bg-surface p-4 sm:p-5 space-y-3 max-h-80 overflow-y-auto">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-bold text-foreground">{dict.reader.toc}</h2>
+      {/* ================================================================== */}
+      {/* LEFT SLIDE-OVER DRAWER: Reading Settings, Modes, About Book/Author */}
+      {/* ================================================================== */}
+      {leftDrawerOpen && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex">
+          <div
+            onClick={() => setLeftDrawerOpen(false)}
+            className="fixed inset-0 bg-black/40 backdrop-blur-[2px] animate-gold-backdrop-in"
+          />
+          <aside className="relative z-10 w-80 max-w-[86vw] h-full gold-glass-surface flex flex-col justify-between overflow-y-auto animate-gold-glass-in">
+            <div className="p-4 space-y-5">
+              {/* Top Bar */}
+              <div className="flex items-center justify-between border-b border-[#C49A3A]/25 pb-3">
+                <span className="text-sm font-bold">
+                  {locale === 'ar' ? 'إعدادات القراءة' : 'Reading Experience'}
+                </span>
                 <button
                   type="button"
-                  onClick={() => setActivePanel('none')}
-                  className="text-muted-foreground hover:text-foreground"
+                  onClick={() => setLeftDrawerOpen(false)}
+                  aria-label="Close"
+                  className="p-1.5 rounded-xl hover:bg-[#C49A3A]/20"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
+              {/* 1. Top 3-Mode Switcher: Read | Annotate | Notebook */}
+              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/5 dark:bg-white/5">
+                {(
+                  [
+                    { id: 'read', label: locale === 'ar' ? 'قراءة' : 'Read', icon: BookOpen },
+                    { id: 'annotate', label: locale === 'ar' ? 'تظليل' : 'Annotate', icon: Highlighter },
+                    { id: 'notebook', label: locale === 'ar' ? 'الدفتر' : 'Notebook', icon: PenTool },
+                  ] as const
+                ).map((m) => {
+                  const Icon = m.icon;
+                  const active = readerMode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        setReaderMode(m.id);
+                        setLeftDrawerOpen(false);
+                      }}
+                      className={`flex flex-col items-center justify-center gap-1 py-2 rounded-lg text-[11px] font-semibold transition-colors ${
+                        active
+                          ? 'bg-primary text-primary-foreground shadow-xs'
+                          : 'text-foreground/80 hover:bg-white/40 dark:hover:bg-white/10'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                      <span>{m.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* 2. Zoom In & Zoom Out (Lens + / -) */}
+              <div className="space-y-1.5">
+                <span className="text-xs font-semibold opacity-80">
+                  {locale === 'ar' ? 'التكبير والتصغير' : 'Zoom'}
+                </span>
+                <div className="flex items-center justify-between gap-2 rounded-xl gold-glass-item px-3 py-2">
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => Math.max(80, z - 10))}
+                    aria-label="Zoom Out"
+                    className="p-1.5 rounded-lg hover:bg-[#C49A3A]/20"
+                  >
+                    <ZoomOut className="w-4 h-4 text-primary-strong" />
+                  </button>
+                  <span className="font-mono text-xs font-bold">{zoom}%</span>
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => Math.min(160, z + 10))}
+                    aria-label="Zoom In"
+                    className="p-1.5 rounded-lg hover:bg-[#C49A3A]/20"
+                  >
+                    <ZoomIn className="w-4 h-4 text-primary-strong" />
+                  </button>
+                </div>
+              </div>
+
+              {/* 3. Font Size + / - */}
+              <div className="space-y-1.5">
+                <span className="text-xs font-semibold opacity-80">
+                  {dict.reader.fontSize}
+                </span>
+                <div className="flex items-center justify-between gap-2 rounded-xl gold-glass-item px-3 py-2">
+                  <button
+                    type="button"
+                    onClick={() => setFontSize((s) => Math.max(16, s - 2))}
+                    aria-label="Decrease Font Size"
+                    className="p-1.5 rounded-lg hover:bg-[#C49A3A]/20"
+                  >
+                    <Minus className="w-4 h-4 text-primary-strong" />
+                  </button>
+                  <span className="font-mono text-xs font-bold">{fontSize}px</span>
+                  <button
+                    type="button"
+                    onClick={() => setFontSize((s) => Math.min(38, s + 2))}
+                    aria-label="Increase Font Size"
+                    className="p-1.5 rounded-lg hover:bg-[#C49A3A]/20"
+                  >
+                    <Plus className="w-4 h-4 text-primary-strong" />
+                  </button>
+                </div>
+              </div>
+
+              {/* 4. Font Text Selector */}
+              <div className="space-y-1.5">
+                <span className="text-xs font-semibold opacity-80">
+                  {dict.reader.fontFamily}
+                </span>
+                <GoldGlassDropdown
+                  ariaLabel={dict.reader.fontFamily}
+                  value={fontFamily}
+                  onChange={(val) =>
+                    setFontFamily(val as 'amiri' | 'scheherazade' | 'naskh')
+                  }
+                  options={[
+                    { value: 'amiri', label: 'Amiri Classical' },
+                    { value: 'scheherazade', label: 'Scheherazade New' },
+                    { value: 'naskh', label: 'IBM Plex Naskh' },
+                  ]}
+                />
+              </div>
+
+              {/* 5. Harakat Shown Toggle */}
+              <button
+                type="button"
+                onClick={() => setShowHarakat((v) => !v)}
+                className={`w-full rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold ${
+                  showHarakat ? 'gold-glass-item-active' : 'gold-glass-item'
+                }`}
+              >
+                <span>{locale === 'ar' ? 'إظهار التشكيل' : 'Harakat Shown'}</span>
+                <span>{showHarakat ? 'ON' : 'OFF'}</span>
+              </button>
+
+              {/* 6. Bookmark Page */}
+              <button
+                type="button"
+                onClick={handleBookmarkPage}
+                className={`w-full rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold ${
+                  bookmarked ? 'gold-glass-item-active' : 'gold-glass-item'
+                }`}
+              >
+                <span>
+                  {bookmarked ? dict.reader.bookmarked : dict.reader.bookmarkPage}
+                </span>
+                <Bookmark className={`w-4 h-4 ${bookmarked ? 'fill-current text-primary-strong' : ''}`} />
+              </button>
+
+              {/* 7. Page Mode: Single Page vs Scrollable */}
+              <div className="space-y-1.5">
+                <span className="text-xs font-semibold opacity-80">
+                  {locale === 'ar' ? 'عرض الصفحات' : 'Page Layout'}
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPageMode('single')}
+                    className={`rounded-xl px-2.5 py-2 flex items-center justify-center gap-1.5 text-xs font-semibold ${
+                      pageMode === 'single' ? 'gold-glass-item-active' : 'gold-glass-item'
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>{locale === 'ar' ? 'صفحة واحدة' : 'Single Page'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPageMode('scrollable')}
+                    className={`rounded-xl px-2.5 py-2 flex items-center justify-center gap-1.5 text-xs font-semibold ${
+                      pageMode === 'scrollable' ? 'gold-glass-item-active' : 'gold-glass-item'
+                    }`}
+                  >
+                    <ScrollText className="w-3.5 h-3.5" />
+                    <span>{locale === 'ar' ? 'تمرير مستمر' : 'Scrollable'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom of Left Slide: About the Book & About the Author */}
+            <div className="p-4 border-t border-[#C49A3A]/25 space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setLeftDrawerOpen(false);
+                  setActiveModal('about_book');
+                }}
+                className="w-full rounded-xl gold-glass-item px-3.5 py-2.5 flex items-center gap-2.5 text-xs font-bold"
+              >
+                <Info className="w-4 h-4 text-primary-strong shrink-0" />
+                <span>{locale === 'ar' ? 'عن الكتاب' : 'About the Book'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLeftDrawerOpen(false);
+                  setActiveModal('about_author');
+                }}
+                className="w-full rounded-xl gold-glass-item px-3.5 py-2.5 flex items-center gap-2.5 text-xs font-bold"
+              >
+                <User className="w-4 h-4 text-primary-strong shrink-0" />
+                <span>{locale === 'ar' ? 'عن المؤلف' : 'About the Author'}</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* ================================================================== */}
+      {/* RIGHT SLIDE-OVER DRAWER: Book Index (Sections & Volumes)           */}
+      {/* ================================================================== */}
+      {rightIndexOpen && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex justify-end">
+          <div
+            onClick={() => setRightIndexOpen(false)}
+            className="fixed inset-0 bg-black/40 backdrop-blur-[2px] animate-gold-backdrop-in"
+          />
+          <aside className="relative z-10 w-80 max-w-[86vw] h-full gold-glass-surface flex flex-col overflow-hidden animate-gold-glass-in">
+            <div className="p-4 flex items-center justify-between gold-glass-header shrink-0">
+              <span className="text-sm font-bold flex items-center gap-2">
+                <List className="w-4 h-4 text-primary-strong" />
+                <span>{dict.reader.toc}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setRightIndexOpen(false)}
+                aria-label="Close"
+                className="p-1.5 rounded-xl hover:bg-[#C49A3A]/20"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-3">
               {volumes.length > 1 && (
-                <div className="flex flex-wrap gap-1.5 pb-2 border-b border-border">
+                <div className="flex flex-wrap gap-1.5 pb-2.5 border-b border-[#C49A3A]/25">
                   {volumes.map((vol) => (
                     <button
                       key={vol.id}
                       type="button"
-                      onClick={() => router.push(`/read/${book.slug}/${vol.start_page}`)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                      onClick={() => {
+                        setRightIndexOpen(false);
+                        router.push(`/read/${book.slug}/${vol.start_page}`);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${
                         vol.volume_number === page.volume_number
-                          ? 'border-primary bg-primary-soft text-primary-strong'
-                          : 'border-border bg-background text-muted-foreground hover:text-foreground'
+                          ? 'gold-glass-item-active'
+                          : 'gold-glass-item'
                       }`}
                     >
                       {dict.reader.volume} {vol.volume_label || vol.volume_number}
@@ -717,409 +1277,311 @@ export function TurathiReader({
                     <Link
                       key={sec.id}
                       href={`/read/${book.slug}/${sec.start_page_number}`}
+                      onClick={() => setRightIndexOpen(false)}
                       dir="rtl"
                       lang="ar"
-                      className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl hover:bg-muted text-sm font-arabic text-foreground"
+                      className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl gold-glass-item text-sm font-arabic"
                     >
                       <span className="truncate">{sec.title_ar}</span>
-                      <span className="text-xs text-muted-foreground shrink-0">
+                      <span className="text-xs font-mono opacity-75 shrink-0">
                         {sec.start_page_number}
                       </span>
                     </Link>
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-muted-foreground">{dict.reader.noToc}</p>
+                <p className="text-xs opacity-75 p-2">{dict.reader.noToc}</p>
               )}
             </div>
-          )}
+          </aside>
+        </div>
+      )}
 
-          {activePanel === 'search' && (
-            <div className="rounded-2xl border border-border bg-surface p-4 sm:p-5 space-y-4">
-              <form onSubmit={handleInBookSearch} className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={bookQuery}
-                  onChange={(e) => setBookQuery(e.target.value)}
-                  placeholder={dict.reader.searchInBookPlaceholder}
-                  className="flex-1 rounded-xl border border-border bg-background px-3.5 py-2 text-sm font-arabic text-foreground focus:outline-none focus:border-primary"
-                />
-                <button
-                  type="submit"
-                  disabled={bookSearchLoading}
-                  className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  {bookSearchLoading ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Search className="w-3.5 h-3.5" />
-                  )}
-                  <span>{dict.reader.searchBtn}</span>
-                </button>
-              </form>
-
-              {bookSearchDone && !bookSearchLoading && (
-                <div className="space-y-2 max-h-64 overflow-y-auto">
-                  {bookHits.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">{dict.reader.noBookHits}</p>
-                  ) : (
-                    bookHits.map((hit) => (
-                      <Link
-                        key={hit.text_block_id}
-                        href={hit.readerUrl}
-                        className="block rounded-xl border border-border bg-background hover:border-primary p-3 space-y-1 transition-colors"
-                      >
-                        <div className="flex items-center justify-between text-[11px] text-primary-strong font-semibold">
-                          <span>
-                            {dict.reader.volume} {hit.volume_label || hit.volume_number} /{' '}
-                            {dict.reader.page} {hit.printed_page_number ?? hit.page_number}
-                          </span>
-                          <ArrowUpRight className="w-3.5 h-3.5" />
-                        </div>
-                        <p dir="rtl" lang="ar" className="text-sm font-arabic text-foreground line-clamp-2">
-                          {cleanShamelaPlainText(hit.original_text)}
-                        </p>
-                      </Link>
-                    ))
-                  )}
-                </div>
+      {/* ================================================================== */}
+      {/* GOLD GLASSMORPHISM MODALS: In-Book Search, AI Search, Note, Info   */}
+      {/* ================================================================== */}
+      <GoldGlassModal
+        open={activeModal === 'search'}
+        onClose={() => setActiveModal('none')}
+        title={dict.reader.inBookSearch}
+        icon={<Search className="w-4 h-4 text-primary-strong" />}
+        maxWidthClass="max-w-lg"
+      >
+        <div className="space-y-4">
+          <form onSubmit={handleInBookSearch} className="flex items-center gap-2">
+            <input
+              type="text"
+              value={bookQuery}
+              onChange={(e) => setBookQuery(e.target.value)}
+              placeholder={dict.reader.searchInBookPlaceholder}
+              className="flex-1 rounded-xl border border-[#C49A3A]/35 bg-surface px-3.5 py-2 text-sm font-arabic text-foreground focus:outline-none focus:border-primary"
+            />
+            <button
+              type="submit"
+              disabled={bookSearchLoading}
+              className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              {bookSearchLoading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Search className="w-3.5 h-3.5" />
               )}
-            </div>
-          )}
+              <span>{dict.reader.searchBtn}</span>
+            </button>
+          </form>
 
-          {activePanel === 'note' && (
-            <form
-              onSubmit={handleSaveNote}
-              className="rounded-2xl border border-border bg-surface p-4 sm:p-5 space-y-3"
-            >
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-bold text-foreground">{dict.reader.addNote}</h2>
-                <button
-                  type="button"
-                  onClick={() => setActivePanel('none')}
-                  className="text-muted-foreground hover:text-foreground"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <input
-                type="text"
-                value={noteTitle}
-                onChange={(e) => setNoteTitle(e.target.value)}
-                placeholder={dict.reader.noteTitlePlaceholder}
-                required
-                className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
-              />
-              <textarea
-                rows={3}
-                value={noteContent}
-                onChange={(e) => setNoteContent(e.target.value)}
-                placeholder={dict.reader.noteBodyPlaceholder}
-                required
-                className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
-              />
-              <div className="flex items-center justify-between gap-3">
-                {noteMessage ? (
-                  <span className="text-xs font-medium text-primary-strong">{noteMessage}</span>
-                ) : (
-                  <span />
-                )}
-                <button
-                  type="submit"
-                  disabled={noteSaving}
-                  className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
-                >
-                  {noteSaving ? '...' : dict.reader.saveNote}
-                </button>
-              </div>
-            </form>
-          )}
-
-          {readerMode === 'annotate' && (
-            <div className="rounded-xl border border-primary/40 bg-primary-soft/60 px-4 py-2.5 text-xs text-foreground">
-              {locale === 'ar'
-                ? 'وضع التظليل والشرح نشط — انقر على أي فقرة لتظليلها أو إضافة تعليق شخصي دون تعديل النص الأصلي.'
-                : 'Annotate Mode active — tap any passage to highlight it or attach a private note without altering the original text.'}
-            </div>
-          )}
-
-          {/* Quick 3-Book Layer Switcher (All 3 on 1 page by default, or focus on any single book) */}
-          {hasMultipleLayers && (
-            <div
-              dir="rtl"
-              lang="ar"
-              className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-border bg-surface p-2 text-xs font-arabic"
-            >
-              <button
-                type="button"
-                onClick={() => setLayerFilter('all')}
-                className={`px-3 py-1.5 rounded-xl font-bold transition-colors ${
-                  activeLayerFilter === 'all'
-                    ? 'bg-primary text-primary-foreground shadow-xs'
-                    : 'bg-background text-muted-foreground hover:text-foreground border border-border'
-                }`}
-              >
-                {locale === 'ar'
-                  ? `الكل (${availableLayers.length} كتب في صفحة واحدة)`
-                  : `الكل (${availableLayers.length})`}
-              </button>
-              {availableLayers.map((layer) => (
-                <button
-                  key={layer.key}
-                  type="button"
-                  onClick={() => setLayerFilter(layer.key)}
-                  className={`px-3 py-1.5 rounded-xl font-semibold transition-colors ${
-                    activeLayerFilter === layer.key
-                      ? 'bg-primary text-primary-foreground shadow-xs'
-                      : 'bg-background text-muted-foreground hover:text-foreground border border-border'
-                  }`}
-                >
-                  {layer.labelAr}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Clean, Distraction-Free Classical 3-Book Layered Arabic Reading Canvas */}
-          <article
-            dir="rtl"
-            lang="ar"
-            style={{ fontSize: `${Math.round((fontSize * zoom) / 100)}px`, lineHeight }}
-            className={`rounded-2xl px-3.5 py-4 sm:px-8 sm:py-8 transition-colors ${surfaceClass} ${fontClass}`}
-          >
-            {blocks.length === 0 ? (
-              <p className="text-center text-sm font-sans text-muted-foreground py-12">
-                {dict.reader.emptyPage}
-              </p>
-            ) : (
-              <div className="space-y-4 sm:space-y-6">
-                {/* LAYER 1: Main Book (تحفة المحتاج — المتن والشرح) */}
-                {matnItems.length > 0 && (
-                  <section className="space-y-3">
-                    {hasMultipleLayers && (
-                      <div className="flex items-center justify-between gap-2 border-b border-[#C5A15D]/40 pb-2">
-                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#C5A15D]/15 px-2.5 py-1 text-[11px] sm:text-xs font-arabic font-bold text-primary-strong">
-                          <span>١</span>
-                          <span>•</span>
-                          <span>{mainBookLabel}</span>
-                        </span>
-                      </div>
-                    )}
-
-                    <div className="space-y-3">
-                      {matnItems.map(({ block, layer, itemKey }) => {
-                        const hl = highlights[itemKey];
-                        return (
-                          <div
-                            key={itemKey}
-                            onClick={() => {
-                              if (readerMode === 'annotate') toggleBlockHighlight(itemKey);
-                            }}
-                            className={`group relative rounded-xl px-2 py-1.5 transition-colors ${
-                              hl ? HIGHLIGHT_STYLES[hl] : ''
-                            } ${readerMode === 'annotate' ? 'cursor-pointer hover:ring-1 hover:ring-primary/50' : ''}`}
-                          >
-                            <div className="space-y-2.5">
-                              {layer.segments.map((seg, sIdx) => {
-                                const displayText = showHarakat
-                                  ? seg.text
-                                  : stripHarakatForDisplay(seg.text);
-                                return seg.type === 'title' ? (
-                                  <h3
-                                    key={sIdx}
-                                    className="font-bold text-primary-strong text-[1.08em] text-center py-1.5 px-3 rounded-lg bg-[#C5A15D]/10 border border-[#C5A15D]/25"
-                                  >
-                                    {displayText}
-                                  </h3>
-                                ) : (
-                                  <p key={sIdx} className="text-justify whitespace-pre-line">
-                                    {displayText}
-                                  </p>
-                                );
-                              })}
-                            </div>
-
-                            <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity absolute -top-2 -left-1 flex items-center gap-1">
-                              {readerMode === 'annotate' && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setAnnotatingBlockId(block.id);
-                                    setNoteTitle(`${layer.labelAr} — ص ${pageDisplay}`);
-                                    setActivePanel('note');
-                                  }}
-                                  title={dict.reader.addNote}
-                                  className="p-1.5 rounded-lg bg-surface border border-border text-muted-foreground hover:text-primary-strong shadow-xs"
-                                >
-                                  <StickyNote className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void copyQuoteWithCitation(itemKey, layer.plainText, layer.labelAr);
-                                }}
-                                title={dict.reader.copyCitation}
-                                className="p-1.5 rounded-lg bg-surface border border-border text-muted-foreground hover:text-primary-strong shadow-xs"
-                              >
-                                {copiedId === itemKey ? (
-                                  <Check className="w-3.5 h-3.5 text-primary" />
-                                ) : (
-                                  <Copy className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </section>
-                )}
-
-                {/* LAYERS 2 & 3: Hashiyahs (حاشية الشرواني & حاشية ابن قاسم العبادي) */}
-                {hashiyahItems.length > 0 && (
-                  <section
-                    className={`${
-                      matnItems.length > 0 ? 'border-t-2 border-[#C5A15D]/45 pt-4 mt-3' : ''
-                    }`}
+          {bookSearchDone && !bookSearchLoading && (
+            <div className="space-y-2 max-h-72 overflow-y-auto">
+              {bookHits.length === 0 ? (
+                <p className="text-xs opacity-75">{dict.reader.noBookHits}</p>
+              ) : (
+                bookHits.map((hit) => (
+                  <Link
+                    key={hit.text_block_id}
+                    href={hit.readerUrl}
+                    onClick={() => setActiveModal('none')}
+                    className="block rounded-xl gold-glass-item p-3 space-y-1"
                   >
-                    <div
-                      className={`grid gap-3 sm:gap-4 ${
-                        distinctHashiyahKeys.length > 1 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'
-                      }`}
-                    >
-                      {hashiyahItems.map(({ block, layer, itemKey }) => {
-                        const hl = highlights[itemKey];
-                        const isFirstHashiyah = layer.key === 's0';
-                        const frameStyle = isFirstHashiyah
-                          ? 'bg-black/[0.025] dark:bg-white/[0.03] border-[#C5A15D]/40'
-                          : 'bg-black/[0.045] dark:bg-white/[0.05] border-current/20';
-
-                        return (
-                          <div
-                            key={itemKey}
-                            onClick={() => {
-                              if (readerMode === 'annotate') toggleBlockHighlight(itemKey);
-                            }}
-                            className={`group relative rounded-xl border p-3 sm:p-4 transition-colors ${frameStyle} ${
-                              hl ? HIGHLIGHT_STYLES[hl] : ''
-                            } ${readerMode === 'annotate' ? 'cursor-pointer hover:ring-1 hover:ring-primary/50' : ''}`}
-                          >
-                            {/* Distinct Hashiyah Header Badge */}
-                            <div className="flex items-center justify-between gap-2 border-b border-current/15 pb-2 mb-2.5">
-                              <span
-                                className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[11px] font-arabic font-bold ${
-                                  isFirstHashiyah
-                                    ? 'bg-[#C5A15D]/20 text-primary-strong'
-                                    : 'bg-muted text-foreground'
-                                }`}
-                              >
-                                <span>{isFirstHashiyah ? '٢' : '٣'}</span>
-                                <span>•</span>
-                                <span>{layer.labelAr}</span>
-                              </span>
-
-                              <div className="flex items-center gap-1">
-                                {readerMode === 'annotate' && (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setAnnotatingBlockId(block.id);
-                                      setNoteTitle(`${layer.labelAr} — ص ${pageDisplay}`);
-                                      setActivePanel('note');
-                                    }}
-                                    title={dict.reader.addNote}
-                                    className="p-1 rounded-md bg-surface/80 border border-border text-muted-foreground hover:text-primary-strong"
-                                  >
-                                    <StickyNote className="w-3 h-3" />
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    void copyQuoteWithCitation(itemKey, layer.plainText, layer.labelAr);
-                                  }}
-                                  title={dict.reader.copyCitation}
-                                  className="p-1 rounded-md bg-surface/80 border border-border text-muted-foreground hover:text-primary-strong"
-                                >
-                                  {copiedId === itemKey ? (
-                                    <Check className="w-3 h-3 text-primary" />
-                                  ) : (
-                                    <Copy className="w-3 h-3" />
-                                  )}
-                                </button>
-                              </div>
-                            </div>
-
-                            {/* Compact Hashiyah Text (fits cleanly on 1 mobile/desktop page; scales with font slider) */}
-                            <div
-                              style={{ lineHeight: Math.max(1.55, Number((lineHeight - 0.25).toFixed(2))) }}
-                              className="space-y-2 text-[0.78em] sm:text-[0.84em] opacity-95"
-                            >
-                              {layer.segments.map((seg, sIdx) => {
-                                const displayText = showHarakat
-                                  ? seg.text
-                                  : stripHarakatForDisplay(seg.text);
-                                return seg.type === 'title' ? (
-                                  <h4
-                                    key={sIdx}
-                                    className="font-bold text-primary-strong text-[1.05em] py-1"
-                                  >
-                                    {displayText}
-                                  </h4>
-                                ) : (
-                                  <p key={sIdx} className="text-justify whitespace-pre-line">
-                                    {displayText}
-                                  </p>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        );
-                      })}
+                    <div className="flex items-center justify-between text-[11px] text-primary-strong font-semibold">
+                      <span>
+                        {dict.reader.volume} {hit.volume_label || hit.volume_number} /{' '}
+                        {dict.reader.page} {hit.printed_page_number ?? hit.page_number}
+                      </span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
                     </div>
-                  </section>
-                )}
-              </div>
-            )}
-          </article>
+                    <p dir="rtl" lang="ar" className="text-sm font-arabic line-clamp-2">
+                      {cleanShamelaPlainText(hit.original_text)}
+                    </p>
+                  </Link>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+      </GoldGlassModal>
 
-          {/* Bottom Page Navigation Bar */}
-          <div className="flex items-center justify-between gap-4 pt-2">
-            {prevPageNumber ? (
-              <Link
-                href={`/read/${book.slug}/${prevPageNumber}`}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-border bg-surface hover:border-primary text-xs font-semibold text-foreground transition-colors"
-              >
-                <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
-                <span>{dict.reader.prevPage}</span>
-              </Link>
+      <GoldGlassModal
+        open={activeModal === 'ai'}
+        onClose={() => setActiveModal('none')}
+        title={locale === 'ar' ? 'البحث الذكي في هذا الكتاب' : 'AI Search in This Book'}
+        icon={<Sparkles className="w-4 h-4 text-primary-strong" />}
+        maxWidthClass="max-w-md"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const q = aiQuery.trim()
+              ? `${aiQuery.trim()} (${book.title_ar})`
+              : book.title_ar;
+            setActiveModal('none');
+            router.push(`/?mode=ai&q=${encodeURIComponent(q)}`);
+          }}
+          className="space-y-3"
+        >
+          <textarea
+            rows={3}
+            value={aiQuery}
+            onChange={(e) => setAiQuery(e.target.value)}
+            placeholder={
+              locale === 'ar'
+                ? `اسأل عن مسألة في ${book.title_ar}...`
+                : `Ask a scholarly question about ${book.title_ar}...`
+            }
+            className="w-full rounded-xl border border-[#C49A3A]/35 bg-surface px-3.5 py-2.5 text-sm font-arabic text-foreground focus:outline-none focus:border-primary resize-none"
+          />
+          <button
+            type="submit"
+            className="w-full rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground py-2.5 text-xs font-semibold"
+          >
+            {locale === 'ar' ? 'إرسال إلى البحث الذكي' : 'Continue to AI Search'}
+          </button>
+        </form>
+      </GoldGlassModal>
+
+      <GoldGlassModal
+        open={activeModal === 'note'}
+        onClose={() => setActiveModal('none')}
+        title={dict.reader.addNote}
+        icon={<StickyNote className="w-4 h-4 text-primary-strong" />}
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleSaveNote} className="space-y-3">
+          <input
+            type="text"
+            value={noteTitle}
+            onChange={(e) => setNoteTitle(e.target.value)}
+            placeholder={dict.reader.noteTitlePlaceholder}
+            required
+            className="w-full rounded-xl border border-[#C49A3A]/35 bg-surface px-3.5 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+          />
+          <textarea
+            rows={4}
+            value={noteContent}
+            onChange={(e) => setNoteContent(e.target.value)}
+            placeholder={dict.reader.noteBodyPlaceholder}
+            required
+            className="w-full rounded-xl border border-[#C49A3A]/35 bg-surface px-3.5 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+          />
+          <div className="flex items-center justify-between gap-3">
+            {noteMessage ? (
+              <span className="text-xs font-semibold text-primary-strong">{noteMessage}</span>
             ) : (
               <span />
             )}
+            <button
+              type="submit"
+              disabled={noteSaving}
+              className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
+            >
+              {noteSaving ? '...' : dict.reader.saveNote}
+            </button>
+          </div>
+        </form>
+      </GoldGlassModal>
 
-            <span className="text-xs font-mono text-muted-foreground">
-              {dict.reader.volume} {volDisplay} • {dict.reader.page} {pageDisplay}
-            </span>
+      <GoldGlassModal
+        open={activeModal === 'about_book'}
+        onClose={() => setActiveModal('none')}
+        title={locale === 'ar' ? 'بطاقة الكتاب' : 'About the Book'}
+        icon={<Info className="w-4 h-4 text-primary-strong" />}
+        maxWidthClass="max-w-lg"
+      >
+        <div className="space-y-3 text-xs max-h-[70vh] overflow-y-auto">
+          <div className="rounded-xl gold-glass-item p-3.5 space-y-1">
+            <span className="text-[11px] opacity-75">Title (Arabic &amp; English)</span>
+            <p dir="rtl" lang="ar" className="font-classical text-lg font-bold">
+              {book.title_ar}
+            </p>
+            {book.title_en && <p className="font-semibold">{book.title_en}</p>}
+          </div>
 
-            {nextPageNumber ? (
-              <Link
-                href={`/read/${book.slug}/${nextPageNumber}`}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
-              >
-                <span>{dict.reader.nextPage}</span>
-                <ChevronRight className="w-4 h-4 rtl:rotate-180" />
-              </Link>
-            ) : (
-              <span />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="rounded-xl gold-glass-item p-3 space-y-0.5">
+              <span className="text-[11px] opacity-75">Author</span>
+              <p dir="rtl" lang="ar" className="font-arabic font-bold">
+                {book.author_name_ar || '—'}
+              </p>
+              {book.author_name_en && <p>{book.author_name_en}</p>}
+            </div>
+
+            <div className="rounded-xl gold-glass-item p-3 space-y-0.5">
+              <span className="text-[11px] opacity-75">Publisher</span>
+              <p dir="rtl" lang="ar" className="font-arabic font-bold">
+                {book.publisher_ar || book.publisher_en || '—'}
+              </p>
+              {book.publisher_en && book.publisher_ar && <p>{book.publisher_en}</p>}
+            </div>
+
+            <div className="rounded-xl gold-glass-item p-3 space-y-0.5">
+              <span className="text-[11px] opacity-75">Edition</span>
+              <p dir="rtl" lang="ar" className="font-arabic font-bold">
+                {book.edition_number || book.edition_name_ar || '—'}
+              </p>
+              {book.edition_name_ar && book.edition_number && (
+                <p dir="rtl" lang="ar" className="font-arabic">
+                  {book.edition_name_ar}
+                </p>
+              )}
+            </div>
+
+            <div className="rounded-xl gold-glass-item p-3 space-y-0.5">
+              <span className="text-[11px] opacity-75">Publication Year</span>
+              <p className="font-bold">
+                {book.publication_year_hijri || book.publication_year_gregorian
+                  ? `${book.publication_year_hijri ? `${book.publication_year_hijri} هـ` : ''}${
+                      book.publication_year_hijri && book.publication_year_gregorian ? ' • ' : ''
+                    }${book.publication_year_gregorian ? `${book.publication_year_gregorian} م` : ''}`
+                  : '—'}
+              </p>
+            </div>
+
+            <div className="rounded-xl gold-glass-item p-3 space-y-0.5">
+              <span className="text-[11px] opacity-75">Investigator (المحقق)</span>
+              <p dir="rtl" lang="ar" className="font-arabic font-bold">
+                {book.investigator_ar || '—'}
+              </p>
+            </div>
+
+            <div className="rounded-xl gold-glass-item p-3 space-y-0.5">
+              <span className="text-[11px] opacity-75">Discipline / Madhhab / Source</span>
+              <p className="font-bold">
+                {[
+                  book.category_name_en || book.category_name_ar,
+                  book.madhhab,
+                  book.original_source?.toUpperCase(),
+                ]
+                  .filter(Boolean)
+                  .join(' • ') || '—'}
+              </p>
+            </div>
+          </div>
+
+          {(book.description_ar || book.description_en) && (
+            <div className="rounded-xl gold-glass-item p-3.5 space-y-1">
+              <span className="text-[11px] opacity-75">Description</span>
+              {book.description_ar && (
+                <p dir="rtl" lang="ar" className="font-arabic leading-relaxed">
+                  {book.description_ar}
+                </p>
+              )}
+              {book.description_en && <p className="opacity-85">{book.description_en}</p>}
+            </div>
+          )}
+        </div>
+      </GoldGlassModal>
+
+      <GoldGlassModal
+        open={activeModal === 'about_author'}
+        onClose={() => setActiveModal('none')}
+        title={locale === 'ar' ? 'ترجمة المؤلف' : 'About the Author'}
+        icon={<User className="w-4 h-4 text-primary-strong" />}
+        maxWidthClass="max-w-lg"
+      >
+        <div className="space-y-3 text-xs max-h-[70vh] overflow-y-auto">
+          <div className="rounded-xl gold-glass-item p-3.5 space-y-1">
+            <p dir="rtl" lang="ar" className="font-classical text-lg font-bold">
+              {book.author_name_ar || '—'}
+            </p>
+            {book.author_name_en && <p className="font-semibold">{book.author_name_en}</p>}
+            {(book.author_kunya_ar || book.author_laqab_ar) && (
+              <p dir="rtl" lang="ar" className="font-arabic opacity-80">
+                {[book.author_kunya_ar, book.author_laqab_ar].filter(Boolean).join(' • ')}
+              </p>
             )}
           </div>
-        </>
-      )}
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="rounded-xl gold-glass-item p-3 space-y-0.5">
+              <span className="text-[11px] opacity-75">Madhhab</span>
+              <p className="font-bold">{book.author_madhhab || book.madhhab || '—'}</p>
+            </div>
+            <div className="rounded-xl gold-glass-item p-3 space-y-0.5">
+              <span className="text-[11px] opacity-75">Death Year</span>
+              <p className="font-bold">
+                {book.author_death_hijri || book.author_death_gregorian
+                  ? `${book.author_death_hijri ? `${book.author_death_hijri} هـ` : ''}${
+                      book.author_death_hijri && book.author_death_gregorian ? ' • ' : ''
+                    }${book.author_death_gregorian ? `${book.author_death_gregorian} م` : ''}`
+                  : '—'}
+              </p>
+            </div>
+          </div>
+
+          {(book.author_biography_ar || book.author_biography_en) && (
+            <div className="rounded-xl gold-glass-item p-3.5 space-y-1.5">
+              <span className="text-[11px] opacity-75">Biography</span>
+              {book.author_biography_ar && (
+                <p dir="rtl" lang="ar" className="font-arabic leading-relaxed">
+                  {book.author_biography_ar}
+                </p>
+              )}
+              {book.author_biography_en && (
+                <p className="opacity-85 leading-relaxed">{book.author_biography_en}</p>
+              )}
+            </div>
+          )}
+        </div>
+      </GoldGlassModal>
     </div>
   );
 }
