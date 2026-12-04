@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Funun AI (فنون AI) — Islamic Research & Digital Library',
+    name: 'Funun AI',
     short_name: 'Funun AI',
     description:
       'AI-Powered Islamic Scholarly Research & Classical Arabic Digital Library Platform.',

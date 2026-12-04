@@ -39,7 +39,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'Funun AI (فنون AI) — Islamic Digital Library & Scholarly Research Platform',
+  title: 'Funun AI',
   description:
     'A premium Islamic digital library and scholarly research platform featuring classical Arabic texts with Harakat preservation, exact search, and multi-model AI research.',
   appleWebApp: {
