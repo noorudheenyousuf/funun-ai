@@ -82,3 +82,44 @@ export async function saveBookmarkAction(params: {
   revalidatePath('/bookmarks');
   return { ok: true };
 }
+
+/**
+ * User Action: Save a private scholarly note attached to a book/page.
+ */
+export async function savePersonalNoteAction(params: {
+  bookId?: string | null;
+  pageId?: string | null;
+  textBlockId?: string | null;
+  title: string;
+  content: string;
+  tags?: string[];
+}): Promise<{ ok: boolean; error?: string }> {
+  const ctx = await requireAuthenticatedUser();
+  if (!ctx.isConfigured || !ctx.user) {
+    return { ok: false, error: 'Database not configured.' };
+  }
+
+  const title = params.title.trim();
+  const content = params.content.trim();
+  if (!title || !content) {
+    return { ok: false, error: 'Please enter both a title and note content.' };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase.from('personal_notes').insert({
+    user_id: ctx.user.id,
+    book_id: params.bookId || null,
+    page_id: params.pageId || null,
+    text_block_id: params.textBlockId || null,
+    title,
+    content,
+    tags: params.tags || [],
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath('/notes');
+  return { ok: true };
+}

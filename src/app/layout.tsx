@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Inter, Amiri, Scheherazade_New, IBM_Plex_Sans_Arabic } from 'next/font/google';
 import './globals.css';
 import { UIProvider } from '@/components/layout/UIProvider';
+import { getServerI18n } from '@/lib/i18n/server';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -31,16 +32,16 @@ const scheherazade = Scheherazade_New({
 });
 
 export const viewport: Viewport = {
-  themeColor: '#059669',
+  themeColor: '#C49A52',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,
 };
 
 export const metadata: Metadata = {
-  title: 'Funun AI (فنون AI) — AI-Powered Islamic Research & Digital Library',
+  title: 'Funun AI (فنون AI) — Islamic Digital Library & Scholarly Research Platform',
   description:
-    'A mobile-first Islamic scholarly research platform and classical Arabic digital library powered by PostgreSQL, pgvector, and multi-model AI (Gemini, ChatGPT, Claude).',
+    'A premium Islamic digital library and scholarly research platform featuring classical Arabic texts with Harakat preservation, exact search, and multi-model AI research.',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
@@ -52,19 +53,26 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const { locale, dir } = await getServerI18n();
+
   return (
     <html
-      lang="en"
+      lang={locale}
+      dir={dir}
       suppressHydrationWarning
       className={`${inter.variable} ${ibmArabic.variable} ${amiri.variable} ${scheherazade.variable}`}
     >
-      <body className="min-h-screen bg-background text-foreground font-sans antialiased">
-        <UIProvider>{children}</UIProvider>
+      <body
+        className={`min-h-screen bg-background text-foreground antialiased ${
+          locale === 'ar' ? 'font-arabic' : 'font-sans'
+        }`}
+      >
+        <UIProvider initialLocale={locale}>{children}</UIProvider>
       </body>
     </html>
   );

@@ -9,222 +9,213 @@ import {
   TrendingUp,
   Sparkles,
 } from 'lucide-react';
+import { useUI } from '@/components/layout/UIProvider';
 
 type SearchMode = 'ai' | 'text';
 type AIProvider = 'gemini' | 'openai' | 'anthropic';
 
 const POPULAR_SEARCHES = [
-  { label: 'الفقه الشافعي', query: 'الفقه الشافعي' },
-  { label: 'مواقيت الصلاة', query: 'مواقيت الصلاة' },
-  { label: 'شروط الطهارة', query: 'شروط الطهارة' },
-  { label: 'الإمام النووي', query: 'الإمام النووي' },
-];
-
-const POPULAR_DISCIPLINES = [
-  { label: 'Fiqh (الفقه)', slug: 'fiqh' },
-  { label: 'Tafsir (التفسير)', slug: 'tafsir' },
-  { label: 'Hadith (الحديث)', slug: 'hadith' },
-  { label: 'Usul al-Fiqh', slug: 'usul-al-fiqh' },
-];
-
-const QUICK_CHIPS = [
-  { label: 'Fiqh Rulings', mode: 'ai' as const, prompt: 'ما هي شروط الطهارة في الفقه الشافعي؟' },
-  { label: 'Explain Verse', mode: 'ai' as const, prompt: 'تفسير قوله تعالى: وأنزلنا من السماء ماء طهورا' },
-  { label: 'Find Hadith', mode: 'text' as const, prompt: 'إنما الأعمال بالنيات' },
-  { label: 'Explore Books', mode: 'browse' as const, prompt: '' },
+  'الفقه الشافعي',
+  'مواقيت الصلاة',
+  'شروط الطهارة',
+  'الإمام النووي',
 ];
 
 export function HeroCommandBox() {
   const router = useRouter();
+  const { dict, locale } = useUI();
   const [mode, setMode] = useState<SearchMode>('ai');
   const [provider, setProvider] = useState<AIProvider>('gemini');
   const [query, setQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
 
+  const quickChips = [
+    {
+      label: dict.searchBox.chipFiqh,
+      mode: 'ai' as const,
+      prompt: 'ما هي شروط الطهارة في الفقه الشافعي؟',
+    },
+    {
+      label: dict.searchBox.chipTafsir,
+      mode: 'ai' as const,
+      prompt: 'تفسير قوله تعالى: وأنزلنا من السماء ماء طهورا',
+    },
+    {
+      label: dict.searchBox.chipHadith,
+      mode: 'text' as const,
+      prompt: 'إنما الأعمال بالنيات',
+    },
+    {
+      label: dict.searchBox.chipBrowse,
+      mode: 'browse' as const,
+      prompt: '',
+    },
+  ];
+
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const trimmed = query.trim();
+    const params = new URLSearchParams();
+    if (trimmed) params.set('q', trimmed);
+
     if (mode === 'ai') {
-      const params = new URLSearchParams();
-      if (trimmed) params.set('q', trimmed);
       params.set('provider', provider);
       router.push(`/research?${params.toString()}`);
     } else {
-      const params = new URLSearchParams();
-      if (trimmed) params.set('q', trimmed);
       router.push(`/search?${params.toString()}`);
     }
   };
 
   return (
-    <div className="w-full max-w-2xl mx-auto space-y-4">
-      {/* Text Search Suggestions Popover (matches clean mobile reference) */}
-      {mode === 'text' && showSuggestions && (
-        <div className="rounded-2xl bg-surface text-foreground shadow-xl border border-border p-4 sm:p-5 text-left space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
-              Popular Arabic Searches
-            </h3>
-            <button
-              type="button"
-              onClick={() => setShowSuggestions(false)}
-              className="text-xs text-muted-foreground hover:text-primary"
-            >
-              Close
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {POPULAR_SEARCHES.map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => {
-                  setQuery(item.query);
-                  setShowSuggestions(false);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background hover:border-primary/50 px-3 py-1.5 text-xs font-arabic text-foreground transition-colors"
-              >
-                <TrendingUp className="w-3.5 h-3.5 text-muted-foreground" />
-                <span>{item.label}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="space-y-2 pt-1">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
-              Popular Disciplines (العلوم والفنون)
-            </h3>
-            <div className="flex flex-wrap gap-2">
-              {POPULAR_DISCIPLINES.map((col) => (
-                <button
-                  key={col.slug}
-                  type="button"
-                  onClick={() => router.push(`/categories?discipline=${col.slug}`)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background hover:border-primary/50 px-3 py-1.5 text-xs text-foreground transition-colors"
-                >
-                  <TrendingUp className="w-3.5 h-3.5 text-muted-foreground" />
-                  <span>{col.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
+    <div className="w-full max-w-2xl mx-auto space-y-3.5">
       {/* Main Floating White Command Card */}
       <form
         onSubmit={handleSubmit}
-        className="rounded-3xl bg-white dark:bg-[#181A1F] text-foreground shadow-2xl border border-white/20 dark:border-border p-4 sm:p-5 space-y-4"
+        className="rounded-2xl bg-surface text-foreground shadow-xl border border-[#123C32]/10 dark:border-primary/25 p-3.5 sm:p-4 space-y-3"
       >
-        <textarea
-          rows={2}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onFocus={() => {
-            if (mode === 'text') setShowSuggestions(true);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              handleSubmit();
-            }
-          }}
-          placeholder={
-            mode === 'ai'
-              ? 'Ask a scholarly question in Arabic or English...'
-              : 'Search classical Arabic texts (with or without Harakat)...'
-          }
-          className="w-full resize-none bg-transparent text-sm sm:text-base text-foreground placeholder:text-muted-foreground focus:outline-none leading-relaxed font-arabic"
-        />
-
-        {/* Bottom Controls Row inside Card */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          {/* Left: Segmented Pill Switch [ AI Search | Text Search ] */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <div
-              role="tablist"
-              aria-label="Search Mode"
-              className="inline-flex items-center rounded-full bg-muted p-1 border border-border/60"
+        {/* Top Mode Tabs: AI Search vs Exact Text Search */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-border">
+          <div
+            role="tablist"
+            aria-label="Search Mode"
+            className="inline-flex items-center rounded-xl bg-muted p-1 text-xs font-semibold"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'ai'}
+              onClick={() => {
+                setMode('ai');
+                setShowSuggestions(false);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
+                mode === 'ai'
+                  ? 'bg-[#123C32] text-[#F7F5EF] shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'ai'}
-                onClick={() => {
-                  setMode('ai');
-                  setShowSuggestions(false);
-                }}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                  mode === 'ai'
-                    ? 'bg-white dark:bg-surface text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                AI Search
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'text'}
-                onClick={() => setMode('text')}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                  mode === 'text'
-                    ? 'bg-white dark:bg-surface text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                Text Search
-              </button>
-            </div>
-
-            {/* AI Provider Selector Pill (only in AI Search mode) */}
-            {mode === 'ai' && (
-              <div className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1 text-xs">
-                <Sparkles className="w-3 h-3 text-primary shrink-0" />
-                <select
-                  aria-label="Select AI Model"
-                  value={provider}
-                  onChange={(e) => setProvider(e.target.value as AIProvider)}
-                  className="bg-transparent text-xs font-semibold text-foreground focus:outline-none cursor-pointer"
-                >
-                  <option value="gemini">Gemini</option>
-                  <option value="openai">ChatGPT</option>
-                  <option value="anthropic">Claude</option>
-                </select>
-              </div>
-            )}
+              <Sparkles className={`w-3.5 h-3.5 ${mode === 'ai' ? 'text-primary' : ''}`} />
+              <span>{dict.searchBox.aiMode}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'text'}
+              onClick={() => setMode('text')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
+                mode === 'text'
+                  ? 'bg-[#123C32] text-[#F7F5EF] shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Search className={`w-3.5 h-3.5 ${mode === 'text' ? 'text-primary' : ''}`} />
+              <span>{dict.searchBox.textMode}</span>
+            </button>
           </div>
 
-          {/* Right: Filters Button + Circular Submit Button */}
-          <div className="flex items-center gap-2 ml-auto">
+          {mode === 'ai' && (
+            <select
+              aria-label={dict.searchBox.providerLabel}
+              value={provider}
+              onChange={(e) => setProvider(e.target.value as AIProvider)}
+              className="rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground focus:outline-none focus:border-primary"
+            >
+              <option value="gemini">Gemini</option>
+              <option value="openai">ChatGPT</option>
+              <option value="anthropic">Claude</option>
+            </select>
+          )}
+        </div>
+
+        {/* Input + Submit Row */}
+        <div className="flex items-end gap-2.5">
+          <textarea
+            rows={2}
+            value={query}
+            onFocus={() => {
+              if (mode === 'text') setShowSuggestions(true);
+            }}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSubmit();
+              }
+            }}
+            placeholder={
+              mode === 'ai' ? dict.searchBox.aiPlaceholder : dict.searchBox.textPlaceholder
+            }
+            className={`flex-1 resize-none bg-transparent text-sm sm:text-base text-foreground placeholder:text-muted-foreground focus:outline-none leading-relaxed ${
+              locale === 'ar' ? 'font-arabic' : ''
+            }`}
+          />
+
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => router.push(mode === 'ai' ? '/research' : '/search')}
-              aria-label="Search Filters"
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background hover:bg-muted px-3 py-2 text-xs font-medium text-foreground transition-colors"
+              aria-label={dict.searchBox.filters}
+              title={dict.searchBox.filters}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background hover:border-primary/50 px-2.5 py-2.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Filters</span>
+              <SlidersHorizontal className="w-4 h-4" />
+              <span className="hidden sm:inline">{dict.searchBox.filters}</span>
             </button>
 
             <button
               type="submit"
-              aria-label={mode === 'ai' ? 'Submit AI Question' : 'Run Text Search'}
-              className="w-10 h-10 rounded-full bg-primary hover:bg-primary-hover text-white flex items-center justify-center shadow-sm transition-colors shrink-0"
+              aria-label={mode === 'ai' ? dict.searchBox.submitAi : dict.searchBox.submitText}
+              className="w-10 h-10 rounded-xl bg-[#123C32] hover:bg-[#17483D] text-[#F7F5EF] flex items-center justify-center shadow-sm transition-colors shrink-0"
             >
               {mode === 'ai' ? (
-                <ArrowUp className="w-4 h-4" />
+                <ArrowUp className="w-4 h-4 text-primary" />
               ) : (
-                <Search className="w-4 h-4" />
+                <Search className="w-4 h-4 text-primary" />
               )}
             </button>
           </div>
         </div>
       </form>
 
-      {/* Quick Action Pill Chips */}
+      {/* Text Search Popular Suggestions Popover */}
+      {mode === 'text' && showSuggestions && (
+        <div className="rounded-2xl bg-surface text-foreground shadow-lg border border-border p-4 space-y-3 text-start">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold text-foreground">
+              {dict.searchBox.suggestionsTitle}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setShowSuggestions(false)}
+              className="text-xs text-muted-foreground hover:text-primary-strong"
+            >
+              {dict.searchBox.close}
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {POPULAR_SEARCHES.map((term) => (
+              <button
+                key={term}
+                type="button"
+                onClick={() => {
+                  setQuery(term);
+                  setShowSuggestions(false);
+                }}
+                dir="rtl"
+                lang="ar"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background hover:border-primary/60 px-3 py-1.5 text-xs font-arabic text-foreground transition-colors"
+              >
+                <TrendingUp className="w-3.5 h-3.5 text-primary" />
+                <span>{term}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Quick Prompt Chips */}
       <div className="flex flex-wrap items-center justify-center gap-2">
-        {QUICK_CHIPS.map((chip) => (
+        {quickChips.map((chip) => (
           <button
             key={chip.label}
             type="button"
@@ -236,7 +227,7 @@ export function HeroCommandBox() {
                 setQuery(chip.prompt);
               }
             }}
-            className="rounded-full bg-white/95 hover:bg-white text-[#064E3B] px-4 py-2 text-xs font-semibold shadow-sm transition-all"
+            className="rounded-full bg-surface/90 dark:bg-surface/95 hover:bg-surface text-[#123C32] dark:text-foreground border border-[#123C32]/15 dark:border-primary/30 px-3.5 py-1.5 text-xs font-semibold shadow-xs transition-all"
           >
             {chip.label}
           </button>

@@ -4,35 +4,45 @@
 
 @layer base {
   :root {
-    /* Funun AI Clean Light Theme — Mint / Emerald + Pure White Canvas */
-    --background: #FFFFFF;
-    --foreground: #18181B;
+    /* Funun AI Light Theme — Warm Ivory & White Dominant with Antique Gold & Deep Emerald */
+    --background: #F7F5EF;
+    --foreground: #123C32;
     --surface: #FFFFFF;
-    --surface-elevated: #FAF8F5;
-    --border: #E8E4DF;
-    --primary: #059669;
-    --primary-hover: #047857;
+    --surface-elevated: #FBF9F4;
+    --border: #E5DFD2;
+    --primary: #C49A52;
+    --primary-strong: #9A7432;
+    --primary-hover: #AD8440;
     --primary-foreground: #FFFFFF;
-    --muted: #F5F2EE;
-    --muted-foreground: #66615B;
-    --hero-bg: #059669;
-    --hero-fg: #FFFFFF;
+    --emerald: #123C32;
+    --charcoal-green: #26332F;
+    --muted: #EFECE3;
+    --muted-foreground: #52615C;
+    --hero-bg: #C49A52;
+    --hero-fg: #123C32;
   }
 
   .dark {
-    /* Funun AI Dark Theme — Deep Charcoal with Emerald Accents */
-    --background: #111215;
-    --foreground: #F4F2EE;
-    --surface: #181A1F;
-    --surface-elevated: #20232A;
-    --border: #2A2D36;
-    --primary: #10B981;
-    --primary-hover: #34D399;
-    --primary-foreground: #FFFFFF;
-    --muted: #1E2027;
-    --muted-foreground: #9CA3AF;
-    --hero-bg: #065F46;
-    --hero-fg: #FFFFFF;
+    /* Funun AI Dark Theme — Deep Emerald-Charcoal with Luminous Antique Gold Accents */
+    --background: #0E1714;
+    --foreground: #F4F1EA;
+    --surface: #14211C;
+    --surface-elevated: #1A2B24;
+    --border: #253831;
+    --primary: #D4AF6A;
+    --primary-strong: #E0C07F;
+    --primary-hover: #C49A52;
+    --primary-foreground: #0E1714;
+    --emerald: #1A4D40;
+    --charcoal-green: #D8E2DD;
+    --muted: #1B2A24;
+    --muted-foreground: #9FB0A9;
+    --hero-bg: #123C32;
+    --hero-fg: #F7F5EF;
+  }
+
+  html {
+    scroll-behavior: smooth;
   }
 
   body {
@@ -42,6 +52,16 @@
     -webkit-font-smoothing: antialiased;
     overscroll-behavior-y: none;
   }
+}
+
+.bg-hero-gold {
+  background: linear-gradient(155deg, #D5B16D 0%, #C49A52 52%, #B58B43 100%);
+  color: #123C32;
+}
+
+.dark .bg-hero-gold {
+  background: linear-gradient(155deg, #163E34 0%, #12322A 58%, #0E2620 100%);
+  color: #F7F5EF;
 }
 
 .bg-hero {
@@ -60,15 +80,19 @@
 
 .reader-theme-light {
   background-color: #FFFFFF;
-  color: #18181B;
+  color: #1A2622;
 }
 
 .reader-theme-parchment {
-  background-color: #F4ECD8;
-  color: #261C14;
+  background-color: #F7F5EF;
+  color: #202C28;
 }
 
 .reader-theme-dark {
-  background-color: #15171C;
-  color: #EAE4D7;
+  background-color: #111C18;
+  color: #ECE7DC;
+}
+
+.safe-area-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }

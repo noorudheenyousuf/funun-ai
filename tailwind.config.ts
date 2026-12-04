@@ -11,31 +11,44 @@ const config: Config = {
     extend: {
       colors: {
         funun: {
-          emerald: {
-            50: '#ECFDF5',
-            100: '#D1FAE5',
-            200: '#A7F3D0',
-            300: '#6EE7B7',
-            400: '#34D399',
-            500: '#10B981',
-            600: '#059669', // Primary Mint / Emerald
-            700: '#047857',
-            800: '#065F46',
-            900: '#064E3B',
-            950: '#022C22',
+          gold: {
+            50: '#FBF7EE',
+            100: '#F5EBD6',
+            200: '#E9D4AA',
+            300: '#DBBA7B',
+            400: '#CFA65E',
+            500: '#C49A52', // Primary Antique Gold
+            600: '#A87F3B',
+            700: '#8A652C',
+            800: '#6E4F23',
+            900: '#563D1C',
           },
-          parchment: {
-            50: '#FCFBF8',
-            100: '#FAF7F2', // Secondary Warm Off-White
-            200: '#F4ECD8', // Traditional Sepia Reading Surface
-            300: '#E8D9B5',
-            400: '#D6BD89',
+          emerald: {
+            50: '#EEF6F4',
+            100: '#D4E9E3',
+            200: '#A9D3C8',
+            300: '#76B5A5',
+            400: '#469280',
+            500: '#277362',
+            600: '#1D594B',
+            700: '#17483D',
+            800: '#123C32', // Supporting Deep Emerald
+            900: '#0E2D26',
+            950: '#091E19',
+          },
+          ivory: {
+            50: '#FFFFFF',
+            100: '#FBF9F4',
+            200: '#F7F5EF', // Supporting Warm Ivory
+            300: '#EFECE3',
+            400: '#E5DFD2',
           },
           charcoal: {
-            800: '#262930',
-            850: '#1D1F25',
-            900: '#181A1F',
-            950: '#111215', // Deep Charcoal Dark Mode
+            700: '#35453F',
+            800: '#26332F', // Supporting Charcoal Green
+            850: '#1A2622',
+            900: '#14211C',
+            950: '#0E1714',
           },
         },
         background: 'var(--background)',
@@ -43,8 +56,12 @@ const config: Config = {
         surface: 'var(--surface)',
         'surface-elevated': 'var(--surface-elevated)',
         border: 'var(--border)',
+        emerald: {
+          brand: 'var(--emerald)',
+        },
         primary: {
           DEFAULT: 'var(--primary)',
+          strong: 'var(--primary-strong)',
           hover: 'var(--primary-hover)',
           foreground: 'var(--primary-foreground)',
         },

@@ -1,10 +1,12 @@
+import Link from 'next/link';
 import { FileText } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { getServerI18n } from '@/lib/i18n/server';
 import type { PersonalNoteRecord } from '@/types/database';
 
 export default async function UserPersonalNotesPage() {
-  const ctx = await getAuthContext();
+  const [ctx, { dict }] = await Promise.all([getAuthContext(), getServerI18n()]);
   let notes: PersonalNoteRecord[] = [];
 
   if (ctx.isConfigured && ctx.user) {
@@ -20,34 +22,45 @@ export default async function UserPersonalNotesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-border pb-5">
-        <span className="text-xs font-semibold uppercase tracking-wider text-primary">
-          Private Scholarly Annotations (RLS Isolated)
+      <div className="border-b border-border pb-5 space-y-1">
+        <span className="text-xs font-semibold uppercase tracking-wider text-primary-strong">
+          {dict.notesPage.eyebrow}
         </span>
-        <h1 className="text-2xl font-bold text-foreground">
-          My Notes • ملاحظاتي العلمية
-        </h1>
-        <p className="text-xs text-muted-foreground mt-1">
-          Protected by Supabase RLS policy <code className="font-mono">personal_notes_owner_all (auth.uid() = user_id)</code>.
-        </p>
+        <h1 className="text-2xl font-bold text-foreground">{dict.notesPage.title}</h1>
+        <p className="text-xs text-muted-foreground">{dict.notesPage.subtitle}</p>
       </div>
 
       {notes.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {notes.map((note) => (
-            <div key={note.id} className="rounded-xl border border-border bg-surface p-5 space-y-2">
-              <h2 className="text-base font-bold text-foreground">{note.title}</h2>
-              <p className="text-xs text-muted-foreground whitespace-pre-wrap">{note.content}</p>
+            <div key={note.id} className="rounded-2xl border border-border bg-surface p-5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-foreground">{note.title}</h2>
+                <span className="text-[11px] text-muted-foreground shrink-0">
+                  {new Date(note.updated_at).toLocaleDateString()}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground whitespace-pre-wrap leading-relaxed">
+                {note.content}
+              </p>
             </div>
           ))}
         </div>
       ) : (
-        <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-2">
+        <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-3">
           <FileText className="w-8 h-8 text-primary mx-auto" />
-          <h2 className="text-base font-bold text-foreground">No Personal Notes Recorded Yet</h2>
+          <h2 className="text-base font-bold text-foreground">{dict.notesPage.emptyTitle}</h2>
           <p className="text-xs text-muted-foreground max-w-md mx-auto">
-            Your private research notes and page annotations are stored in <code className="font-mono">public.personal_notes</code> and remain strictly private to your account.
+            {dict.notesPage.emptyDesc}
           </p>
+          <div className="pt-1">
+            <Link
+              href="/library"
+              className="inline-flex items-center px-4 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] text-xs font-semibold"
+            >
+              {dict.notesPage.exploreLibrary}
+            </Link>
+          </div>
         </div>
       )}
     </div>

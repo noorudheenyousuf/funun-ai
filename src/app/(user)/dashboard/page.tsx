@@ -1,19 +1,19 @@
 import Link from 'next/link';
 import {
-  Sparkles,
   BookOpen,
-  Search,
+  Sparkles,
   Bookmark,
   FileText,
+  History,
   Layers,
-  ShieldCheck,
-  ArrowRight,
+  Search,
 } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { getServerI18n } from '@/lib/i18n/server';
 
-export default async function UserHomeDashboardPage() {
-  const ctx = await getAuthContext();
+export default async function UserDashboardHomePage() {
+  const [ctx, { dict }] = await Promise.all([getAuthContext(), getServerI18n()]);
 
   let counts = {
     publishedBooks: 0,
@@ -54,150 +54,97 @@ export default async function UserHomeDashboardPage() {
     };
   }
 
+  const metrics = [
+    { label: dict.workspace.publishedBooks, value: counts.publishedBooks, icon: BookOpen, href: '/library' },
+    { label: dict.workspace.disciplines, value: counts.categories, icon: Layers, href: '/categories' },
+    { label: dict.workspace.myBookmarks, value: counts.myBookmarks, icon: Bookmark, href: '/bookmarks' },
+    { label: dict.workspace.myNotes, value: counts.myNotes, icon: FileText, href: '/notes' },
+    { label: dict.workspace.aiSessions, value: counts.myConversations, icon: History, href: '/history' },
+  ];
+
+  const shortcuts = [
+    { href: '/research', label: dict.nav.aiResearch, icon: Sparkles },
+    { href: '/search', label: dict.nav.textSearch, icon: Search },
+    { href: '/library', label: dict.nav.library, icon: BookOpen },
+    { href: '/bookmarks', label: dict.nav.bookmarks, icon: Bookmark },
+    { href: '/notes', label: dict.nav.notes, icon: FileText },
+    { href: '/history', label: dict.nav.history, icon: History },
+  ];
+
   return (
-    <div className="space-y-8">
-      {/* Welcome Banner */}
-      <div className="rounded-2xl bg-gradient-to-r from-[#059669] via-[#047857] to-[#064E3B] text-[#FAF7F2] p-6 sm:p-8 shadow-md">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+    <div className="space-y-6">
+      {/* Header Banner */}
+      <div className="rounded-2xl border border-primary/30 bg-[#123C32] text-[#F7F5EF] p-6 sm:p-7">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black/25 text-xs font-mono">
-              <span>Scholar User ID: {ctx.profile?.user_code || 'FN-10001'}</span>
-              <span>•</span>
-              <span>Role: {ctx.isAdmin ? 'ADMIN & SCHOLAR' : 'USER (Scholar)'}</span>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-xs font-mono text-primary">
+              <span>{ctx.profile?.user_code || 'FN-10001'}</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-bold">
-              Welcome to Funun AI (فنون AI)
-            </h1>
-            <p className="text-sm text-[#FAF7F2]/85 max-w-2xl">
-              Explore the shared classical Islamic library, read preserved Arabic texts with adjustable harakat and typography, and conduct multi-model AI research with verified citations.
+            <h1 className="text-2xl sm:text-3xl font-bold">{dict.workspace.title}</h1>
+            <p className="text-xs sm:text-sm text-[#F7F5EF]/80 max-w-xl">
+              {dict.workspace.subtitle}
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-2.5">
             <Link
               href="/research"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FAF7F2] text-[#047857] font-semibold text-sm hover:bg-[#F4ECD8] transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-[#123C32] font-semibold text-xs transition-colors"
             >
               <Sparkles className="w-4 h-4" />
-              <span>Launch AI Research</span>
+              <span>{dict.workspace.launchResearch}</span>
             </Link>
             <Link
               href="/library"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#FAF7F2]/30 bg-black/20 text-[#FAF7F2] font-semibold text-sm hover:bg-black/30 transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/20 bg-white/10 hover:bg-white/15 text-[#F7F5EF] font-semibold text-xs transition-colors"
             >
-              <BookOpen className="w-4 h-4" />
-              <span>Browse Library</span>
+              <BookOpen className="w-4 h-4 text-primary" />
+              <span>{dict.workspace.browseLibrary}</span>
             </Link>
           </div>
         </div>
       </div>
 
-      {/* Live Scholarly Workspace Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="rounded-xl border border-border bg-surface p-5 space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Published Books</span>
-            <BookOpen className="w-4 h-4 text-primary" />
-          </div>
-          <p className="text-2xl font-bold text-foreground">{counts.publishedBooks}</p>
-          <p className="text-[11px] text-muted-foreground">Shared Library (Read-Only)</p>
-        </div>
-
-        <div className="rounded-xl border border-border bg-surface p-5 space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Islamic Disciplines</span>
-            <Layers className="w-4 h-4 text-primary" />
-          </div>
-          <p className="text-2xl font-bold text-foreground">{counts.categories}</p>
-          <p className="text-[11px] text-muted-foreground">العلوم والفنون</p>
-        </div>
-
-        <div className="rounded-xl border border-border bg-surface p-5 space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>My Bookmarks</span>
-            <Bookmark className="w-4 h-4 text-primary" />
-          </div>
-          <p className="text-2xl font-bold text-foreground">{counts.myBookmarks}</p>
-          <p className="text-[11px] text-muted-foreground">Private Pages & Quotes</p>
-        </div>
-
-        <div className="rounded-xl border border-border bg-surface p-5 space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>My Notes</span>
-            <FileText className="w-4 h-4 text-primary" />
-          </div>
-          <p className="text-2xl font-bold text-foreground">{counts.myNotes}</p>
-          <p className="text-[11px] text-muted-foreground">Private Annotations</p>
-        </div>
-
-        <div className="rounded-xl border border-border bg-surface p-5 space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Research Sessions</span>
-            <Sparkles className="w-4 h-4 text-primary" />
-          </div>
-          <p className="text-2xl font-bold text-foreground">{counts.myConversations}</p>
-          <p className="text-[11px] text-muted-foreground">Private AI History</p>
-        </div>
+      {/* Metrics Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+        {metrics.map((m) => {
+          const Icon = m.icon;
+          return (
+            <Link
+              key={m.label}
+              href={m.href}
+              className="rounded-2xl border border-border bg-surface hover:border-primary/60 p-4 space-y-2 transition-colors"
+            >
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span className="truncate">{m.label}</span>
+                <Icon className="w-4 h-4 text-primary shrink-0" />
+              </div>
+              <p className="text-2xl font-bold text-foreground">{m.value}</p>
+            </Link>
+          );
+        })}
       </div>
 
-      {/* Quick Navigation Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Link
-          href="/research"
-          className="group rounded-2xl border border-border bg-surface p-6 hover:border-primary/60 transition-all space-y-3"
-        >
-          <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-            <Sparkles className="w-5 h-5" />
-          </div>
-          <h2 className="text-lg font-bold text-foreground group-hover:text-primary">
-            AI Research (Gemini, ChatGPT, Claude)
-          </h2>
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            Query across all books, a specific discipline (such as Shafi&apos;i Fiqh), or selected texts with strict Arabic passage citations.
-          </p>
-          <div className="inline-flex items-center gap-1 text-xs font-semibold text-primary">
-            <span>Open AI Research</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </div>
-        </Link>
-
-        <Link
-          href="/search"
-          className="group rounded-2xl border border-border bg-surface p-6 hover:border-primary/60 transition-all space-y-3"
-        >
-          <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-            <Search className="w-5 h-5" />
-          </div>
-          <h2 className="text-lg font-bold text-foreground group-hover:text-primary">
-            Advanced Classical Text Search
-          </h2>
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            Search exact Arabic phrases with or without diacritics (harakat), filter by Madhhab and Author, or run pgvector semantic queries.
-          </p>
-          <div className="inline-flex items-center gap-1 text-xs font-semibold text-primary">
-            <span>Open Text Search</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </div>
-        </Link>
-
-        <Link
-          href="/settings"
-          className="group rounded-2xl border border-border bg-surface p-6 hover:border-primary/60 transition-all space-y-3"
-        >
-          <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-          <h2 className="text-lg font-bold text-foreground group-hover:text-primary">
-            Turathi Reading Preferences
-          </h2>
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            Customize your classical Arabic font (Amiri / Scheherazade), font size, line height, harakat display toggle, and parchment reading theme.
-          </p>
-          <div className="inline-flex items-center gap-1 text-xs font-semibold text-primary">
-            <span>Configure Reader</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </div>
-        </Link>
+      {/* Workspace Shortcuts */}
+      <div className="space-y-3">
+        <h2 className="text-sm font-bold text-foreground">{dict.workspace.quickLinks}</h2>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          {shortcuts.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="rounded-2xl border border-border bg-surface hover:border-primary/60 p-4 flex items-center gap-3 transition-colors"
+              >
+                <div className="w-9 h-9 rounded-xl bg-primary/15 text-primary-strong flex items-center justify-center shrink-0">
+                  <Icon className="w-4 h-4" />
+                </div>
+                <span className="text-xs font-semibold text-foreground">{item.label}</span>
+              </Link>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
