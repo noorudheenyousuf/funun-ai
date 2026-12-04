@@ -20,7 +20,7 @@ export default async function BookReaderPage({
 
   const { data: book } = await supabase
     .from('books')
-    .select('id, slug, title_ar')
+    .select('id, slug, title_ar, source_metadata')
     .eq('slug', slug)
     .maybeSingle();
 
@@ -102,6 +102,9 @@ export default async function BookReaderPage({
     ? authorObj[0]?.name_ar || ''
     : authorObj?.name_ar || '';
 
+  const rawMeta = book.source_metadata as { shorts?: Record<string, string> } | null | undefined;
+  const bookShorts = rawMeta?.shorts ?? undefined;
+
   return (
     <TurathiReader
       book={{
@@ -111,6 +114,7 @@ export default async function BookReaderPage({
         author_name_ar: authorNameAr,
         edition_name_ar: edition.edition_name_ar,
         edition_id: edition.id,
+        shorts: bookShorts,
       }}
       page={pageRow}
       blocks={blocks ?? []}

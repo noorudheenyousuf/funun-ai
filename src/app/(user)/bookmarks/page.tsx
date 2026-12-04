@@ -3,6 +3,7 @@ import { Bookmark } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { getServerI18n } from '@/lib/i18n/server';
+import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 import type { BookmarkRecord } from '@/types/database';
 
 export default async function UserBookmarksPage() {
@@ -46,7 +47,7 @@ export default async function UserBookmarksPage() {
                   lang="ar"
                   className="arabic-classical text-lg text-foreground border-r-2 border-primary pr-3"
                 >
-                  {bm.quoted_original_text}
+                  {cleanShamelaPlainText(bm.quoted_original_text)}
                 </blockquote>
               )}
               {bm.label && <p className="text-xs text-foreground font-medium">{bm.label}</p>}

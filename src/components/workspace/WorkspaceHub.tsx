@@ -13,6 +13,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
+import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 import {
   RECENT_BOOKS_STORAGE_KEY,
   type RecentBookEntry,
@@ -247,7 +248,7 @@ export function WorkspaceHub({
                     lang="ar"
                     className="arabic-classical text-lg text-foreground border-r-2 border-primary pr-3"
                   >
-                    {bm.quoted_original_text}
+                    {cleanShamelaPlainText(bm.quoted_original_text)}
                   </blockquote>
                 )}
                 {bm.label && <p className="text-xs font-medium text-foreground">{bm.label}</p>}

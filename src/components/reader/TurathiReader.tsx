@@ -25,6 +25,11 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { stripHarakatForDisplay } from '@/lib/arabic/normalize';
+import {
+  parseShamelaPage,
+  cleanShamelaPlainText,
+  type ParsedBookLayer,
+} from '@/lib/arabic/shamelaMarkup';
 import { saveBookmarkAction, savePersonalNoteAction } from '@/lib/library/actions';
 import { useUI } from '@/components/layout/UIProvider';
 import { recordRecentBook } from '@/components/home/RecentBooksSection';
@@ -81,6 +86,7 @@ interface TurathiReaderProps {
     author_name_ar: string;
     edition_name_ar: string;
     edition_id: string;
+    shorts?: Record<string, string>;
   };
   page: {
     id: string;
@@ -118,6 +124,7 @@ export function TurathiReader({
   const { dict, locale } = useUI();
 
   const [readerMode, setReaderMode] = useState<ReaderMode>('read');
+  const [layerFilter, setLayerFilter] = useState<string>('all');
   const [showHarakat, setShowHarakat] = useState(initialPrefs.showHarakat);
   const [fontFamily, setFontFamily] = useState(initialPrefs.fontFamily);
   const [fontSize, setFontSize] = useState(initialPrefs.fontSize);
@@ -222,11 +229,13 @@ export function TurathiReader({
     setActivePanel((curr) => (curr === panel ? 'none' : panel));
   };
 
-  const copyQuoteWithCitation = async (block: ReaderBlock) => {
-    const citation = `«${block.original_text}»\n— ${book.title_ar}، ${book.author_name_ar || 'المؤلف'}، (${book.edition_name_ar})، ج ${volDisplay}، ص ${pageDisplay}.`;
+  const copyQuoteWithCitation = async (blockId: string, rawText: string, layerLabel?: string) => {
+    const cleanText = cleanShamelaPlainText(rawText);
+    const sourceTitle = layerLabel ? `${book.title_ar} (${layerLabel})` : book.title_ar;
+    const citation = `«${cleanText}»\n— ${sourceTitle}، ${book.author_name_ar || 'المؤلف'}، (${book.edition_name_ar})، ج ${volDisplay}، ص ${pageDisplay}.`;
     try {
       await navigator.clipboard.writeText(citation);
-      setCopiedId(block.id);
+      setCopiedId(blockId);
       setTimeout(() => setCopiedId(null), 2000);
     } catch {
       // Clipboard unavailable
@@ -297,8 +306,72 @@ export function TurathiReader({
     }
   };
 
+  const rawMeta = book.title_ar;
+  const hasShorts = Boolean(book.shorts && Object.keys(book.shorts).length > 0);
+  const mainBookLabel =
+    hasShorts && rawMeta.includes('وحواشي')
+      ? `${rawMeta.split('وحواشي')[0].trim()} — المتن والشرح`
+      : hasShorts
+      ? `${rawMeta} — المتن والشرح`
+      : rawMeta;
+
+  type LayeredBlockItem = {
+    block: ReaderBlock;
+    layer: ParsedBookLayer;
+    itemKey: string;
+  };
+
+  const layeredItems: LayeredBlockItem[] = [];
+  for (const block of blocks) {
+    const parsedLayers = parseShamelaPage(block.original_text, mainBookLabel, book.shorts);
+    if (parsedLayers.length === 0) {
+      layeredItems.push({
+        block,
+        itemKey: `${block.id}-matn`,
+        layer: {
+          key: 'matn',
+          labelAr: mainBookLabel,
+          isHashiyah: false,
+          segments: [{ type: 'text', text: block.original_text }],
+          plainText: block.original_text,
+        },
+      });
+    } else {
+      for (const layer of parsedLayers) {
+        layeredItems.push({
+          block,
+          layer,
+          itemKey: `${block.id}-${layer.key}`,
+        });
+      }
+    }
+  }
+
+  // Unique layers present on this page (for quick mobile/desktop filter pills)
+  const availableLayers: Array<{ key: string; labelAr: string }> = [];
+  for (const item of layeredItems) {
+    if (!availableLayers.some((l) => l.key === item.layer.key)) {
+      availableLayers.push({ key: item.layer.key, labelAr: item.layer.labelAr });
+    }
+  }
+  const hasMultipleLayers = availableLayers.length > 1;
+  const activeLayerFilter =
+    layerFilter === 'all' || availableLayers.some((l) => l.key === layerFilter)
+      ? layerFilter
+      : 'all';
+
+  const matnItems = layeredItems.filter(
+    (item) => !item.layer.isHashiyah && (activeLayerFilter === 'all' || activeLayerFilter === 'matn')
+  );
+  const hashiyahItems = layeredItems.filter(
+    (item) =>
+      item.layer.isHashiyah &&
+      (activeLayerFilter === 'all' || activeLayerFilter === item.layer.key)
+  );
+  const distinctHashiyahKeys = Array.from(new Set(hashiyahItems.map((h) => h.layer.key)));
+
   return (
-    <div className="max-w-4xl mx-auto space-y-5 pb-20">
+    <div className={`${hasMultipleLayers ? 'max-w-6xl' : 'max-w-4xl'} mx-auto space-y-4 pb-20`}>
       {/* Top Book Header + Mode Switcher */}
       <div className="flex flex-col gap-3 border-b border-border pb-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -704,7 +777,7 @@ export function TurathiReader({
                           <ArrowUpRight className="w-3.5 h-3.5" />
                         </div>
                         <p dir="rtl" lang="ar" className="text-sm font-arabic text-foreground line-clamp-2">
-                          {hit.original_text}
+                          {cleanShamelaPlainText(hit.original_text)}
                         </p>
                       </Link>
                     ))
@@ -770,84 +843,247 @@ export function TurathiReader({
             </div>
           )}
 
-          {/* Clean, Distraction-Free Classical Arabic Reading Canvas */}
+          {/* Quick 3-Book Layer Switcher (All 3 on 1 page by default, or focus on any single book) */}
+          {hasMultipleLayers && (
+            <div
+              dir="rtl"
+              lang="ar"
+              className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-border bg-surface p-2 text-xs font-arabic"
+            >
+              <button
+                type="button"
+                onClick={() => setLayerFilter('all')}
+                className={`px-3 py-1.5 rounded-xl font-bold transition-colors ${
+                  activeLayerFilter === 'all'
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'bg-background text-muted-foreground hover:text-foreground border border-border'
+                }`}
+              >
+                {locale === 'ar'
+                  ? `الكل (${availableLayers.length} كتب في صفحة واحدة)`
+                  : `الكل (${availableLayers.length})`}
+              </button>
+              {availableLayers.map((layer) => (
+                <button
+                  key={layer.key}
+                  type="button"
+                  onClick={() => setLayerFilter(layer.key)}
+                  className={`px-3 py-1.5 rounded-xl font-semibold transition-colors ${
+                    activeLayerFilter === layer.key
+                      ? 'bg-primary text-primary-foreground shadow-xs'
+                      : 'bg-background text-muted-foreground hover:text-foreground border border-border'
+                  }`}
+                >
+                  {layer.labelAr}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Clean, Distraction-Free Classical 3-Book Layered Arabic Reading Canvas */}
           <article
             dir="rtl"
             lang="ar"
             style={{ fontSize: `${Math.round((fontSize * zoom) / 100)}px`, lineHeight }}
-            className={`rounded-2xl px-6 py-8 sm:px-12 sm:py-12 transition-colors ${surfaceClass} ${fontClass}`}
+            className={`rounded-2xl px-3.5 py-4 sm:px-8 sm:py-8 transition-colors ${surfaceClass} ${fontClass}`}
           >
             {blocks.length === 0 ? (
               <p className="text-center text-sm font-sans text-muted-foreground py-12">
                 {dict.reader.emptyPage}
               </p>
             ) : (
-              <div className="space-y-5">
-                {blocks.map((block) => {
-                  const displayText = showHarakat
-                    ? block.original_text
-                    : stripHarakatForDisplay(block.original_text);
-                  const isHeading = block.block_type === 'heading';
-                  const isFootnote = block.block_type === 'footnote';
-                  const hl = highlights[block.id];
-
-                  return (
-                    <div
-                      key={block.id}
-                      onClick={() => {
-                        if (readerMode === 'annotate') toggleBlockHighlight(block.id);
-                      }}
-                      className={`group relative rounded-lg px-2 py-1 transition-colors ${
-                        hl ? HIGHLIGHT_STYLES[hl] : ''
-                      } ${readerMode === 'annotate' ? 'cursor-pointer hover:ring-1 hover:ring-primary/50' : ''}`}
-                    >
-                      <p
-                        className={
-                          isHeading
-                            ? 'font-bold text-primary-strong text-[1.15em] pt-2'
-                            : isFootnote
-                            ? 'text-[0.82em] opacity-80 border-t border-current/15 pt-3 mt-4'
-                            : 'text-justify'
-                        }
-                      >
-                        {displayText}
-                      </p>
-
-                      <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity absolute -top-2 -left-2 flex items-center gap-1">
-                        {readerMode === 'annotate' && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setAnnotatingBlockId(block.id);
-                              setNoteTitle(`${book.title_ar} — ص ${pageDisplay}`);
-                              setActivePanel('note');
-                            }}
-                            title={dict.reader.addNote}
-                            className="p-1.5 rounded-lg bg-surface border border-border text-muted-foreground hover:text-primary-strong shadow-xs"
-                          >
-                            <StickyNote className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void copyQuoteWithCitation(block);
-                          }}
-                          title={dict.reader.copyCitation}
-                          className="p-1.5 rounded-lg bg-surface border border-border text-muted-foreground hover:text-primary-strong shadow-xs"
-                        >
-                          {copiedId === block.id ? (
-                            <Check className="w-3.5 h-3.5 text-primary" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
+              <div className="space-y-4 sm:space-y-6">
+                {/* LAYER 1: Main Book (تحفة المحتاج — المتن والشرح) */}
+                {matnItems.length > 0 && (
+                  <section className="space-y-3">
+                    {hasMultipleLayers && (
+                      <div className="flex items-center justify-between gap-2 border-b border-[#C5A15D]/40 pb-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#C5A15D]/15 px-2.5 py-1 text-[11px] sm:text-xs font-arabic font-bold text-primary-strong">
+                          <span>١</span>
+                          <span>•</span>
+                          <span>{mainBookLabel}</span>
+                        </span>
                       </div>
+                    )}
+
+                    <div className="space-y-3">
+                      {matnItems.map(({ block, layer, itemKey }) => {
+                        const hl = highlights[itemKey];
+                        return (
+                          <div
+                            key={itemKey}
+                            onClick={() => {
+                              if (readerMode === 'annotate') toggleBlockHighlight(itemKey);
+                            }}
+                            className={`group relative rounded-xl px-2 py-1.5 transition-colors ${
+                              hl ? HIGHLIGHT_STYLES[hl] : ''
+                            } ${readerMode === 'annotate' ? 'cursor-pointer hover:ring-1 hover:ring-primary/50' : ''}`}
+                          >
+                            <div className="space-y-2.5">
+                              {layer.segments.map((seg, sIdx) => {
+                                const displayText = showHarakat
+                                  ? seg.text
+                                  : stripHarakatForDisplay(seg.text);
+                                return seg.type === 'title' ? (
+                                  <h3
+                                    key={sIdx}
+                                    className="font-bold text-primary-strong text-[1.08em] text-center py-1.5 px-3 rounded-lg bg-[#C5A15D]/10 border border-[#C5A15D]/25"
+                                  >
+                                    {displayText}
+                                  </h3>
+                                ) : (
+                                  <p key={sIdx} className="text-justify whitespace-pre-line">
+                                    {displayText}
+                                  </p>
+                                );
+                              })}
+                            </div>
+
+                            <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity absolute -top-2 -left-1 flex items-center gap-1">
+                              {readerMode === 'annotate' && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setAnnotatingBlockId(block.id);
+                                    setNoteTitle(`${layer.labelAr} — ص ${pageDisplay}`);
+                                    setActivePanel('note');
+                                  }}
+                                  title={dict.reader.addNote}
+                                  className="p-1.5 rounded-lg bg-surface border border-border text-muted-foreground hover:text-primary-strong shadow-xs"
+                                >
+                                  <StickyNote className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void copyQuoteWithCitation(itemKey, layer.plainText, layer.labelAr);
+                                }}
+                                title={dict.reader.copyCitation}
+                                className="p-1.5 rounded-lg bg-surface border border-border text-muted-foreground hover:text-primary-strong shadow-xs"
+                              >
+                                {copiedId === itemKey ? (
+                                  <Check className="w-3.5 h-3.5 text-primary" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                  );
-                })}
+                  </section>
+                )}
+
+                {/* LAYERS 2 & 3: Hashiyahs (حاشية الشرواني & حاشية ابن قاسم العبادي) */}
+                {hashiyahItems.length > 0 && (
+                  <section
+                    className={`${
+                      matnItems.length > 0 ? 'border-t-2 border-[#C5A15D]/45 pt-4 mt-3' : ''
+                    }`}
+                  >
+                    <div
+                      className={`grid gap-3 sm:gap-4 ${
+                        distinctHashiyahKeys.length > 1 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'
+                      }`}
+                    >
+                      {hashiyahItems.map(({ block, layer, itemKey }) => {
+                        const hl = highlights[itemKey];
+                        const isFirstHashiyah = layer.key === 's0';
+                        const frameStyle = isFirstHashiyah
+                          ? 'bg-black/[0.025] dark:bg-white/[0.03] border-[#C5A15D]/40'
+                          : 'bg-black/[0.045] dark:bg-white/[0.05] border-current/20';
+
+                        return (
+                          <div
+                            key={itemKey}
+                            onClick={() => {
+                              if (readerMode === 'annotate') toggleBlockHighlight(itemKey);
+                            }}
+                            className={`group relative rounded-xl border p-3 sm:p-4 transition-colors ${frameStyle} ${
+                              hl ? HIGHLIGHT_STYLES[hl] : ''
+                            } ${readerMode === 'annotate' ? 'cursor-pointer hover:ring-1 hover:ring-primary/50' : ''}`}
+                          >
+                            {/* Distinct Hashiyah Header Badge */}
+                            <div className="flex items-center justify-between gap-2 border-b border-current/15 pb-2 mb-2.5">
+                              <span
+                                className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[11px] font-arabic font-bold ${
+                                  isFirstHashiyah
+                                    ? 'bg-[#C5A15D]/20 text-primary-strong'
+                                    : 'bg-muted text-foreground'
+                                }`}
+                              >
+                                <span>{isFirstHashiyah ? '٢' : '٣'}</span>
+                                <span>•</span>
+                                <span>{layer.labelAr}</span>
+                              </span>
+
+                              <div className="flex items-center gap-1">
+                                {readerMode === 'annotate' && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setAnnotatingBlockId(block.id);
+                                      setNoteTitle(`${layer.labelAr} — ص ${pageDisplay}`);
+                                      setActivePanel('note');
+                                    }}
+                                    title={dict.reader.addNote}
+                                    className="p-1 rounded-md bg-surface/80 border border-border text-muted-foreground hover:text-primary-strong"
+                                  >
+                                    <StickyNote className="w-3 h-3" />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void copyQuoteWithCitation(itemKey, layer.plainText, layer.labelAr);
+                                  }}
+                                  title={dict.reader.copyCitation}
+                                  className="p-1 rounded-md bg-surface/80 border border-border text-muted-foreground hover:text-primary-strong"
+                                >
+                                  {copiedId === itemKey ? (
+                                    <Check className="w-3 h-3 text-primary" />
+                                  ) : (
+                                    <Copy className="w-3 h-3" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Compact Hashiyah Text (fits cleanly on 1 mobile/desktop page; scales with font slider) */}
+                            <div
+                              style={{ lineHeight: Math.max(1.55, Number((lineHeight - 0.25).toFixed(2))) }}
+                              className="space-y-2 text-[0.78em] sm:text-[0.84em] opacity-95"
+                            >
+                              {layer.segments.map((seg, sIdx) => {
+                                const displayText = showHarakat
+                                  ? seg.text
+                                  : stripHarakatForDisplay(seg.text);
+                                return seg.type === 'title' ? (
+                                  <h4
+                                    key={sIdx}
+                                    className="font-bold text-primary-strong text-[1.05em] py-1"
+                                  >
+                                    {displayText}
+                                  </h4>
+                                ) : (
+                                  <p key={sIdx} className="text-justify whitespace-pre-line">
+                                    {displayText}
+                                  </p>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
               </div>
             )}
           </article>
