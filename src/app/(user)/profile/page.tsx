@@ -210,7 +210,7 @@ export default async function UserProfilePage({
                 id="fontFamily"
                 name="fontFamily"
                 defaultValue={prefs.fontFamily}
-                className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground"
+                className="w-full rounded-xl gold-glass-select px-3.5 py-2.5 text-sm"
               >
                 <option value="amiri">Amiri Classical Naskh</option>
                 <option value="scheherazade">Scheherazade New</option>
@@ -226,7 +226,7 @@ export default async function UserProfilePage({
                 id="readerTheme"
                 name="readerTheme"
                 defaultValue={prefs.readerTheme}
-                className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground"
+                className="w-full rounded-xl gold-glass-select px-3.5 py-2.5 text-sm"
               >
                 <option value="parchment">{dict.reader.themeParchment}</option>
                 <option value="light">{dict.reader.themeLight}</option>
@@ -274,7 +274,7 @@ export default async function UserProfilePage({
               id="showHarakat"
               name="showHarakat"
               defaultValue={prefs.showHarakat ? 'true' : 'false'}
-              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground"
+              className="w-full rounded-xl gold-glass-select px-3.5 py-2.5 text-sm"
             >
               <option value="true">{dict.settingsPage.harakatShow}</option>
               <option value="false">{dict.settingsPage.harakatHide}</option>

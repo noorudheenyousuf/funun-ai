@@ -94,3 +94,174 @@
 .safe-area-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
+/* ============================================================================
+ * Funun AI — Reusable Gold Glassmorphism System (Dropdowns, Modals & Popups)
+ * ============================================================================ */
+@keyframes goldBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes goldBackdropOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes goldGlassIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes goldGlassOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+}
+
+.animate-gold-backdrop-in {
+  animation: goldBackdropIn 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-gold-backdrop-out {
+  animation: goldBackdropOut 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-gold-glass-in {
+  animation: goldGlassIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-gold-glass-out {
+  animation: goldGlassOut 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.gold-glass-surface {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 251, 240, 0.88) 0%,
+    rgba(244, 229, 192, 0.82) 100%
+  );
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  border: 1px solid rgba(196, 154, 58, 0.45);
+  box-shadow:
+    0 20px 44px -12px rgba(132, 97, 27, 0.25),
+    0 4px 12px -2px rgba(196, 154, 58, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  color: #292929;
+}
+
+.dark .gold-glass-surface {
+  background: linear-gradient(
+    145deg,
+    rgba(42, 36, 24, 0.88) 0%,
+    rgba(26, 24, 19, 0.86) 100%
+  );
+  border: 1px solid rgba(214, 184, 117, 0.35);
+  box-shadow:
+    0 22px 48px -12px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(196, 154, 58, 0.12),
+    inset 0 1px 0 rgba(232, 213, 165, 0.14);
+  color: #F5F5F5;
+}
+
+.gold-glass-header {
+  background: linear-gradient(
+    90deg,
+    rgba(196, 154, 58, 0.22) 0%,
+    rgba(232, 213, 165, 0.32) 100%
+  );
+  border-bottom: 1px solid rgba(196, 154, 58, 0.28);
+}
+
+.dark .gold-glass-header {
+  background: linear-gradient(
+    90deg,
+    rgba(196, 154, 58, 0.16) 0%,
+    rgba(41, 41, 41, 0.4) 100%
+  );
+  border-bottom: 1px solid rgba(214, 184, 117, 0.22);
+}
+
+.gold-glass-item {
+  border: 1px solid rgba(196, 154, 58, 0.2);
+  background: rgba(255, 255, 255, 0.45);
+  transition: all 150ms ease;
+}
+
+.gold-glass-item:hover {
+  border-color: rgba(196, 154, 58, 0.55);
+  background: rgba(255, 253, 247, 0.78);
+}
+
+.gold-glass-item-active {
+  border-color: #C49A3A;
+  background: rgba(196, 154, 58, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.dark .gold-glass-item {
+  border: 1px solid rgba(214, 184, 117, 0.16);
+  background: rgba(34, 34, 34, 0.55);
+}
+
+.dark .gold-glass-item:hover {
+  border-color: rgba(214, 184, 117, 0.45);
+  background: rgba(48, 42, 30, 0.75);
+}
+
+.dark .gold-glass-item-active {
+  border-color: #D6B875;
+  background: rgba(196, 154, 58, 0.24);
+  box-shadow: inset 0 1px 0 rgba(232, 213, 165, 0.18);
+}
+
+.gold-glass-select {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 251, 240, 0.85) 0%,
+    rgba(242, 232, 207, 0.72) 100%
+  );
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(196, 154, 58, 0.4);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  color: #292929;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.gold-glass-select:focus {
+  border-color: #A77D24;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(196, 154, 58, 0.2);
+}
+
+.dark .gold-glass-select {
+  background: linear-gradient(
+    145deg,
+    rgba(42, 36, 24, 0.82) 0%,
+    rgba(28, 26, 21, 0.84) 100%
+  );
+  border: 1px solid rgba(214, 184, 117, 0.32);
+  box-shadow: inset 0 1px 0 rgba(232, 213, 165, 0.12);
+  color: #F5F5F5;
+}

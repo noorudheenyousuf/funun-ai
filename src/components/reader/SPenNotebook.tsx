@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { savePersonalNoteAction } from '@/lib/library/actions';
 import { useUI } from '@/components/layout/UIProvider';
+import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
 
 type DrawTool = 'pen' | 'highlighter' | 'eraser';
 type PaperStyle = 'blank' | 'lined' | 'grid';
@@ -413,16 +414,17 @@ export function SPenNotebook({
 
         {/* Paper, Undo/Redo, Zoom, Export, Sync */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <select
-            aria-label="Paper Background"
+          <GoldGlassDropdown
+            ariaLabel="Paper Background"
             value={currentPage.paper}
-            onChange={(e) => handlePaperChange(e.target.value as PaperStyle)}
-            className="rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground"
-          >
-            <option value="blank">{locale === 'ar' ? 'ورقة فارغة' : 'Blank'}</option>
-            <option value="lined">{locale === 'ar' ? 'مسطرة' : 'Lined'}</option>
-            <option value="grid">{locale === 'ar' ? 'شبكة' : 'Grid'}</option>
-          </select>
+            onChange={(val) => handlePaperChange(val as PaperStyle)}
+            className="w-28"
+            options={[
+              { value: 'blank', label: locale === 'ar' ? 'ورقة فارغة' : 'Blank' },
+              { value: 'lined', label: locale === 'ar' ? 'مسطرة' : 'Lined' },
+              { value: 'grid', label: locale === 'ar' ? 'شبكة' : 'Grid' },
+            ]}
+          />
 
           <button
             type="button"

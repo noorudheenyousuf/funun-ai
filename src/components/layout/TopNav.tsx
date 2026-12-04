@@ -75,7 +75,7 @@ export function TopNav({ user, counts }: TopNavProps) {
               </button>
 
               {browseOpen && (
-                <div className="absolute left-0 mt-2 w-64 rounded-2xl bg-surface text-foreground shadow-2xl border border-border p-2 z-40">
+                <div className="absolute left-0 mt-2 w-64 rounded-2xl gold-glass-surface animate-gold-glass-in p-2 z-40">
                   <Link
                     href="/library"
                     onClick={() => setBrowseOpen(false)}

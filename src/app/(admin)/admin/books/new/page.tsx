@@ -34,7 +34,7 @@ export default function AdminAddNewBookPage() {
           </div>
           <div className="space-y-1.5">
             <label className="block font-semibold text-foreground">Madhhab (المذهب)</label>
-            <select className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm">
+            <select className="w-full rounded-xl gold-glass-select px-3.5 py-2.5 text-sm">
               <option value="Shafii">Shafi&apos;i (الشافعي)</option>
               <option value="Hanafi">Hanafi (الحنفي)</option>
               <option value="Maliki">Maliki (المالكي)</option>
@@ -44,7 +44,7 @@ export default function AdminAddNewBookPage() {
           </div>
           <div className="space-y-1.5">
             <label className="block font-semibold text-foreground">Copyright / Usage Status</label>
-            <select className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm">
+            <select className="w-full rounded-xl gold-glass-select px-3.5 py-2.5 text-sm">
               <option value="public_domain">Public Domain (وقف / تراث عام)</option>
               <option value="authorized">Authorized Dataset</option>
               <option value="open_waqf">Open Waqf</option>

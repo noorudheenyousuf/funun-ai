@@ -15,9 +15,11 @@ import {
   MessageSquare,
   ChevronDown,
   Check,
-  X,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
+import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
+import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
+import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 import type { AIProviderKey, ConversationRecord } from '@/types/database';
 
 type MainSearchMode = 'ai' | 'text';
@@ -454,35 +456,37 @@ function UnifiedSearchInner({
               </div>
 
               {showFilters && (
-                <div className="rounded-2xl border border-border bg-surface p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs shadow-sm">
+                <div className="rounded-2xl gold-glass-surface animate-gold-glass-in p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
-                    <label className="block font-semibold text-muted-foreground mb-1">
+                    <label className="block font-semibold mb-1.5 opacity-80">
                       {dict.searchPage.matchMode}
                     </label>
-                    <select
+                    <GoldGlassDropdown
+                      ariaLabel={dict.searchPage.matchMode}
                       value={matchMode}
-                      onChange={(e) => setMatchMode(e.target.value as 'keyword' | 'phrase')}
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
-                    >
-                      <option value="keyword">{dict.searchPage.modeKeyword}</option>
-                      <option value="phrase">{dict.searchPage.modePhrase}</option>
-                    </select>
+                      onChange={(val) => setMatchMode(val as 'keyword' | 'phrase')}
+                      options={[
+                        { value: 'keyword', label: dict.searchPage.modeKeyword },
+                        { value: 'phrase', label: dict.searchPage.modePhrase },
+                      ]}
+                    />
                   </div>
                   <div>
-                    <label className="block font-semibold text-muted-foreground mb-1">
+                    <label className="block font-semibold mb-1.5 opacity-80">
                       {dict.searchPage.madhhab}
                     </label>
-                    <select
+                    <GoldGlassDropdown
+                      ariaLabel={dict.searchPage.madhhab}
                       value={madhhab}
-                      onChange={(e) => setMadhhab(e.target.value)}
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
-                    >
-                      <option value="all">{dict.searchPage.allMadhhabs}</option>
-                      <option value="Shafii">Shafi&apos;i (الشافعي)</option>
-                      <option value="Hanafi">Hanafi (الحنفي)</option>
-                      <option value="Maliki">Maliki (المالكي)</option>
-                      <option value="Hanbali">Hanbali (الحنبلي)</option>
-                    </select>
+                      onChange={setMadhhab}
+                      options={[
+                        { value: 'all', label: dict.searchPage.allMadhhabs },
+                        { value: 'Shafii', label: "Shafi'i (الشافعي)" },
+                        { value: 'Hanafi', label: 'Hanafi (الحنفي)' },
+                        { value: 'Maliki', label: 'Maliki (المالكي)' },
+                        { value: 'Hanbali', label: 'Hanbali (الحنبلي)' },
+                      ]}
+                    />
                   </div>
                   <label className="sm:col-span-2 flex items-center gap-2 pt-1 cursor-pointer select-none">
                     <input
@@ -491,7 +495,7 @@ function UnifiedSearchInner({
                       onChange={(e) => setMatchHarakat(e.target.checked)}
                       className="rounded border-border accent-[#C49A3A]"
                     />
-                    <span className="text-foreground font-medium">
+                    <span className="font-medium">
                       {dict.searchPage.matchHarakat}
                     </span>
                   </label>
@@ -592,7 +596,7 @@ function UnifiedSearchInner({
                         lang="ar"
                         className="arabic-classical text-lg text-foreground leading-loose"
                       >
-                        {highlightMatch(hit.original_text, textQuery)}
+                        {highlightMatch(cleanShamelaPlainText(hit.original_text), textQuery)}
                       </blockquote>
 
                       <div className="flex items-center justify-between pt-1 text-xs">
@@ -616,93 +620,66 @@ function UnifiedSearchInner({
         </div>
       </div>
 
-      {/* Themed Custom Modal for AI Model & Search Scope Selection */}
-      {openModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-4"
-        >
-          <div
-            className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
-            onClick={() => setOpenModal(null)}
-          />
-          <div className="relative z-10 w-full max-w-sm rounded-2xl border border-[#C49A3A]/40 dark:border-border bg-surface text-foreground shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3.5 bg-[#C49A3A] text-[#292929] dark:bg-[#292929] dark:text-[#F5F5F5] border-b border-[#A77D24]/25 dark:border-border">
-              <div className="flex items-center gap-2 text-sm font-bold">
-                {openModal === 'model' ? (
-                  <>
-                    <Sparkles className="w-4 h-4 dark:text-primary" />
-                    <span>{dict.researchPage.modelLabel}</span>
-                  </>
-                ) : (
-                  <>
-                    <Layers className="w-4 h-4 dark:text-primary" />
-                    <span>{dict.researchPage.scopeLabel}</span>
-                  </>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setOpenModal(null)}
-                aria-label="Close"
-                className="p-1 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-3 space-y-1.5">
-              {openModal === 'model'
-                ? modelOptions.map((opt) => {
-                    const selected = provider === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          setProvider(opt.id);
-                          setOpenModal(null);
-                        }}
-                        className={`w-full text-start rounded-xl border px-3.5 py-3 flex items-center justify-between gap-3 transition-colors ${
-                          selected
-                            ? 'border-primary bg-primary-soft/70 text-foreground'
-                            : 'border-border bg-background hover:border-primary/60 text-foreground'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="text-sm font-bold">{opt.label}</div>
-                          <div className="text-[11px] text-muted-foreground">{opt.desc}</div>
-                        </div>
-                        {selected && <Check className="w-4 h-4 text-primary shrink-0" />}
-                      </button>
-                    );
-                  })
-                : scopeOptions.map((opt) => {
-                    const selected = aiScope === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          setAiScope(opt.id);
-                          setOpenModal(null);
-                        }}
-                        className={`w-full text-start rounded-xl border px-3.5 py-3 flex items-center justify-between gap-3 transition-colors ${
-                          selected
-                            ? 'border-primary bg-primary-soft/70 text-foreground'
-                            : 'border-border bg-background hover:border-primary/60 text-foreground'
-                        }`}
-                      >
-                        <span className="text-sm font-semibold">{opt.label}</span>
-                        {selected && <Check className="w-4 h-4 text-primary shrink-0" />}
-                      </button>
-                    );
-                  })}
-            </div>
-          </div>
+      {/* Reusable Gold Glassmorphism Modal for AI Model & Search Scope */}
+      <GoldGlassModal
+        open={Boolean(openModal)}
+        onClose={() => setOpenModal(null)}
+        title={
+          openModal === 'model' ? dict.researchPage.modelLabel : dict.researchPage.scopeLabel
+        }
+        icon={
+          openModal === 'model' ? (
+            <Sparkles className="w-4 h-4 text-primary" />
+          ) : (
+            <Layers className="w-4 h-4 text-primary" />
+          )
+        }
+      >
+        <div className="space-y-1.5">
+          {openModal === 'model'
+            ? modelOptions.map((opt) => {
+                const selected = provider === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setProvider(opt.id);
+                      setOpenModal(null);
+                    }}
+                    className={`w-full text-start rounded-xl px-3.5 py-3 flex items-center justify-between gap-3 ${
+                      selected ? 'gold-glass-item-active' : 'gold-glass-item'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold">{opt.label}</div>
+                      <div className="text-[11px] opacity-75">{opt.desc}</div>
+                    </div>
+                    {selected && <Check className="w-4 h-4 text-primary-strong shrink-0" />}
+                  </button>
+                );
+              })
+            : scopeOptions.map((opt) => {
+                const selected = aiScope === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setAiScope(opt.id);
+                      setOpenModal(null);
+                    }}
+                    className={`w-full text-start rounded-xl px-3.5 py-3 flex items-center justify-between gap-3 ${
+                      selected ? 'gold-glass-item-active' : 'gold-glass-item'
+                    }`}
+                  >
+                    <span className="text-sm font-semibold">{opt.label}</span>
+                    {selected && <Check className="w-4 h-4 text-primary-strong shrink-0" />}
+                  </button>
+                );
+              })}
         </div>
-      )}
+      </GoldGlassModal>
     </section>
   );
 }

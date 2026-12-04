@@ -179,7 +179,7 @@ export function HeroCommandBox() {
 
       {/* Text Search Popular Suggestions Popover */}
       {mode === 'text' && showSuggestions && (
-        <div className="rounded-2xl bg-surface text-foreground shadow-lg border border-border p-4 space-y-3 text-start">
+        <div className="rounded-2xl gold-glass-surface animate-gold-glass-in p-4 space-y-3 text-start">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-foreground">
               {dict.searchBox.suggestionsTitle}
