@@ -139,7 +139,7 @@ export const en = {
   },
   libraryPage: {
     eyebrow: 'Digital Library',
-    title: 'Classical Books Library',
+    title: 'Book Library',
     subtitle: 'Explore verified Islamic texts with preserved Harakat and direct Turathi reader access.',
     allDisciplines: 'All Disciplines',
     filterByDiscipline: 'Filter by discipline',

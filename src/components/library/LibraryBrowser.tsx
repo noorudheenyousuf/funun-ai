@@ -184,8 +184,8 @@ export function LibraryBrowser({
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-primary-strong">
           {view === 'hub'
             ? locale === 'ar'
-              ? 'مكتبة الكتب التراثية'
-              : 'Classical Books Library'
+              ? 'مكتبة الكتب'
+              : 'Book Library'
             : mainCards.find((c) => c.id === view)?.title}
         </h1>
         <p className="text-xs sm:text-sm text-muted-foreground">
@@ -198,7 +198,7 @@ export function LibraryBrowser({
       {/* 2. Minimal Library Search Bar (Book Title & Author Name — No Filter Button) */}
       <form
         onSubmit={handleSearchSubmit}
-        className="flex items-center gap-2.5 rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface px-4 py-3 shadow-xs focus-within:border-primary transition-colors"
+        className="flex items-center gap-2.5 rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface px-4 py-3 shadow-xs focus-within:border-[#C49A3A] focus-within:ring-2 focus-within:ring-[#C49A3A]/15 transition-all"
       >
         <Search className="w-4 h-4 text-primary shrink-0" />
         <input
@@ -226,10 +226,10 @@ export function LibraryBrowser({
                   key={card.id}
                   type="button"
                   onClick={() => setView(card.id)}
-                  className="w-full text-start rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-primary px-4 py-4 sm:px-5 sm:py-4 shadow-xs transition-all flex items-center justify-between gap-4 group"
+                  className="w-full text-start rounded-2xl border border-[#E8D5A5] dark:border-border bg-gradient-to-br from-white via-[#FFFDF7] to-[#FAF3E0]/75 dark:from-surface dark:to-surface hover:border-[#C49A3A] hover:-translate-y-0.5 hover:shadow-md hover:shadow-[#C49A3A]/10 px-4 py-4 sm:px-5 sm:py-4 shadow-xs transition-all flex items-center justify-between gap-4 group"
                 >
                   <div className="flex items-center gap-4 min-w-0">
-                    <div className="w-12 h-12 rounded-2xl bg-[#F5EEDB] dark:bg-[#2E2616] text-[#A77D24] dark:text-[#E8D5A5] flex items-center justify-center shrink-0">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#FBF4E2] to-[#EFE0BA] dark:from-[#2E2616] dark:to-[#241D11] ring-1 ring-[#C49A3A]/25 text-[#A77D24] dark:text-[#E8D5A5] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
                       <Icon className="w-5 h-5" />
                     </div>
                     <div className="min-w-0 space-y-0.5">
@@ -237,23 +237,30 @@ export function LibraryBrowser({
                         {card.title}
                       </h2>
                       <p className="text-xs text-muted-foreground truncate">{card.desc}</p>
-                      <p className="text-xs font-semibold text-primary-strong pt-0.5">
-                        {card.count} {card.unit}
-                      </p>
                     </div>
                   </div>
-                  <NavArrow className="w-4 h-4 text-muted-foreground group-hover:text-primary shrink-0 transition-colors" />
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#C49A3A]/12 text-[11px] font-bold text-primary-strong">
+                      {card.count} {card.unit}
+                    </span>
+                    <NavArrow className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" />
+                  </div>
                 </button>
               );
             })}
           </div>
 
           {/* 6. Recently Opened Section */}
-          <section className="rounded-2xl border border-[#E8D5A5] dark:border-border bg-[#FFFDF7] dark:bg-surface p-4 sm:p-5 space-y-3 shadow-xs">
+          <section className="rounded-3xl border border-[#E8D5A5] dark:border-border bg-gradient-to-b from-[#FFFDF7] to-[#FAF3E0]/55 dark:from-surface dark:to-surface p-4 sm:p-5 space-y-3.5 shadow-xs">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-base font-bold text-primary-strong">
-                {locale === 'ar' ? 'المفتوحة مؤخراً' : 'Recently Opened'}
-              </h2>
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-xl bg-[#C49A3A]/15 text-primary-strong flex items-center justify-center">
+                  <Clock className="w-3.5 h-3.5" />
+                </span>
+                <h2 className="text-base font-bold text-primary-strong">
+                  {locale === 'ar' ? 'المفتوحة مؤخراً' : 'Recently Opened'}
+                </h2>
+              </div>
               <Link
                 href="/library/recent"
                 className="inline-flex items-center gap-1 text-xs font-semibold text-primary-strong hover:underline shrink-0"
@@ -269,17 +276,17 @@ export function LibraryBrowser({
                   <Link
                     key={book.slug}
                     href={`/read/${book.slug}/${book.page_number}`}
-                    className="group rounded-xl border border-[#E8D5A5]/70 dark:border-border bg-surface hover:border-primary p-3.5 flex items-center justify-between gap-3 transition-colors"
+                    className="group rounded-2xl border border-[#E8D5A5]/75 dark:border-border bg-white/95 dark:bg-surface hover:border-[#C49A3A] hover:shadow-sm p-3.5 flex items-center justify-between gap-3 transition-all"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="w-11 h-12 rounded-xl bg-[#F5EEDB] dark:bg-[#2E2616] text-[#A77D24] dark:text-[#E8D5A5] flex items-center justify-center shrink-0">
+                      <div className="w-11 h-12 rounded-xl bg-gradient-to-br from-[#FBF4E2] to-[#E8D5A5] dark:from-[#2E2616] dark:to-[#222222] border border-[#C49A3A]/30 text-[#A77D24] dark:text-[#E8D5A5] flex items-center justify-center shrink-0">
                         <BookOpen className="w-5 h-5" />
                       </div>
                       <div className="min-w-0 space-y-0.5">
                         <h3
                           dir="rtl"
                           lang="ar"
-                          className="font-classical text-base font-bold text-foreground truncate"
+                          className="font-classical text-base font-bold text-foreground group-hover:text-primary-strong transition-colors truncate"
                         >
                           {book.title_ar}
                         </h3>
@@ -292,13 +299,14 @@ export function LibraryBrowser({
                             {book.author_name_ar}
                           </p>
                         )}
-                        <p className="text-[11px] font-medium text-primary-strong">
-                          {locale === 'ar' ? 'فُتح مؤخراً' : 'Recently opened'} •{' '}
-                          {book.volume_label ? `ج ${book.volume_label} / ` : ''}ص {book.page_number}
-                        </p>
+                        <div className="flex items-center gap-1.5 pt-0.5">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#C49A3A]/12 text-[10px] font-bold text-primary-strong">
+                            {book.volume_label ? `ج ${book.volume_label} • ` : ''}ص {book.page_number}
+                          </span>
+                        </div>
                       </div>
                     </div>
-                    <NavArrow className="w-4 h-4 text-primary-strong shrink-0" />
+                    <NavArrow className="w-4 h-4 text-primary-strong shrink-0 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 transition-transform" />
                   </Link>
                 ))}
               </div>
@@ -487,29 +495,22 @@ export function LibraryBrowser({
                     setSelectedCategorySlug(cat.slug);
                     setView('books');
                   }}
-                  className="w-full text-start rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-primary p-4 shadow-xs transition-all flex items-center justify-between gap-4 group"
+                  className="w-full text-start rounded-2xl border border-[#E8D5A5] dark:border-border bg-gradient-to-br from-white via-[#FFFDF7] to-[#FAF3E0]/60 dark:from-surface dark:to-surface hover:border-[#C49A3A] hover:-translate-y-0.5 hover:shadow-sm p-4 shadow-xs transition-all flex items-center justify-between gap-4 group"
                 >
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-baseline gap-2 flex-wrap">
-                      <h2 className="text-base font-bold text-foreground group-hover:text-primary-strong transition-colors">
-                        {locale === 'ar' ? cat.name_ar : cat.name_en}
-                      </h2>
-                      {locale === 'en' && (
-                        <span
-                          dir="rtl"
-                          lang="ar"
-                          className="font-classical text-base font-bold text-primary-strong"
-                        >
-                          {cat.name_ar}
-                        </span>
-                      )}
-                    </div>
+                  <div className="space-y-1.5 min-w-0">
+                    <h2
+                      dir="rtl"
+                      lang="ar"
+                      className="font-classical text-lg sm:text-xl font-bold text-primary-strong group-hover:text-primary transition-colors"
+                    >
+                      {cat.name_ar}
+                    </h2>
                     <p className="text-xs text-muted-foreground line-clamp-1">
                       {locale === 'ar' ? cat.description_ar : cat.description_en}
                     </p>
-                    <p className="text-xs font-semibold text-primary-strong">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#C49A3A]/12 text-[11px] font-bold text-primary-strong">
                       {count} {locale === 'ar' ? 'كتاب' : count === 1 ? 'Book' : 'Books'}
-                    </p>
+                    </span>
                   </div>
                   <NavArrow className="w-4 h-4 text-muted-foreground group-hover:text-primary shrink-0" />
                 </button>
