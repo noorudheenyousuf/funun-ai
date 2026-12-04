@@ -788,11 +788,9 @@ export function TurathiReader({
                         {matnItems.length > 0 && (
                           <section className="space-y-3">
                             {hasMultipleLayers && (
-                              <div className="flex items-center justify-between gap-2 border-b border-[#C49A3A]/35 pb-2">
-                                <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#C49A3A]/15 px-2.5 py-1 text-xs font-arabic font-bold text-primary-strong">
-                                  <span>١</span>
-                                  <span>•</span>
-                                  <span>{mainBookLabel}</span>
+                              <div className="flex items-center justify-between gap-2 pb-1">
+                                <span className="inline-flex items-center rounded-lg bg-[#C49A3A]/15 px-2.5 py-1 text-xs font-arabic font-bold text-primary-strong">
+                                  {mainBookLabel}
                                 </span>
                               </div>
                             )}
@@ -880,15 +878,9 @@ export function TurathiReader({
                           </section>
                         )}
 
-                        {/* LAYERS 2 & 3: Commentary / Hashiyahs — Free-flowing with clear dividers */}
+                        {/* LAYERS 2 & 3: Commentary / Hashiyahs — Option B (Clean spacing & unnumbered pills) */}
                         {hashiyahItems.length > 0 && (
-                          <section
-                            className={
-                              matnItems.length > 0
-                                ? 'border-t-2 border-[#C49A3A]/45 pt-5 mt-5'
-                                : ''
-                            }
-                          >
+                          <section className={matnItems.length > 0 ? 'mt-6' : ''}>
                             <div className="space-y-4">
                               {hashiyahItems.map(({ block, layer, itemKey }, hIdx) => {
                                 const hl = highlights[itemKey];
@@ -905,26 +897,22 @@ export function TurathiReader({
                                       if (readerMode === 'annotate') toggleBlockHighlight(itemKey);
                                     }}
                                     className={`group relative rounded-xl px-2 py-1.5 transition-colors ${
-                                      isNewLayerGroup
-                                        ? 'border-t border-[#C49A3A]/35 pt-5 mt-5'
-                                        : ''
+                                      isNewLayerGroup ? 'mt-6' : ''
                                     } ${hl ? HIGHLIGHT_STYLES[hl] : ''} ${
                                       readerMode === 'annotate'
                                         ? 'cursor-pointer hover:ring-1 hover:ring-primary/60'
                                         : ''
                                     }`}
                                   >
-                                    <div className="flex items-center justify-between gap-2 border-b border-[#C49A3A]/20 pb-1.5 mb-2.5">
+                                    <div className="flex items-center justify-between gap-2 mb-2">
                                       <span
-                                        className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-xs font-arabic font-bold ${
+                                        className={`inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-arabic font-bold ${
                                           isFirstHashiyah
                                             ? 'bg-[#C49A3A]/15 text-primary-strong'
-                                            : 'bg-[#C49A3A]/10 text-foreground'
+                                            : 'bg-stone-500/15 text-foreground'
                                         }`}
                                       >
-                                        <span>{isFirstHashiyah ? '٢' : '٣'}</span>
-                                        <span>•</span>
-                                        <span>{layer.labelAr}</span>
+                                        {layer.labelAr}
                                       </span>
 
                                       <div className="flex items-center gap-1">
