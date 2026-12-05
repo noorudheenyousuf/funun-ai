@@ -87,11 +87,11 @@ export function AdminDashboardShell({
     <div className="min-h-screen flex bg-background text-foreground">
       {/* Desktop Admin Sidebar */}
       <aside className="hidden lg:flex lg:w-68 lg:flex-col border-r border-border bg-surface shrink-0">
-        <div className="h-16 px-5 border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 dark:bg-[#222222] dark:text-[#F5F5F5] dark:border-[#C49A3A]/30 flex items-center justify-between">
+        <div className="h-16 px-5 border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 flex items-center justify-between">
           <Link href="/" className="flex items-baseline gap-2">
             <span className="font-serif text-lg font-bold">Funun AI</span>
           </Link>
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#292929] text-[#FFFDF7] dark:bg-[#C49A3A] dark:text-[#171717]">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#292929] text-[#FFFDF7]">
             <ShieldCheck className="w-3 h-3" />
             ADMIN
           </span>
@@ -172,7 +172,7 @@ export function AdminDashboardShell({
       {/* Mobile Admin Slide Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex flex-col bg-background">
-          <div className="h-14 sm:h-16 px-4 border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 dark:bg-[#222222] dark:text-[#F5F5F5] dark:border-[#C49A3A]/30 flex items-center justify-between shrink-0">
+          <div className="h-14 sm:h-16 px-4 border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-5 h-5" />
               <span className="font-bold text-base">Admin Console</span>
@@ -180,7 +180,7 @@ export function AdminDashboardShell({
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
-              className="w-9 h-9 rounded-xl bg-[#FFFDF7]/35 dark:bg-[#292929] flex items-center justify-center"
+              className="w-9 h-9 rounded-xl bg-[#FFFDF7]/35 flex items-center justify-center text-[#292929]"
               aria-label="Close Admin Menu"
             >
               <X className="w-5 h-5" />
@@ -232,12 +232,12 @@ export function AdminDashboardShell({
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 pb-20 lg:pb-0">
-        <header className="h-14 sm:h-16 border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 dark:bg-[#222222] dark:text-[#F5F5F5] dark:border-[#C49A3A]/30 px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20 transition-colors">
+        <header className="h-14 sm:h-16 border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20 transition-colors">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden w-9 h-9 rounded-xl border border-[#292929]/20 bg-[#FFFDF7]/35 hover:bg-[#FFFDF7]/60 flex items-center justify-center text-[#292929] dark:border-[#383838] dark:bg-[#292929] dark:text-[#F5F5F5]"
+              className="lg:hidden w-9 h-9 rounded-xl border border-[#292929]/20 bg-[#FFFDF7]/35 hover:bg-[#FFFDF7]/60 flex items-center justify-center text-[#292929]"
               aria-label="Open Admin Menu"
             >
               <Menu className="w-5 h-5" />
@@ -253,9 +253,9 @@ export function AdminDashboardShell({
             type="button"
             onClick={toggleTheme}
             aria-label="Toggle theme"
-            className="w-9 h-9 rounded-xl border border-[#292929]/20 bg-[#FFFDF7]/35 hover:bg-[#FFFDF7]/60 flex items-center justify-center text-[#292929] dark:border-[#383838] dark:bg-[#292929] dark:hover:border-[#C49A3A] dark:text-[#F5F5F5] transition-colors"
+            className="w-9 h-9 rounded-xl border border-[#292929]/20 bg-[#FFFDF7]/35 hover:bg-[#FFFDF7]/60 flex items-center justify-center text-[#292929] transition-colors"
           >
-            <Sun className="w-4 h-4 text-[#292929] dark:text-[#E8D5A5]" />
+            <Sun className="w-4 h-4 text-[#292929]" />
           </button>
         </header>
 

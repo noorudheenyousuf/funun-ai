@@ -214,8 +214,8 @@ export function AppShell({
           sidebarExpanded ? 'lg:ps-56' : 'lg:ps-[72px]'
         }`}
       >
-        {/* Full Gold Theme Header (Primary Gold #C49A3A in Light Mode, Charcoal + Gold in Dark Mode) */}
-        <header className="sticky top-0 z-20 h-14 sm:h-16 border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 dark:bg-[#222222] dark:text-[#F5F5F5] dark:border-[#C49A3A]/30 transition-colors">
+        {/* Full Gold Theme Header (Consistent Gold #C49A3A in Light & Night Mode) */}
+        <header className="sticky top-0 z-20 h-14 sm:h-16 border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 transition-colors">
           <div className="h-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <Link href="/" className="lg:hidden">
@@ -223,10 +223,10 @@ export function AppShell({
               </Link>
               <div className="hidden lg:flex items-center gap-2.5 min-w-0">
                 <span
-                  className="w-2 h-2 rounded-full bg-[#292929] dark:bg-[#C49A3A] shrink-0"
+                  className="w-2 h-2 rounded-full bg-[#292929] shrink-0"
                   aria-hidden="true"
                 />
-                <span className="text-xs font-semibold text-[#292929] dark:text-[#F5F5F5] truncate">
+                <span className="text-xs font-semibold text-[#292929] truncate">
                   {dict.brand.tagline}
                 </span>
               </div>
@@ -237,9 +237,9 @@ export function AppShell({
                 type="button"
                 onClick={toggleTheme}
                 aria-label={dict.nav.toggleTheme}
-                className="w-9 h-9 rounded-xl border border-[#292929]/20 bg-[#FFFDF7]/35 hover:bg-[#FFFDF7]/60 flex items-center justify-center text-[#292929] dark:border-[#383838] dark:bg-[#292929] dark:hover:border-[#C49A3A] dark:text-[#F5F5F5] transition-colors"
+                className="w-9 h-9 rounded-xl border border-[#292929]/20 bg-[#FFFDF7]/35 hover:bg-[#FFFDF7]/60 flex items-center justify-center text-[#292929] transition-colors"
               >
-                <Sun className="w-4 h-4 text-[#292929] dark:text-[#E8D5A5]" />
+                <Sun className="w-4 h-4 text-[#292929]" />
               </button>
 
               {user.isAuthenticated ? (
@@ -259,7 +259,7 @@ export function AppShell({
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <span className="w-full h-full bg-[#292929] dark:bg-[#C49A3A] text-[#FFFDF7] dark:text-[#171717] flex items-center justify-center text-xs font-bold">
+                    <span className="w-full h-full bg-[#292929] text-[#FFFDF7] flex items-center justify-center text-xs font-bold">
                       {(user.fullName || 'S').charAt(0).toUpperCase()}
                     </span>
                   )}
@@ -267,9 +267,9 @@ export function AppShell({
               ) : (
                 <Link
                   href="/login"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#292929] hover:bg-[#171717] text-[#FFFDF7] dark:bg-[#C49A3A] dark:hover:bg-[#A77D24] dark:text-[#171717] text-xs font-semibold transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#292929] hover:bg-[#171717] text-[#FFFDF7] text-xs font-semibold transition-colors"
                 >
-                  <LogIn className="w-3.5 h-3.5 text-[#E8D5A5] dark:text-[#171717]" />
+                  <LogIn className="w-3.5 h-3.5 text-[#E8D5A5]" />
                   <span>{dict.nav.signIn}</span>
                 </Link>
               )}
