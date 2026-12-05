@@ -8,6 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { normalizeArabicForSearch } from '@/lib/arabic/normalize';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 import { embedSearchQuery } from '@/lib/search/embed';
+import { isQdrantConfigured, searchQdrantVectors } from '@/lib/search/qdrant';
 import {
   generateCompletion,
   type ChatTurn,
@@ -490,19 +491,32 @@ async function queryLibraryPassages(
   const mentionedBookTitle = detectMentionedBookHint(options.originalQuestion);
   const candidateLimit = Math.max(options.limit * 6, 80);
 
-  // Track candidates + whether they came from TOC chapter match
-  const candidateMap = new Map<string, { row: RawHybridRow; fromToc: boolean }>();
+  // Track candidates + whether they came from TOC chapter match or Qdrant semantic vector match
+  const candidateMap = new Map<
+    string,
+    { row: RawHybridRow; fromToc: boolean; semanticScore: number }
+  >();
 
-  const addCandidates = (rows: RawHybridRow[], fromToc = false) => {
+  const addCandidates = (
+    rows: RawHybridRow[],
+    fromToc = false,
+    semanticScores?: Map<string, number>
+  ) => {
     for (const r of rows) {
       if (!r.text_block_id) continue;
+      const semScore = semanticScores?.get(r.text_block_id) ?? 0;
       const existing = candidateMap.get(r.text_block_id);
       if (!existing) {
-        candidateMap.set(r.text_block_id, { row: r, fromToc });
-      } else if (fromToc && !existing.fromToc) {
-        existing.fromToc = true;
-        if (r.section_title_ar && !existing.row.section_title_ar) {
-          existing.row.section_title_ar = r.section_title_ar;
+        candidateMap.set(r.text_block_id, { row: r, fromToc, semanticScore: semScore });
+      } else {
+        if (fromToc && !existing.fromToc) {
+          existing.fromToc = true;
+          if (r.section_title_ar && !existing.row.section_title_ar) {
+            existing.row.section_title_ar = r.section_title_ar;
+          }
+        }
+        if (semScore > existing.semanticScore) {
+          existing.semanticScore = semScore;
         }
       }
     }
@@ -645,11 +659,67 @@ async function queryLibraryPassages(
     .filter((s) => s.length >= 2 && s !== normalizedQuery)
     .slice(0, 2);
 
-  // WAVE 1 (Low-concurrency, max 3-4 queries so Supabase Free Tier never hits statement timeout):
-  // TOC lookup + primary query + top 2 prefix variants (e.g. السلحفاه, والسلحفاه)
+  // Optional Qdrant Cloud Semantic Meaning Search (runs in parallel with Wave 1, 0 MB in Supabase!)
+  const runQdrantSemanticSearch = async (): Promise<void> => {
+    if (!isQdrantConfigured()) return;
+    try {
+      const emb = await embedSearchQuery(options.originalQuestion);
+      if (!emb.vector || emb.vector.length === 0) return;
+
+      const hits = await searchQdrantVectors(emb.vector, {
+        bookIds: options.bookIds,
+        categoryIds: options.categoryIds,
+        limit: Math.min(20, candidateLimit),
+        scoreThreshold: 0.45,
+      });
+      if (hits.length === 0) return;
+
+      const scoreMap = new Map<string, number>();
+      const ids = hits.map((h) => {
+        scoreMap.set(h.textBlockId, h.score);
+        return h.textBlockId;
+      });
+
+      const { data: tbRows } = await supabase
+        .from('text_blocks')
+        .select(
+          'id, book_id, volume_number, page_number, original_text, books!inner(id, slug, title_ar, category_id, publication_status)'
+        )
+        .eq('books.publication_status', 'published')
+        .in('id', ids);
+
+      if (!Array.isArray(tbRows)) return;
+
+      const mapped: RawHybridRow[] = tbRows.map((row) => {
+        const bookObj = Array.isArray(row.books) ? row.books[0] : row.books;
+        return {
+          text_block_id: row.id as string,
+          book_id: row.book_id as string,
+          book_slug: (bookObj?.slug as string) || '',
+          book_title_ar: (bookObj?.title_ar as string) || '',
+          author_name_ar: null,
+          edition_name_ar: null,
+          volume_number: (row.volume_number as number) || 1,
+          volume_label: null,
+          page_number: (row.page_number as number) || 1,
+          printed_page_number: null,
+          section_title_ar: null,
+          original_text: (row.original_text as string) || '',
+        };
+      });
+
+      addCandidates(mapped, false, scoreMap);
+    } catch {
+      // Non-blocking semantic boost
+    }
+  };
+
+  // WAVE 1 (Low-concurrency, max 3-4 Supabase queries + parallel Qdrant vector search):
+  // TOC lookup + Qdrant semantic search + primary query + top 2 prefix variants
   const wave1Variants = prefixVariants.slice(0, 2);
-  const [, keywordHits, ...wave1VariantHits] = await Promise.all([
+  const [, , keywordHits, ...wave1VariantHits] = await Promise.all([
     runTocLookup(),
+    runQdrantSemanticSearch(),
     runDirectTableSearch(searchQuery, 'websearch', Math.min(30, candidateLimit)),
     ...wave1Variants.map((variant) =>
       runDirectTableSearch(variant, 'websearch', Math.min(25, candidateLimit), true)
@@ -713,17 +783,18 @@ async function queryLibraryPassages(
     }
   }
 
-  // STEP C: Re-rank deterministically & balance across ALL matching books (top 2-3 passages per book)
+  // STEP C: Re-rank deterministically (Keyword + TOC + Qdrant Semantic Meaning boost)
   const ranked = Array.from(candidateMap.values())
     .map((entry) => ({
       row: entry.row,
-      score: scorePassageRelevance(
-        entry.row,
-        normalizedQuery,
-        queryTokens,
-        mentionedBookTitle,
-        entry.fromToc
-      ),
+      score:
+        scorePassageRelevance(
+          entry.row,
+          normalizedQuery,
+          queryTokens,
+          mentionedBookTitle,
+          entry.fromToc
+        ) + (entry.semanticScore > 0 ? Math.round(entry.semanticScore * 140) : 0),
     }))
     .sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
