@@ -29,26 +29,26 @@ const ADMIN_NAV_GROUPS = [
   {
     group: 'Library',
     items: [
-      { href: '/admin', label: 'Overview', icon: LayoutDashboard },
-      { href: '/admin/books', label: 'Book Management', icon: BookOpen },
-      { href: '/admin/books/new', label: 'Add New Book', icon: PlusCircle },
-      { href: '/admin/authors', label: 'Authors', icon: Users },
-      { href: '/admin/categories', label: 'Categories', icon: Layers },
+      { href: '/admin', label: 'Overview', labelAr: 'نظرة عامة', icon: LayoutDashboard },
+      { href: '/admin/books', label: 'Book Management', labelAr: 'إدارة الكتب', icon: BookOpen },
+      { href: '/admin/books/new', label: 'Add New Book', labelAr: 'إضافة كتاب', icon: PlusCircle },
+      { href: '/admin/authors', label: 'Authors', labelAr: 'المؤلفون', icon: Users },
+      { href: '/admin/categories', label: 'Categories', labelAr: 'التصنيفات', icon: Layers },
     ],
   },
   {
     group: 'Ingestion & People',
     items: [
-      { href: '/admin/import', label: 'Book Import', icon: Upload },
-      { href: '/admin/users', label: 'User Management', icon: UserCog },
+      { href: '/admin/import', label: 'Book Import', labelAr: 'استيراد الشاملة', icon: Upload },
+      { href: '/admin/users', label: 'User Management', labelAr: 'إدارة المستخدمين', icon: UserCog },
     ],
   },
   {
     group: 'System',
     items: [
-      { href: '/admin/ai-config', label: 'AI Configuration', icon: Cpu },
-      { href: '/admin/statistics', label: 'Database Statistics', icon: Database },
-      { href: '/admin/settings', label: 'System Settings', icon: Settings },
+      { href: '/admin/ai-config', label: 'AI Configuration', labelAr: 'إعدادات الذكاء', icon: Cpu },
+      { href: '/admin/statistics', label: 'Database Statistics', labelAr: 'إحصاءات القاعدة', icon: Database },
+      { href: '/admin/settings', label: 'System Settings', labelAr: 'إعدادات النظام', icon: Settings },
     ],
   },
 ];
@@ -130,14 +130,25 @@ export function AdminDashboardShell({
                     href={item.href}
                     prefetch={true}
                     onClick={() => setPendingHref(item.href)}
-                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                    className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                       active
                         ? 'bg-primary text-primary-foreground shadow-sm'
                         : 'text-foreground/80 hover:bg-muted hover:text-primary'
                     }`}
                   >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </div>
+                    <span
+                      dir="rtl"
+                      lang="ar"
+                      className={`text-xs font-arabic shrink-0 ${
+                        active ? 'text-primary-foreground/90' : 'text-muted-foreground'
+                      }`}
+                    >
+                      {item.labelAr}
+                    </span>
                   </Link>
                 );
               })}
@@ -193,12 +204,23 @@ export function AdminDashboardShell({
                         setPendingHref(item.href);
                         setMobileOpen(false);
                       }}
-                      className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors ${
+                      className={`flex items-center justify-between gap-2 px-4 py-3 rounded-xl text-sm font-medium transition-colors ${
                         active ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted'
                       }`}
                     >
-                      <Icon className="w-4 h-4 shrink-0" />
-                      <span>{item.label}</span>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </div>
+                      <span
+                        dir="rtl"
+                        lang="ar"
+                        className={`text-xs font-arabic shrink-0 ${
+                          active ? 'text-primary-foreground/90' : 'text-muted-foreground'
+                        }`}
+                      >
+                        {item.labelAr}
+                      </span>
                     </Link>
                   );
                 })}
