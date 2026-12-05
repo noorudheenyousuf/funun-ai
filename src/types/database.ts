@@ -8,7 +8,7 @@ export type MadhhabType = 'Shafii' | 'Hanafi' | 'Maliki' | 'Hanbali' | 'General'
 export type BookSourceType = 'shamela' | 'pdf' | 'txt' | 'docx' | 'manual';
 export type CopyrightStatus = 'public_domain' | 'authorized' | 'open_waqf' | 'restricted';
 export type PublicationStatus = 'draft' | 'published' | 'archived';
-export type AIProviderKey = 'gemini' | 'openai' | 'anthropic';
+export type AIProviderKey = 'gemini' | 'openai' | 'anthropic' | 'groq';
 export type ImportJobStatus = 'queued' | 'validating' | 'running' | 'completed' | 'failed' | 'cancelled';
 
 export interface RecentBookPreference {
@@ -41,6 +41,8 @@ export interface ProfileRecord {
   avatar_url: string | null;
   auth_provider: AuthProviderType;
   is_active: boolean;
+  subscription_tier?: 'free' | 'premium';
+  subscription_expires_at?: string | null;
   reading_preferences: ReadingPreferences;
   created_at: string;
   updated_at: string;

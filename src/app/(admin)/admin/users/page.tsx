@@ -2,6 +2,10 @@ import { UserCog, CheckCircle2, ShieldAlert } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { adminToggleUserStatusAction } from '@/lib/auth/actions';
+import {
+  PaymentApprovalsPanel,
+  type AdminPaymentOrderRow,
+} from '@/components/admin/PaymentApprovalsPanel';
 import type { ProfileRecord } from '@/types/database';
 
 export default async function AdminUsersPage({
@@ -12,15 +16,43 @@ export default async function AdminUsersPage({
   const ctx = await getAuthContext();
   const params = await searchParams;
   let profiles: ProfileRecord[] = [];
+  let paymentOrders: AdminPaymentOrderRow[] = [];
 
   if (ctx.isConfigured) {
     const supabase = await createServerSupabaseClient();
-    const { data } = await supabase
-      .from('profiles')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(100);
-    profiles = (data as ProfileRecord[]) ?? [];
+    const [{ data: profileData }, { data: orderData }] = await Promise.all([
+      supabase
+        .from('profiles')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(100),
+      supabase
+        .from('payment_orders')
+        .select('id, user_id, plan_id, amount_inr, duration_days, upi_utr, status, created_at')
+        .order('created_at', { ascending: false })
+        .limit(30),
+    ]);
+    profiles = (profileData as ProfileRecord[]) ?? [];
+
+    const profileMap = new Map(profiles.map((p) => [p.id, p]));
+    if (Array.isArray(orderData)) {
+      paymentOrders = orderData.map((o) => {
+        const prof = profileMap.get(o.user_id as string);
+        return {
+          id: o.id as string,
+          user_id: o.user_id as string,
+          user_code: prof?.user_code || 'FN-USER',
+          full_name: prof?.full_name || 'Scholar',
+          email: prof?.email || '',
+          plan_id: o.plan_id as string,
+          amount_inr: Number(o.amount_inr) || 499,
+          duration_days: Number(o.duration_days) || 90,
+          upi_utr: o.upi_utr as string,
+          status: o.status as 'pending' | 'approved' | 'rejected',
+          created_at: o.created_at as string,
+        };
+      });
+    }
   }
 
   return (
@@ -48,6 +80,8 @@ export default async function AdminUsersPage({
           <span>{params.error}</span>
         </div>
       )}
+
+      <PaymentApprovalsPanel initialOrders={paymentOrders} />
 
       {profiles.length === 0 ? (
         <div className="rounded-2xl border border-border bg-surface p-10 text-center text-xs text-muted-foreground">

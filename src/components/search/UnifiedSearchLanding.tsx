@@ -106,7 +106,12 @@ function UnifiedSearchInner({
     {
       id: 'anthropic',
       label: 'Claude',
-      desc: locale === 'ar' ? 'نموذج Anthropic للنصوص الطويلة' : 'Anthropic deep text analysis model',
+      desc: locale === 'ar' ? 'متاح في النسخة المميزة Premium' : 'Available in Funun AI Premium',
+    },
+    {
+      id: 'groq',
+      label: 'Groq',
+      desc: locale === 'ar' ? 'نموذج Llama فائق السرعة' : 'Ultra-fast Llama 3.3 70B research model',
     },
   ];
 

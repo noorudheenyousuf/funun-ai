@@ -20,6 +20,7 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronUp,
+  Crown,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
@@ -30,6 +31,7 @@ interface ProviderStatus {
   label: string;
   vendor: string;
   configured: boolean;
+  requiresPremium?: boolean;
   defaultModel: string;
   models: Array<{ id: string; label: string; tier: 'fast' | 'deep' }>;
 }
@@ -194,7 +196,9 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const urlConversationId = searchParams.get('conversation');
 
   const [provider, setProvider] = useState<AIProviderKey>(
-    urlProvider && ['gemini', 'openai', 'anthropic'].includes(urlProvider) ? urlProvider : 'gemini'
+    urlProvider && ['gemini', 'openai', 'anthropic', 'groq'].includes(urlProvider)
+      ? urlProvider
+      : 'gemini'
   );
   const [scope, setScope] = useState<'all' | 'category' | 'selected_books'>(
     urlScope === 'category'
@@ -207,13 +211,16 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const [selectedBookIds, setSelectedBookIds] = useState<string[]>([]);
 
   const [providerList, setProviderList] = useState<ProviderStatus[]>([
-    { key: 'gemini', label: 'Gemini', vendor: 'Google', configured: true, defaultModel: 'gemini-3.5-flash-lite', models: [] },
-    { key: 'openai', label: 'ChatGPT', vendor: 'OpenAI', configured: false, defaultModel: 'gpt-4o-mini', models: [] },
-    { key: 'anthropic', label: 'Claude', vendor: 'Anthropic', configured: false, defaultModel: 'claude-3-5-haiku-latest', models: [] },
+    { key: 'gemini', label: 'Gemini', vendor: 'Google', configured: true, requiresPremium: false, defaultModel: 'gemini-3.5-flash-lite', models: [] },
+    { key: 'openai', label: 'ChatGPT', vendor: 'OpenAI', configured: false, requiresPremium: false, defaultModel: 'gpt-4o-mini', models: [] },
+    { key: 'anthropic', label: 'Claude', vendor: 'Anthropic', configured: false, requiresPremium: true, defaultModel: 'claude-3-5-haiku-latest', models: [] },
+    { key: 'groq', label: 'Groq', vendor: 'Groq', configured: false, requiresPremium: false, defaultModel: 'llama-3.3-70b-versatile', models: [] },
   ]);
   const [books, setBooks] = useState<ScopeBookOption[]>([]);
   const [categories, setCategories] = useState<ScopeCategoryOption[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [canUseClaude, setCanUseClaude] = useState(false);
+  const [claudePremiumModalOpen, setClaudePremiumModalOpen] = useState(false);
 
   const [conversations, setConversations] = useState<ConversationRecord[]>(initialConversations);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(
@@ -246,6 +253,13 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         if (Array.isArray(data.books)) setBooks(data.books);
         if (Array.isArray(data.categories)) setCategories(data.categories);
         if (typeof data.isAdmin === 'boolean') setIsAdmin(data.isAdmin);
+        if (typeof data.canUseClaude === 'boolean') {
+          setCanUseClaude(data.canUseClaude);
+          if (!data.canUseClaude && urlProvider === 'anthropic') {
+            setProvider('gemini');
+            setClaudePremiumModalOpen(true);
+          }
+        }
       })
       .catch(() => {
         // Non-blocking
@@ -458,12 +472,18 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
             <span>{locale === 'ar' ? 'بحث جديد' : 'New Chat'}</span>
           </button>
 
-          <div className="inline-flex rounded-xl border border-border bg-surface p-1 text-xs font-semibold">
+          <div className="inline-flex flex-wrap rounded-xl border border-border bg-surface p-1 text-xs font-semibold">
             {providerList.map((m) => (
               <button
                 key={m.key}
                 type="button"
-                onClick={() => setProvider(m.key)}
+                onClick={() => {
+                  if (m.key === 'anthropic' && !canUseClaude) {
+                    setClaudePremiumModalOpen(true);
+                    return;
+                  }
+                  setProvider(m.key);
+                }}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
                   provider === m.key
                     ? 'bg-primary text-primary-foreground'
@@ -472,11 +492,15 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
               >
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
-                    m.configured
-                      ? provider === m.key
-                        ? 'bg-emerald-300'
-                        : 'bg-emerald-500'
-                      : 'bg-amber-400/70'
+                    m.key === 'anthropic'
+                      ? canUseClaude
+                        ? 'bg-emerald-500'
+                        : 'bg-amber-400'
+                      : m.configured
+                        ? provider === m.key
+                          ? 'bg-emerald-300'
+                          : 'bg-emerald-500'
+                        : 'bg-amber-400/70'
                   }`}
                 />
                 <span>{m.label}</span>
@@ -486,8 +510,8 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         </div>
       </div>
 
-      {/* Warning if selected provider key isn't configured yet */}
-      {activeProviderMeta && !activeProviderMeta.configured && (
+      {/* Warning if selected provider key isn't configured yet (non-Claude) */}
+      {activeProviderMeta && !activeProviderMeta.configured && provider !== 'anthropic' && (
         <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-foreground flex items-start gap-2.5">
           <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
           <div>
@@ -498,8 +522,8 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                 {provider === 'gemini'
                   ? 'GEMINI_API_KEY'
                   : provider === 'openai'
-                    ? 'OPENAI_API_KEY'
-                    : 'ANTHROPIC_API_KEY'}
+                    ? 'GITHUB_MODELS_TOKEN'
+                    : 'GROQ_API_KEY'}
               </code>{' '}
               in your server environment variables (.env.local / Vercel) to activate this model.
             </span>
@@ -1082,6 +1106,59 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
             </div>
           </div>
         )}
+      </GoldGlassModal>
+      {/* Claude Premium Custom Centered Modal */}
+      <GoldGlassModal
+        open={claudePremiumModalOpen}
+        onClose={() => setClaudePremiumModalOpen(false)}
+        maxWidthClass="max-w-md"
+        icon={<Crown className="w-4 h-4 text-primary" />}
+        title={<span>Claude • Funun AI Premium</span>}
+      >
+        <div className="space-y-4">
+          <div className="rounded-xl border border-primary/30 bg-primary/10 p-4 space-y-1.5">
+            <p className="text-sm font-bold text-foreground">
+              {locale === 'ar'
+                ? 'نموذج Claude متاح في النسخة المميزة (Premium)'
+                : 'Claude is available in Funun AI Premium'}
+            </p>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              {locale === 'ar'
+                ? 'قم بالترقية لتفعيل نموذج Claude للتحليل الفقهي العميق للنصوص الطويلة والحواشي، بينما تبقى نماذج Gemini وChatGPT وGroq مجانية.'
+                : 'Upgrade to activate Claude for deep classical Arabic & multi-Hashiyah analysis. Gemini, ChatGPT, and Groq remain free.'}
+            </p>
+          </div>
+
+          <ul className="space-y-2 text-xs text-muted-foreground">
+            <li className="flex items-center gap-2">
+              <Check className="w-4 h-4 text-primary shrink-0" />
+              <span>Claude AI grounded in your verified classical Islamic library</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <Check className="w-4 h-4 text-primary shrink-0" />
+              <span>Instant UPI QR activation starting at ₹499 (3 Months)</span>
+            </li>
+          </ul>
+
+          <div className="flex items-center justify-end gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => setClaudePremiumModalOpen(false)}
+              className="px-3.5 py-2 rounded-xl border border-border bg-surface text-xs font-semibold text-muted-foreground hover:text-foreground"
+            >
+              {locale === 'ar' ? 'لاحقاً' : 'Maybe Later'}
+            </button>
+            <Link
+              href="/premium"
+              onClick={() => setClaudePremiumModalOpen(false)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-bold shadow-sm transition-colors"
+            >
+              <Crown className="w-3.5 h-3.5" />
+              <span>{locale === 'ar' ? 'تفعيل النسخة المميزة' : 'Upgrade & Activate'}</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </div>
       </GoldGlassModal>
     </div>
   );

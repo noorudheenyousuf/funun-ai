@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
-import { getProviderAvailability } from '@/lib/ai/providers';
+import { getProviderAvailability, isProviderConfigured } from '@/lib/ai/providers';
 import { getCachedLibraryCatalog } from '@/lib/library/catalogCache';
 
 /**
  * GET /api/v1/research/providers
- * Returns configured status for Gemini, ChatGPT, and Claude (never exposes keys),
- * plus published books & categories for research scope selection.
+ * Returns configured status for Gemini, ChatGPT, Claude, and Groq (never exposes keys),
+ * Premium/Claude entitlement status, plus published books & categories for scope selection.
  */
 export async function GET() {
   const ctx = await getAuthContext();
@@ -23,6 +23,15 @@ export async function GET() {
   const providers = getProviderAvailability();
   const catalog = await getCachedLibraryCatalog();
 
+  const tier = ctx.profile?.subscription_tier || 'free';
+  const expiresAt = ctx.profile?.subscription_expires_at || null;
+  const hasActivePremium =
+    tier === 'premium' && (!expiresAt || new Date(expiresAt).getTime() > Date.now());
+
+  const claudeConfigured = isProviderConfigured('anthropic');
+  // Claude is usable ONLY once ANTHROPIC_API_KEY is active on server AND caller is Admin or paid Premium
+  const canUseClaude = claudeConfigured && (ctx.isAdmin || hasActivePremium);
+
   const books = catalog.books.map((b) => ({
     id: b.id,
     slug: b.slug,
@@ -30,7 +39,6 @@ export async function GET() {
     title_en: b.title_en,
     category_id: b.category_id,
     madhhab: b.madhhab,
-    total_volumes: b.total_volumes,
   }));
 
   const categories = catalog.categories.map((c) => ({
@@ -45,5 +53,8 @@ export async function GET() {
     books,
     categories,
     isAdmin: ctx.isAdmin,
+    isPremium: hasActivePremium,
+    claudeConfigured,
+    canUseClaude,
   });
 }
