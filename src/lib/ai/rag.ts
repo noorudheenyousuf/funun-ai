@@ -224,34 +224,211 @@ function mapRowToCitation(row: RawHybridRow): RagCitation {
     printed_page_number: row.printed_page_number,
     section_title_ar: row.section_title_ar,
     text_block_id: row.text_block_id,
-    original_arabic_passage: cleanShamelaPlainText(row.original_text).slice(0, 900),
+    original_arabic_passage: cleanShamelaPlainText(row.original_text).slice(0, 2200),
     readerUrl: `/read/${row.book_slug}/${row.page_number}#tb-${row.text_block_id}`,
   };
+}
+
+/**
+ * Detects if the user explicitly named one of the classical books in their question
+ * so retrieval boosts passages from that specific book.
+ */
+function detectMentionedBookHint(question: string): string | null {
+  const norm = normalizeArabicForSearch(question).toLowerCase();
+  const hints: Array<{ patterns: string[]; matchTitle: string }> = [
+    { patterns: ['تحفه المحتاج', 'تحفة المحتاج', 'tuhfa', 'തുഹ്ഫ'], matchTitle: 'تحفة المحتاج' },
+    { patterns: ['مغني المحتاج', 'mughni', 'മുഗ്നി'], matchTitle: 'مغني المحتاج' },
+    { patterns: ['نهايه المحتاج', 'نهاية المحتاج', 'nihaya', 'നിഹായ'], matchTitle: 'نهاية المحتاج' },
+    { patterns: ['المجموع', 'majmu', 'മജ്മൂഅ്'], matchTitle: 'المجموع' },
+    { patterns: ['البجيرمي', 'bujayrimi', 'ബുജൈരിമി'], matchTitle: 'البجيرمي' },
+  ];
+  for (const h of hints) {
+    if (h.patterns.some((p) => norm.includes(normalizeArabicForSearch(p)) || question.toLowerCase().includes(p))) {
+      return h.matchTitle;
+    }
+  }
+  return null;
+}
+
+/**
+ * Scores a retrieved passage for scholarly relevance (phrase match, TOC chapter match,
+ * mentioned book boost, term proximity, and keyword density).
+ */
+function scorePassageRelevance(
+  row: RawHybridRow,
+  normalizedQuery: string,
+  queryTokens: string[],
+  mentionedBookTitle: string | null,
+  fromTocMatch: boolean
+): number {
+  const normText = normalizeArabicForSearch(cleanShamelaPlainText(row.original_text));
+  let score = 0;
+
+  // 1. Exact phrase match in passage
+  if (normalizedQuery.length >= 3 && normText.includes(normalizedQuery)) {
+    score += 120;
+  }
+
+  // 2. Came directly from a matching TOC chapter (e.g., [باب الوضوء] or [فرائض الوضوء])
+  if (fromTocMatch) {
+    score += 90;
+  }
+
+  // 3. Explicit book mentioned in the user's question
+  if (mentionedBookTitle && row.book_title_ar.includes(mentionedBookTitle)) {
+    score += 65;
+  }
+
+  // 4. Token frequency + proximity check
+  const positions: number[] = [];
+  for (const tok of queryTokens) {
+    if (tok.length < 2) continue;
+    const firstIdx = normText.indexOf(tok);
+    if (firstIdx !== -1) {
+      positions.push(firstIdx);
+      // Count occurrences (capped at 6 per token)
+      let count = 0;
+      let cursor = firstIdx;
+      while (cursor !== -1 && count < 6) {
+        count += 1;
+        cursor = normText.indexOf(tok, cursor + tok.length);
+      }
+      score += count * 8;
+    }
+  }
+
+  // Proximity bonus if multiple query tokens appear close together (< 180 chars)
+  if (positions.length >= 2) {
+    const spread = Math.max(...positions) - Math.min(...positions);
+    if (spread <= 80) score += 60;
+    else if (spread <= 200) score += 35;
+    else if (spread <= 450) score += 15;
+  }
+
+  // Bonus for classic Fiqh enumeration patterns when asking about فروض / شروط / أركان
+  if (
+    /فروض|فرايض|اركان|شروط/.test(normalizedQuery) &&
+    /فروضه|فرايضه|اركانه|شروطه|احدها|سته|خمسه|اربعه/.test(normText)
+  ) {
+    score += 55;
+  }
+
+  return score;
 }
 
 async function queryLibraryPassages(
   supabase: SupabaseClient,
   searchQuery: string,
   options: {
+    originalQuestion: string;
     categoryIds?: string[];
     bookIds?: string[];
     limit: number;
   }
 ): Promise<RawHybridRow[]> {
-  // Attempt embedding for hybrid RRF; gracefully falls back to FTS keyword mode when embeddings are empty or unconfigured
-  let queryVector: string | null = null;
-  let embeddingModel = 'gemini-embedding-001';
-  try {
-    const emb = await embedSearchQuery(searchQuery);
-    embeddingModel = emb.model;
-    if (emb.vector) {
-      queryVector = `[${emb.vector.join(',')}]`;
+  const normalizedQuery = normalizeArabicForSearch(searchQuery).trim();
+  const queryTokens = normalizedQuery
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t));
+  const mentionedBookTitle = detectMentionedBookHint(options.originalQuestion);
+  const candidateLimit = Math.max(options.limit * 3, 36);
+
+  // Track candidates + whether they came from TOC chapter match
+  const candidateMap = new Map<string, { row: RawHybridRow; fromToc: boolean }>();
+
+  const addCandidates = (rows: RawHybridRow[], fromToc = false) => {
+    for (const r of rows) {
+      if (!r.text_block_id) continue;
+      const existing = candidateMap.get(r.text_block_id);
+      if (!existing) {
+        candidateMap.set(r.text_block_id, { row: r, fromToc });
+      } else if (fromToc && !existing.fromToc) {
+        existing.fromToc = true;
+        if (r.section_title_ar && !existing.row.section_title_ar) {
+          existing.row.section_title_ar = r.section_title_ar;
+        }
+      }
     }
-  } catch {
-    queryVector = null;
+  };
+
+  // STEP A: TOC Chapter Lookup (book_sections) — finds exact chapters like [باب الوضوء] / [فرائض الوضوء]
+  const topicToken =
+    queryTokens.length > 0
+      ? [...queryTokens].sort((a, b) => b.length - a.length)[0]
+      : normalizedQuery;
+
+  if (topicToken && topicToken.length >= 3) {
+    try {
+      let secQuery = supabase
+        .from('book_sections')
+        .select('book_id, title_ar, start_page_number, books!inner(id, slug, title_ar, category_id, publication_status)')
+        .eq('books.publication_status', 'published')
+        .ilike('title_ar', `%${topicToken}%`)
+        .limit(8);
+
+      if (options.bookIds?.length) secQuery = secQuery.in('book_id', options.bookIds);
+      if (options.categoryIds?.length) secQuery = secQuery.in('books.category_id', options.categoryIds);
+
+      const { data: secRows } = await secQuery;
+      if (Array.isArray(secRows) && secRows.length > 0) {
+        // Prioritize mentioned book sections first, then fetch the opening 5 pages of top 3 matching chapters
+        const sortedSecs = [...secRows].sort((a, b) => {
+          const aBook = Array.isArray(a.books) ? a.books[0] : a.books;
+          const bBook = Array.isArray(b.books) ? b.books[0] : b.books;
+          const aBoost = mentionedBookTitle && (aBook?.title_ar || '').includes(mentionedBookTitle) ? 2 : 0;
+          const bBoost = mentionedBookTitle && (bBook?.title_ar || '').includes(mentionedBookTitle) ? 2 : 0;
+          const aFull = queryTokens.every((t) => normalizeArabicForSearch(a.title_ar || '').includes(t)) ? 1 : 0;
+          const bFull = queryTokens.every((t) => normalizeArabicForSearch(b.title_ar || '').includes(t)) ? 1 : 0;
+          return bBoost + bFull - (aBoost + aFull);
+        });
+
+        await Promise.all(
+          sortedSecs.slice(0, 3).map(async (sec) => {
+            const bookObj = Array.isArray(sec.books) ? sec.books[0] : sec.books;
+            const startPage = Number(sec.start_page_number) || 1;
+            const { data: chapterBlocks } = await supabase
+              .from('text_blocks')
+              .select('id, book_id, volume_number, page_number, original_text')
+              .eq('book_id', sec.book_id)
+              .gte('page_number', startPage)
+              .lte('page_number', startPage + 6)
+              .order('page_number', { ascending: true })
+              .limit(7);
+
+            if (Array.isArray(chapterBlocks)) {
+              addCandidates(
+                chapterBlocks.map((tb) => ({
+                  text_block_id: tb.id as string,
+                  book_id: tb.book_id as string,
+                  book_slug: (bookObj?.slug as string) || '',
+                  book_title_ar: (bookObj?.title_ar as string) || '',
+                  author_name_ar: null,
+                  edition_name_ar: null,
+                  volume_number: (tb.volume_number as number) || 1,
+                  volume_label: null,
+                  page_number: (tb.page_number as number) || 1,
+                  printed_page_number: null,
+                  section_title_ar: (sec.title_ar as string) || null,
+                  original_text: (tb.original_text as string) || '',
+                })),
+                true
+              );
+            }
+          })
+        );
+      }
+    } catch {
+      // Non-blocking TOC boost
+    }
   }
 
-  const runDirectTableSearch = async (q: string): Promise<RawHybridRow[]> => {
+  // STEP B: Direct GIN FTS (Exact Phrase first, then Websearch)
+  const runDirectTableSearch = async (
+    q: string,
+    ftsType: 'phrase' | 'websearch',
+    limitCount: number
+  ): Promise<RawHybridRow[]> => {
     const normalized = normalizeArabicForSearch(q).trim();
     if (normalized.length < 2) return [];
 
@@ -261,8 +438,8 @@ async function queryLibraryPassages(
         'id, book_id, volume_number, page_number, original_text, books!inner(id, slug, title_ar, category_id, publication_status)'
       )
       .eq('books.publication_status', 'published')
-      .textSearch('search_vector', normalized, { type: 'websearch', config: 'simple' })
-      .limit(options.limit);
+      .textSearch('search_vector', normalized, { type: ftsType, config: 'simple' })
+      .limit(limitCount);
 
     if (options.bookIds?.length) {
       query = query.in('book_id', options.bookIds);
@@ -293,55 +470,69 @@ async function queryLibraryPassages(
     });
   };
 
-  const runRpc = async (q: string): Promise<RawHybridRow[]> => {
-    const { data, error } = await supabase.rpc('hybrid_search', {
-      p_query: q,
-      p_query_embedding: queryVector,
-      p_mode: queryVector ? 'hybrid' : 'keyword',
-      p_match_diacritics: false,
-      p_category_ids: options.categoryIds?.length ? options.categoryIds : null,
-      p_author_ids: null,
-      p_madhhabs: null,
-      p_book_ids: options.bookIds?.length ? options.bookIds : null,
-      p_volume_number: null,
-      p_printed_page_from: null,
-      p_printed_page_to: null,
-      p_embedding_model: embeddingModel,
-      p_limit: options.limit,
-      p_offset: 0,
-    });
-    if (error) {
-      // Automatically fall back to direct GIN FTS on text_blocks if RPC permission is missing
-      return runDirectTableSearch(q);
+  // Attempt hybrid_search RPC first; fall back seamlessly to direct GIN FTS if permission is missing
+  let queryVector: string | null = null;
+  let embeddingModel = 'gemini-embedding-001';
+  try {
+    const emb = await embedSearchQuery(searchQuery);
+    embeddingModel = emb.model;
+    if (emb.vector) {
+      queryVector = `[${emb.vector.join(',')}]`;
     }
-    if (!Array.isArray(data)) return [];
-    return data as RawHybridRow[];
-  };
-
-  let rows = await runRpc(searchQuery);
-
-  // If a multi-word Arabic phrase returns too few hits (e.g., classical Fiqh writes "الوضوء ... وفروضه"),
-  // fall back to shorter 2-word and single-keyword queries so relevant passages are still retrieved.
-  if (rows.length < 2) {
-    const tokens = searchQuery
-      .split(/\s+/)
-      .map((t) => t.trim())
-      .filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t));
-
-    if (tokens.length > 2) {
-      const twoWord = await runRpc(tokens.slice(0, 2).join(' '));
-      rows = [...rows, ...twoWord];
-    }
-
-    if (rows.length < 2 && tokens.length >= 1) {
-      // Prefer the last / longest noun (usually the main topic like الوضوء, الصلاة, الزكاة)
-      const topicToken = [...tokens].sort((a, b) => b.length - a.length)[0];
-      const singleHits = await runRpc(topicToken);
-      rows = [...rows, ...singleHits];
-    }
+  } catch {
+    queryVector = null;
   }
 
-  return rows.slice(0, options.limit);
+  const { data: rpcData, error: rpcError } = await supabase.rpc('hybrid_search', {
+    p_query: searchQuery,
+    p_query_embedding: queryVector,
+    p_mode: queryVector ? 'hybrid' : 'keyword',
+    p_match_diacritics: false,
+    p_category_ids: options.categoryIds?.length ? options.categoryIds : null,
+    p_author_ids: null,
+    p_madhhabs: null,
+    p_book_ids: options.bookIds?.length ? options.bookIds : null,
+    p_volume_number: null,
+    p_printed_page_from: null,
+    p_printed_page_to: null,
+    p_embedding_model: embeddingModel,
+    p_limit: candidateLimit,
+    p_offset: 0,
+  });
+
+  if (!rpcError && Array.isArray(rpcData) && rpcData.length > 0) {
+    addCandidates(rpcData as RawHybridRow[], false);
+  } else {
+    // Run exact phrase search + websearch in parallel for high precision & recall
+    const [phraseHits, keywordHits] = await Promise.all([
+      runDirectTableSearch(searchQuery, 'phrase', Math.min(20, candidateLimit)),
+      runDirectTableSearch(searchQuery, 'websearch', candidateLimit),
+    ]);
+    addCandidates(phraseHits, false);
+    addCandidates(keywordHits, false);
+  }
+
+  // Fallback to topic token if we still have fewer than 3 candidates
+  if (candidateMap.size < 3 && topicToken && topicToken !== normalizedQuery) {
+    const fallbackHits = await runDirectTableSearch(topicToken, 'websearch', 20);
+    addCandidates(fallbackHits, false);
+  }
+
+  // STEP C: Re-rank all candidates by scholarly relevance score
+  const ranked = Array.from(candidateMap.values())
+    .map((entry) => ({
+      row: entry.row,
+      score: scorePassageRelevance(
+        entry.row,
+        normalizedQuery,
+        queryTokens,
+        mentionedBookTitle,
+        entry.fromToc
+      ),
+    }))
+    .sort((a, b) => b.score - a.score);
+
+  return ranked.slice(0, options.limit).map((r) => r.row);
 }
 
 /**
@@ -373,6 +564,7 @@ export async function runScholarlyRag(
       : undefined;
 
   const rawRows = await queryLibraryPassages(options.supabase, searchTermsUsed, {
+    originalQuestion: options.question,
     categoryIds,
     bookIds,
     limit: passageLimit,

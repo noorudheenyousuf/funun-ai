@@ -22,6 +22,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
+import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import type { AIProviderKey, ConversationRecord, ScholarlyCitation } from '@/types/database';
 
 interface ProviderStatus {
@@ -73,40 +74,97 @@ interface ResearchWorkspaceProps {
   conversations: ConversationRecord[];
 }
 
-function renderFormattedParagraphs(content: string): React.ReactNode {
+interface ActiveCitationModalState {
+  refNumber: number;
+  citation: CitationItem;
+}
+
+function renderFormattedParagraphs(
+  content: string,
+  citations: CitationItem[],
+  onOpenCitation: (refNumber: number, citation: CitationItem) => void
+): React.ReactNode {
   const lines = content.split('\n');
+
+  const renderCitationsInChunk = (text: string, keyPrefix: string): React.ReactNode => {
+    // Match [1], [2], [1, 2], [1، 2]
+    const parts = text.split(/(\[\s*\d+(?:\s*[,،]\s*\d+)*\s*\])/g);
+    return parts.map((part, idx) => {
+      const match = part.match(/^\[\s*(\d+(?:\s*[,،]\s*\d+)*)\s*\]$/);
+      if (!match) {
+        return <React.Fragment key={`${keyPrefix}-${idx}`}>{part}</React.Fragment>;
+      }
+      const nums = match[1]
+        .split(/[,،]/)
+        .map((s) => Number.parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n) && n >= 1);
+
+      return (
+        <span key={`${keyPrefix}-${idx}`} className="inline-flex items-center gap-0.5 mx-0.5 align-baseline">
+          {nums.map((num, nIdx) => {
+            const cit = citations[num - 1];
+            if (!cit) {
+              return (
+                <span
+                  key={nIdx}
+                  className="inline-flex items-center justify-center px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-muted text-muted-foreground"
+                >
+                  [{num}]
+                </span>
+              );
+            }
+            return (
+              <button
+                key={nIdx}
+                type="button"
+                onClick={() => onOpenCitation(num, cit)}
+                title={`${cit.book_title_ar} — ج ${cit.volume_number} ص ${cit.printed_page_number || cit.page_number}`}
+                className="inline-flex items-center justify-center px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-primary/15 hover:bg-primary text-primary-strong hover:text-primary-foreground border border-primary/40 transition-colors cursor-pointer"
+              >
+                [{num}]
+              </button>
+            );
+          })}
+        </span>
+      );
+    });
+  };
+
+  const renderInline = (text: string, lineIdx: number) => {
+    const parts = text.split(/(\*\*[^*]+\*\*)/g);
+    return parts.map((part, pIdx) => {
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        return (
+          <strong key={pIdx} className="font-bold text-foreground">
+            {renderCitationsInChunk(part.slice(2, -2), `b-${lineIdx}-${pIdx}`)}
+          </strong>
+        );
+      }
+      return (
+        <React.Fragment key={pIdx}>
+          {renderCitationsInChunk(part, `t-${lineIdx}-${pIdx}`)}
+        </React.Fragment>
+      );
+    });
+  };
+
   return lines.map((line, idx) => {
     const trimmed = line.trim();
     if (!trimmed) {
       return <div key={idx} className="h-2" />;
     }
 
-    // Render **bold** inline segments safely without dangerouslySetInnerHTML
-    const renderInline = (text: string) => {
-      const parts = text.split(/(\*\*[^*]+\*\*)/g);
-      return parts.map((part, pIdx) => {
-        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-          return (
-            <strong key={pIdx} className="font-bold text-foreground">
-              {part.slice(2, -2)}
-            </strong>
-          );
-        }
-        return <React.Fragment key={pIdx}>{part}</React.Fragment>;
-      });
-    };
-
     if (trimmed.startsWith('### ')) {
       return (
         <h4 key={idx} className="text-sm font-bold text-primary-strong pt-2">
-          {renderInline(trimmed.slice(4))}
+          {renderInline(trimmed.slice(4), idx)}
         </h4>
       );
     }
     if (trimmed.startsWith('## ')) {
       return (
         <h3 key={idx} className="text-base font-bold text-foreground pt-2">
-          {renderInline(trimmed.slice(3))}
+          {renderInline(trimmed.slice(3), idx)}
         </h3>
       );
     }
@@ -114,13 +172,13 @@ function renderFormattedParagraphs(content: string): React.ReactNode {
       return (
         <div key={idx} className="flex items-start gap-2 ps-2">
           <span className="text-primary font-bold mt-0.5">•</span>
-          <p className="flex-1 leading-relaxed">{renderInline(trimmed.slice(2))}</p>
+          <p className="flex-1 leading-relaxed">{renderInline(trimmed.slice(2), idx)}</p>
         </div>
       );
     }
     return (
       <p key={idx} className="leading-relaxed">
-        {renderInline(trimmed)}
+        {renderInline(trimmed, idx)}
       </p>
     );
   });
@@ -168,6 +226,9 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedCitations, setExpandedCitations] = useState<Record<string, boolean>>({});
+  const [activeCitationModal, setActiveCitationModal] = useState<ActiveCitationModalState | null>(
+    null
+  );
 
   const autoRanQueryRef = useRef<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
@@ -632,12 +693,14 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                             </button>
                           </div>
 
-                          {/* Scholarly Answer Body */}
+                          {/* Scholarly Answer Body (with clickable [1], [2] reference modal badges) */}
                           <div
                             dir="auto"
                             className="text-sm text-foreground space-y-1.5 font-arabic"
                           >
-                            {renderFormattedParagraphs(msg.content)}
+                            {renderFormattedParagraphs(msg.content, citations, (refNum, cit) =>
+                              setActiveCitationModal({ refNumber: refNum, citation: cit })
+                            )}
                           </div>
 
                           {/* Verbatim Arabic Source Quotations */}
@@ -729,12 +792,25 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                                             <span>Quote</span>
                                           </button>
 
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setActiveCitationModal({
+                                                refNumber: cIdx + 1,
+                                                citation: cit,
+                                              })
+                                            }
+                                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary-strong hover:underline"
+                                          >
+                                            <span>Preview</span>
+                                          </button>
+
                                           {readerHref && (
                                             <Link
                                               href={readerHref}
                                               className="inline-flex items-center gap-1 text-[11px] font-bold text-primary-strong hover:underline"
                                             >
-                                              <span>Open Page</span>
+                                              <span>Go to Text</span>
                                               <ArrowUpRight className="w-3 h-3" />
                                             </Link>
                                           )}
@@ -908,6 +984,105 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
           </div>
         </div>
       </div>
+
+      {/* Reference Preview Modal (opens when clicking inline [1], [2] or Preview) */}
+      <GoldGlassModal
+        open={Boolean(activeCitationModal)}
+        onClose={() => setActiveCitationModal(null)}
+        maxWidthClass="max-w-2xl"
+        icon={<BookOpen className="w-4 h-4 text-primary" />}
+        title={
+          activeCitationModal ? (
+            <span className="flex items-center gap-2 text-sm">
+              <span className="px-1.5 py-0.5 rounded bg-primary/20 text-primary-strong font-bold text-xs">
+                [{activeCitationModal.refNumber}]
+              </span>
+              <span dir="rtl" className="font-arabic truncate">
+                {activeCitationModal.citation.book_title_ar}
+              </span>
+            </span>
+          ) : (
+            ''
+          )
+        }
+      >
+        {activeCitationModal && (
+          <div className="space-y-4">
+            {/* Provenance Metadata */}
+            <div
+              dir="rtl"
+              className="flex flex-wrap items-center gap-2 text-xs font-arabic text-muted-foreground border-b border-border/70 pb-3"
+            >
+              <span className="font-bold text-foreground">
+                {activeCitationModal.citation.book_title_ar}
+              </span>
+              <span>• ج {activeCitationModal.citation.volume_number}</span>
+              <span>
+                • ص{' '}
+                {activeCitationModal.citation.printed_page_number ||
+                  activeCitationModal.citation.page_number}
+              </span>
+              {activeCitationModal.citation.section_title_ar && (
+                <span className="px-2 py-0.5 rounded-md bg-primary/10 text-primary-strong">
+                  {activeCitationModal.citation.section_title_ar}
+                </span>
+              )}
+            </div>
+
+            {/* Verbatim Arabic Passage */}
+            <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-border bg-background/80 p-4">
+              <p
+                dir="rtl"
+                className="text-base sm:text-lg font-arabic text-foreground leading-[2.15] whitespace-pre-line"
+              >
+                {activeCitationModal.citation.original_arabic_passage}
+              </p>
+            </div>
+
+            {/* Modal Footer: Copy Quote + Go to Text */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() =>
+                  handleCopy(
+                    `modal-cit-${activeCitationModal.refNumber}`,
+                    `${activeCitationModal.citation.original_arabic_passage}\n— ${activeCitationModal.citation.book_title_ar} (ج ${activeCitationModal.citation.volume_number}، ص ${activeCitationModal.citation.printed_page_number || activeCitationModal.citation.page_number})`
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-surface hover:border-primary/60 text-xs font-semibold text-foreground transition-colors"
+              >
+                {copiedId === `modal-cit-${activeCitationModal.refNumber}` ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Copied Quote</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5 text-primary" />
+                    <span>Copy Quote</span>
+                  </>
+                )}
+              </button>
+
+              {(activeCitationModal.citation.readerUrl ||
+                activeCitationModal.citation.book_slug) && (
+                <Link
+                  href={
+                    activeCitationModal.citation.readerUrl ||
+                    `/read/${activeCitationModal.citation.book_slug}/${activeCitationModal.citation.page_number}#tb-${activeCitationModal.citation.text_block_id}`
+                  }
+                  onClick={() => setActiveCitationModal(null)}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-bold shadow-sm transition-colors"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>{locale === 'ar' ? 'الانتقال إلى النص' : 'Go to Text'}</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+      </GoldGlassModal>
     </div>
   );
 }
