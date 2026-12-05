@@ -2,7 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Sparkles,
   Search,
@@ -74,6 +74,7 @@ function UnifiedSearchInner({
   defaultMode = 'ai',
   conversations = [],
 }: UnifiedSearchLandingProps) {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const { dict, locale } = useUI();
 
@@ -191,12 +192,14 @@ function UnifiedSearchInner({
 
   const handleAiSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!aiQuery.trim()) return;
-    setAiStatusMsg(
-      locale === 'ar'
-        ? 'البحث الذكي قيد التفعيل حالياً — يمكنك تجربة البحث النصي المباشر الآن.'
-        : 'AI generation is activating soon — you can run a direct Text Search now.'
-    );
+    const trimmed = aiQuery.trim();
+    if (!trimmed) return;
+    const params = new URLSearchParams({
+      q: trimmed,
+      provider,
+      scope: aiScope,
+    });
+    router.push(`/research?${params.toString()}`);
   };
 
   const showingResults = mode === 'text' && hasSearched;

@@ -94,20 +94,24 @@ export default async function UserChatHistoryPage() {
           {conversations.length > 0 ? (
             <div className="space-y-2.5">
               {conversations.map((conv) => (
-                <div
+                <Link
                   key={conv.id}
-                  className="rounded-xl border border-border bg-surface p-4 flex items-center justify-between gap-3"
+                  href={`/research?conversation=${encodeURIComponent(conv.id)}`}
+                  className="rounded-xl border border-border bg-surface hover:border-primary/60 p-4 flex items-center justify-between gap-3 transition-colors"
                 >
                   <div className="min-w-0 space-y-0.5">
-                    <h3 className="text-sm font-bold text-foreground truncate">{conv.title}</h3>
+                    <h3 dir="auto" className="text-sm font-bold text-foreground truncate">
+                      {conv.title}
+                    </h3>
                     <p className="text-[11px] text-muted-foreground">
                       {conv.selected_provider} ({conv.selected_model}) • {conv.search_scope}
                     </p>
                   </div>
-                  <span className="text-[11px] text-muted-foreground shrink-0">
-                    {new Date(conv.updated_at).toLocaleDateString()}
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary-strong shrink-0">
+                    <span>{new Date(conv.updated_at).toLocaleDateString()}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
                   </span>
-                </div>
+                </Link>
               ))}
             </div>
           ) : (

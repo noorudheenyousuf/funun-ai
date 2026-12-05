@@ -55,18 +55,20 @@ export async function POST(request: Request) {
 
   const supabase = await createServerSupabaseClient();
 
-  // Per-user rate limit: 30 searches per 60 seconds
-  const { data: allowed } = await supabase.rpc('consume_rate_limit', {
-    p_scope: 'search',
-    p_limit: 30,
-    p_window_seconds: 60,
-  });
+  // Per-user rate limit: 30 searches per 60 seconds (Admins are exempt)
+  if (!ctx.isAdmin) {
+    const { data: allowed } = await supabase.rpc('consume_rate_limit', {
+      p_scope: 'search',
+      p_limit: 30,
+      p_window_seconds: 60,
+    });
 
-  if (allowed === false) {
-    return NextResponse.json(
-      { error: 'Rate limit exceeded. Please wait a moment and try again.' },
-      { status: 429 }
-    );
+    if (allowed === false) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Please wait a moment and try again.' },
+        { status: 429 }
+      );
+    }
   }
 
   // Embed query only for semantic or hybrid modes
