@@ -44,8 +44,8 @@ export interface GenerateCompletionResult {
 
 const PROVIDER_MODELS: Record<AIProviderKey, ProviderModelOption[]> = {
   gemini: [
-    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', tier: 'fast' },
-    { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite', tier: 'fast' },
+    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', tier: 'fast' },
+    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite', tier: 'fast' },
     { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', tier: 'deep' },
   ],
   openai: [
@@ -125,9 +125,10 @@ async function fetchWithTimeout(
 }
 
 const GEMINI_FALLBACK_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
   'gemini-2.5-flash',
   'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
 ];
 
 function isTransientGeminiError(status: number, message: string): boolean {
