@@ -89,6 +89,7 @@ export function AppShell({
     },
   ];
 
+  const isHomePage = pathname === '/';
   const isReaderPage = pathname.startsWith('/read/');
   const isFullBleedLibrary = pathname === '/library' || pathname.startsWith('/library/');
 
@@ -289,7 +290,7 @@ export function AppShell({
 
         <main
           className={
-            variant === 'home' || isFullBleedLibrary || isReaderPage
+            variant === 'home' || isHomePage || isFullBleedLibrary || isReaderPage
               ? 'flex-1 w-full'
               : 'flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8'
           }

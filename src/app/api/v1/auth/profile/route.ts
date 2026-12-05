@@ -69,12 +69,58 @@ export async function PATCH(request: Request) {
       ? body.pageMode
       : current.pageMode ?? 'scrollable';
 
+  let recentBooks = Array.isArray(current.recentBooks) ? current.recentBooks : [];
+
+  if (Array.isArray(body.recentBooks)) {
+    recentBooks = body.recentBooks
+      .filter(
+        (item): item is {
+          slug: string;
+          title_ar: string;
+          author_name_ar?: string;
+          volume_label?: string;
+          page_number: number;
+          openedAt: number;
+        } =>
+          Boolean(item) &&
+          typeof item === 'object' &&
+          typeof (item as Record<string, unknown>).slug === 'string' &&
+          typeof (item as Record<string, unknown>).title_ar === 'string' &&
+          typeof (item as Record<string, unknown>).page_number === 'number'
+      )
+      .slice(0, 30);
+  } else if (body.recentBook && typeof body.recentBook === 'object') {
+    const rb = body.recentBook as Record<string, unknown>;
+    if (
+      typeof rb.slug === 'string' &&
+      typeof rb.title_ar === 'string' &&
+      typeof rb.page_number === 'number'
+    ) {
+      const entry = {
+        slug: rb.slug,
+        title_ar: rb.title_ar,
+        author_name_ar:
+          typeof rb.author_name_ar === 'string' ? rb.author_name_ar : undefined,
+        volume_label:
+          typeof rb.volume_label === 'string' ? rb.volume_label : undefined,
+        page_number: rb.page_number,
+        openedAt:
+          typeof rb.openedAt === 'number' ? rb.openedAt : Date.now(),
+      };
+      recentBooks = [
+        entry,
+        ...recentBooks.filter((item) => item.slug !== entry.slug),
+      ].slice(0, 30);
+    }
+  }
+
   const updatedPrefs = {
     ...current,
     fontFamily,
     zoom,
     showHarakat,
     pageMode,
+    recentBooks,
   };
 
   const supabase = await createServerSupabaseClient();

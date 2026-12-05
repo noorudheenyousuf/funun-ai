@@ -11,6 +11,15 @@ export type PublicationStatus = 'draft' | 'published' | 'archived';
 export type AIProviderKey = 'gemini' | 'openai' | 'anthropic';
 export type ImportJobStatus = 'queued' | 'validating' | 'running' | 'completed' | 'failed' | 'cancelled';
 
+export interface RecentBookPreference {
+  slug: string;
+  title_ar: string;
+  author_name_ar?: string;
+  volume_label?: string;
+  page_number: number;
+  openedAt: number;
+}
+
 export interface ReadingPreferences {
   fontFamily: 'amiri' | 'scheherazade' | 'naskh';
   fontSize: number;
@@ -19,6 +28,7 @@ export interface ReadingPreferences {
   readerTheme: 'light' | 'parchment' | 'dark';
   zoom?: number;
   pageMode?: 'single' | 'scrollable';
+  recentBooks?: RecentBookPreference[];
 }
 
 // 1. profiles

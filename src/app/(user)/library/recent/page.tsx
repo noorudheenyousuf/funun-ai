@@ -22,19 +22,42 @@ export default function RecentBooksPage() {
   const [query, setQuery] = useState('');
 
   useEffect(() => {
+    let localList: RecentBookEntry[] = [];
     try {
       const raw = localStorage.getItem(RECENT_BOOKS_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          setBooks(
-            [...parsed].sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0))
-          );
-        }
+        if (Array.isArray(parsed)) localList = parsed;
       }
     } catch {
       // ignore storage errors
     }
+
+    const sortAndMerge = (serverList: RecentBookEntry[]) => {
+      const map = new Map<string, RecentBookEntry>();
+      for (const item of [...serverList, ...localList]) {
+        if (!item?.slug) continue;
+        const existing = map.get(item.slug);
+        if (!existing || (item.openedAt || 0) > (existing.openedAt || 0)) {
+          map.set(item.slug, item);
+        }
+      }
+      return Array.from(map.values()).sort(
+        (a, b) => (b.openedAt || 0) - (a.openedAt || 0)
+      );
+    };
+
+    setBooks(sortAndMerge([]));
+
+    void fetch('/api/v1/auth/profile')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const serverRecents = data?.profile?.reading_preferences?.recentBooks;
+        if (Array.isArray(serverRecents)) {
+          setBooks(sortAndMerge(serverRecents));
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const filteredBooks = useMemo(() => {
@@ -56,6 +79,11 @@ export default function RecentBooksPage() {
     } catch {
       // ignore
     }
+    void fetch('/api/v1/auth/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recentBooks: next }),
+    }).catch(() => {});
   };
 
   const BackIcon = locale === 'ar' ? ChevronRight : ChevronLeft;

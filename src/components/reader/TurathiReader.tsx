@@ -299,16 +299,26 @@ export function TurathiReader({
     setSelectedIndexVol(page.volume_number);
   }, [page, blocks, initialExtraPages, nextPageNumber]);
 
-  // Record recent book visit
+  // Record recent book visit (localStorage + cross-device Supabase profile)
   useEffect(() => {
-    recordRecentBook({
+    const entry = {
       slug: book.slug,
       title_ar: book.title_ar,
       author_name_ar: book.author_name_ar,
       volume_label: volDisplay,
       page_number: page.page_number,
-    });
-  }, [book.slug, book.title_ar, book.author_name_ar, volDisplay, page.page_number]);
+    };
+    recordRecentBook(entry);
+
+    if (!userId) return;
+    void fetch('/api/v1/auth/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        recentBook: { ...entry, openedAt: Date.now() },
+      }),
+    }).catch(() => {});
+  }, [book.slug, book.title_ar, book.author_name_ar, volDisplay, page.page_number, userId]);
 
   // Load saved highlights for this page
   useEffect(() => {

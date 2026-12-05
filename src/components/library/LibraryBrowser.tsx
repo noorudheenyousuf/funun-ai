@@ -40,6 +40,7 @@ interface LibraryBrowserProps {
   categories: CategoryRecord[];
   initialCategorySlug?: string;
   initialView?: string;
+  initialRecentBooks?: RecentBookEntry[];
 }
 
 function EmptyIllustration({ icon: Icon }: { icon: React.ComponentType<{ className?: string }> }) {
@@ -59,6 +60,7 @@ export function LibraryBrowser({
   categories,
   initialCategorySlug = '',
   initialView = '',
+  initialRecentBooks = [],
 }: LibraryBrowserProps) {
   const { locale } = useUI();
 
@@ -73,23 +75,30 @@ export function LibraryBrowser({
   const [view, setView] = useState<LibraryView>(resolvedInitialView);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategorySlug, setSelectedCategorySlug] = useState(initialCategorySlug);
-  const [recentBooks, setRecentBooks] = useState<RecentBookEntry[]>([]);
+  const [recentBooks, setRecentBooks] = useState<RecentBookEntry[]>(initialRecentBooks);
 
   useEffect(() => {
     try {
       const raw = localStorage.getItem(RECENT_BOOKS_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          setRecentBooks(
-            [...parsed].sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0))
-          );
+      const localList: RecentBookEntry[] = raw ? JSON.parse(raw) : [];
+      const mergedMap = new Map<string, RecentBookEntry>();
+
+      for (const item of [...initialRecentBooks, ...(Array.isArray(localList) ? localList : [])]) {
+        if (!item?.slug) continue;
+        const existing = mergedMap.get(item.slug);
+        if (!existing || (item.openedAt || 0) > (existing.openedAt || 0)) {
+          mergedMap.set(item.slug, item);
         }
       }
+
+      const merged = Array.from(mergedMap.values()).sort(
+        (a, b) => (b.openedAt || 0) - (a.openedAt || 0)
+      );
+      setRecentBooks(merged);
     } catch {
-      // ignore storage errors
+      setRecentBooks(initialRecentBooks);
     }
-  }, []);
+  }, [initialRecentBooks]);
 
   const NavArrow = locale === 'ar' ? ChevronLeft : ChevronRight;
   const BackIcon = locale === 'ar' ? ChevronRight : ChevronLeft;
