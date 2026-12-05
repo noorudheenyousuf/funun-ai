@@ -150,7 +150,17 @@ function buildArabicPrefixVariants(normalizedToken: string): string[] {
   const clean = normalizedToken.trim();
   const stem = stripArabicPrefix(clean);
   if (stem.length < 3) return clean ? [clean] : [];
-  return Array.from(new Set([`ال${stem}`, `وال${stem}`, stem, `بال${stem}`, clean])).slice(0, 4);
+
+  // Deterministic typo repair: if an Arabic noun ends in ت (common typo for ة, e.g., السلحفات -> السلحفاه),
+  // prioritize the ه-ending canonical form alongside the original so retrieval works even without LLM help.
+  const variants: string[] = [];
+  if (stem.endsWith('ت') && stem.length >= 4) {
+    const repairedStem = `${stem.slice(0, -1)}ه`;
+    variants.push(`ال${repairedStem}`, `وال${repairedStem}`);
+  }
+  variants.push(`ال${stem}`, `وال${stem}`, stem);
+
+  return Array.from(new Set(variants)).slice(0, 3);
 }
 
 interface ExpandedScholarlyQuery {
@@ -635,25 +645,36 @@ async function queryLibraryPassages(
     .filter((s) => s.length >= 2 && s !== normalizedQuery)
     .slice(0, 2);
 
-  // Execute all fast GIN-indexed single-term + synonym searches + TOC lookup in parallel (zero timeouts!)
-  const [, phraseHits, keywordHits, ...extraHitArrays] = await Promise.all([
+  // WAVE 1 (Low-concurrency, max 3-4 queries so Supabase Free Tier never hits statement timeout):
+  // TOC lookup + primary query + top 2 prefix variants (e.g. السلحفاه, والسلحفاه)
+  const wave1Variants = prefixVariants.slice(0, 2);
+  const [, keywordHits, ...wave1VariantHits] = await Promise.all([
     runTocLookup(),
-    queryTokens.length >= 2
-      ? runDirectTableSearch(searchQuery, 'phrase', Math.min(16, candidateLimit))
-      : Promise.resolve([]),
-    runDirectTableSearch(searchQuery, 'websearch', candidateLimit),
-    ...prefixVariants.map((variant) =>
+    runDirectTableSearch(searchQuery, 'websearch', Math.min(30, candidateLimit)),
+    ...wave1Variants.map((variant) =>
       runDirectTableSearch(variant, 'websearch', Math.min(25, candidateLimit), true)
-    ),
-    ...extraSynonyms.map((syn) =>
-      runDirectTableSearch(syn, 'websearch', Math.min(20, candidateLimit), true)
     ),
   ]);
 
-  addCandidates(phraseHits, false);
   addCandidates(keywordHits, false);
-  for (const hits of extraHitArrays) {
+  for (const hits of wave1VariantHits) {
     addCandidates(hits, false);
+  }
+
+  // WAVE 2 (Fallback ONLY if Wave 1 returned fewer than 4 candidates):
+  // Try remaining prefix variant + classical Fiqh synonyms without overloading DB concurrency
+  if (candidateMap.size < 4) {
+    const wave2Terms = [...prefixVariants.slice(2), ...extraSynonyms].slice(0, 2);
+    if (wave2Terms.length > 0) {
+      const wave2Hits = await Promise.all(
+        wave2Terms.map((term) =>
+          runDirectTableSearch(term, 'websearch', Math.min(20, candidateLimit), true)
+        )
+      );
+      for (const hits of wave2Hits) {
+        addCandidates(hits, false);
+      }
+    }
   }
 
   // Only invoke slower embedding + hybrid_search RPC if fast GIN FTS returned fewer than 4 candidates
