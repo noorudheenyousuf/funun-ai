@@ -48,9 +48,19 @@ export async function GET() {
     name_en: c.name_en,
   }));
 
+  const authors = catalog.authors
+    .filter((a) => a.books.length > 0)
+    .map((a) => ({
+      id: a.id,
+      name_ar: a.name_ar,
+      name_en: a.name_en,
+      bookIds: a.books.map((b) => b.id),
+    }));
+
   return NextResponse.json({
     providers,
     books,
+    authors,
     categories,
     isAdmin: ctx.isAdmin,
     isPremium: hasActivePremium,

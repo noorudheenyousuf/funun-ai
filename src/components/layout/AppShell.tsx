@@ -92,6 +92,7 @@ export function AppShell({
   const isHomePage = pathname === '/';
   const isReaderPage = pathname.startsWith('/read/');
   const isFullBleedLibrary = pathname === '/library' || pathname.startsWith('/library/');
+  const isFullBleedResearch = pathname === '/research' || pathname.startsWith('/research/');
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
@@ -290,7 +291,7 @@ export function AppShell({
 
         <main
           className={
-            variant === 'home' || isHomePage || isFullBleedLibrary || isReaderPage
+            variant === 'home' || isHomePage || isFullBleedLibrary || isFullBleedResearch || isReaderPage
               ? 'flex-1 w-full'
               : 'flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8'
           }
