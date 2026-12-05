@@ -64,35 +64,49 @@ const PROVIDER_MODELS: Record<AIProviderKey, ProviderModelOption[]> = {
   ],
 };
 
-function getOpenAIConfig(): { apiKey: string; endpoint: string } {
-  const openaiKey = (process.env.OPENAI_API_KEY || '').trim();
+function cleanEnvKey(raw?: string): string {
+  return (raw || '').trim().replace(/^["']|["']$/g, '').trim();
+}
+
+function getOpenAIConfig(): {
+  apiKey: string;
+  endpoint: string;
+  isGitHubModels: boolean;
+} {
+  const openaiKey = cleanEnvKey(process.env.OPENAI_API_KEY);
   if (openaiKey) {
     return {
       apiKey: openaiKey,
       endpoint: 'https://api.openai.com/v1/chat/completions',
+      isGitHubModels: false,
     };
   }
   // Free GitHub Models fallback for ChatGPT (gpt-4o-mini / gpt-4o)
-  const ghToken = (process.env.GITHUB_MODELS_TOKEN || '').trim();
+  const ghToken = cleanEnvKey(process.env.GITHUB_MODELS_TOKEN);
   if (ghToken) {
     return {
       apiKey: ghToken,
-      endpoint: 'https://models.inference.ai.azure.com/chat/completions',
+      endpoint: 'https://models.github.ai/inference/chat/completions',
+      isGitHubModels: true,
     };
   }
-  return { apiKey: '', endpoint: 'https://api.openai.com/v1/chat/completions' };
+  return {
+    apiKey: '',
+    endpoint: 'https://api.openai.com/v1/chat/completions',
+    isGitHubModels: false,
+  };
 }
 
 function getApiKey(provider: AIProviderKey): string {
   switch (provider) {
     case 'gemini':
-      return (process.env.GEMINI_API_KEY || '').trim();
+      return cleanEnvKey(process.env.GEMINI_API_KEY);
     case 'openai':
       return getOpenAIConfig().apiKey;
     case 'anthropic':
-      return (process.env.ANTHROPIC_API_KEY || '').trim();
+      return cleanEnvKey(process.env.ANTHROPIC_API_KEY);
     case 'groq':
-      return (process.env.GROQ_API_KEY || '').trim();
+      return cleanEnvKey(process.env.GROQ_API_KEY);
   }
 }
 
@@ -154,13 +168,27 @@ async function fetchWithTimeout(
   init: RequestInit,
   timeoutMs: number
 ): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...init, signal: controller.signal });
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 0 && (err as { name?: string })?.name !== 'AbortError') {
+        await new Promise((r) => setTimeout(r, 400));
+        continue;
+      }
+      const cause = (err as { cause?: { code?: string; message?: string } })?.cause;
+      const detail = cause?.code || cause?.message;
+      const baseMsg = err instanceof Error ? err.message : String(err);
+      throw new Error(detail ? `${baseMsg} (${detail})` : baseMsg);
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  throw lastErr instanceof Error ? lastErr : new Error('Network request failed.');
 }
 
 async function callGemini(
@@ -418,17 +446,47 @@ export async function generateCompletion(
       break;
     case 'openai': {
       const cfg = getOpenAIConfig();
-      text = await callOpenAICompatible(
-        cfg.endpoint,
-        cfg.apiKey,
-        'ChatGPT',
-        model,
-        options.systemPrompt,
-        options.messages,
-        temperature,
-        maxTokens,
-        timeoutMs
-      );
+      if (!cfg.isGitHubModels) {
+        text = await callOpenAICompatible(
+          cfg.endpoint,
+          cfg.apiKey,
+          'ChatGPT',
+          model,
+          options.systemPrompt,
+          options.messages,
+          temperature,
+          maxTokens,
+          timeoutMs
+        );
+        break;
+      }
+      // GitHub Models primary (models.github.ai) with legacy Azure fallback
+      const ghModel = model.includes('/') ? model : `openai/${model}`;
+      try {
+        text = await callOpenAICompatible(
+          cfg.endpoint,
+          cfg.apiKey,
+          'ChatGPT',
+          ghModel,
+          options.systemPrompt,
+          options.messages,
+          temperature,
+          maxTokens,
+          timeoutMs
+        );
+      } catch {
+        text = await callOpenAICompatible(
+          'https://models.inference.ai.azure.com/chat/completions',
+          cfg.apiKey,
+          'ChatGPT',
+          model,
+          options.systemPrompt,
+          options.messages,
+          temperature,
+          maxTokens,
+          timeoutMs
+        );
+      }
       break;
     }
     case 'groq': {
