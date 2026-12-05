@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { loadPageBlocksFromStorage } from '@/lib/library/compressedStorage';
 import { TurathiReader } from '@/components/reader/TurathiReader';
 
 export default async function BookReaderPage({
@@ -72,7 +73,7 @@ export default async function BookReaderPage({
       .limit(3),
     supabase
       .from('volumes')
-      .select('id, volume_number, volume_label, title_ar, start_page, end_page')
+      .select('id, volume_number, volume_label, title_ar, start_page, end_page, storage_path')
       .eq('edition_id', edition.id)
       .order('volume_number', { ascending: true }),
     supabase
@@ -127,6 +128,28 @@ export default async function BookReaderPage({
       block_type: b.block_type,
     });
     blocksByPageId.set(b.page_id, list);
+  }
+
+  // Fallback to gzip-compressed volume storage for any page whose text_blocks were offloaded
+  const volPathById = new Map<string, string>();
+  for (const v of volumes || []) {
+    if (v.storage_path) volPathById.set(v.id, v.storage_path);
+  }
+  const pagesNeedingStorage = (initialPages || []).filter(
+    (p) => (blocksByPageId.get(p.id) || []).length === 0 && volPathById.has(p.volume_id)
+  );
+  if (pagesNeedingStorage.length > 0) {
+    await Promise.all(
+      pagesNeedingStorage.map(async (p) => {
+        const gzBlocks = await loadPageBlocksFromStorage(
+          volPathById.get(p.volume_id),
+          p.page_number
+        );
+        if (gzBlocks.length > 0) {
+          blocksByPageId.set(p.id, gzBlocks);
+        }
+      })
+    );
   }
 
   const blocks = blocksByPageId.get(pageRow.id) || [];

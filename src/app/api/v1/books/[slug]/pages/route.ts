@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { loadPageBlocksFromStorage } from '@/lib/library/compressedStorage';
 
 /**
  * GET /api/v1/books/[slug]/pages?start=2&limit=5
@@ -85,6 +86,32 @@ export async function GET(
       block_type: b.block_type,
     });
     blocksByPage.set(b.page_id, list);
+  }
+
+  // Fallback to compressed volume storage for any page whose text_blocks were offloaded
+  const missingPages = slice.filter((p) => (blocksByPage.get(p.id) || []).length === 0);
+  if (missingPages.length > 0) {
+    const volIds = Array.from(new Set(missingPages.map((p) => p.volume_id)));
+    const { data: volRows } = await supabase
+      .from('volumes')
+      .select('id, storage_path')
+      .in('id', volIds);
+
+    const pathByVol = new Map<string, string>();
+    for (const v of volRows || []) {
+      if (v.storage_path) pathByVol.set(v.id, v.storage_path);
+    }
+
+    await Promise.all(
+      missingPages.map(async (p) => {
+        const sp = pathByVol.get(p.volume_id);
+        if (!sp) return;
+        const gzBlocks = await loadPageBlocksFromStorage(sp, p.page_number);
+        if (gzBlocks.length > 0) {
+          blocksByPage.set(p.id, gzBlocks);
+        }
+      })
+    );
   }
 
   const pages = slice.map((p) => ({
