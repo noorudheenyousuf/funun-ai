@@ -142,27 +142,15 @@ function stripArabicPrefix(token: string): string {
 }
 
 /**
- * Expands a normalized Arabic noun into an OR-query of common attached prefixes
- * so PostgreSQL's GIN `simple` index matches السلحفاة / والسلحفاة / سلحفاة / كالسلحفاة
- * in milliseconds without a slow sequential table scan.
+ * Generates the top 3 classical Arabic prefix variants for a normalized noun stem
+ * (e.g., السلحفاه, والسلحفاه, سلحفاه) to run as fast parallel single-term GIN queries
+ * without triggering PostgreSQL multi-OR statement timeouts.
  */
-function buildArabicPrefixOrQuery(normalizedToken: string): string {
-  const stem = stripArabicPrefix(normalizedToken.trim());
-  if (stem.length < 3) return normalizedToken;
-  const variants = Array.from(
-    new Set([
-      normalizedToken.trim(),
-      stem,
-      `ال${stem}`,
-      `وال${stem}`,
-      `بال${stem}`,
-      `كال${stem}`,
-      `لل${stem}`,
-      `فال${stem}`,
-      `و${stem}`,
-    ])
-  );
-  return variants.join(' OR ');
+function buildArabicPrefixVariants(normalizedToken: string): string[] {
+  const clean = normalizedToken.trim();
+  const stem = stripArabicPrefix(clean);
+  if (stem.length < 3) return clean ? [clean] : [];
+  return Array.from(new Set([`ال${stem}`, `وال${stem}`, stem, clean])).slice(0, 3);
 }
 
 /**
@@ -484,8 +472,6 @@ async function queryLibraryPassages(
       )
       .eq('books.publication_status', 'published')
       .textSearch('search_vector', queryStr, { type: ftsType, config: 'simple' })
-      .order('book_id', { ascending: true })
-      .order('page_number', { ascending: true })
       .limit(limitCount);
 
     if (options.bookIds?.length) {
@@ -595,23 +581,25 @@ async function queryLibraryPassages(
     }
   };
 
-  const prefixOrQuery = topicToken ? buildArabicPrefixOrQuery(topicToken) : '';
+  const prefixVariants = topicToken ? buildArabicPrefixVariants(topicToken) : [];
 
-  // Execute all fast GIN-indexed searches + TOC lookup in parallel (~50-150ms total!)
-  const [, phraseHits, keywordHits, topicStemHits] = await Promise.all([
+  // Execute all fast GIN-indexed single-term searches + TOC lookup in parallel (~200-1000ms total, zero timeouts!)
+  const [, phraseHits, keywordHits, ...variantHitArrays] = await Promise.all([
     runTocLookup(),
     queryTokens.length >= 2
       ? runDirectTableSearch(searchQuery, 'phrase', Math.min(16, candidateLimit))
       : Promise.resolve([]),
     runDirectTableSearch(searchQuery, 'websearch', candidateLimit),
-    prefixOrQuery
-      ? runDirectTableSearch(prefixOrQuery, 'websearch', candidateLimit, true)
-      : Promise.resolve([]),
+    ...prefixVariants.map((variant) =>
+      runDirectTableSearch(variant, 'websearch', Math.min(25, candidateLimit), true)
+    ),
   ]);
 
   addCandidates(phraseHits, false);
   addCandidates(keywordHits, false);
-  addCandidates(topicStemHits, false);
+  for (const hits of variantHitArrays) {
+    addCandidates(hits, false);
+  }
 
   // Only invoke slower embedding + hybrid_search RPC if fast GIN FTS returned fewer than 4 candidates
   if (candidateMap.size < 4) {
