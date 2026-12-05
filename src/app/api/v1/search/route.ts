@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { embedSearchQuery } from '@/lib/search/embed';
+import { normalizeArabicForSearch } from '@/lib/arabic/normalize';
 
 interface SearchRequestBody {
   query?: string;
@@ -99,11 +100,56 @@ export async function POST(request: Request) {
     p_offset: Math.max(0, body.offset ?? 0),
   });
 
-  if (error) {
-    return NextResponse.json({ error: error.message, results: [] }, { status: 500 });
-  }
+  let rows: Record<string, unknown>[] = [];
 
-  const rows = Array.isArray(data) ? data : [];
+  if (error) {
+    // Fallback to direct GIN FTS on text_blocks if hybrid_search RPC permission is restricted
+    const normalized = normalizeArabicForSearch(query).trim();
+    const limitVal = Math.min(Math.max(1, body.limit ?? 20), 50);
+    const offsetVal = Math.max(0, body.offset ?? 0);
+
+    let fallbackQuery = supabase
+      .from('text_blocks')
+      .select(
+        'id, book_id, volume_number, page_number, original_text, books!inner(slug, title_ar, category_id, madhhab, publication_status)'
+      )
+      .eq('books.publication_status', 'published')
+      .textSearch('search_vector', normalized, {
+        type: mode === 'phrase' ? 'phrase' : 'websearch',
+        config: 'simple',
+      })
+      .range(offsetVal, offsetVal + limitVal - 1);
+
+    if (body.bookIds?.length) fallbackQuery = fallbackQuery.in('book_id', body.bookIds);
+    if (body.categoryIds?.length) fallbackQuery = fallbackQuery.in('books.category_id', body.categoryIds);
+    if (body.madhhabs?.length) fallbackQuery = fallbackQuery.in('books.madhhab', body.madhhabs);
+    if (body.volumeNumber != null) fallbackQuery = fallbackQuery.eq('volume_number', body.volumeNumber);
+
+    const { data: fbData, error: fbError } = await fallbackQuery;
+    if (fbError) {
+      return NextResponse.json({ error: error.message, results: [] }, { status: 500 });
+    }
+
+    rows = (fbData || []).map((item) => {
+      const bookObj = Array.isArray(item.books) ? item.books[0] : item.books;
+      return {
+        text_block_id: item.id,
+        book_id: item.book_id,
+        book_slug: bookObj?.slug || '',
+        book_title_ar: bookObj?.title_ar || '',
+        author_name_ar: null,
+        edition_name_ar: '',
+        volume_number: item.volume_number,
+        volume_label: null,
+        page_number: item.page_number,
+        printed_page_number: null,
+        section_title_ar: null,
+        original_text: item.original_text,
+      };
+    });
+  } else {
+    rows = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+  }
 
   // Best-effort log to private search_history
   await supabase.from('search_history').insert({

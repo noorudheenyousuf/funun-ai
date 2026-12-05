@@ -5,6 +5,7 @@
 // ============================================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { normalizeArabicForSearch } from '@/lib/arabic/normalize';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 import { embedSearchQuery } from '@/lib/search/embed';
 import {
@@ -250,7 +251,49 @@ async function queryLibraryPassages(
     queryVector = null;
   }
 
-  const runRpc = async (q: string) => {
+  const runDirectTableSearch = async (q: string): Promise<RawHybridRow[]> => {
+    const normalized = normalizeArabicForSearch(q).trim();
+    if (normalized.length < 2) return [];
+
+    let query = supabase
+      .from('text_blocks')
+      .select(
+        'id, book_id, volume_number, page_number, original_text, books!inner(id, slug, title_ar, category_id, publication_status)'
+      )
+      .eq('books.publication_status', 'published')
+      .textSearch('search_vector', normalized, { type: 'websearch', config: 'simple' })
+      .limit(options.limit);
+
+    if (options.bookIds?.length) {
+      query = query.in('book_id', options.bookIds);
+    }
+    if (options.categoryIds?.length) {
+      query = query.in('books.category_id', options.categoryIds);
+    }
+
+    const { data, error } = await query;
+    if (error || !Array.isArray(data)) return [];
+
+    return data.map((row) => {
+      const bookObj = Array.isArray(row.books) ? row.books[0] : row.books;
+      return {
+        text_block_id: row.id as string,
+        book_id: row.book_id as string,
+        book_slug: (bookObj?.slug as string) || '',
+        book_title_ar: (bookObj?.title_ar as string) || '',
+        author_name_ar: null,
+        edition_name_ar: null,
+        volume_number: (row.volume_number as number) || 1,
+        volume_label: null,
+        page_number: (row.page_number as number) || 1,
+        printed_page_number: null,
+        section_title_ar: null,
+        original_text: (row.original_text as string) || '',
+      };
+    });
+  };
+
+  const runRpc = async (q: string): Promise<RawHybridRow[]> => {
     const { data, error } = await supabase.rpc('hybrid_search', {
       p_query: q,
       p_query_embedding: queryVector,
@@ -267,7 +310,11 @@ async function queryLibraryPassages(
       p_limit: options.limit,
       p_offset: 0,
     });
-    if (error || !Array.isArray(data)) return [];
+    if (error) {
+      // Automatically fall back to direct GIN FTS on text_blocks if RPC permission is missing
+      return runDirectTableSearch(q);
+    }
+    if (!Array.isArray(data)) return [];
     return data as RawHybridRow[];
   };
 
