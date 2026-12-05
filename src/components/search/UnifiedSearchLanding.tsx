@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -8,10 +8,10 @@ import {
   Search,
   SlidersHorizontal,
   BookOpen,
+  Users,
   Loader2,
   ArrowUpRight,
   ArrowUp,
-  Layers,
   MessageSquare,
   ChevronDown,
   Check,
@@ -70,9 +70,23 @@ interface UnifiedSearchLandingProps {
   conversations?: ConversationRecord[];
 }
 
+interface FilterBookOption {
+  id: string;
+  title_ar: string;
+  title_en: string;
+}
+
+interface FilterAuthorOption {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  bookIds: string[];
+}
+
+const FILTER_INITIAL_LIMIT = 6;
+
 function UnifiedSearchInner({
   defaultMode = 'ai',
-  conversations = [],
 }: UnifiedSearchLandingProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -88,9 +102,79 @@ function UnifiedSearchInner({
   // AI Search state
   const [aiQuery, setAiQuery] = useState(initialMode === 'ai' ? urlQuery : '');
   const [provider, setProvider] = useState<AIProviderKey>('gemini');
-  const [aiScope, setAiScope] = useState<'all' | 'category' | 'books'>('all');
   const [aiStatusMsg, setAiStatusMsg] = useState<string | null>(null);
-  const [openModal, setOpenModal] = useState<'model' | 'scope' | null>(null);
+  const [openModal, setOpenModal] = useState<'model' | 'filter' | null>(null);
+
+  // Books & Authors Filter Modal state
+  const [filterBooks, setFilterBooks] = useState<FilterBookOption[]>([]);
+  const [filterAuthors, setFilterAuthors] = useState<FilterAuthorOption[]>([]);
+  const [filterLoaded, setFilterLoaded] = useState(false);
+  const [selectedBookIds, setSelectedBookIds] = useState<string[]>([]);
+  const [selectedAuthorIds, setSelectedAuthorIds] = useState<string[]>([]);
+  const [booksOpen, setBooksOpen] = useState(true);
+  const [authorsOpen, setAuthorsOpen] = useState(false);
+  const [showAllBooks, setShowAllBooks] = useState(false);
+  const [showAllAuthors, setShowAllAuthors] = useState(false);
+  const [bookSearch, setBookSearch] = useState('');
+  const [authorSearch, setAuthorSearch] = useState('');
+
+  useEffect(() => {
+    if (openModal !== 'filter' || filterLoaded) return;
+    let mounted = true;
+    fetch('/api/v1/research/providers')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!mounted || !data) return;
+        if (Array.isArray(data.books)) setFilterBooks(data.books);
+        if (Array.isArray(data.authors)) setFilterAuthors(data.authors);
+        setFilterLoaded(true);
+      })
+      .catch(() => {
+        // Non-blocking
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [openModal, filterLoaded]);
+
+  const effectiveFilterBookIds = useMemo(() => {
+    const idSet = new Set<string>(selectedBookIds);
+    for (const authorId of selectedAuthorIds) {
+      const author = filterAuthors.find((a) => a.id === authorId);
+      if (author) {
+        for (const bid of author.bookIds) idSet.add(bid);
+      }
+    }
+    return Array.from(idSet);
+  }, [selectedBookIds, selectedAuthorIds, filterAuthors]);
+
+  const activeFilterCount = selectedBookIds.length + selectedAuthorIds.length;
+
+  const filteredBooksList = useMemo(() => {
+    const q = bookSearch.trim().toLowerCase();
+    if (!q) return filterBooks;
+    return filterBooks.filter(
+      (b) => b.title_ar.toLowerCase().includes(q) || (b.title_en || '').toLowerCase().includes(q)
+    );
+  }, [filterBooks, bookSearch]);
+
+  const filteredAuthorsList = useMemo(() => {
+    const q = authorSearch.trim().toLowerCase();
+    if (!q) return filterAuthors;
+    return filterAuthors.filter(
+      (a) => a.name_ar.toLowerCase().includes(q) || (a.name_en || '').toLowerCase().includes(q)
+    );
+  }, [filterAuthors, authorSearch]);
+
+  const visibleBooksList =
+    showAllBooks || bookSearch.trim().length > 0
+      ? filteredBooksList
+      : filteredBooksList.slice(0, FILTER_INITIAL_LIMIT);
+
+  const visibleAuthorsList =
+    showAllAuthors || authorSearch.trim().length > 0
+      ? filteredAuthorsList
+      : filteredAuthorsList.slice(0, FILTER_INITIAL_LIMIT);
 
   const modelOptions: Array<{ id: AIProviderKey; label: string; desc: string }> = [
     {
@@ -115,16 +199,8 @@ function UnifiedSearchInner({
     },
   ];
 
-  const scopeOptions: Array<{ id: 'all' | 'category' | 'books'; label: string }> = [
-    { id: 'all', label: dict.researchPage.scopeAll },
-    { id: 'category', label: dict.researchPage.scopeCategory },
-    { id: 'books', label: dict.researchPage.scopeBooks },
-  ];
-
   const activeModelLabel =
     modelOptions.find((m) => m.id === provider)?.label || 'Gemini';
-  const activeScopeLabel =
-    scopeOptions.find((s) => s.id === aiScope)?.label || dict.researchPage.scopeAll;
 
   // Text Search state
   const [textQuery, setTextQuery] = useState(initialMode === 'text' ? urlQuery : '');
@@ -202,8 +278,10 @@ function UnifiedSearchInner({
     const params = new URLSearchParams({
       q: trimmed,
       provider,
-      scope: aiScope,
     });
+    if (effectiveFilterBookIds.length > 0) {
+      params.set('books', effectiveFilterBookIds.join(','));
+    }
     router.push(`/research?${params.toString()}`);
   };
 
@@ -316,6 +394,7 @@ function UnifiedSearchInner({
                   <div className="flex items-center gap-1.5 min-w-0 flex-1">
                     <button
                       type="button"
+                      data-haptic="selection"
                       onClick={() => setOpenModal('model')}
                       aria-label={dict.researchPage.modelLabel}
                       className="inline-flex items-center gap-1 rounded-xl border border-border bg-background hover:border-primary px-2.5 py-2 text-xs font-semibold text-foreground transition-colors shrink-0"
@@ -327,24 +406,49 @@ function UnifiedSearchInner({
 
                     <button
                       type="button"
-                      onClick={() => setOpenModal('scope')}
-                      aria-label={dict.researchPage.scopeLabel}
-                      className="inline-flex items-center gap-1 rounded-xl border border-border bg-background hover:border-primary px-2.5 py-2 text-xs font-medium text-foreground transition-colors min-w-0 truncate"
+                      data-haptic="selection"
+                      onClick={() => router.push('/research?drawer=recents')}
+                      aria-label={locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background hover:border-primary px-2.5 py-2 text-xs font-medium text-foreground transition-colors min-w-0 truncate"
                     >
-                      <Layers className="w-3.5 h-3.5 text-primary shrink-0" />
-                      <span className="truncate">{activeScopeLabel}</span>
-                      <ChevronDown className="w-3 h-3 text-muted-foreground shrink-0" />
+                      <MessageSquare className="w-3.5 h-3.5 text-primary shrink-0" />
+                      <span className="truncate">
+                        {locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
+                      </span>
                     </button>
                   </div>
 
-                  <button
-                    type="submit"
-                    disabled={!aiQuery.trim()}
-                    aria-label={dict.searchBox.submitAi}
-                    className="w-9 h-9 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground flex items-center justify-center transition-colors disabled:opacity-50 shrink-0"
-                  >
-                    <ArrowUp className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      data-haptic="selection"
+                      onClick={() => setOpenModal('filter')}
+                      aria-label="Filter by Books and Authors"
+                      title={locale === 'ar' ? 'تصفية الكتب والمؤلفين' : 'Filter Books & Authors'}
+                      className={`relative w-9 h-9 rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
+                        activeFilterCount > 0
+                          ? 'border-primary bg-primary/15 text-primary-strong'
+                          : 'border-border bg-background hover:border-primary text-foreground'
+                      }`}
+                    >
+                      <SlidersHorizontal className="w-4 h-4" />
+                      {activeFilterCount > 0 && (
+                        <span className="absolute -top-1 -end-1 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
+                          {activeFilterCount}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="submit"
+                      data-haptic="medium"
+                      disabled={!aiQuery.trim()}
+                      aria-label={dict.searchBox.submitAi}
+                      className="w-9 h-9 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground flex items-center justify-center transition-colors disabled:opacity-50 shrink-0"
+                    >
+                      <ArrowUp className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </form>
 
@@ -363,35 +467,6 @@ function UnifiedSearchInner({
                     <Search className="w-3.5 h-3.5" />
                     <span>{dict.searchBox.textMode}</span>
                   </button>
-                </div>
-              )}
-
-              {conversations.length > 0 && (
-                <div className="space-y-2.5 pt-2">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-[#292929]/80 dark:text-muted-foreground flex items-center gap-2">
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    <span>{dict.researchPage.recentSessions}</span>
-                  </h2>
-                  <div className="space-y-2">
-                    {conversations.map((conv) => (
-                      <div
-                        key={conv.id}
-                        className="rounded-xl border border-border bg-surface p-3.5 flex items-center justify-between gap-3 shadow-xs"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-foreground truncate">
-                            {conv.title}
-                          </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            {conv.selected_provider} • {conv.selected_model}
-                          </p>
-                        </div>
-                        <span className="text-[11px] text-muted-foreground shrink-0">
-                          {new Date(conv.updated_at).toLocaleDateString()}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
                 </div>
               )}
             </div>
@@ -628,65 +703,288 @@ function UnifiedSearchInner({
         </div>
       </div>
 
-      {/* Reusable Gold Glassmorphism Modal for AI Model & Search Scope */}
+      {/* Reusable Gold Glassmorphism Modal for AI Model & Books/Authors Filter */}
       <GoldGlassModal
         open={Boolean(openModal)}
         onClose={() => setOpenModal(null)}
         title={
-          openModal === 'model' ? dict.researchPage.modelLabel : dict.researchPage.scopeLabel
+          openModal === 'model'
+            ? dict.researchPage.modelLabel
+            : locale === 'ar'
+              ? 'تصفية الكتب والمؤلفين'
+              : 'Filter Books & Authors'
         }
         icon={
           openModal === 'model' ? (
             <Sparkles className="w-4 h-4 text-primary" />
           ) : (
-            <Layers className="w-4 h-4 text-primary" />
+            <SlidersHorizontal className="w-4 h-4 text-primary" />
           )
         }
       >
-        <div className="space-y-1.5">
-          {openModal === 'model'
-            ? modelOptions.map((opt) => {
-                const selected = provider === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      setProvider(opt.id);
-                      setOpenModal(null);
-                    }}
-                    className={`w-full text-start rounded-xl px-3.5 py-3 flex items-center justify-between gap-3 ${
-                      selected ? 'gold-glass-item-active' : 'gold-glass-item'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold">{opt.label}</div>
-                      <div className="text-[11px] opacity-75">{opt.desc}</div>
-                    </div>
-                    {selected && <Check className="w-4 h-4 text-primary-strong shrink-0" />}
-                  </button>
-                );
-              })
-            : scopeOptions.map((opt) => {
-                const selected = aiScope === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      setAiScope(opt.id);
-                      setOpenModal(null);
-                    }}
-                    className={`w-full text-start rounded-xl px-3.5 py-3 flex items-center justify-between gap-3 ${
-                      selected ? 'gold-glass-item-active' : 'gold-glass-item'
-                    }`}
-                  >
-                    <span className="text-sm font-semibold">{opt.label}</span>
-                    {selected && <Check className="w-4 h-4 text-primary-strong shrink-0" />}
-                  </button>
-                );
-              })}
-        </div>
+        {openModal === 'model' ? (
+          <div className="space-y-1.5">
+            {modelOptions.map((opt) => {
+              const selected = provider === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-haptic="selection"
+                  onClick={() => {
+                    setProvider(opt.id);
+                    setOpenModal(null);
+                  }}
+                  className={`w-full text-start rounded-xl px-3.5 py-3 flex items-center justify-between gap-3 ${
+                    selected ? 'gold-glass-item-active' : 'gold-glass-item'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold">{opt.label}</div>
+                    <div className="text-[11px] opacity-75">{opt.desc}</div>
+                  </div>
+                  {selected && <Check className="w-4 h-4 text-primary-strong shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {/* Books Filter Dropdown */}
+            <div className="space-y-2">
+              <button
+                type="button"
+                data-haptic="selection"
+                onClick={() => setBooksOpen((v) => !v)}
+                className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl gold-glass-item text-xs font-bold"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <BookOpen className="w-4 h-4 text-primary shrink-0" />
+                  <span>{locale === 'ar' ? 'تصفية الكتب' : 'Filter Books'}</span>
+                  {selectedBookIds.length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground text-[10px] font-bold">
+                      {selectedBookIds.length}
+                    </span>
+                  )}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform shrink-0 ${
+                    booksOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {booksOpen && (
+                <div className="rounded-xl border border-border bg-background/80 p-2.5 space-y-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-muted-foreground absolute start-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={bookSearch}
+                      onChange={(e) => setBookSearch(e.target.value)}
+                      placeholder={locale === 'ar' ? 'ابحث عن كتاب...' : 'Search books...'}
+                      className="w-full rounded-lg border border-border bg-surface ps-8 pe-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div className="max-h-44 overflow-y-auto space-y-1">
+                    {!filterLoaded ? (
+                      <div className="py-3 flex justify-center">
+                        <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                      </div>
+                    ) : visibleBooksList.length > 0 ? (
+                      visibleBooksList.map((book) => {
+                        const checked = selectedBookIds.includes(book.id);
+                        return (
+                          <button
+                            key={book.id}
+                            type="button"
+                            data-haptic="selection"
+                            onClick={() =>
+                              setSelectedBookIds((prev) =>
+                                prev.includes(book.id)
+                                  ? prev.filter((id) => id !== book.id)
+                                  : [...prev, book.id]
+                              )
+                            }
+                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs transition-colors ${
+                              checked
+                                ? 'bg-primary/15 text-foreground font-semibold'
+                                : 'hover:bg-muted text-foreground'
+                            }`}
+                          >
+                            <span dir="rtl" className="font-arabic truncate flex-1 text-right">
+                              {book.title_ar}
+                            </span>
+                            <span
+                              className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                                checked
+                                  ? 'bg-primary border-primary text-primary-foreground'
+                                  : 'border-border bg-background'
+                              }`}
+                            >
+                              {checked && <Check className="w-3 h-3" />}
+                            </span>
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <p className="text-[11px] text-muted-foreground text-center py-2">
+                        {locale === 'ar' ? 'لا توجد كتب مطابقة' : 'No matching books'}
+                      </p>
+                    )}
+                  </div>
+                  {!bookSearch.trim() && filteredBooksList.length > FILTER_INITIAL_LIMIT && (
+                    <button
+                      type="button"
+                      data-haptic="light"
+                      onClick={() => setShowAllBooks((v) => !v)}
+                      className="w-full pt-1.5 border-t border-border text-[11px] font-semibold text-primary-strong hover:underline text-center"
+                    >
+                      {showAllBooks
+                        ? locale === 'ar'
+                          ? 'عرض أقل'
+                          : 'Show fewer'
+                        : locale === 'ar'
+                          ? `عرض المزيد (${filteredBooksList.length - FILTER_INITIAL_LIMIT})`
+                          : `Show more (${filteredBooksList.length - FILTER_INITIAL_LIMIT})`}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Authors Filter Dropdown */}
+            <div className="space-y-2">
+              <button
+                type="button"
+                data-haptic="selection"
+                onClick={() => setAuthorsOpen((v) => !v)}
+                className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl gold-glass-item text-xs font-bold"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Users className="w-4 h-4 text-primary shrink-0" />
+                  <span>{locale === 'ar' ? 'تصفية المؤلفين' : 'Filter Authors'}</span>
+                  {selectedAuthorIds.length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground text-[10px] font-bold">
+                      {selectedAuthorIds.length}
+                    </span>
+                  )}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform shrink-0 ${
+                    authorsOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {authorsOpen && (
+                <div className="rounded-xl border border-border bg-background/80 p-2.5 space-y-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-muted-foreground absolute start-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={authorSearch}
+                      onChange={(e) => setAuthorSearch(e.target.value)}
+                      placeholder={locale === 'ar' ? 'ابحث عن مؤلف...' : 'Search authors...'}
+                      className="w-full rounded-lg border border-border bg-surface ps-8 pe-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div className="max-h-44 overflow-y-auto space-y-1">
+                    {!filterLoaded ? (
+                      <div className="py-3 flex justify-center">
+                        <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                      </div>
+                    ) : visibleAuthorsList.length > 0 ? (
+                      visibleAuthorsList.map((author) => {
+                        const checked = selectedAuthorIds.includes(author.id);
+                        return (
+                          <button
+                            key={author.id}
+                            type="button"
+                            data-haptic="selection"
+                            onClick={() =>
+                              setSelectedAuthorIds((prev) =>
+                                prev.includes(author.id)
+                                  ? prev.filter((id) => id !== author.id)
+                                  : [...prev, author.id]
+                              )
+                            }
+                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs transition-colors ${
+                              checked
+                                ? 'bg-primary/15 text-foreground font-semibold'
+                                : 'hover:bg-muted text-foreground'
+                            }`}
+                          >
+                            <span dir="rtl" className="font-arabic truncate flex-1 text-right">
+                              {author.name_ar}
+                            </span>
+                            <span
+                              className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                                checked
+                                  ? 'bg-primary border-primary text-primary-foreground'
+                                  : 'border-border bg-background'
+                              }`}
+                            >
+                              {checked && <Check className="w-3 h-3" />}
+                            </span>
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <p className="text-[11px] text-muted-foreground text-center py-2">
+                        {locale === 'ar' ? 'لا يوجد مؤلفون مطابقون' : 'No matching authors'}
+                      </p>
+                    )}
+                  </div>
+                  {!authorSearch.trim() && filteredAuthorsList.length > FILTER_INITIAL_LIMIT && (
+                    <button
+                      type="button"
+                      data-haptic="light"
+                      onClick={() => setShowAllAuthors((v) => !v)}
+                      className="w-full pt-1.5 border-t border-border text-[11px] font-semibold text-primary-strong hover:underline text-center"
+                    >
+                      {showAllAuthors
+                        ? locale === 'ar'
+                          ? 'عرض أقل'
+                          : 'Show fewer'
+                        : locale === 'ar'
+                          ? `عرض المزيد (${filteredAuthorsList.length - FILTER_INITIAL_LIMIT})`
+                          : `Show more (${filteredAuthorsList.length - FILTER_INITIAL_LIMIT})`}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Footer actions */}
+            <div className="flex items-center justify-between gap-2 pt-1">
+              {activeFilterCount > 0 ? (
+                <button
+                  type="button"
+                  data-haptic="light"
+                  onClick={() => {
+                    setSelectedBookIds([]);
+                    setSelectedAuthorIds([]);
+                  }}
+                  className="px-3 py-2 rounded-xl border border-border bg-surface text-xs font-semibold text-muted-foreground hover:text-foreground"
+                >
+                  {locale === 'ar' ? 'مسح الكل' : 'Clear All'}
+                </button>
+              ) : (
+                <span />
+              )}
+
+              <button
+                type="button"
+                data-haptic="medium"
+                onClick={() => setOpenModal(null)}
+                className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-bold transition-colors"
+              >
+                {locale === 'ar' ? 'تطبيق' : 'Apply'}
+              </button>
+            </div>
+          </div>
+        )}
       </GoldGlassModal>
     </section>
   );

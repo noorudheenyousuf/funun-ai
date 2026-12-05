@@ -512,10 +512,81 @@ async function queryLibraryPassages(
     addCandidates(keywordHits, false);
   }
 
-  // Fallback to topic token if we still have fewer than 3 candidates
-  if (candidateMap.size < 3 && topicToken && topicToken !== normalizedQuery) {
-    const fallbackHits = await runDirectTableSearch(topicToken, 'websearch', 20);
-    addCandidates(fallbackHits, false);
+  // Fallback to topic token & prefix-stripped normalized_text substring search if fewer than 4 candidates
+  const stripArabicPrefix = (tok: string): string => {
+    const cleaned = tok.replace(/^(وال|بال|كال|فال|ال|لل)/, '');
+    return cleaned.length >= 3 ? cleaned : tok;
+  };
+
+  const runNormalizedIlikeSearch = async (
+    stem: string,
+    limitCount: number
+  ): Promise<RawHybridRow[]> => {
+    const cleanStem = stem.trim();
+    if (cleanStem.length < 3) return [];
+
+    let query = supabase
+      .from('text_blocks')
+      .select(
+        'id, book_id, volume_number, page_number, original_text, books!inner(id, slug, title_ar, category_id, publication_status)'
+      )
+      .eq('books.publication_status', 'published')
+      .ilike('normalized_text', `%${cleanStem}%`)
+      .limit(limitCount);
+
+    if (options.bookIds?.length) {
+      query = query.in('book_id', options.bookIds);
+    }
+    if (options.categoryIds?.length) {
+      query = query.in('books.category_id', options.categoryIds);
+    }
+
+    const { data, error } = await query;
+    if (error || !Array.isArray(data)) return [];
+
+    return data.map((row) => {
+      const bookObj = Array.isArray(row.books) ? row.books[0] : row.books;
+      return {
+        text_block_id: row.id as string,
+        book_id: row.book_id as string,
+        book_slug: (bookObj?.slug as string) || '',
+        book_title_ar: (bookObj?.title_ar as string) || '',
+        author_name_ar: null,
+        edition_name_ar: null,
+        volume_number: (row.volume_number as number) || 1,
+        volume_label: null,
+        page_number: (row.page_number as number) || 1,
+        printed_page_number: null,
+        section_title_ar: null,
+        original_text: (row.original_text as string) || '',
+      };
+    });
+  };
+
+  if (candidateMap.size < 4 && topicToken) {
+    const topicStem = stripArabicPrefix(topicToken);
+    const [ftsFallback, ilikeFallback] = await Promise.all([
+      topicToken !== normalizedQuery
+        ? runDirectTableSearch(topicToken, 'websearch', 20)
+        : Promise.resolve([]),
+      runNormalizedIlikeSearch(topicStem, 24),
+    ]);
+    addCandidates(ftsFallback, false);
+    addCandidates(ilikeFallback, false);
+
+    // If still empty and original question has another distinctive Arabic noun, try its stem
+    if (candidateMap.size === 0) {
+      const origTokens = normalizeArabicForSearch(options.originalQuestion)
+        .split(/\s+/)
+        .map((t) => stripArabicPrefix(t.trim()))
+        .filter((t) => t.length >= 3 && !ARABIC_STOPWORDS.has(t) && t !== topicStem)
+        .sort((a, b) => b.length - a.length);
+
+      if (origTokens[0]) {
+        const secondaryHits = await runNormalizedIlikeSearch(origTokens[0], 20);
+        addCandidates(secondaryHits, false);
+      }
+    }
   }
 
   // STEP C: Re-rank all candidates by scholarly relevance score
