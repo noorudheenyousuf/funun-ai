@@ -91,17 +91,75 @@ STRICT SCHOLARLY RULES (NEVER VIOLATE):
 4. HONEST ABSTENTION: If <SOURCES> is empty or does not contain sufficient evidence to answer the user's question, clearly and honestly state that the currently available books in the Funun AI library do not contain sufficient evidence on this exact point, and suggest specific Arabic search terms the user can try.
 5. RESPECTFUL, ACADEMIC TONE: Maintain a neutral, precise, scholarly tone appropriate for Islamic jurisprudence and classical heritage research.`;
 
+const ARABIC_STOPWORDS = new Set([
+  'ما',
+  'ماذا',
+  'هل',
+  'كيف',
+  'لماذا',
+  'متى',
+  'أين',
+  'من',
+  'في',
+  'على',
+  'عن',
+  'إلى',
+  'الى',
+  'مع',
+  'هو',
+  'هي',
+  'هم',
+  'هذا',
+  'هذه',
+  'ذلك',
+  'تلك',
+  'التي',
+  'الذي',
+  'التى',
+  'الذى',
+  'وما',
+  'وهل',
+  'حكم',
+  'كتاب',
+  'مذهب',
+  'الشافعي',
+  'الشافعية',
+  'تحفة',
+  'المحتاج',
+  'مغني',
+  'نهاية',
+  'المجموع',
+  'حاشية',
+  'البجيرمي',
+  'الشرواني',
+  'العبادي',
+]);
+
+function stripArabicQuestionNoise(input: string): string {
+  const tokens = input
+    .replace(/["'«».,:;؟?!()\[\]\n\r]/g, ' ')
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t));
+  return tokens.slice(0, 3).join(' ');
+}
+
 /**
- * Extracts concise classical Arabic scholarly search terms from Malayalam/English questions
- * so PostgreSQL Arabic Full-Text Search finds the exact relevant classical passages.
+ * Extracts 2-3 concise classical Arabic scholarly search terms from ANY question
+ * (Malayalam, English, OR full Arabic sentences like "ما فروض الوضوء في تحفة المحتاج؟")
+ * so PostgreSQL Full-Text Search (AND-based) finds exact relevant classical passages.
  */
 async function extractArabicSearchTerms(
   question: string,
   provider: AIProviderKey,
   model?: string
 ): Promise<string> {
-  if (hasArabicText(question)) {
-    return question.trim();
+  const trimmed = question.trim();
+  const wordCount = trimmed.split(/\s+/).filter(Boolean).length;
+
+  // Short 1-2 word Arabic query with no question mark can be used directly
+  if (hasArabicText(trimmed) && wordCount <= 2 && !/[؟?]/.test(trimmed)) {
+    return trimmed;
   }
 
   try {
@@ -109,11 +167,11 @@ async function extractArabicSearchTerms(
       provider,
       model,
       temperature: 0,
-      maxTokens: 60,
+      maxTokens: 50,
       timeoutMs: 15_000,
       systemPrompt:
-        'You convert Islamic scholarly questions (in Malayalam, English, or any language) into 2 to 4 concise classical Arabic Fiqh/Islamic search keywords (without diacritics, no punctuation, no explanation, space-separated only). Example: "What are the fard acts of wudu in Shafi fiqh?" -> "فروض الوضوء". Example: "ശാഫിഈ മദ്ഹബിൽ നിസ്കാരത്തിന്റെ ശർത്തുകൾ" -> "شروط الصلاة". Return ONLY the Arabic keywords.',
-      messages: [{ role: 'user', content: question }],
+        'You extract ONLY 2 concise classical Arabic Fiqh/Islamic content keywords for database full-text search from the user question (whether the question is in Arabic, Malayalam, or English). NEVER include book titles (like تحفة المحتاج, مغني المحتاج), NEVER include question words (ما, هل, كيف), NEVER include prepositions (في, على), NEVER include diacritics or punctuation. Output ONLY 2 space-separated Arabic content words as they appear inside classical Fiqh books. Examples: "ما فروض الوضوء في تحفة المحتاج؟" -> "فروض الوضوء". "ശാഫിഈ മദ്ഹബിൽ വുളൂഇന്റെ ഫർളുകൾ എന്തെല്ലാം?" -> "فروض الوضوء". "شروط صحة الصلاة في مغني المحتاج" -> "شروط الصلاة".',
+      messages: [{ role: 'user', content: trimmed }],
     });
 
     const extracted = result.text
@@ -122,13 +180,19 @@ async function extractArabicSearchTerms(
       .trim();
 
     if (hasArabicText(extracted)) {
-      return extracted;
+      const cleaned = stripArabicQuestionNoise(extracted);
+      return cleaned || extracted.split(/\s+/).slice(0, 3).join(' ');
     }
   } catch {
-    // Fall back to original question if keyword extraction fails
+    // Fall back to deterministic noise stripping below
   }
 
-  return question.trim();
+  if (hasArabicText(trimmed)) {
+    const cleaned = stripArabicQuestionNoise(trimmed);
+    if (cleaned) return cleaned;
+  }
+
+  return trimmed;
 }
 
 interface RawHybridRow {
@@ -209,21 +273,28 @@ async function queryLibraryPassages(
 
   let rows = await runRpc(searchQuery);
 
-  // If a multi-word Arabic phrase returns too few hits, retry with the first 2 significant words
-  if (rows.length === 0) {
+  // If a multi-word Arabic phrase returns too few hits (e.g., classical Fiqh writes "الوضوء ... وفروضه"),
+  // fall back to shorter 2-word and single-keyword queries so relevant passages are still retrieved.
+  if (rows.length < 2) {
     const tokens = searchQuery
       .split(/\s+/)
       .map((t) => t.trim())
-      .filter((t) => t.length >= 2);
+      .filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t));
+
     if (tokens.length > 2) {
-      rows = await runRpc(tokens.slice(0, 2).join(' '));
+      const twoWord = await runRpc(tokens.slice(0, 2).join(' '));
+      rows = [...rows, ...twoWord];
     }
-    if (rows.length === 0 && tokens.length >= 1) {
-      rows = await runRpc(tokens[tokens.length - 1]);
+
+    if (rows.length < 2 && tokens.length >= 1) {
+      // Prefer the last / longest noun (usually the main topic like الوضوء, الصلاة, الزكاة)
+      const topicToken = [...tokens].sort((a, b) => b.length - a.length)[0];
+      const singleHits = await runRpc(topicToken);
+      rows = [...rows, ...singleHits];
     }
   }
 
-  return rows;
+  return rows.slice(0, options.limit);
 }
 
 /**
