@@ -1,13 +1,10 @@
 import Link from 'next/link';
-import { CheckCircle2, BookOpen, User, LogOut } from 'lucide-react';
+import { CheckCircle2, User, LogOut } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
-import { signOutAction, updateReadingPreferencesAction } from '@/lib/auth/actions';
-import { stripHarakatForDisplay } from '@/lib/arabic/normalize';
+import { signOutAction } from '@/lib/auth/actions';
 import { getServerI18n } from '@/lib/i18n/server';
 import { AppearanceAndLanguageSettings } from '@/components/settings/AppearanceAndLanguageSettings';
-
-const SAMPLE_CLASSICAL_TEXT =
-  'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ — الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ، قَالَ الْإِمَامُ النَّوَوِيُّ رَحِمَهُ اللَّهُ تَعَالَى فِي مَنْهَجِ الطَّالِبِينَ: وَلَا يَصِحُّ الْوُضُوءُ وَالْغُسْلُ إِلَّا بِمَاءٍ مُطْلَقٍ.';
+import { ReadingPreferencesForm } from '@/components/settings/ReadingPreferencesForm';
 
 export default async function UserSettingsPage({
   searchParams,
@@ -28,12 +25,8 @@ export default async function UserSettingsPage({
     readerTheme: 'parchment',
   };
 
-  const previewText = prefs.showHarakat
-    ? SAMPLE_CLASSICAL_TEXT
-    : stripHarakatForDisplay(SAMPLE_CLASSICAL_TEXT);
-
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="max-w-3xl mx-auto space-y-6 pb-8">
       <div className="border-b border-border pb-5 space-y-1">
         <span className="text-xs font-semibold uppercase tracking-wider text-primary-strong">
           {dict.settingsPage.eyebrow}
@@ -52,133 +45,8 @@ export default async function UserSettingsPage({
       {/* 1. Appearance & 2. Language */}
       <AppearanceAndLanguageSettings />
 
-      {/* 3. Reading Preferences */}
-      <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6 space-y-5">
-        <div>
-          <h2 className="text-base font-bold text-foreground">
-            {dict.settingsPage.readingTitle}
-          </h2>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            {dict.settingsPage.readingDesc}
-          </p>
-        </div>
-
-        {/* Live Non-Destructive Arabic Preview */}
-        <div className="rounded-xl border border-border overflow-hidden">
-          <div className="bg-muted/60 px-4 py-2.5 border-b border-border flex items-center justify-between text-xs">
-            <span className="font-semibold text-foreground flex items-center gap-1.5">
-              <BookOpen className="w-4 h-4 text-primary" />
-              <span>{dict.settingsPage.previewTitle}</span>
-            </span>
-          </div>
-          <div
-            dir="rtl"
-            lang="ar"
-            style={{
-              fontSize: `${prefs.fontSize}px`,
-              lineHeight: prefs.lineHeight,
-            }}
-            className={`p-5 arabic-classical ${
-              prefs.readerTheme === 'dark'
-                ? 'reader-theme-dark'
-                : prefs.readerTheme === 'light'
-                ? 'reader-theme-light'
-                : 'reader-theme-parchment'
-            }`}
-          >
-            {previewText}
-          </div>
-        </div>
-
-        <form action={updateReadingPreferencesAction} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label htmlFor="fontFamily" className="block text-xs font-semibold text-foreground">
-                {dict.settingsPage.fontFamily}
-              </label>
-              <select
-                id="fontFamily"
-                name="fontFamily"
-                defaultValue={prefs.fontFamily}
-                className="w-full rounded-xl gold-glass-select px-3.5 py-2.5 text-sm"
-              >
-                <option value="amiri">Amiri Classical Naskh</option>
-                <option value="scheherazade">Scheherazade New</option>
-                <option value="naskh">IBM Plex Arabic Naskh</option>
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="readerTheme" className="block text-xs font-semibold text-foreground">
-                {dict.settingsPage.readerTheme}
-              </label>
-              <select
-                id="readerTheme"
-                name="readerTheme"
-                defaultValue={prefs.readerTheme}
-                className="w-full rounded-xl gold-glass-select px-3.5 py-2.5 text-sm"
-              >
-                <option value="parchment">{dict.reader.themeParchment}</option>
-                <option value="light">{dict.reader.themeLight}</option>
-                <option value="dark">{dict.reader.themeDark}</option>
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="fontSize" className="block text-xs font-semibold text-foreground">
-                {dict.settingsPage.fontSize}
-              </label>
-              <input
-                id="fontSize"
-                name="fontSize"
-                type="number"
-                min={16}
-                max={36}
-                defaultValue={prefs.fontSize}
-                className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="lineHeight" className="block text-xs font-semibold text-foreground">
-                {dict.settingsPage.lineSpacing}
-              </label>
-              <input
-                id="lineHeight"
-                name="lineHeight"
-                type="number"
-                step="0.1"
-                min={1.6}
-                max={2.8}
-                defaultValue={prefs.lineHeight}
-                className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label htmlFor="showHarakat" className="block text-xs font-semibold text-foreground">
-              {dict.settingsPage.harakatDisplay}
-            </label>
-            <select
-              id="showHarakat"
-              name="showHarakat"
-              defaultValue={prefs.showHarakat ? 'true' : 'false'}
-              className="w-full rounded-xl gold-glass-select px-3.5 py-2.5 text-sm"
-            >
-              <option value="true">{dict.settingsPage.harakatShow}</option>
-              <option value="false">{dict.settingsPage.harakatHide}</option>
-            </select>
-          </div>
-
-          <button
-            type="submit"
-            className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
-          >
-            {dict.settingsPage.saveReading}
-          </button>
-        </form>
-      </section>
+      {/* 3. Reading Preferences (Live Interactive Preview) */}
+      <ReadingPreferencesForm initialPrefs={prefs} redirectTo="/settings" />
 
       {/* 4. Account */}
       <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6 space-y-4">
