@@ -58,8 +58,9 @@ const PROVIDER_MODELS: Record<AIProviderKey, ProviderModelOption[]> = {
     { id: 'claude-3-7-sonnet-latest', label: 'Claude 3.7 Sonnet', tier: 'deep' },
   ],
   groq: [
-    { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B', tier: 'fast' },
     { id: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B', tier: 'fast' },
+    { id: 'qwen/qwen3-32b', label: 'Qwen 3 32B', tier: 'deep' },
+    { id: 'meta-llama/llama-4-scout-17b-16e-instruct', label: 'Llama 4 Scout', tier: 'fast' },
   ],
 };
 
@@ -319,6 +320,58 @@ async function callAnthropic(
   return text;
 }
 
+let cachedGroqModel: string | null = null;
+
+async function discoverActiveGroqModel(apiKey: string, timeoutMs: number): Promise<string | null> {
+  if (cachedGroqModel) return cachedGroqModel;
+
+  try {
+    const res = await fetchWithTimeout(
+      'https://api.groq.com/openai/v1/models',
+      {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${apiKey}` },
+      },
+      Math.min(timeoutMs, 10_000)
+    );
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => ({}))) as {
+      data?: Array<{ id?: string; active?: boolean }>;
+    };
+
+    const ids = (data.data || [])
+      .filter((m) => m.id && m.active !== false)
+      .map((m) => m.id as string)
+      .filter((id) => !/whisper|tts|guard|embed|orpheus|playai|distil/i.test(id));
+
+    if (ids.length === 0) return null;
+
+    // Prefer strongest multilingual/Arabic chat models available on the caller's Groq account
+    const priorityPatterns = [
+      /qwen.*32b/i,
+      /llama-4/i,
+      /gpt-oss-120b/i,
+      /gpt-oss-20b/i,
+      /llama-3\.3/i,
+      /llama-3\.1-8b-instant/i,
+      /llama/i,
+    ];
+
+    for (const pat of priorityPatterns) {
+      const found = ids.find((id) => pat.test(id));
+      if (found) {
+        cachedGroqModel = found;
+        return found;
+      }
+    }
+
+    cachedGroqModel = ids[0];
+    return ids[0];
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Generates a completion using the selected server-configured AI provider.
  */
@@ -340,7 +393,12 @@ export async function generateCompletion(
     );
   }
 
-  const model = resolveModel(options.provider, options.model);
+  let model =
+    options.provider === 'groq' && process.env.GROQ_MODEL?.trim()
+      ? process.env.GROQ_MODEL.trim()
+      : options.provider === 'groq' && cachedGroqModel
+        ? cachedGroqModel
+        : resolveModel(options.provider, options.model);
   const temperature = options.temperature ?? 0.2;
   const maxTokens = options.maxTokens ?? 2048;
   const timeoutMs = options.timeoutMs ?? 45_000;
@@ -373,19 +431,44 @@ export async function generateCompletion(
       );
       break;
     }
-    case 'groq':
-      text = await callOpenAICompatible(
-        'https://api.groq.com/openai/v1/chat/completions',
-        apiKey,
-        'Groq',
-        model,
-        options.systemPrompt,
-        options.messages,
-        temperature,
-        maxTokens,
-        timeoutMs
-      );
+    case 'groq': {
+      try {
+        text = await callOpenAICompatible(
+          'https://api.groq.com/openai/v1/chat/completions',
+          apiKey,
+          'Groq',
+          model,
+          options.systemPrompt,
+          options.messages,
+          temperature,
+          maxTokens,
+          timeoutMs
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (/does not exist|not found|decommissioned|access to it/i.test(msg)) {
+          cachedGroqModel = null;
+          const discovered = await discoverActiveGroqModel(apiKey, timeoutMs);
+          if (discovered && discovered !== model) {
+            model = discovered;
+            text = await callOpenAICompatible(
+              'https://api.groq.com/openai/v1/chat/completions',
+              apiKey,
+              'Groq',
+              model,
+              options.systemPrompt,
+              options.messages,
+              temperature,
+              maxTokens,
+              timeoutMs
+            );
+            break;
+          }
+        }
+        throw err;
+      }
       break;
+    }
     case 'anthropic':
       text = await callAnthropic(
         apiKey,
