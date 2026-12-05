@@ -43,7 +43,7 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
       .order('created_at', { ascending: false }),
     supabase
       .from('authors')
-      .select('id, name_ar, name_en, madhhab')
+      .select('id, name_ar, name_en, death_year_hijri, madhhab')
       .order('name_ar', { ascending: true })
       .limit(200),
     supabase
@@ -92,6 +92,7 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
       ...b,
       authorNameAr: author?.name_ar,
       authorNameEn: author?.name_en,
+      authorDeathHijri: author?.death_year_hijri ?? null,
       categoryNameAr: cat?.name_ar,
       categoryNameEn: cat?.name_en,
       categorySlug: cat?.slug,

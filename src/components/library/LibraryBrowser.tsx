@@ -1,30 +1,36 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import {
   BookOpen,
   Users,
   Layers,
   Search,
-  ChevronRight,
+  SlidersHorizontal,
+  X,
+  Bookmark,
+  StickyNote,
   ChevronLeft,
-  ArrowRight,
-  ArrowLeft,
-  Clock,
 } from 'lucide-react';
-import { useUI } from '@/components/layout/UIProvider';
 import {
   RECENT_BOOKS_STORAGE_KEY,
   type RecentBookEntry,
 } from '@/components/home/RecentBooksSection';
+import { BookRow } from '@/components/library/BookRow';
+import { ContinueReadingSection } from '@/components/library/ContinueReadingSection';
+import {
+  LibraryFilterSheet,
+  type LibraryFilters,
+} from '@/components/library/LibraryFilterSheet';
 import type { AuthorRecord, BookRecord, CategoryRecord } from '@/types/database';
 
-type LibraryView = 'hub' | 'books' | 'authors' | 'disciplines';
+type BrowseTab = 'books' | 'authors' | 'disciplines';
+type QuickChip = 'all' | 'bookmarks' | 'notes';
 
 export interface LibraryBookWithMeta extends BookRecord {
   authorNameAr?: string;
   authorNameEn?: string;
+  authorDeathHijri?: number | null;
   categoryNameAr?: string;
   categoryNameEn?: string;
   categorySlug?: string;
@@ -41,17 +47,8 @@ interface LibraryBrowserProps {
   initialCategorySlug?: string;
   initialView?: string;
   initialRecentBooks?: RecentBookEntry[];
-}
-
-function EmptyIllustration({ icon: Icon }: { icon: React.ComponentType<{ className?: string }> }) {
-  return (
-    <div className="relative w-16 h-16 mx-auto flex items-center justify-center">
-      <div className="absolute inset-0 rounded-2xl bg-[#E8D5A5]/45 dark:bg-[#C49A3A]/15 rotate-6" />
-      <div className="relative w-14 h-14 rounded-2xl bg-surface border border-[#E8D5A5] dark:border-[#C49A3A]/35 flex items-center justify-center shadow-xs">
-        <Icon className="w-6 h-6 text-[#A77D24] dark:text-[#E8D5A5]" />
-      </div>
-    </div>
-  );
+  bookmarkedBookIds?: string[];
+  notedBookIds?: string[];
 }
 
 export function LibraryBrowser({
@@ -61,29 +58,38 @@ export function LibraryBrowser({
   initialCategorySlug = '',
   initialView = '',
   initialRecentBooks = [],
+  bookmarkedBookIds = [],
+  notedBookIds = [],
 }: LibraryBrowserProps) {
-  const { locale } = useUI();
+  const initialTab: BrowseTab =
+    initialView === 'authors' || initialView === 'disciplines'
+      ? initialView
+      : 'books';
 
-  const resolvedInitialView: LibraryView = initialCategorySlug
-    ? 'books'
-    : initialView === 'books' ||
-      initialView === 'authors' ||
-      initialView === 'disciplines'
-    ? initialView
-    : 'hub';
-
-  const [view, setView] = useState<LibraryView>(resolvedInitialView);
+  const [activeTab, setActiveTab] = useState<BrowseTab>(initialTab);
+  const [quickChip, setQuickChip] = useState<QuickChip>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategorySlug, setSelectedCategorySlug] = useState(initialCategorySlug);
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [recentBooks, setRecentBooks] = useState<RecentBookEntry[]>(initialRecentBooks);
+  const [filters, setFilters] = useState<LibraryFilters>({
+    sort: 'recent',
+    categorySlug: initialCategorySlug,
+    authorId: '',
+    language: '',
+    madhhab: '',
+  });
 
+  // Merge account-synced initialRecentBooks with localStorage recents
   useEffect(() => {
     try {
       const raw = localStorage.getItem(RECENT_BOOKS_STORAGE_KEY);
       const localList: RecentBookEntry[] = raw ? JSON.parse(raw) : [];
       const mergedMap = new Map<string, RecentBookEntry>();
 
-      for (const item of [...initialRecentBooks, ...(Array.isArray(localList) ? localList : [])]) {
+      for (const item of [
+        ...initialRecentBooks,
+        ...(Array.isArray(localList) ? localList : []),
+      ]) {
         if (!item?.slug) continue;
         const existing = mergedMap.get(item.slug);
         if (!existing || (item.openedAt || 0) > (existing.openedAt || 0)) {
@@ -100,17 +106,62 @@ export function LibraryBrowser({
     }
   }, [initialRecentBooks]);
 
-  const NavArrow = locale === 'ar' ? ChevronLeft : ChevronRight;
-  const BackIcon = locale === 'ar' ? ChevronRight : ChevronLeft;
-  const ViewAllArrow = locale === 'ar' ? ArrowLeft : ArrowRight;
+  const handleRemoveRecent = (slug: string) => {
+    const next = recentBooks.filter((b) => b.slug !== slug);
+    setRecentBooks(next);
+    try {
+      localStorage.setItem(RECENT_BOOKS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+    void fetch('/api/v1/auth/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recentBooks: next }),
+    }).catch(() => {});
+  };
 
-  // Simple search by Book Title and Author Name
+  const coverBySlug = useMemo(() => {
+    const map: Record<string, { coverUrl?: string | null; disciplineKey?: string | null }> = {};
+    for (const b of books) {
+      map[b.slug] = {
+        coverUrl: b.cover_image_url,
+        disciplineKey: b.categorySlug || b.madhhab,
+      };
+    }
+    return map;
+  }, [books]);
+
+  const bookmarkedSet = useMemo(() => new Set(bookmarkedBookIds), [bookmarkedBookIds]);
+  const notedSet = useMemo(() => new Set(notedBookIds), [notedBookIds]);
+
+  const authorBookIdSet = useMemo(() => {
+    if (!filters.authorId) return null;
+    const found = authors.find((a) => a.id === filters.authorId);
+    return new Set((found?.books || []).map((b) => b.id));
+  }, [authors, filters.authorId]);
+
+  const availableLanguages = useMemo(
+    () => Array.from(new Set(books.map((b) => b.language).filter(Boolean))),
+    [books]
+  );
+
+  const availableMadhhabs = useMemo(
+    () => Array.from(new Set(books.map((b) => b.madhhab).filter(Boolean))),
+    [books]
+  );
+
   const filteredBooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return books.filter((book) => {
-      if (selectedCategorySlug && book.categorySlug !== selectedCategorySlug) {
-        return false;
-      }
+
+    const list = books.filter((book) => {
+      if (quickChip === 'bookmarks' && !bookmarkedSet.has(book.id)) return false;
+      if (quickChip === 'notes' && !notedSet.has(book.id)) return false;
+      if (filters.categorySlug && book.categorySlug !== filters.categorySlug) return false;
+      if (authorBookIdSet && !authorBookIdSet.has(book.id)) return false;
+      if (filters.language && book.language !== filters.language) return false;
+      if (filters.madhhab && book.madhhab !== filters.madhhab) return false;
+
       if (!q) return true;
       return (
         book.title_ar.toLowerCase().includes(q) ||
@@ -119,7 +170,21 @@ export function LibraryBrowser({
         (book.authorNameEn || '').toLowerCase().includes(q)
       );
     });
-  }, [books, searchQuery, selectedCategorySlug]);
+
+    return [...list].sort((a, b) => {
+      switch (filters.sort) {
+        case 'title':
+          return a.title_ar.localeCompare(b.title_ar, 'ar');
+        case 'author':
+          return (a.authorNameAr || '').localeCompare(b.authorNameAr || '', 'ar');
+        case 'death_year':
+          return (a.authorDeathHijri ?? 9999) - (b.authorDeathHijri ?? 9999);
+        case 'recent':
+        default:
+          return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      }
+    });
+  }, [books, searchQuery, quickChip, bookmarkedSet, notedSet, filters, authorBookIdSet]);
 
   const filteredAuthors = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -131,415 +196,371 @@ export function LibraryBrowser({
     );
   }, [authors, searchQuery]);
 
-  const mainCards: Array<{
-    id: Exclude<LibraryView, 'hub'>;
-    title: string;
-    desc: string;
-    count: number;
-    unit: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }> = [
-    {
-      id: 'books',
-      title: locale === 'ar' ? 'الكتب' : 'Books',
-      desc: locale === 'ar' ? 'تصفح جميع الكتب المنشورة' : 'Explore all published books',
-      count: books.length,
-      unit: locale === 'ar' ? 'كتاب' : books.length === 1 ? 'Book' : 'Books',
-      icon: BookOpen,
-    },
-    {
-      id: 'authors',
-      title: locale === 'ar' ? 'المؤلفون' : 'Authors',
-      desc: locale === 'ar' ? 'اكتشف العلماء والمؤلفين' : 'Discover Islamic scholars and authors',
-      count: authors.length,
-      unit: locale === 'ar' ? 'مؤلف' : authors.length === 1 ? 'Author' : 'Authors',
-      icon: Users,
-    },
-    {
-      id: 'disciplines',
-      title: locale === 'ar' ? 'العلوم والفنون' : 'Disciplines',
-      desc: locale === 'ar' ? 'تصفح مجالات المعرفة الإسلامية' : 'Browse Islamic knowledge fields',
-      count: categories.length,
-      unit: locale === 'ar' ? 'فن' : categories.length === 1 ? 'Discipline' : 'Disciplines',
-      icon: Layers,
-    },
-  ];
+  const filteredCategories = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return categories;
+    return categories.filter(
+      (c) =>
+        c.name_ar.toLowerCase().includes(q) ||
+        (c.name_en || '').toLowerCase().includes(q)
+    );
+  }, [categories, searchQuery]);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (view === 'hub' && searchQuery.trim()) {
-      setView('books');
-    }
-  };
+  const activeFilterCount =
+    (filters.categorySlug ? 1 : 0) +
+    (filters.authorId ? 1 : 0) +
+    (filters.language ? 1 : 0) +
+    (filters.madhhab ? 1 : 0) +
+    (filters.sort !== 'recent' ? 1 : 0);
+
+  const activeCategoryObj = categories.find((c) => c.slug === filters.categorySlug);
+  const activeAuthorObj = authors.find((a) => a.id === filters.authorId);
 
   return (
-    <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-      {/* 1. Library Header */}
-      <header className="space-y-1.5">
-        {view !== 'hub' && (
-          <button
-            type="button"
-            onClick={() => {
-              setView('hub');
-              setSelectedCategorySlug('');
-            }}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-primary-strong hover:underline mb-1"
-          >
-            <BackIcon className="w-4 h-4" />
-            <span>{locale === 'ar' ? 'العودة إلى المكتبة' : 'Back to Library'}</span>
-          </button>
-        )}
+    <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 pt-4 pb-24 space-y-5">
+      {/* 1. Compact Header & Non-Autofocused Search + Filter Trigger */}
+      <header className="space-y-3">
+        <div className="space-y-0.5">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-primary-strong">
+            Book Library
+          </h1>
+          <p className="text-xs text-muted-foreground">
+            Explore verified classical Islamic texts, scholars, and sciences.
+          </p>
+        </div>
 
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-primary-strong">
-          {view === 'hub'
-            ? locale === 'ar'
-              ? 'مكتبة الكتب'
-              : 'Book Library'
-            : mainCards.find((c) => c.id === view)?.title}
-        </h1>
-        <p className="text-xs sm:text-sm text-muted-foreground">
-          {locale === 'ar'
-            ? 'استكشف أمهات الكتب الإسلامية الكلاسيكية الموثقة.'
-            : 'Explore verified Islamic classical texts.'}
-        </p>
-      </header>
-
-      {/* 2. Minimal Library Search Bar (Book Title & Author Name — No Filter Button) */}
-      <form
-        onSubmit={handleSearchSubmit}
-        className="flex items-center gap-2.5 rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface px-4 py-3 shadow-xs focus-within:border-[#C49A3A] focus-within:ring-2 focus-within:ring-[#C49A3A]/15 transition-all"
-      >
-        <Search className="w-4 h-4 text-primary shrink-0" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder={
-            locale === 'ar'
-              ? 'ابحث بعنوان الكتاب أو اسم المؤلف...'
-              : 'Search by book title or author name...'
-          }
-          className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none font-arabic"
-        />
-      </form>
-
-      {/* HUB VIEW: 3 Vertical List Cards + Recently Opened */}
-      {view === 'hub' && (
-        <div className="space-y-6">
-          {/* 3. Main Library Navigation (Books, Authors, Disciplines) */}
-          <div className="space-y-3">
-            {mainCards.map((card) => {
-              const Icon = card.icon;
-              return (
-                <button
-                  key={card.id}
-                  type="button"
-                  onClick={() => setView(card.id)}
-                  className="w-full text-start rounded-2xl border border-[#E8D5A5] dark:border-border bg-gradient-to-br from-white via-[#FFFDF7] to-[#FAF3E0]/75 dark:from-surface dark:to-surface hover:border-[#C49A3A] hover:-translate-y-0.5 hover:shadow-md hover:shadow-[#C49A3A]/10 px-4 py-4 sm:px-5 sm:py-4 shadow-xs transition-all flex items-center justify-between gap-4 group"
-                >
-                  <div className="flex items-center gap-4 min-w-0">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#FBF4E2] to-[#EFE0BA] dark:from-[#2E2616] dark:to-[#241D11] ring-1 ring-[#C49A3A]/25 text-[#A77D24] dark:text-[#E8D5A5] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
-                      <Icon className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0 space-y-0.5">
-                      <h2 className="text-base font-bold text-foreground group-hover:text-primary-strong transition-colors">
-                        {card.title}
-                      </h2>
-                      <p className="text-xs text-muted-foreground truncate">{card.desc}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#C49A3A]/12 text-[11px] font-bold text-primary-strong">
-                      {card.count} {card.unit}
-                    </span>
-                    <NavArrow className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" />
-                  </div>
-                </button>
-              );
-            })}
+        <div className="flex items-center gap-2">
+          <div className="flex-1 flex items-center gap-2.5 rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface px-3.5 min-h-[44px] shadow-xs focus-within:border-[#C49A3A] focus-within:ring-2 focus-within:ring-[#C49A3A]/15 transition-all">
+            <Search className="w-4 h-4 text-primary shrink-0" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search book title or author..."
+              aria-label="Search books or authors"
+              className="flex-1 min-w-0 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
-          {/* 6. Recently Opened Section */}
-          <section className="rounded-3xl border border-[#E8D5A5] dark:border-border bg-gradient-to-b from-[#FFFDF7] to-[#FAF3E0]/55 dark:from-surface dark:to-surface p-4 sm:p-5 space-y-3.5 shadow-xs">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <span className="w-7 h-7 rounded-xl bg-[#C49A3A]/15 text-primary-strong flex items-center justify-center">
-                  <Clock className="w-3.5 h-3.5" />
-                </span>
-                <h2 className="text-base font-bold text-primary-strong">
-                  {locale === 'ar' ? 'المفتوحة مؤخراً' : 'Recently Opened'}
-                </h2>
-              </div>
-              <Link
-                href="/library/recent"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-primary-strong hover:underline shrink-0"
-              >
-                <span>{locale === 'ar' ? 'عرض الكل' : 'View All'}</span>
-                <ViewAllArrow className="w-3.5 h-3.5" />
-              </Link>
-            </div>
+          <button
+            type="button"
+            onClick={() => setFilterSheetOpen(true)}
+            aria-label="Open sort and filter options"
+            className="relative w-11 h-11 rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-[#C49A3A] flex items-center justify-center text-primary-strong shrink-0 transition-colors"
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+            {activeFilterCount > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#C49A3A] text-white text-[10px] font-bold flex items-center justify-center">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+        </div>
+      </header>
 
-            {recentBooks.length > 0 ? (
-              <div className="space-y-2.5">
-                {recentBooks.slice(0, 3).map((book) => (
-                  <Link
-                    key={book.slug}
-                    href={`/read/${book.slug}/${book.page_number}`}
-                    className="group rounded-2xl border border-[#E8D5A5]/75 dark:border-border bg-white/95 dark:bg-surface hover:border-[#C49A3A] hover:shadow-sm p-3.5 flex items-center justify-between gap-3 transition-all"
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="w-11 h-12 rounded-xl bg-gradient-to-br from-[#FBF4E2] to-[#E8D5A5] dark:from-[#2E2616] dark:to-[#222222] border border-[#C49A3A]/30 text-[#A77D24] dark:text-[#E8D5A5] flex items-center justify-center shrink-0">
-                        <BookOpen className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0 space-y-0.5">
-                        <h3
-                          dir="rtl"
-                          lang="ar"
-                          className="font-classical text-base font-bold text-foreground group-hover:text-primary-strong transition-colors truncate"
-                        >
-                          {book.title_ar}
-                        </h3>
-                        {book.author_name_ar && (
-                          <p
-                            dir="rtl"
-                            lang="ar"
-                            className="text-xs font-arabic text-muted-foreground truncate"
-                          >
-                            {book.author_name_ar}
-                          </p>
-                        )}
-                        <div className="flex items-center gap-1.5 pt-0.5">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#C49A3A]/12 text-[10px] font-bold text-primary-strong">
-                            {book.volume_label ? `ج ${book.volume_label} • ` : ''}ص {book.page_number}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <NavArrow className="w-4 h-4 text-primary-strong shrink-0 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 transition-transform" />
-                  </Link>
-                ))}
-              </div>
+      {/* 2. Continue Reading (Visible Above the Fold on 390x844) */}
+      <ContinueReadingSection
+        recentBooks={recentBooks}
+        onRemoveBook={handleRemoveRecent}
+        onBrowseBooks={() => {
+          setActiveTab('books');
+          document.getElementById('browse-section')?.scrollIntoView({ behavior: 'smooth' });
+        }}
+        coverBySlug={coverBySlug}
+      />
+
+      {/* 3. Quick Chips (Backed by Real Data Only — TODO: add Favorites/Collections/Offline when backend supports them) */}
+      {(bookmarkedBookIds.length > 0 || notedBookIds.length > 0) && (
+        <div
+          role="group"
+          aria-label="Quick filters"
+          className="flex items-center gap-2 overflow-x-auto pb-0.5"
+        >
+          <button
+            type="button"
+            onClick={() => setQuickChip('all')}
+            className={`shrink-0 min-h-[38px] px-3.5 rounded-full text-xs font-semibold border transition-colors ${
+              quickChip === 'all'
+                ? 'bg-[#C49A3A] text-white border-[#C49A3A]'
+                : 'bg-surface text-foreground border-[#E8D5A5] dark:border-border hover:border-[#C49A3A]'
+            }`}
+          >
+            All ({books.length})
+          </button>
+          {bookmarkedBookIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuickChip('bookmarks');
+                setActiveTab('books');
+              }}
+              className={`shrink-0 inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full text-xs font-semibold border transition-colors ${
+                quickChip === 'bookmarks'
+                  ? 'bg-[#C49A3A] text-white border-[#C49A3A]'
+                  : 'bg-surface text-foreground border-[#E8D5A5] dark:border-border hover:border-[#C49A3A]'
+              }`}
+            >
+              <Bookmark className="w-3.5 h-3.5" />
+              <span>Bookmarks ({bookmarkedBookIds.length})</span>
+            </button>
+          )}
+          {notedBookIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuickChip('notes');
+                setActiveTab('books');
+              }}
+              className={`shrink-0 inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full text-xs font-semibold border transition-colors ${
+                quickChip === 'notes'
+                  ? 'bg-[#C49A3A] text-white border-[#C49A3A]'
+                  : 'bg-surface text-foreground border-[#E8D5A5] dark:border-border hover:border-[#C49A3A]'
+              }`}
+            >
+              <StickyNote className="w-3.5 h-3.5" />
+              <span>Notes ({notedBookIds.length})</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 4. Browse Section with Segmented Tabs: Books | Authors | Disciplines */}
+      <section id="browse-section" className="space-y-3.5">
+        <div
+          role="tablist"
+          aria-label="Browse library by"
+          className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl border border-[#E8D5A5] dark:border-border bg-[#FAF4E4]/65 dark:bg-surface"
+        >
+          {(
+            [
+              { id: 'books', label: 'Books', count: filteredBooks.length, icon: BookOpen },
+              { id: 'authors', label: 'Authors', count: filteredAuthors.length, icon: Users },
+              {
+                id: 'disciplines',
+                label: 'Disciplines',
+                count: filteredCategories.length,
+                icon: Layers,
+              },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                role="tab"
+                type="button"
+                aria-selected={selected}
+                onClick={() => setActiveTab(tab.id)}
+                className={`min-h-[44px] px-2 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold transition-all ${
+                  selected
+                    ? 'bg-[#C49A3A] text-white shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{tab.label}</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                    selected
+                      ? 'bg-white/20 text-white'
+                      : 'bg-[#C49A3A]/15 text-primary-strong'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Active Removable Filter Chips */}
+        {activeFilterCount > 0 && activeTab === 'books' && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {activeCategoryObj && (
+              <button
+                type="button"
+                onClick={() => setFilters((f) => ({ ...f, categorySlug: '' }))}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong text-xs font-semibold"
+              >
+                <span>{activeCategoryObj.name_ar}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            {activeAuthorObj && (
+              <button
+                type="button"
+                onClick={() => setFilters((f) => ({ ...f, authorId: '' }))}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong text-xs font-semibold"
+              >
+                <span>{activeAuthorObj.name_ar}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            {filters.madhhab && (
+              <button
+                type="button"
+                onClick={() => setFilters((f) => ({ ...f, madhhab: '' }))}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong text-xs font-semibold"
+              >
+                <span>{filters.madhhab}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            {filters.language && (
+              <button
+                type="button"
+                onClick={() => setFilters((f) => ({ ...f, language: '' }))}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong text-xs font-semibold uppercase"
+              >
+                <span>{filters.language}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* BOOKS TAB */}
+        {activeTab === 'books' && (
+          <div role="tabpanel" className="space-y-2.5">
+            {filteredBooks.length > 0 ? (
+              filteredBooks.map((book) => (
+                <BookRow
+                  key={book.id}
+                  href={`/library/books/${book.slug}`}
+                  titleAr={book.title_ar}
+                  authorAr={book.authorNameAr || book.authorNameEn}
+                  coverImageUrl={book.cover_image_url}
+                  disciplineKey={book.categorySlug || book.madhhab}
+                  disciplineLabel={book.categoryNameEn || book.madhhab}
+                  volumeCount={book.total_volumes}
+                  deathYearHijri={book.authorDeathHijri}
+                />
+              ))
             ) : (
-              <div className="rounded-xl border border-dashed border-[#E8D5A5] dark:border-border bg-surface p-6 text-center space-y-2.5">
-                <EmptyIllustration icon={Clock} />
-                <p className="text-xs font-semibold text-foreground">
-                  {locale === 'ar' ? 'لا توجد كتب مفتوحة مؤخراً' : 'No Recently Opened Books'}
-                </p>
-                <p className="text-[11px] text-muted-foreground max-w-xs mx-auto">
-                  {locale === 'ar'
-                    ? 'افتح أي كتاب من المكتبة ليظهر هنا للوصول السريع.'
-                    : 'Open any book from the library to continue reading here quickly.'}
+              <div className="rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center space-y-2">
+                <p className="text-sm font-bold text-foreground">No Matching Books Found</p>
+                <p className="text-xs text-muted-foreground">
+                  Try clearing your search or adjusting the active filters.
                 </p>
               </div>
             )}
-          </section>
-        </div>
-      )}
+          </div>
+        )}
 
-      {/* 4. BOOKS SECTION — LIST VIEW ONLY */}
-      {view === 'books' && (
-        <div className="space-y-3">
-          {selectedCategorySlug && (
-            <div className="flex items-center justify-between rounded-xl border border-[#E8D5A5] dark:border-border bg-[#FFFDF7] dark:bg-surface px-3.5 py-2 text-xs">
-              <span className="font-medium text-foreground">
-                {locale === 'ar' ? 'التصنيف:' : 'Discipline:'}{' '}
-                <strong className="text-primary-strong">{selectedCategorySlug}</strong>
-              </span>
-              <button
-                type="button"
-                onClick={() => setSelectedCategorySlug('')}
-                className="font-semibold text-primary-strong hover:underline"
-              >
-                {locale === 'ar' ? 'عرض الكل' : 'Show All'}
-              </button>
-            </div>
-          )}
-
-          {filteredBooks.length > 0 ? (
-            <div className="space-y-2.5">
-              {filteredBooks.map((book) => (
-                <Link
-                  key={book.id}
-                  href={`/library/books/${book.slug}`}
-                  className="group rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-primary p-3.5 sm:p-4 shadow-xs transition-all flex items-center justify-between gap-4"
-                >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    {/* Book Cover Thumbnail */}
-                    {book.cover_image_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={book.cover_image_url}
-                        alt={book.title_ar}
-                        className="w-12 h-16 rounded-xl object-cover border border-[#E8D5A5] shrink-0"
-                      />
-                    ) : (
-                      <div className="w-12 h-16 rounded-xl bg-gradient-to-br from-[#F5EEDB] to-[#E8D5A5] dark:from-[#2E2616] dark:to-[#222222] border border-[#C49A3A]/35 flex flex-col items-center justify-center shrink-0 text-[#A77D24] dark:text-[#E8D5A5]">
-                        <BookOpen className="w-5 h-5" />
-                      </div>
-                    )}
-
-                    <div className="min-w-0 space-y-1">
-                      <h2
-                        dir="rtl"
-                        lang="ar"
-                        className="font-classical text-lg font-bold text-foreground group-hover:text-primary-strong transition-colors truncate"
-                      >
-                        {book.title_ar}
-                      </h2>
-
-                      {(book.authorNameAr || book.authorNameEn) && (
-                        <p
-                          dir="rtl"
-                          lang="ar"
-                          className="text-xs font-arabic text-muted-foreground truncate"
-                        >
-                          {locale === 'ar'
-                            ? book.authorNameAr || book.authorNameEn
-                            : book.authorNameEn || book.authorNameAr}
-                        </p>
-                      )}
-
-                      <div className="flex items-center gap-2 text-[11px]">
-                        <span className="px-2 py-0.5 rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong font-semibold">
-                          {locale === 'ar'
-                            ? book.categoryNameAr || book.madhhab
-                            : book.categoryNameEn || book.madhhab}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <NavArrow className="w-4 h-4 text-muted-foreground group-hover:text-primary shrink-0 transition-colors" />
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-10 text-center space-y-3 shadow-xs">
-              <EmptyIllustration icon={BookOpen} />
-              <h2 className="text-base font-bold text-foreground">
-                {locale === 'ar' ? 'لا توجد كتب مطابقة' : 'No Published Books Found'}
-              </h2>
-              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                {locale === 'ar'
-                  ? 'لم نجد كتباً مطابقة لبحثك. جرّب البحث بكلمات أخرى.'
-                  : 'No matching books are available right now. Try a different title or author name.'}
-              </p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* AUTHORS SECTION */}
-      {view === 'authors' && (
-        <div className="space-y-3">
-          {filteredAuthors.length > 0 ? (
-            filteredAuthors.map((author) => (
-              <div
-                key={author.id}
-                className="rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-4 sm:p-5 space-y-3 shadow-xs"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="space-y-0.5">
-                    <h2 dir="rtl" lang="ar" className="font-classical text-xl font-bold text-foreground">
-                      {author.name_ar}
-                    </h2>
-                    {locale === 'en' && author.name_en && (
-                      <p className="text-xs text-muted-foreground">{author.name_en}</p>
-                    )}
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong text-xs font-semibold shrink-0">
-                    {author.madhhab}
-                  </span>
-                </div>
-
-                {author.books.length > 0 && (
-                  <div className="pt-2 border-t border-border space-y-1">
-                    {author.books.map((b) => (
-                      <Link
-                        key={b.id}
-                        href={`/library/books/${b.slug}`}
-                        className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl hover:bg-muted text-xs transition-colors"
-                      >
-                        <span
-                          dir="rtl"
-                          lang="ar"
-                          className="font-arabic font-medium text-foreground truncate"
-                        >
-                          {b.title_ar}
-                        </span>
-                        <NavArrow className="w-3.5 h-3.5 text-primary shrink-0" />
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))
-          ) : (
-            <div className="rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-10 text-center space-y-3 shadow-xs">
-              <EmptyIllustration icon={Users} />
-              <h2 className="text-base font-bold text-foreground">
-                {locale === 'ar' ? 'لا يوجد مؤلفون مطابقون' : 'No Authors Found'}
-              </h2>
-              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                {locale === 'ar'
-                  ? 'سيظهر المؤلفون والعلماء هنا عند إضافة الكتب.'
-                  : 'Classical scholars and authors will appear here as books are published.'}
-              </p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* DISCIPLINES SECTION */}
-      {view === 'disciplines' && (
-        <div className="space-y-2.5">
-          {categories.length > 0 ? (
-            categories.map((cat) => {
-              const count = books.filter((b) => b.category_id === cat.id).length;
-              return (
+        {/* AUTHORS TAB */}
+        {activeTab === 'authors' && (
+          <div role="tabpanel" className="space-y-2.5">
+            {filteredAuthors.length > 0 ? (
+              filteredAuthors.map((author) => (
                 <button
-                  key={cat.slug}
+                  key={author.id}
                   type="button"
                   onClick={() => {
-                    setSelectedCategorySlug(cat.slug);
-                    setView('books');
+                    setFilters((f) => ({ ...f, authorId: author.id }));
+                    setActiveTab('books');
                   }}
-                  className="w-full text-start rounded-2xl border border-[#E8D5A5] dark:border-border bg-gradient-to-br from-white via-[#FFFDF7] to-[#FAF3E0]/60 dark:from-surface dark:to-surface hover:border-[#C49A3A] hover:-translate-y-0.5 hover:shadow-sm p-4 shadow-xs transition-all flex items-center justify-between gap-4 group"
+                  className="w-full flex items-center gap-3.5 px-4 py-3.5 min-h-[68px] rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-[#C49A3A] transition-colors text-start"
                 >
-                  <div className="space-y-1.5 min-w-0">
-                    <h2
+                  <div className="w-10 h-10 rounded-xl bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong flex items-center justify-center shrink-0">
+                    <Users className="w-4 h-4" />
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-0.5">
+                    <h3
                       dir="rtl"
                       lang="ar"
-                      className="font-classical text-lg sm:text-xl font-bold text-primary-strong group-hover:text-primary transition-colors"
+                      className="text-right font-arabic text-base font-bold text-foreground leading-loose tracking-normal truncate"
+                    >
+                      {author.name_ar}
+                    </h3>
+                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <span>
+                        {author.books.length}{' '}
+                        {author.books.length === 1 ? 'Book' : 'Books'}
+                      </span>
+                      {author.death_year_hijri && (
+                        <span dir="rtl" className="font-arabic text-primary-strong">
+                          ت <bdi>{author.death_year_hijri}</bdi> هـ
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <ChevronLeft className="w-4 h-4 text-muted-foreground shrink-0" />
+                </button>
+              ))
+            ) : (
+              <div className="rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center space-y-2">
+                <p className="text-sm font-bold text-foreground">No Authors Found</p>
+                <p className="text-xs text-muted-foreground">
+                  Classical scholars will appear here as books are published.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* DISCIPLINES TAB (2-Column Grid, Arabic Name Only + Book Count) */}
+        {activeTab === 'disciplines' && (
+          <div role="tabpanel" className="grid grid-cols-2 gap-2.5">
+            {filteredCategories.length > 0 ? (
+              filteredCategories.map((cat) => {
+                const count = books.filter((b) => b.category_id === cat.id).length;
+                return (
+                  <button
+                    key={cat.slug}
+                    type="button"
+                    onClick={() => {
+                      setFilters((f) => ({ ...f, categorySlug: cat.slug }));
+                      setActiveTab('books');
+                    }}
+                    className="rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-gradient-to-br from-white via-[#FFFDF7] to-[#FAF3E0]/70 dark:from-surface dark:to-surface hover:border-[#C49A3A] p-3.5 min-h-[84px] flex flex-col justify-between gap-2 text-start transition-colors"
+                  >
+                    <h3
+                      dir="rtl"
+                      lang="ar"
+                      className="w-full text-right font-arabic text-base font-bold text-primary-strong leading-loose tracking-normal line-clamp-2"
                     >
                       {cat.name_ar}
-                    </h2>
-                    <p className="text-xs text-muted-foreground line-clamp-1">
-                      {locale === 'ar' ? cat.description_ar : cat.description_en}
-                    </p>
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#C49A3A]/12 text-[11px] font-bold text-primary-strong">
-                      {count} {locale === 'ar' ? 'كتاب' : count === 1 ? 'Book' : 'Books'}
+                    </h3>
+                    <span className="inline-flex self-start px-2 py-0.5 rounded-full bg-[#C49A3A]/12 text-[11px] font-bold text-primary-strong">
+                      {count} {count === 1 ? 'Book' : 'Books'}
                     </span>
-                  </div>
-                  <NavArrow className="w-4 h-4 text-muted-foreground group-hover:text-primary shrink-0" />
-                </button>
-              );
-            })
-          ) : (
-            <div className="rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-10 text-center space-y-3 shadow-xs">
-              <EmptyIllustration icon={Layers} />
-              <h2 className="text-base font-bold text-foreground">
-                {locale === 'ar' ? 'لا توجد علوم مسجلة' : 'No Disciplines Available'}
-              </h2>
-              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                {locale === 'ar'
-                  ? 'ستظهر العلوم والفنون الإسلامية هنا.'
-                  : 'Islamic knowledge fields will appear here once configured.'}
-              </p>
-            </div>
-          )}
-        </div>
-      )}
+                  </button>
+                );
+              })
+            ) : (
+              <div className="col-span-2 rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center">
+                <p className="text-sm font-bold text-foreground">No Disciplines Available</p>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* 5. Sort & Filter Bottom Sheet */}
+      <LibraryFilterSheet
+        open={filterSheetOpen}
+        onClose={() => setFilterSheetOpen(false)}
+        filters={filters}
+        onChangeFilters={(next) => {
+          setFilters(next);
+          setActiveTab('books');
+        }}
+        categories={categories}
+        authors={authors.map((a) => ({ id: a.id, name_ar: a.name_ar }))}
+        availableLanguages={availableLanguages}
+        availableMadhhabs={availableMadhhabs}
+      />
     </div>
   );
 }
