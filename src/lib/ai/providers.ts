@@ -44,7 +44,8 @@ export interface GenerateCompletionResult {
 
 const PROVIDER_MODELS: Record<AIProviderKey, ProviderModelOption[]> = {
   gemini: [
-    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite', tier: 'fast' },
+    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', tier: 'fast' },
+    { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite', tier: 'fast' },
     { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', tier: 'deep' },
   ],
   openai: [
@@ -123,7 +124,27 @@ async function fetchWithTimeout(
   }
 }
 
-async function callGemini(
+const GEMINI_FALLBACK_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+];
+
+function isTransientGeminiError(status: number, message: string): boolean {
+  if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504) {
+    return true;
+  }
+  const lower = message.toLowerCase();
+  return (
+    lower.includes('high demand') ||
+    lower.includes('overloaded') ||
+    lower.includes('unavailable') ||
+    lower.includes('temporarily') ||
+    lower.includes('rate limit')
+  );
+}
+
+async function callGeminiOnce(
   apiKey: string,
   model: string,
   systemPrompt: string,
@@ -165,7 +186,9 @@ async function callGemini(
 
   if (!res.ok) {
     const msg = data.error?.message || `Gemini API returned HTTP ${res.status}`;
-    throw new Error(msg);
+    const err = new Error(msg) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
   }
 
   const text = (data.candidates?.[0]?.content?.parts || [])
@@ -178,6 +201,54 @@ async function callGemini(
   }
 
   return text;
+}
+
+async function callGemini(
+  apiKey: string,
+  model: string,
+  systemPrompt: string,
+  messages: ChatTurn[],
+  temperature: number,
+  maxTokens: number,
+  timeoutMs: number
+): Promise<{ text: string; model: string }> {
+  const candidates = Array.from(new Set([model, ...GEMINI_FALLBACK_MODELS]));
+  let lastError: unknown;
+
+  for (let idx = 0; idx < candidates.length; idx++) {
+    const candidateModel = candidates[idx];
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const text = await callGeminiOnce(
+          apiKey,
+          candidateModel,
+          systemPrompt,
+          messages,
+          temperature,
+          maxTokens,
+          timeoutMs
+        );
+        return { text, model: candidateModel };
+      } catch (err) {
+        lastError = err;
+        const status = (err as { status?: number })?.status ?? 0;
+        const msg = err instanceof Error ? err.message : String(err);
+        const transient = isTransientGeminiError(status, msg) || status === 404;
+
+        if (!transient) {
+          throw err;
+        }
+        // Brief backoff before retrying same model once, then move to fallback model
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 500));
+        }
+      }
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Gemini service is temporarily busy. Please try again.');
 }
 
 async function callOpenAI(
@@ -303,9 +374,10 @@ export async function generateCompletion(
   const timeoutMs = options.timeoutMs ?? 45_000;
 
   let text: string;
+  let usedModel = model;
   switch (options.provider) {
-    case 'gemini':
-      text = await callGemini(
+    case 'gemini': {
+      const result = await callGemini(
         apiKey,
         model,
         options.systemPrompt,
@@ -314,7 +386,10 @@ export async function generateCompletion(
         maxTokens,
         timeoutMs
       );
+      text = result.text;
+      usedModel = result.model;
       break;
+    }
     case 'openai':
       text = await callOpenAI(
         apiKey,
@@ -339,5 +414,5 @@ export async function generateCompletion(
       break;
   }
 
-  return { text, provider: options.provider, model };
+  return { text, provider: options.provider, model: usedModel };
 }
