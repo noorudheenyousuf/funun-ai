@@ -150,53 +150,100 @@ function buildArabicPrefixVariants(normalizedToken: string): string[] {
   const clean = normalizedToken.trim();
   const stem = stripArabicPrefix(clean);
   if (stem.length < 3) return clean ? [clean] : [];
-  return Array.from(new Set([`ال${stem}`, `وال${stem}`, stem, clean])).slice(0, 3);
+  return Array.from(new Set([`ال${stem}`, `وال${stem}`, stem, `بال${stem}`, clean])).slice(0, 4);
+}
+
+interface ExpandedScholarlyQuery {
+  primaryQuery: string;
+  synonymTerms: string[];
+  correctedIntent: string | null;
+  wasCorrectedOrAmbiguous: boolean;
 }
 
 /**
- * Extracts concise classical Arabic scholarly search terms from ANY question.
- * - For Arabic questions: deterministic & instant (< 1ms) — skips an extra LLM round-trip!
- * - For Malayalam / English questions: translates to 2 concise Arabic Fiqh keywords via LLM.
+ * Smart multilingual query expander for Malayalam, English, and Arabic questions:
+ * - Fixes minor spelling mistakes (e.g., السلحفات البحري -> أكل السلحفاة البحرية)
+ * - Translates Malayalam/English into classical Arabic Fiqh terms
+ * - Expands 2-3 classical Arabic synonyms (e.g., فروض الوضوء / فرائض الوضوء / أركان الوضوء)
+ * - Flags if a typo/ambiguity was resolved so the AI can politely confirm ("Did you mean...?")
  */
-async function extractArabicSearchTerms(
+async function expandScholarlyQuery(
   question: string,
   provider: AIProviderKey,
   model?: string
-): Promise<string> {
+): Promise<ExpandedScholarlyQuery> {
   const trimmed = question.trim();
-
-  // Instant zero-latency path when the user already asked in Arabic
-  if (hasArabicText(trimmed)) {
-    const cleaned = stripArabicQuestionNoise(trimmed);
-    return cleaned || trimmed;
-  }
+  const fallbackPrimary = hasArabicText(trimmed)
+    ? stripArabicQuestionNoise(trimmed) || trimmed
+    : trimmed;
 
   try {
     const result = await generateCompletion({
       provider,
       model,
       temperature: 0,
-      maxTokens: 50,
+      maxTokens: 160,
       timeoutMs: 10_000,
-      systemPrompt:
-        'You extract ONLY 2 concise classical Arabic Fiqh/Islamic content keywords for database full-text search from the user question (in Malayalam or English). NEVER include book titles (like تحفة المحتاج, مغني المحتاج), NEVER include question words, NEVER include prepositions, NEVER include diacritics or punctuation. Output ONLY 2 space-separated Arabic content words as they appear inside classical Fiqh books. Examples: "ശാഫിഈ മദ്ഹബിൽ വുളൂഇന്റെ ഫർളുകൾ എന്തെല്ലാം?" -> "فروض الوضوء". "ruling on eating sea turtle" -> "السلحفاة البحر".',
+      systemPrompt: `You are a classical Arabic Islamic jurisprudence (Fiqh) search query planner.
+Given a user question in Malayalam, English, or Arabic (which may contain typos, gender mismatches, or colloquial wording):
+Return ONLY valid JSON (no markdown fences) with this exact shape:
+{
+  "correctedIntent": "concise corrected scholarly topic in Arabic",
+  "wasCorrectedOrAmbiguous": true or false,
+  "searchTerms": ["term1", "term2", "term3"]
+}
+Rules for searchTerms:
+- 2 to 3 concise classical Arabic Fiqh terms (1-2 words each, NO book titles, NO question words, NO punctuation, NO diacritics).
+- Include the primary definite noun (with ال) AND 1-2 classical Fiqh synonyms used in Shafi'i books.
+- Examples:
+  - "حكم اكل السلحفاة البحري" -> {"correctedIntent":"حكم أكل السلحفاة البحرية","wasCorrectedOrAmbiguous":true,"searchTerms":["السلحفاة","حيوان البحر","الضفدع والسلحفاة"]}
+  - "കടലാമ തിന്നുന്നതിന്റെ വിധി" -> {"correctedIntent":"حكم أكل السلحفاة البحرية","wasCorrectedOrAmbiguous":false,"searchTerms":["السلحفاة","حيوان البحر"]}
+  - "വുളൂഇന്റെ ഫർളുകൾ എന്തെല്ലാം?" -> {"correctedIntent":"فروض الوضوء","wasCorrectedOrAmbiguous":false,"searchTerms":["فروض الوضوء","فرائض الوضوء","أركان الوضوء"]}`,
       messages: [{ role: 'user', content: trimmed }],
     });
 
-    const extracted = result.text
-      .replace(/["'«».,:;؟?!\n\r]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+    const jsonMatch = result.text.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      const parsed = JSON.parse(jsonMatch[0]) as {
+        correctedIntent?: string;
+        wasCorrectedOrAmbiguous?: boolean;
+        searchTerms?: unknown[];
+      };
 
-    if (hasArabicText(extracted)) {
-      const cleaned = stripArabicQuestionNoise(extracted);
-      return cleaned || extracted.split(/\s+/).slice(0, 3).join(' ');
+      const rawTerms = Array.isArray(parsed.searchTerms)
+        ? parsed.searchTerms
+            .map((t) =>
+              String(t || '')
+                .replace(/["'«».,:;؟?!\n\r]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim()
+            )
+            .filter((t) => t.length >= 2 && hasArabicText(t))
+        : [];
+
+      const uniqueTerms = Array.from(new Set(rawTerms)).slice(0, 3);
+      if (uniqueTerms.length > 0) {
+        return {
+          primaryQuery: uniqueTerms[0],
+          synonymTerms: uniqueTerms.slice(1),
+          correctedIntent:
+            typeof parsed.correctedIntent === 'string' && parsed.correctedIntent.trim()
+              ? parsed.correctedIntent.trim()
+              : null,
+          wasCorrectedOrAmbiguous: Boolean(parsed.wasCorrectedOrAmbiguous),
+        };
+      }
     }
   } catch {
-    // Fall back to original query
+    // Instant deterministic fallback
   }
 
-  return trimmed;
+  return {
+    primaryQuery: fallbackPrimary,
+    synonymTerms: [],
+    correctedIntent: null,
+    wasCorrectedOrAmbiguous: false,
+  };
 }
 
 interface RawHybridRow {
@@ -419,6 +466,7 @@ async function queryLibraryPassages(
   searchQuery: string,
   options: {
     originalQuestion: string;
+    synonymTerms?: string[];
     categoryIds?: string[];
     bookIds?: string[];
     limit: number;
@@ -582,9 +630,13 @@ async function queryLibraryPassages(
   };
 
   const prefixVariants = topicToken ? buildArabicPrefixVariants(topicToken) : [];
+  const extraSynonyms = (options.synonymTerms || [])
+    .map((s) => normalizeArabicForSearch(s).trim())
+    .filter((s) => s.length >= 2 && s !== normalizedQuery)
+    .slice(0, 2);
 
-  // Execute all fast GIN-indexed single-term searches + TOC lookup in parallel (~200-1000ms total, zero timeouts!)
-  const [, phraseHits, keywordHits, ...variantHitArrays] = await Promise.all([
+  // Execute all fast GIN-indexed single-term + synonym searches + TOC lookup in parallel (zero timeouts!)
+  const [, phraseHits, keywordHits, ...extraHitArrays] = await Promise.all([
     runTocLookup(),
     queryTokens.length >= 2
       ? runDirectTableSearch(searchQuery, 'phrase', Math.min(16, candidateLimit))
@@ -593,11 +645,14 @@ async function queryLibraryPassages(
     ...prefixVariants.map((variant) =>
       runDirectTableSearch(variant, 'websearch', Math.min(25, candidateLimit), true)
     ),
+    ...extraSynonyms.map((syn) =>
+      runDirectTableSearch(syn, 'websearch', Math.min(20, candidateLimit), true)
+    ),
   ]);
 
   addCandidates(phraseHits, false);
   addCandidates(keywordHits, false);
-  for (const hits of variantHitArrays) {
+  for (const hits of extraHitArrays) {
     addCandidates(hits, false);
   }
 
@@ -674,12 +729,13 @@ export async function runScholarlyRag(
   const maxCharsPerPassage = isAdmin ? 3200 : 1800;
   const maxOutputTokens = isAdmin ? 4096 : 2400;
 
-  // 1. Convert non-Arabic questions to concise classical Arabic search terms
-  const searchTermsUsed = await extractArabicSearchTerms(
+  // 1. Smart multilingual query expansion (spelling correction + Arabic Fiqh synonyms)
+  const expanded = await expandScholarlyQuery(
     options.question,
     options.provider,
     options.model
   );
+  const searchTermsUsed = [expanded.primaryQuery, ...expanded.synonymTerms].join(' • ');
 
   // 2. Retrieve verified passages from published books under caller's RLS
   const categoryIds = options.scope === 'category' ? options.categoryIds : undefined;
@@ -688,8 +744,9 @@ export async function runScholarlyRag(
       ? options.bookIds
       : undefined;
 
-  const rawRows = await queryLibraryPassages(options.supabase, searchTermsUsed, {
+  const rawRows = await queryLibraryPassages(options.supabase, expanded.primaryQuery, {
     originalQuestion: options.question,
+    synonymTerms: expanded.synonymTerms,
     categoryIds,
     bookIds,
     limit: passageLimit,
@@ -708,10 +765,15 @@ export async function runScholarlyRag(
   const evidenceBlock = buildEvidenceContext(citations, maxCharsPerPassage);
   const recentHistory = (options.history || []).slice(-6);
 
+  const clarificationInstruction =
+    expanded.wasCorrectedOrAmbiguous && expanded.correctedIntent
+      ? `\n<QUERY_CLARIFICATION>\nThe user's question had a minor spelling/wording variation and was understood as: "${expanded.correctedIntent}".\nStart your answer with one polite sentence in the user's language asking/confirming: "Did you mean ${expanded.correctedIntent}? If so, here is the verified ruling from our library:" — and then IMMEDIATELY provide the full grounded answer from <SOURCES>. At the end, invite them to clarify if they meant a different topic.\n</QUERY_CLARIFICATION>\n`
+      : '';
+
   const userPromptWithSources =
     citations.length > 0
-      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>\n\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer the user's question strictly from <SOURCES> using inline markers [1], [2], etc. Do not invent any citation.`
-      : `<SOURCES>\n(No matching passages were found in the selected Funun AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>\n\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nHonesty rule: Inform the user clearly in their language that no matching passages were found in the currently available books, and suggest refined Arabic search terms.`;
+      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer the user's question strictly from <SOURCES> using inline markers [1], [2], etc. Do not invent any citation.`
+      : `<SOURCES>\n(No matching passages were found in the selected Funun AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nHonesty rule: Inform the user clearly in their language that no matching passages were found in the currently available books, politely ask if they meant "${expanded.correctedIntent || searchTermsUsed}", and suggest refined Arabic search terms.`;
 
   const messages: ChatTurn[] = [
     ...recentHistory,
