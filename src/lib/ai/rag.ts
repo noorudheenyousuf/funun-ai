@@ -12,6 +12,7 @@ import {
   generateCompletion,
   type ChatTurn,
 } from '@/lib/ai/providers';
+import { buildScholarlySystemPrompt } from '@/lib/ai/constitution';
 import type { AIProviderKey, ScholarlyCitation } from '@/types/database';
 
 export interface RagCitation extends ScholarlyCitation {
@@ -80,17 +81,7 @@ export function buildEvidenceContext(citations: RagCitation[], maxCharsPerPassag
     .join('\n\n---\n\n');
 }
 
-const SCHOLARLY_SYSTEM_PROMPT = `You are Funun AI (فنون AI), a rigorous Islamic scholarly research assistant specializing in classical Arabic Islamic texts (Fiqh, Hadith, Tafsir, Usul, Aqidah).
-
-STRICT SCHOLARLY RULES (NEVER VIOLATE):
-1. ZERO HALLUCINATION: Answer ONLY using the verified Arabic source passages provided in the <SOURCES> block. NEVER invent book titles, author names, volume numbers, page numbers, quotations, or rulings that are not explicitly present in <SOURCES>.
-2. LANGUAGE MATCHING: Respond in the SAME language as the user's question (Malayalam, Arabic, or English). Keep direct quotations from the classical books in their exact original Arabic text.
-3. CLEAR SEPARATION: Structure your response clearly into:
-   - **Direct Answer & Scholarly Explanation** (in the user's language) with inline source markers like [1], [2] referencing the exact numbered passages in <SOURCES>.
-   - **Differences of Opinion (اختلاف الأقوال / الحواشي)** whenever the provided sources (such as Tuhfat al-Muhtaj vs. Hashiyat al-Shirwani / Ibn Qasim / Mughni / Nihayat / al-Majmu') mention differing views or qualifications.
-   - **Source Notes**: Never fabricate any citation not in <SOURCES>.
-4. HONEST ABSTENTION: If <SOURCES> is empty or does not contain sufficient evidence to answer the user's question, clearly and honestly state that the currently available books in the Funun AI library do not contain sufficient evidence on this exact point, and suggest specific Arabic search terms the user can try.
-5. RESPECTFUL, ACADEMIC TONE: Maintain a neutral, precise, scholarly tone appropriate for Islamic jurisprudence and classical heritage research.`;
+const SCHOLARLY_SYSTEM_PROMPT = buildScholarlySystemPrompt();
 
 const ARABIC_STOPWORDS = new Set([
   'ما',
@@ -345,7 +336,94 @@ function scorePassageRelevance(
     score += 55;
   }
 
+  // Bonus for juristic ruling terminology (المعتمد / الأصح / يحرم / يحل / خلاف) when topic stem is present
+  if (
+    primaryStem.length >= 3 &&
+    normText.includes(primaryStem) &&
+    /المعتمد|الاصح|الصحيح|يحرم|حرام|تحريم|يحل|حلال|يجوز|لا يجوز|اوجه|وجهان|خلاف|الروضه/.test(
+      normText
+    )
+  ) {
+    score += 45;
+  }
+
   return score;
+}
+
+const AUTHORITATIVE_BOOK_PRIORITY = [
+  'تحفة المحتاج',
+  'نهاية المحتاج',
+  'مغني المحتاج',
+  'المجموع',
+  'روضة الطالبين',
+  'حاشية البجيرمي',
+  'حاشية الشرواني',
+  'فتح المعين',
+  'إعانة الطالبين',
+];
+
+function getBookAuthorityRank(titleAr: string): number {
+  const idx = AUTHORITATIVE_BOOK_PRIORITY.findIndex((t) => titleAr.includes(t));
+  return idx === -1 ? 999 : idx;
+}
+
+/**
+ * Deterministic multi-book balanced selector:
+ * Groups scored passages by book_id and round-robin selects up to `maxPerBook`
+ * top distinct passages from EACH matching book so all relevant books AND
+ * multiple matching sections within the same book are synthesized together.
+ */
+function selectBalancedBookPassages(
+  scored: Array<{ row: RawHybridRow; score: number }>,
+  limit: number
+): RawHybridRow[] {
+  if (scored.length === 0) return [];
+
+  const byBook = new Map<string, Array<{ row: RawHybridRow; score: number }>>();
+  for (const item of scored) {
+    const list = byBook.get(item.row.book_id) || [];
+    list.push(item);
+    byBook.set(item.row.book_id, list);
+  }
+
+  // Sort each book's internal passages deterministically
+  for (const list of byBook.values()) {
+    list.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      if (a.row.page_number !== b.row.page_number) return a.row.page_number - b.row.page_number;
+      return a.row.text_block_id.localeCompare(b.row.text_block_id);
+    });
+  }
+
+  // Order books deterministically by top passage score (bucketed within 15pts by authority rank)
+  const bookGroups = Array.from(byBook.entries()).sort((a, b) => {
+    const topA = a[1][0];
+    const topB = b[1][0];
+    const scoreDiff = topB.score - topA.score;
+    if (Math.abs(scoreDiff) > 15) return scoreDiff;
+    const authDiff =
+      getBookAuthorityRank(topA.row.book_title_ar) -
+      getBookAuthorityRank(topB.row.book_title_ar);
+    if (authDiff !== 0) return authDiff;
+    if (scoreDiff !== 0) return scoreDiff;
+    return a[0].localeCompare(b[0]);
+  });
+
+  const maxPerBook = bookGroups.length === 1 ? limit : Math.max(3, Math.ceil(limit / bookGroups.length));
+  const selected: RawHybridRow[] = [];
+  const usedIds = new Set<string>();
+
+  for (let round = 0; round < maxPerBook && selected.length < limit; round++) {
+    for (const [, list] of bookGroups) {
+      if (selected.length >= limit) break;
+      const candidate = list[round];
+      if (!candidate || usedIds.has(candidate.row.text_block_id)) continue;
+      usedIds.add(candidate.row.text_block_id);
+      selected.push(candidate.row);
+    }
+  }
+
+  return selected;
 }
 
 async function queryLibraryPassages(
@@ -364,7 +442,7 @@ async function queryLibraryPassages(
     .map((t) => t.trim())
     .filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t));
   const mentionedBookTitle = detectMentionedBookHint(options.originalQuestion);
-  const candidateLimit = Math.max(options.limit * 3, 36);
+  const candidateLimit = Math.max(options.limit * 6, 80);
 
   // Track candidates + whether they came from TOC chapter match
   const candidateMap = new Map<string, { row: RawHybridRow; fromToc: boolean }>();
@@ -406,6 +484,8 @@ async function queryLibraryPassages(
       )
       .eq('books.publication_status', 'published')
       .textSearch('search_vector', queryStr, { type: ftsType, config: 'simple' })
+      .order('book_id', { ascending: true })
+      .order('page_number', { ascending: true })
       .limit(limitCount);
 
     if (options.bookIds?.length) {
@@ -569,7 +649,7 @@ async function queryLibraryPassages(
     }
   }
 
-  // STEP C: Re-rank all candidates by scholarly relevance score
+  // STEP C: Re-rank deterministically & balance across ALL matching books (top 2-3 passages per book)
   const ranked = Array.from(candidateMap.values())
     .map((entry) => ({
       row: entry.row,
@@ -581,9 +661,15 @@ async function queryLibraryPassages(
         entry.fromToc
       ),
     }))
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      const bookCmp = a.row.book_id.localeCompare(b.row.book_id);
+      if (bookCmp !== 0) return bookCmp;
+      if (a.row.page_number !== b.row.page_number) return a.row.page_number - b.row.page_number;
+      return a.row.text_block_id.localeCompare(b.row.text_block_id);
+    });
 
-  return ranked.slice(0, options.limit).map((r) => r.row);
+  return selectBalancedBookPassages(ranked, options.limit);
 }
 
 /**
@@ -595,10 +681,10 @@ export async function runScholarlyRag(
   const isAdmin = Boolean(options.isAdmin);
 
   // Admins enjoy expanded scholarly context & higher token budgets with zero artificial caps;
-  // regular users receive optimized context trimming to protect shared API quotas.
-  const passageLimit = isAdmin ? 14 : 8;
-  const maxCharsPerPassage = isAdmin ? 3200 : 1600;
-  const maxOutputTokens = isAdmin ? 4096 : 2048;
+  // regular users receive generous multi-book context so all key authorities are synthesized.
+  const passageLimit = isAdmin ? 16 : 12;
+  const maxCharsPerPassage = isAdmin ? 3200 : 1800;
+  const maxOutputTokens = isAdmin ? 4096 : 2400;
 
   // 1. Convert non-Arabic questions to concise classical Arabic search terms
   const searchTermsUsed = await extractArabicSearchTerms(
@@ -644,13 +730,13 @@ export async function runScholarlyRag(
     { role: 'user', content: userPromptWithSources },
   ];
 
-  // 4. Generate grounded scholarly answer from selected provider
+  // 4. Generate deterministic grounded scholarly answer (temperature = 0)
   const completion = await generateCompletion({
     provider: options.provider,
     model: options.model,
     systemPrompt: SCHOLARLY_SYSTEM_PROMPT,
     messages,
-    temperature: 0.2,
+    temperature: 0,
     maxTokens: maxOutputTokens,
   });
 

@@ -68,16 +68,16 @@ export function GoldGlassModal({
           closing ? 'animate-gold-glass-out' : 'animate-gold-glass-in'
         }`}
       >
-        <div className="flex items-center justify-between px-4 py-3.5 gold-glass-header">
-          <div className="flex items-center gap-2 text-sm font-bold">
-            {icon}
-            <span>{title}</span>
+        <div className="flex items-center justify-between gap-3 px-4 py-3.5 gold-glass-header">
+          <div className="flex items-center gap-2 text-sm font-bold min-w-0 flex-1 overflow-hidden">
+            {icon && <span className="shrink-0">{icon}</span>}
+            <div className="min-w-0 flex-1 truncate">{title}</div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="p-1.5 rounded-xl hover:bg-[#C49A3A]/20 transition-colors"
+            className="p-1.5 rounded-xl hover:bg-[#C49A3A]/20 transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
