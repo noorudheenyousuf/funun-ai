@@ -62,6 +62,7 @@ export function MobileBottomNav() {
               key={item.href}
               href={item.href}
               prefetch={true}
+              data-haptic="selection"
               onClick={() => setPendingHref(item.href)}
               aria-current={active ? 'page' : undefined}
               className={`relative flex flex-col items-center justify-center gap-1 rounded-xl transition-colors min-h-[48px] ${

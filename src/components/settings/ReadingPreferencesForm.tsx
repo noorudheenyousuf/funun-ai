@@ -32,7 +32,7 @@ export function ReadingPreferencesForm({
   initialPrefs,
   redirectTo = '/profile',
 }: ReadingPreferencesFormProps) {
-  const { dict } = useUI();
+  const { dict, haptic } = useUI();
 
   const [fontFamily, setFontFamily] = useState(initialPrefs.fontFamily || 'amiri');
   const [readerTheme, setReaderTheme] = useState(initialPrefs.readerTheme || 'parchment');
@@ -116,6 +116,7 @@ export function ReadingPreferencesForm({
                 <button
                   key={opt.id}
                   type="button"
+                  data-haptic="selection"
                   onClick={() => setReaderTheme(opt.id)}
                   className={`rounded-xl border px-3 py-2.5 flex items-center gap-2.5 text-xs font-semibold transition-all ${
                     active
@@ -164,6 +165,7 @@ export function ReadingPreferencesForm({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
+                data-haptic="selection"
                 onClick={() => setShowHarakat(true)}
                 className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all truncate ${
                   showHarakat
@@ -175,6 +177,7 @@ export function ReadingPreferencesForm({
               </button>
               <button
                 type="button"
+                data-haptic="selection"
                 onClick={() => setShowHarakat(false)}
                 className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all truncate ${
                   !showHarakat
@@ -205,7 +208,10 @@ export function ReadingPreferencesForm({
               max={36}
               step={1}
               value={fontSize}
-              onChange={(e) => setFontSize(Number(e.target.value))}
+              onChange={(e) => {
+                setFontSize(Number(e.target.value));
+                haptic('selection');
+              }}
               className="w-full accent-[#C49A3A] cursor-pointer"
             />
             <div className="flex justify-between text-[10px] text-muted-foreground font-mono">
@@ -232,7 +238,10 @@ export function ReadingPreferencesForm({
               max={2.8}
               step={0.1}
               value={lineHeight}
-              onChange={(e) => setLineHeight(Number(e.target.value))}
+              onChange={(e) => {
+                setLineHeight(Number(e.target.value));
+                haptic('selection');
+              }}
               className="w-full accent-[#C49A3A] cursor-pointer"
             />
             <div className="flex justify-between text-[10px] text-muted-foreground font-mono">
@@ -245,6 +254,7 @@ export function ReadingPreferencesForm({
 
         <button
           type="submit"
+          data-haptic="medium"
           className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
         >
           {dict.settingsPage.saveReading}

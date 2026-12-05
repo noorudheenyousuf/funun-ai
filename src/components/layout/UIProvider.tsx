@@ -3,6 +3,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getDictionary, type Dictionary, type Locale } from '@/lib/i18n/dictionaries';
+import {
+  isHapticsEnabled,
+  isValidHapticType,
+  saveHapticsEnabled,
+  triggerHaptic,
+  type HapticType,
+} from '@/lib/haptics';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type DirectionMode = 'ltr' | 'rtl';
@@ -14,6 +21,7 @@ interface UIContextValue {
   direction: DirectionMode;
   dict: Dictionary;
   sidebarExpanded: boolean;
+  hapticsEnabled: boolean;
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
   setLocale: (locale: Locale) => void;
@@ -22,6 +30,9 @@ interface UIContextValue {
   setDirection: (dir: DirectionMode) => void;
   setSidebarExpanded: (expanded: boolean) => void;
   toggleSidebar: () => void;
+  setHapticsEnabled: (enabled: boolean) => void;
+  toggleHaptics: () => void;
+  haptic: (type?: HapticType) => void;
 }
 
 const UIContext = createContext<UIContextValue>({
@@ -31,6 +42,7 @@ const UIContext = createContext<UIContextValue>({
   direction: 'ltr',
   dict: getDictionary('en'),
   sidebarExpanded: false,
+  hapticsEnabled: true,
   toggleTheme: () => {},
   setTheme: () => {},
   setLocale: () => {},
@@ -39,7 +51,13 @@ const UIContext = createContext<UIContextValue>({
   setDirection: () => {},
   setSidebarExpanded: () => {},
   toggleSidebar: () => {},
+  setHapticsEnabled: () => {},
+  toggleHaptics: () => {},
+  haptic: () => {},
 });
+
+const INTERACTIVE_SELECTOR =
+  'button, a[href], [role="tab"], [role="button"], select, input[type="checkbox"], input[type="radio"], [data-haptic]';
 
 function applyThemeToDOM(mode: ThemeMode): 'light' | 'dark' {
   if (typeof window === 'undefined') return 'light';
@@ -61,6 +79,7 @@ export function UIProvider({
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
   const [sidebarExpanded, setSidebarExpandedState] = useState<boolean>(false);
+  const [hapticsEnabled, setHapticsEnabledState] = useState<boolean>(true);
 
   const direction: DirectionMode = locale === 'ar' ? 'rtl' : 'ltr';
   const dict = useMemo(() => getDictionary(locale), [locale]);
@@ -90,6 +109,8 @@ export function UIProvider({
     if (savedSidebar === 'true') {
       setSidebarExpandedState(true);
     }
+
+    setHapticsEnabledState(isHapticsEnabled());
   }, [initialLocale]);
 
   useEffect(() => {
@@ -99,6 +120,54 @@ export function UIProvider({
     media.addEventListener('change', listener);
     return () => media.removeEventListener('change', listener);
   }, [theme]);
+
+  // Global delegated haptic feedback for all interactive elements app-wide
+  useEffect(() => {
+    if (!hapticsEnabled) return;
+
+    const handleGlobalClick = (event: MouseEvent) => {
+      if (!event.isTrusted) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+
+      const interactive = target.closest(INTERACTIVE_SELECTOR);
+      if (!interactive) return;
+
+      if (
+        interactive.hasAttribute('disabled') ||
+        interactive.getAttribute('aria-disabled') === 'true'
+      ) {
+        return;
+      }
+
+      const explicit = interactive.getAttribute('data-haptic');
+      if (explicit === 'none') return;
+
+      if (isValidHapticType(explicit)) {
+        triggerHaptic(explicit);
+        return;
+      }
+
+      const role = interactive.getAttribute('role');
+      const tag = interactive.tagName;
+      if (
+        role === 'tab' ||
+        (tag === 'INPUT' &&
+          ((interactive as HTMLInputElement).type === 'checkbox' ||
+            (interactive as HTMLInputElement).type === 'radio'))
+      ) {
+        triggerHaptic('selection');
+        return;
+      }
+
+      triggerHaptic('light');
+    };
+
+    document.addEventListener('click', handleGlobalClick, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener('click', handleGlobalClick, { capture: true });
+    };
+  }, [hapticsEnabled]);
 
   const setTheme = useCallback((nextTheme: ThemeMode) => {
     setThemeState(nextTheme);
@@ -147,6 +216,27 @@ export function UIProvider({
     setSidebarExpanded(!sidebarExpanded);
   }, [sidebarExpanded, setSidebarExpanded]);
 
+  const setHapticsEnabled = useCallback((enabled: boolean) => {
+    setHapticsEnabledState(enabled);
+    saveHapticsEnabled(enabled);
+    if (enabled) {
+      triggerHaptic('success', true);
+    }
+  }, []);
+
+  const toggleHaptics = useCallback(() => {
+    setHapticsEnabled(!hapticsEnabled);
+  }, [hapticsEnabled, setHapticsEnabled]);
+
+  const haptic = useCallback(
+    (type: HapticType = 'light') => {
+      if (hapticsEnabled) {
+        triggerHaptic(type);
+      }
+    },
+    [hapticsEnabled]
+  );
+
   return (
     <UIContext.Provider
       value={{
@@ -156,6 +246,7 @@ export function UIProvider({
         direction,
         dict,
         sidebarExpanded,
+        hapticsEnabled,
         toggleTheme,
         setTheme,
         setLocale,
@@ -164,6 +255,9 @@ export function UIProvider({
         setDirection,
         setSidebarExpanded,
         toggleSidebar,
+        setHapticsEnabled,
+        toggleHaptics,
+        haptic,
       }}
     >
       {children}

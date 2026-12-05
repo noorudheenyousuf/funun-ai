@@ -194,6 +194,7 @@ export function ProfileHub({
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <button
                     type="button"
+                    data-haptic="success"
                     onClick={handleCopyUserCode}
                     title={dict.profilePage.copyId}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary-soft hover:bg-primary/20 text-primary-strong text-[11px] font-mono font-semibold transition-colors"
@@ -354,6 +355,7 @@ export function ProfileHub({
 
               <button
                 type="submit"
+                data-haptic="medium"
                 className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
               >
                 {dict.profilePage.saveProfile}
@@ -380,6 +382,7 @@ export function ProfileHub({
               <form action={signOutAction}>
                 <button
                   type="submit"
+                  data-haptic="warning"
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-border bg-background hover:border-red-500/50 text-xs font-semibold text-muted-foreground hover:text-red-600 transition-colors"
                 >
                   <LogOut className="w-3.5 h-3.5" />
