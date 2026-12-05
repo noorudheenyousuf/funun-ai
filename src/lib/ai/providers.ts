@@ -46,6 +46,7 @@ export interface GenerateCompletionResult {
 
 const PROVIDER_MODELS: Record<AIProviderKey, ProviderModelOption[]> = {
   gemini: [
+    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', tier: 'fast' },
     { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite', tier: 'fast' },
     { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', tier: 'deep' },
   ],
@@ -95,6 +96,10 @@ function getOpenAIConfig(): {
     endpoint: 'https://api.openai.com/v1/chat/completions',
     isGitHubModels: false,
   };
+}
+
+export function isUsingGitHubModelsForOpenAI(): boolean {
+  return getOpenAIConfig().isGitHubModels;
 }
 
 function getApiKey(provider: AIProviderKey): string {
@@ -446,47 +451,18 @@ export async function generateCompletion(
       break;
     case 'openai': {
       const cfg = getOpenAIConfig();
-      if (!cfg.isGitHubModels) {
-        text = await callOpenAICompatible(
-          cfg.endpoint,
-          cfg.apiKey,
-          'ChatGPT',
-          model,
-          options.systemPrompt,
-          options.messages,
-          temperature,
-          maxTokens,
-          timeoutMs
-        );
-        break;
-      }
-      // GitHub Models primary (models.github.ai) with legacy Azure fallback
-      const ghModel = model.includes('/') ? model : `openai/${model}`;
-      try {
-        text = await callOpenAICompatible(
-          cfg.endpoint,
-          cfg.apiKey,
-          'ChatGPT',
-          ghModel,
-          options.systemPrompt,
-          options.messages,
-          temperature,
-          maxTokens,
-          timeoutMs
-        );
-      } catch {
-        text = await callOpenAICompatible(
-          'https://models.inference.ai.azure.com/chat/completions',
-          cfg.apiKey,
-          'ChatGPT',
-          model,
-          options.systemPrompt,
-          options.messages,
-          temperature,
-          maxTokens,
-          timeoutMs
-        );
-      }
+      const targetModel = cfg.isGitHubModels && !model.includes('/') ? `openai/${model}` : model;
+      text = await callOpenAICompatible(
+        cfg.endpoint,
+        cfg.apiKey,
+        'ChatGPT',
+        targetModel,
+        options.systemPrompt,
+        options.messages,
+        temperature,
+        maxTokens,
+        timeoutMs
+      );
       break;
     }
     case 'groq': {

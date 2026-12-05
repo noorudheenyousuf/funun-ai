@@ -11,6 +11,7 @@ import { embedSearchQuery } from '@/lib/search/embed';
 import { isQdrantConfigured, searchQdrantVectors } from '@/lib/search/qdrant';
 import {
   generateCompletion,
+  isUsingGitHubModelsForOpenAI,
   type ChatTurn,
 } from '@/lib/ai/providers';
 import { buildScholarlySystemPrompt } from '@/lib/ai/constitution';
@@ -814,12 +815,14 @@ export async function runScholarlyRag(
   options: RunScholarlyRagOptions
 ): Promise<RunScholarlyRagResult> {
   const isAdmin = Boolean(options.isAdmin);
+  const usingGitHubModels =
+    options.provider === 'openai' && isUsingGitHubModelsForOpenAI();
 
-  // Admins enjoy expanded scholarly context & higher token budgets with zero artificial caps;
-  // regular users receive generous multi-book context so all key authorities are synthesized.
-  const passageLimit = isAdmin ? 16 : 12;
-  const maxCharsPerPassage = isAdmin ? 3200 : 1800;
-  const maxOutputTokens = isAdmin ? 4096 : 2400;
+  // GitHub Models free tier enforces an 8,000-token input cap (HTTP 413 if exceeded);
+  // keep its context compact while preserving full context on Gemini / OpenAI / Claude / Groq.
+  const passageLimit = usingGitHubModels ? 7 : isAdmin ? 16 : 12;
+  const maxCharsPerPassage = usingGitHubModels ? 950 : isAdmin ? 3200 : 1800;
+  const maxOutputTokens = usingGitHubModels ? 1800 : isAdmin ? 4096 : 2400;
 
   // 1. Smart multilingual query expansion (spelling correction + Arabic Fiqh synonyms)
   const expanded = await expandScholarlyQuery(
