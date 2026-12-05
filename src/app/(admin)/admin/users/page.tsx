@@ -28,7 +28,7 @@ export default async function AdminUsersPage({
       <div className="border-b border-border pb-5">
         <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
           <UserCog className="w-6 h-6 text-primary" />
-          <span>User Management • إدارة المستخدمين والصلاحيات</span>
+          <span>User Management</span>
         </h1>
         <p className="text-xs text-muted-foreground mt-1">
           View internal Funun User IDs (<code className="font-mono">FN-XXXXX</code>), activate or deactivate scholar accounts, and audit role changes.

@@ -19,21 +19,38 @@ import {
   LogOut,
   ShieldCheck,
   ArrowLeft,
+  Sun,
 } from 'lucide-react';
-import { ThemeAndDirectionControls } from './ThemeAndDirectionControls';
+import { useUI } from '@/components/layout/UIProvider';
+import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 import { signOutAction } from '@/lib/auth/actions';
 
-const ADMIN_NAV_ITEMS = [
-  { href: '/admin', labelEn: 'Overview', labelAr: 'نظرة عامة', icon: LayoutDashboard },
-  { href: '/admin/books', labelEn: 'Book Management', labelAr: 'إدارة الكتب', icon: BookOpen },
-  { href: '/admin/books/new', labelEn: 'Add New Book', labelAr: 'إضافة كتاب', icon: PlusCircle },
-  { href: '/admin/authors', labelEn: 'Authors', labelAr: 'المؤلفون', icon: Users },
-  { href: '/admin/categories', labelEn: 'Categories', labelAr: 'التصنيفات', icon: Layers },
-  { href: '/admin/import', labelEn: 'Book Import', labelAr: 'استيراد الشاملة', icon: Upload },
-  { href: '/admin/users', labelEn: 'User Management', labelAr: 'إدارة المستخدمين', icon: UserCog },
-  { href: '/admin/ai-config', labelEn: 'AI Configuration', labelAr: 'إعدادات الذكاء', icon: Cpu },
-  { href: '/admin/statistics', labelEn: 'Database Statistics', labelAr: 'إحصاءات القاعدة', icon: Database },
-  { href: '/admin/settings', labelEn: 'System Settings', labelAr: 'إعدادات النظام', icon: Settings },
+const ADMIN_NAV_GROUPS = [
+  {
+    group: 'Library',
+    items: [
+      { href: '/admin', label: 'Overview', icon: LayoutDashboard },
+      { href: '/admin/books', label: 'Book Management', icon: BookOpen },
+      { href: '/admin/books/new', label: 'Add New Book', icon: PlusCircle },
+      { href: '/admin/authors', label: 'Authors', icon: Users },
+      { href: '/admin/categories', label: 'Categories', icon: Layers },
+    ],
+  },
+  {
+    group: 'Ingestion & People',
+    items: [
+      { href: '/admin/import', label: 'Book Import', icon: Upload },
+      { href: '/admin/users', label: 'User Management', icon: UserCog },
+    ],
+  },
+  {
+    group: 'System',
+    items: [
+      { href: '/admin/ai-config', label: 'AI Configuration', icon: Cpu },
+      { href: '/admin/statistics', label: 'Database Statistics', icon: Database },
+      { href: '/admin/settings', label: 'System Settings', icon: Settings },
+    ],
+  },
 ];
 
 interface AdminDashboardShellProps {
@@ -52,6 +69,7 @@ export function AdminDashboardShell({
   isSupabaseConnected,
 }: AdminDashboardShellProps) {
   const pathname = usePathname();
+  const { toggleTheme } = useUI();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
 
@@ -59,18 +77,21 @@ export function AdminDashboardShell({
     setPendingHref(null);
   }, [pathname]);
 
+  const isNavActive = (href: string) => {
+    if (pendingHref) return pendingHref === href;
+    if (href === '/admin') return pathname === '/admin';
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
+
   return (
     <div className="min-h-screen flex bg-background text-foreground">
       {/* Desktop Admin Sidebar */}
-      <aside className="hidden lg:flex lg:w-72 lg:flex-col border-r border-border bg-surface shrink-0">
-        <div className="h-16 px-5 bg-hero text-white flex items-center justify-between">
+      <aside className="hidden lg:flex lg:w-68 lg:flex-col border-r border-border bg-surface shrink-0">
+        <div className="h-16 px-5 border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 dark:bg-[#222222] dark:text-[#F5F5F5] dark:border-[#C49A3A]/30 flex items-center justify-between">
           <Link href="/" className="flex items-baseline gap-2">
             <span className="font-serif text-lg font-bold">Funun AI</span>
-            <span dir="rtl" lang="ar" className="font-classical text-lg font-bold">
-              فُنُون
-            </span>
           </Link>
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20 text-white">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#292929] text-[#FFFDF7] dark:bg-[#C49A3A] dark:text-[#171717]">
             <ShieldCheck className="w-3 h-3" />
             ADMIN
           </span>
@@ -80,11 +101,12 @@ export function AdminDashboardShell({
           <p className="text-xs font-bold text-foreground truncate">{fullName}</p>
           <p className="text-[11px] text-muted-foreground truncate">{email}</p>
           <div className="mt-2 flex items-center justify-between">
-            <span className="text-[10px] font-mono font-semibold text-primary">
+            <span className="text-[10px] font-mono font-semibold text-primary-strong">
               ID: {userCode}
             </span>
             <Link
-              href="/dashboard"
+              href="/library"
+              prefetch={true}
               className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-primary"
             >
               <ArrowLeft className="w-3 h-3" />
@@ -93,42 +115,34 @@ export function AdminDashboardShell({
           </div>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Admin Navigation">
-          {ADMIN_NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = pendingHref
-              ? pendingHref === item.href
-              : item.href === '/admin'
-              ? pathname === '/admin'
-              : pathname === item.href || pathname.startsWith(`${item.href}/`);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                prefetch={true}
-                onClick={() => setPendingHref(item.href)}
-                className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                  active
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'text-foreground/80 hover:bg-muted hover:text-primary'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span>{item.labelEn}</span>
-                </div>
-                <span
-                  dir="rtl"
-                  lang="ar"
-                  className={`text-xs font-arabic ${
-                    active ? 'text-primary-foreground/90' : 'text-muted-foreground'
-                  }`}
-                >
-                  {item.labelAr}
-                </span>
-              </Link>
-            );
-          })}
+        <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto" aria-label="Admin Navigation">
+          {ADMIN_NAV_GROUPS.map((section) => (
+            <div key={section.group} className="space-y-1">
+              <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                {section.group}
+              </p>
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                const active = isNavActive(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    prefetch={true}
+                    onClick={() => setPendingHref(item.href)}
+                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                      active
+                        ? 'bg-primary text-primary-foreground shadow-sm'
+                        : 'text-foreground/80 hover:bg-muted hover:text-primary'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="p-4 border-t border-border">
@@ -144,85 +158,96 @@ export function AdminDashboardShell({
         </div>
       </aside>
 
-      {/* Mobile Admin Drawer */}
+      {/* Mobile Admin Slide Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex flex-col bg-background">
-          <div className="h-16 px-5 bg-hero text-white flex items-center justify-between shrink-0">
+          <div className="h-14 sm:h-16 px-4 border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 dark:bg-[#222222] dark:text-[#F5F5F5] dark:border-[#C49A3A]/30 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-5 h-5" />
-              <span className="font-bold text-base">Funun Admin</span>
+              <span className="font-bold text-base">Admin Console</span>
             </div>
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
-              className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center"
+              className="w-9 h-9 rounded-xl bg-[#FFFDF7]/35 dark:bg-[#292929] flex items-center justify-center"
               aria-label="Close Admin Menu"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
-          <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-            {ADMIN_NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = item.href === '/admin' ? pathname === '/admin' : pathname.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMobileOpen(false)}
-                  className={`flex items-center justify-between px-4 py-3 rounded-xl text-sm font-medium ${
-                    active ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <Icon className="w-4 h-4" />
-                    <span>{item.labelEn}</span>
-                  </div>
-                  <span dir="rtl" lang="ar" className="text-xs font-arabic">
-                    {item.labelAr}
-                  </span>
-                </Link>
-              );
-            })}
+          <nav className="flex-1 p-4 space-y-5 overflow-y-auto pb-24">
+            {ADMIN_NAV_GROUPS.map((section) => (
+              <div key={section.group} className="space-y-1">
+                <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  {section.group}
+                </p>
+                {section.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = isNavActive(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      prefetch={true}
+                      onClick={() => {
+                        setPendingHref(item.href);
+                        setMobileOpen(false);
+                      }}
+                      className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors ${
+                        active ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
         </div>
       )}
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 border-b border-border bg-surface px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
+      <div className="flex-1 flex flex-col min-w-0 pb-20 lg:pb-0">
+        <header className="h-14 sm:h-16 border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 dark:bg-[#222222] dark:text-[#F5F5F5] dark:border-[#C49A3A]/30 px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20 transition-colors">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-xl border border-border text-foreground"
+              className="lg:hidden w-9 h-9 rounded-xl border border-[#292929]/20 bg-[#FFFDF7]/35 hover:bg-[#FFFDF7]/60 flex items-center justify-center text-[#292929] dark:border-[#383838] dark:bg-[#292929] dark:text-[#F5F5F5]"
               aria-label="Open Admin Menu"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div>
-              <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <span>Admin Console • لوحة الإدارة</span>
+              <h2 className="text-sm font-bold flex items-center gap-2">
+                <span>Admin Console</span>
               </h2>
-              <p className="text-[11px] text-muted-foreground hidden sm:block">
-                RLS-Protected Shared Library &amp; System Governance
-              </p>
             </div>
           </div>
 
-          <ThemeAndDirectionControls />
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label="Toggle theme"
+            className="w-9 h-9 rounded-xl border border-[#292929]/20 bg-[#FFFDF7]/35 hover:bg-[#FFFDF7]/60 flex items-center justify-center text-[#292929] dark:border-[#383838] dark:bg-[#292929] dark:hover:border-[#C49A3A] dark:text-[#F5F5F5] transition-colors"
+          >
+            <Sun className="w-4 h-4 text-[#292929] dark:text-[#E8D5A5]" />
+          </button>
         </header>
 
         {!isSupabaseConnected && (
           <div className="bg-amber-500/10 border-b border-amber-500/30 px-4 sm:px-8 py-2.5 text-xs text-amber-800 dark:text-amber-300">
-            <strong>Supabase Not Connected:</strong> Add your Supabase credentials in{' '}
-            <code className="font-mono">.env.local</code> (or Vercel/Render env vars) and apply migrations{' '}
-            <code className="font-mono">0001..0003</code> to enable live admin operations.
+            <strong>Supabase Not Connected:</strong> Add your Supabase credentials to enable live admin operations.
           </div>
         )}
 
         <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">{children}</main>
       </div>
+
+      {/* Mobile Bottom Navigation */}
+      <MobileBottomNav />
     </div>
   );
 }

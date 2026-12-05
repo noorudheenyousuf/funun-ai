@@ -23,7 +23,7 @@ export default async function AdminStatisticsPage() {
       <div className="border-b border-border pb-5">
         <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
           <Database className="w-6 h-6 text-primary" />
-          <span>Database &amp; Storage Statistics • إحصاءات المساحة وقاعدة البيانات</span>
+          <span>Database &amp; Storage Statistics</span>
         </h1>
         <p className="text-xs text-muted-foreground mt-1">
           Live PostgreSQL disk consumption, remaining Free/Pro capacity estimator, and Data vs. Index breakdown across all public tables.

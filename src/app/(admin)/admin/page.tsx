@@ -69,7 +69,7 @@ export default async function AdminOverviewPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
         <div>
           <h1 className="text-2xl font-bold text-foreground">
-            Admin Overview • نظرة عامة
+            Admin Overview
           </h1>
           <p className="text-xs text-muted-foreground mt-1">
             Live platform metrics across the shared Islamic library, Shamela import pipeline, and user roles.

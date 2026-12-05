@@ -22,7 +22,7 @@ export default async function AdminAuthorsPage() {
       <div className="border-b border-border pb-5">
         <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
           <Users className="w-6 h-6 text-primary" />
-          <span>Authors Manager • العلماء والمؤلفون</span>
+          <span>Authors Manager</span>
         </h1>
         <p className="text-xs text-muted-foreground mt-1">
           Manage classical and contemporary Islamic scholars linked to books via <code className="font-mono">book_authors</code>.

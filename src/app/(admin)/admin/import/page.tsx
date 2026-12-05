@@ -22,7 +22,7 @@ export default async function AdminImportPage() {
       <div className="border-b border-border pb-5">
         <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
           <Upload className="w-6 h-6 text-primary" />
-          <span>Book Import Pipeline • استيراد الشاملة والملفات</span>
+          <span>Book Import Pipeline</span>
         </h1>
         <p className="text-xs text-muted-foreground mt-1">
           Track modular Shamela 4 SQLite imports (and future PDF/TXT/DOCX uploads) via <code className="font-mono">public.import_jobs</code>.

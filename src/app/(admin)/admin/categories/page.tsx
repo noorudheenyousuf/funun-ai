@@ -21,10 +21,10 @@ export default async function AdminCategoriesPage() {
       <div className="border-b border-border pb-5">
         <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
           <Layers className="w-6 h-6 text-primary" />
-          <span>Categories Manager • تصنيفات العلوم والفنون</span>
+          <span>Categories Manager</span>
         </h1>
         <p className="text-xs text-muted-foreground mt-1">
-          The 10 foundational Islamic sciences seeded via <code className="font-mono">0003_seed_categories_ai.sql</code>.
+          Core Islamic knowledge disciplines and classification taxonomy.
         </p>
       </div>
 

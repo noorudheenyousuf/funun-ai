@@ -6,7 +6,7 @@ export default function AdminAddNewBookPage() {
       <div className="border-b border-border pb-5">
         <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
           <PlusCircle className="w-6 h-6 text-primary" />
-          <span>Add New Book • إضافة كتاب جديد</span>
+          <span>Add New Book</span>
         </h1>
         <p className="text-xs text-muted-foreground mt-1">
           Register bibliographic metadata for a classical or contemporary Islamic book. Full text &amp; Shamela ingestion activates in Phase 2.

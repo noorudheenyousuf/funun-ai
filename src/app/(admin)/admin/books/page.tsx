@@ -24,7 +24,7 @@ export default async function AdminBooksPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
         <div>
           <h1 className="text-2xl font-bold text-foreground">
-            Book Management • إدارة الكتب
+            Book Management
           </h1>
           <p className="text-xs text-muted-foreground mt-1">
             Manage draft, published, and archived books in the shared Islamic library.

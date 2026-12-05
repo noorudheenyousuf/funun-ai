@@ -22,7 +22,7 @@ export default async function AdminSettingsPage() {
       <div className="border-b border-border pb-5">
         <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
           <Settings className="w-6 h-6 text-primary" />
-          <span>System Settings &amp; Audit Logs • إعدادات النظام وسجل التدقيق</span>
+          <span>System Settings &amp; Audit Logs</span>
         </h1>
         <p className="text-xs text-muted-foreground mt-1">
           Security audit trail of administrative actions and role changes (<code className="font-mono">public.audit_logs</code>).
