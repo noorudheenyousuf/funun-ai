@@ -44,7 +44,7 @@ export interface GenerateCompletionResult {
 
 const PROVIDER_MODELS: Record<AIProviderKey, ProviderModelOption[]> = {
   gemini: [
-    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', tier: 'fast' },
+    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite', tier: 'fast' },
     { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', tier: 'deep' },
   ],
   openai: [

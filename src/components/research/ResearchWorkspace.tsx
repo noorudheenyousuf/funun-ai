@@ -149,7 +149,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const [selectedBookIds, setSelectedBookIds] = useState<string[]>([]);
 
   const [providerList, setProviderList] = useState<ProviderStatus[]>([
-    { key: 'gemini', label: 'Gemini', vendor: 'Google', configured: true, defaultModel: 'gemini-2.5-flash', models: [] },
+    { key: 'gemini', label: 'Gemini', vendor: 'Google', configured: true, defaultModel: 'gemini-3.5-flash-lite', models: [] },
     { key: 'openai', label: 'ChatGPT', vendor: 'OpenAI', configured: false, defaultModel: 'gpt-4o-mini', models: [] },
     { key: 'anthropic', label: 'Claude', vendor: 'Anthropic', configured: false, defaultModel: 'claude-3-5-haiku-latest', models: [] },
   ]);
