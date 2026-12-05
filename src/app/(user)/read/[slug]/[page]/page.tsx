@@ -73,7 +73,7 @@ export default async function BookReaderPage({
       .limit(3),
     supabase
       .from('volumes')
-      .select('id, volume_number, volume_label, title_ar, start_page, end_page, storage_path')
+      .select('id, volume_number, volume_label, title_ar, start_page, end_page')
       .eq('edition_id', edition.id)
       .order('volume_number', { ascending: true }),
     supabase
@@ -130,26 +130,34 @@ export default async function BookReaderPage({
     blocksByPageId.set(b.page_id, list);
   }
 
-  // Fallback to gzip-compressed volume storage for any page whose text_blocks were offloaded
-  const volPathById = new Map<string, string>();
-  for (const v of volumes || []) {
-    if (v.storage_path) volPathById.set(v.id, v.storage_path);
-  }
+  // Fallback to gzip-compressed volume storage only if a page's text_blocks are empty
   const pagesNeedingStorage = (initialPages || []).filter(
-    (p) => (blocksByPageId.get(p.id) || []).length === 0 && volPathById.has(p.volume_id)
+    (p) => (blocksByPageId.get(p.id) || []).length === 0
   );
   if (pagesNeedingStorage.length > 0) {
-    await Promise.all(
-      pagesNeedingStorage.map(async (p) => {
-        const gzBlocks = await loadPageBlocksFromStorage(
-          volPathById.get(p.volume_id),
-          p.page_number
-        );
-        if (gzBlocks.length > 0) {
-          blocksByPageId.set(p.id, gzBlocks);
-        }
-      })
-    );
+    const volIds = Array.from(new Set(pagesNeedingStorage.map((p) => p.volume_id)));
+    const { data: volStorageRows } = await supabase
+      .from('volumes')
+      .select('id, storage_path')
+      .in('id', volIds);
+
+    const volPathById = new Map<string, string>();
+    for (const v of (volStorageRows as Array<{ id: string; storage_path?: string | null }> | null) || []) {
+      if (v.storage_path) volPathById.set(v.id, v.storage_path);
+    }
+
+    if (volPathById.size > 0) {
+      await Promise.all(
+        pagesNeedingStorage.map(async (p) => {
+          const sp = volPathById.get(p.volume_id);
+          if (!sp) return;
+          const gzBlocks = await loadPageBlocksFromStorage(sp, p.page_number);
+          if (gzBlocks.length > 0) {
+            blocksByPageId.set(p.id, gzBlocks);
+          }
+        })
+      );
+    }
   }
 
   const blocks = blocksByPageId.get(pageRow.id) || [];

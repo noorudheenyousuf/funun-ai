@@ -1,5 +1,6 @@
 import { unstable_cache } from 'next/cache';
 import { createClient } from '@supabase/supabase-js';
+import { createServiceRoleClient } from '@/lib/supabase/admin';
 import type { AuthorRecord, BookRecord, CategoryRecord } from '@/types/database';
 import type {
   LibraryAuthorWithBooks,
@@ -20,9 +21,13 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
     return { books: [], authors: [], categories: [] };
   }
 
-  const supabase = createClient(url, anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  // Server-only cached catalog strictly filtered to published books.
+  // Uses service-role client so authenticated-only RLS stays locked down for anon.
+  const supabase =
+    createServiceRoleClient() ??
+    createClient(url, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
 
   const [catsRes, booksRes, authorsRes, bookAuthorsRes] = await Promise.all([
     supabase
@@ -103,6 +108,6 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
 
 export const getCachedLibraryCatalog = unstable_cache(
   fetchLibraryCatalogFromSupabase,
-  ['library-catalog-v1'],
-  { revalidate: 300, tags: ['library-catalog'] }
+  ['library-catalog-v2'],
+  { revalidate: 120, tags: ['library-catalog'] }
 );
