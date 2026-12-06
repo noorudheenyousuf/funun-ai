@@ -1,20 +1,21 @@
 -- ============================================================================
 -- FUNUN AI (فنون AI) — Safe PostgreSQL Space Reclamation Script
 -- ============================================================================
--- Run this ONLY in Supabase SQL Editor AFTER confirming:
---   `python workers/importer/migrate_pg_to_compressed.py --verify` passed
---   (all volumes have valid `storage_path` .json.gz files).
+-- Run this in Supabase SQL Editor AFTER confirming:
+--   `python workers/importer/migrate_pg_to_compressed.py --verify` passed.
 --
--- SAFETY:
--- - Keeps `public.pages`, `public.books`, `public.volumes`, `public.book_sections`,
---   `public.bookmarks`, and `public.personal_notes` 100% intact.
--- - Uses DELETE (NOT TRUNCATE CASCADE) so `bookmarks.text_block_id` and
---   `personal_notes.text_block_id` safely become NULL via `ON DELETE SET NULL`.
--- - Runs VACUUM FULL to return ~200+ MB immediately to Supabase Free Tier.
+-- IMPORTANT (Avoids ERROR 25001: VACUUM cannot run inside a transaction block):
+-- Supabase SQL Editor wraps multi-statement runs in a transaction block.
+-- Therefore, run STEP 1 and STEP 2 SEPARATELY!
 -- ============================================================================
 
+-- ----------------------------------------------------------------------------
+-- STEP 1: Delete redundant rows (run this block first)
+-- ----------------------------------------------------------------------------
 DELETE FROM public.embeddings;
 DELETE FROM public.text_blocks;
 
-VACUUM FULL public.embeddings;
-VACUUM FULL public.text_blocks;
+-- ----------------------------------------------------------------------------
+-- STEP 2: Reclaim disk space (clear editor and run THIS ONE LINE ALONE)
+-- ----------------------------------------------------------------------------
+-- VACUUM FULL public.text_blocks;
