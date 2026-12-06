@@ -214,30 +214,141 @@ def extract_book_volumes_to_gzip(
     return volume_meta
 
 
+def map_shamela_category_and_madhhab(
+    shamela_cat_name: str, sb_cat_by_slug: dict[str, str], fallback_cat_id: str | None
+) -> tuple[str | None, str]:
+    c = (shamela_cat_name or "").strip()
+
+    # Determine Madhhab
+    madhhab = "General"
+    if "الشافعي" in c or "شافعي" in c:
+        madhhab = "Shafii"
+    elif "الحنفي" in c or "حنفي" in c:
+        madhhab = "Hanafi"
+    elif "المالكي" in c or "مالكي" in c:
+        madhhab = "Maliki"
+    elif "الحنبلي" in c or "حنبلي" in c:
+        madhhab = "Hanbali"
+
+    # Determine Funun AI Discipline Slug
+    slug = "other-sciences"
+    if any(k in c for k in ("التفسير", "القرآن", "القراءات", "التجويد")):
+        slug = "tafsir"
+    elif any(k in c for k in ("السنة", "الحديث", "العلل", "الأجزاء الحديثية", "المصطلح", "التخريج")):
+        slug = "hadith"
+    elif any(k in c for k in ("أصول الفقه", "القواعد الفقهية", "الأصول")):
+        slug = "usul-al-fiqh"
+    elif any(k in c for k in ("الفقه", "الفتاوى", "الفرائض", "السياسة الشرعية")):
+        slug = "fiqh"
+    elif any(k in c for k in ("العقيدة", "التوحيد", "الفرق", "الأديان")):
+        slug = "aqeedah"
+    elif any(k in c for k in ("النحو", "الصرف", "اللغة", "المعاجم", "الغريب")):
+        slug = "arabic-grammar"
+    elif any(k in c for k in ("الأدب", "البلاغة", "الشعر", "الدواوين")):
+        slug = "arabic-literature"
+    elif any(k in c for k in ("الرقائق", "التصوف", "الأذكار", "الآداب", "الأخلاق", "التزكية")):
+        slug = "tasawwuf"
+    elif any(k in c for k in ("التاريخ", "التراجم", "السيرة", "الطبقات", "البلدان", "الأنساب")):
+        slug = "islamic-history"
+
+    return sb_cat_by_slug.get(slug) or fallback_cat_id, madhhab
+
+
+def upsert_author_and_link(
+    sb_url: str,
+    sb_key: str,
+    book_uuid: str,
+    author_id: int | None,
+    author_name: str | None,
+    death_hijri: int | None,
+    madhhab: str,
+    author_cache: dict[int, str],
+):
+    if not author_id or not author_name or not str(author_name).strip():
+        return
+
+    name_clean = str(author_name).strip()
+    author_uuid = author_cache.get(author_id)
+
+    if not author_uuid:
+        by_name = sb_request(
+            sb_url,
+            sb_key,
+            f"authors?select=id&name_ar=eq.{urllib.parse.quote(name_clean)}&limit=1",
+        )
+        if by_name:
+            author_uuid = by_name[0]["id"]
+        else:
+            d_val = (
+                int(death_hijri)
+                if death_hijri and str(death_hijri).isdigit() and int(death_hijri) > 0
+                else None
+            )
+            created = sb_request(
+                sb_url,
+                sb_key,
+                "authors",
+                method="POST",
+                prefer="return=representation",
+                payload={
+                    "name_ar": name_clean,
+                    "name_en": name_clean,
+                    "death_year_hijri": d_val,
+                    "madhhab": madhhab,
+                },
+            )
+            author_uuid = created[0]["id"]
+        author_cache[author_id] = author_uuid
+
+    # Link book <-> author (idempotent)
+    existing_link = sb_request(
+        sb_url,
+        sb_key,
+        f"book_authors?select=book_id&book_id=eq.{book_uuid}&author_id=eq.{author_uuid}",
+    )
+    if not existing_link:
+        sb_request(
+            sb_url,
+            sb_key,
+            "book_authors",
+            method="POST",
+            payload={
+                "book_id": book_uuid,
+                "author_id": author_uuid,
+                "author_order": 1,
+                "contribution_role": "author",
+            },
+        )
+
+
 def upsert_book_metadata_only(
     sb_url: str,
     sb_key: str,
     book_id: int,
     title_ar: str,
     category_id: str | None,
+    madhhab: str,
     volumes_meta: list[dict],
-):
+) -> str:
     slug = f"shamela-{book_id}"
-    total_vols = len(volumes_meta)
-    total_pages = sum(v["total_pages"] for v in volumes_meta)
+    total_vols = max(1, len(volumes_meta))
 
     existing = sb_request(sb_url, sb_key, f"books?select=id&slug=eq.{slug}")
     if existing:
         book_uuid = existing[0]["id"]
+        patch_payload = {
+            "category_id": category_id,
+            "madhhab": madhhab,
+            "publication_status": "published",
+        }
+        if volumes_meta:
+            patch_payload["total_volumes"] = total_vols
         sb_request(
             sb_url,
             sb_key,
             f"books?id=eq.{book_uuid}",
             method="PATCH",
-            payload={
-                "total_volumes": total_vols,
-                "publication_status": "published",
-            },
+            payload=patch_payload,
         )
     else:
         created = sb_request(
@@ -251,6 +362,7 @@ def upsert_book_metadata_only(
                 "title_ar": title_ar,
                 "title_en": title_ar,
                 "category_id": category_id,
+                "madhhab": madhhab,
                 "language": "ar",
                 "original_source": "shamela",
                 "external_source_id": str(book_id),
@@ -260,6 +372,9 @@ def upsert_book_metadata_only(
             },
         )
         book_uuid = created[0]["id"]
+
+    if not volumes_meta:
+        return book_uuid
 
     # Upsert default edition
     editions = sb_request(sb_url, sb_key, f"book_editions?select=id&book_id=eq.{book_uuid}&limit=1")
@@ -302,6 +417,7 @@ def upsert_book_metadata_only(
                 "compressed_bytes": v["compressed_bytes"],
             },
         )
+    return book_uuid
 
 
 def upload_staging_to_hf(staging_dir: Path, repo_id: str, hf_token: str):
@@ -334,6 +450,11 @@ def main():
     parser.add_argument("--all", action="store_true", help="Process all Shamela books")
     parser.add_argument("--resume", action="store_true", help="Skip already-uploaded books")
     parser.add_argument("--stage-only", action="store_true", help="Compress & update DB without HF upload")
+    parser.add_argument(
+        "--sync-metadata-only",
+        action="store_true",
+        help="Sync real Categories, Madhhabs, and Authors for all already-uploaded books without re-uploading to HF",
+    )
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parents[2]
@@ -354,42 +475,73 @@ def main():
         print(f"ERROR: Shamela master.db not found at {master_db}")
         sys.exit(1)
 
-    # Fetch default fallback category_id from Supabase
-    cats = sb_request(sb_url, sb_key, "categories?select=id&limit=1")
-    default_cat_id = cats[0]["id"] if cats else None
+    # Fetch all 10 Funun AI disciplines from Supabase
+    cats = sb_request(sb_url, sb_key, "categories?select=id,slug")
+    sb_cat_by_slug = {c["slug"]: c["id"] for c in (cats or []) if c.get("slug")}
+    default_cat_id = sb_cat_by_slug.get("other-sciences") or (cats[0]["id"] if cats else None)
 
     conn = sqlite3.connect(str(master_db))
     cur = conn.cursor()
-    if args.book_ids:
-        placeholders = ",".join("?" for _ in args.book_ids)
-        rows = cur.execute(
-            f"SELECT book_id, book_name FROM book WHERE book_id IN ({placeholders})",
-            args.book_ids,
-        ).fetchall()
+
+    def load_book_meta_rows(id_list: list[int]) -> list[tuple]:
+        out = []
+        for chunk_start in range(0, len(id_list), 500):
+            chunk = id_list[chunk_start : chunk_start + 500]
+            placeholders = ",".join("?" for _ in chunk)
+            out.extend(
+                cur.execute(
+                    f"""
+                    SELECT b.book_id, b.book_name, c.category_name, b.main_author, a.author_name, a.death_number
+                    FROM book b
+                    LEFT JOIN category c ON c.category_id = b.book_category
+                    LEFT JOIN author a ON a.author_id = b.main_author
+                    WHERE b.book_id IN ({placeholders})
+                    ORDER BY b.book_id ASC
+                    """,
+                    chunk,
+                ).fetchall()
+            )
+        return out
+
+    if args.sync_metadata_only:
+        # Sync every shamela-* book currently in Supabase
+        sb_books = sb_request(sb_url, sb_key, "books?select=slug&slug=like.shamela-*&limit=25000")
+        sb_ids = []
+        for b in sb_books or []:
+            s = str(b.get("slug") or "")
+            if s.startswith("shamela-") and s[8:].isdigit():
+                sb_ids.append(int(s[8:]))
+        rows = load_book_meta_rows(sorted(set(sb_ids)))
+    elif args.book_ids:
+        rows = load_book_meta_rows(args.book_ids)
     else:
         # Automatically discover all books actually downloaded on disk in database/book/*/*.db
         local_dbs = sorted((shamela_root / "database" / "book").glob("*/*.db"))
-        local_ids = []
-        for p in local_dbs:
-            if p.stem.isdigit():
-                local_ids.append(int(p.stem))
+        local_ids = [int(p.stem) for p in local_dbs if p.stem.isdigit()]
         if not args.all:
             local_ids = local_ids[: int(args.limit)]
-
-        if not local_ids:
-            rows = []
-        else:
-            name_map = {}
-            for chunk_start in range(0, len(local_ids), 500):
-                chunk = local_ids[chunk_start : chunk_start + 500]
-                placeholders = ",".join("?" for _ in chunk)
-                for bid, bname in cur.execute(
-                    f"SELECT book_id, book_name FROM book WHERE book_id IN ({placeholders})",
-                    chunk,
-                ).fetchall():
-                    name_map[int(bid)] = bname
-            rows = [(bid, name_map.get(bid, f"shamela-{bid}")) for bid in local_ids]
+        rows = load_book_meta_rows(local_ids) if local_ids else []
     conn.close()
+
+    author_cache: dict[int, str] = {}
+
+    if args.sync_metadata_only:
+        print(f"Syncing real Categories, Madhhabs, and Authors for {len(rows)} books...")
+        synced = 0
+        for bid, title_ar, cat_name, auth_id, auth_name, death_hijri in rows:
+            cat_uuid, madhhab = map_shamela_category_and_madhhab(
+                str(cat_name or ""), sb_cat_by_slug, default_cat_id
+            )
+            book_uuid = upsert_book_metadata_only(
+                sb_url, sb_key, bid, str(title_ar or f"shamela-{bid}"), cat_uuid, madhhab, []
+            )
+            upsert_author_and_link(
+                sb_url, sb_key, book_uuid, auth_id, auth_name, death_hijri, madhhab, author_cache
+            )
+            synced += 1
+            print(f"  [{synced}/{len(rows)}] shamela-{bid} -> {cat_name} ({madhhab}) | {auth_name}")
+        print(f"\nMetadata sync complete for {synced} books!")
+        return
 
     checkpoint_path = repo_root / "workers" / "importer" / ".hf_uploaded_books.json"
     done_ids: set[int] = set()
@@ -405,7 +557,7 @@ def main():
     fetch_page_body = start_lucene_reader(shamela_root)
     processed = 0
 
-    for bid, title_ar in rows:
+    for bid, title_ar, cat_name, auth_id, auth_name, death_hijri in rows:
         if bid in done_ids:
             continue
         slug = f"shamela-{bid}"
@@ -413,11 +565,21 @@ def main():
         if not vols:
             continue
 
-        upsert_book_metadata_only(sb_url, sb_key, bid, str(title_ar or slug), default_cat_id, vols)
+        cat_uuid, madhhab = map_shamela_category_and_madhhab(
+            str(cat_name or ""), sb_cat_by_slug, default_cat_id
+        )
+        book_uuid = upsert_book_metadata_only(
+            sb_url, sb_key, bid, str(title_ar or slug), cat_uuid, madhhab, vols
+        )
+        upsert_author_and_link(
+            sb_url, sb_key, book_uuid, auth_id, auth_name, death_hijri, madhhab, author_cache
+        )
         done_ids.add(bid)
         processed += 1
         total_kb = sum(v["compressed_bytes"] for v in vols) / 1024.0
-        print(f"  [{processed}] {slug} ({len(vols)} vols, {total_kb:.1f} KB gzip) — ready!")
+        print(
+            f"  [{processed}] {slug} ({len(vols)} vols, {total_kb:.1f} KB) | {cat_name} | {auth_name}"
+        )
 
         if processed % 25 == 0:
             checkpoint_path.write_text(json.dumps(sorted(done_ids)), encoding="utf-8")

@@ -62,7 +62,58 @@ export async function GET(
   const slice = allRows.slice(0, limit);
 
   if (slice.length === 0) {
-    return NextResponse.json({ pages: [], hasMore: false });
+    // Zero-DB-bloat fallback: synthesize pages directly from volumes.storage_path (HuggingFace / R2 / Storage)
+    const { data: volRows } = await supabase
+      .from('volumes')
+      .select('id, volume_number, volume_label, start_page, end_page, storage_path')
+      .eq('edition_id', editionId)
+      .order('volume_number', { ascending: true });
+
+    const typedVols = (volRows || []) as Array<{
+      id: string;
+      volume_number: number;
+      volume_label?: string | null;
+      start_page: number;
+      end_page: number;
+      storage_path?: string | null;
+    }>;
+
+    const maxEndPage = typedVols.reduce((acc, v) => Math.max(acc, v.end_page || 0), 0);
+    if (maxEndPage === 0 || start > maxEndPage) {
+      return NextResponse.json({ pages: [], hasMore: false });
+    }
+
+    const synthPages: Array<{
+      id: string;
+      pageNumber: number;
+      printedPageNumber: number | null;
+      volumeNumber: number;
+      volumeLabel: string | null;
+      blocks: Array<{ id: string; block_position: number; original_text: string; block_type: string }>;
+    }> = [];
+
+    for (let pNum = start; pNum < start + limit && pNum <= maxEndPage; pNum++) {
+      const vol = typedVols.find(
+        (v) => v.storage_path && pNum >= v.start_page && pNum <= v.end_page
+      );
+      if (!vol?.storage_path) continue;
+      const gzBlocks = await loadPageBlocksFromStorage(vol.storage_path, pNum);
+      if (gzBlocks.length > 0) {
+        synthPages.push({
+          id: `gz-page-${vol.id}-${pNum}`,
+          pageNumber: pNum,
+          printedPageNumber: pNum,
+          volumeNumber: vol.volume_number,
+          volumeLabel: vol.volume_label ?? null,
+          blocks: gzBlocks,
+        });
+      }
+    }
+
+    return NextResponse.json({
+      pages: synthPages,
+      hasMore: start + limit <= maxEndPage,
+    });
   }
 
   const pageIds = slice.map((p) => p.id);

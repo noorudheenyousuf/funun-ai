@@ -56,7 +56,8 @@ export async function loadCompressedVolume(
       }
       const res = await fetch(`${cdnBase}/${storagePath.replace(/^\/+/, '')}`, {
         headers,
-        cache: 'force-cache',
+        redirect: 'follow',
+        cache: 'no-store',
       });
       if (res.ok) {
         compressedBuffer = Buffer.from(await res.arrayBuffer());
