@@ -16,7 +16,6 @@ import { BookHero } from '@/components/book/BookHero';
 import { BookStats } from '@/components/book/BookStats';
 import { BookActions } from '@/components/book/BookActions';
 import { BookTabs, type BookTabKey } from '@/components/book/BookTabs';
-import { RelatedBooks } from '@/components/book/RelatedBooks';
 
 interface BookDetailsViewProps {
   book: BookDetailData;
@@ -227,16 +226,6 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         currentVolumeNumber={currentVolumeNum}
-      />
-
-      {/* Related Books Horizontal Rows */}
-      <RelatedBooks
-        moreFromAuthor={book.moreFromAuthor}
-        moreInDiscipline={book.moreInDiscipline}
-        authorNameAr={book.author?.name_ar}
-        authorId={book.author?.id}
-        disciplineLabel={book.disciplineLabel}
-        disciplineSlug={book.disciplineSlug}
       />
     </div>
   );
