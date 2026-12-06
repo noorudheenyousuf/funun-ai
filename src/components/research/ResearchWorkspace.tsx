@@ -574,7 +574,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   return (
     <div className="min-h-[calc(100dvh-7.5rem)] lg:min-h-[calc(100dvh-4rem)] bg-[#FFFDF7] text-[#171717] flex flex-col">
       {/* Minimal Light Sub-Header: Only Left 3-line Menu Button (No "AI Search" title, No Back arrow) */}
-      <div className="sticky top-14 sm:top-16 z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8]">
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8]">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
           <button
             type="button"
@@ -588,17 +588,17 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         </div>
       </div>
 
-      {/* Left Slide-Over Drawer: ONLY Recent Chats (Larger Theme-Gold Heading) + Bottom Theme-Gold New Chat Button */}
+      {/* Left Slide-Over Drawer: Opens strictly BELOW the top golden FUNUN AI header bar */}
       {drawerOpen && (
         <div
-          className="fixed inset-0 z-50 flex"
+          className="fixed inset-x-0 bottom-0 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] z-50 flex"
           role="dialog"
           aria-modal="true"
           aria-label="Recent Chats"
         >
           <div
             onClick={() => setDrawerOpen(false)}
-            className="fixed inset-0 bg-black/40 backdrop-blur-[2px] transition-opacity"
+            className="fixed inset-x-0 bottom-0 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] bg-black/40 backdrop-blur-[2px] transition-opacity"
           />
 
           <aside className="relative z-10 w-[300px] sm:w-[340px] max-w-[86vw] h-full bg-[#FFFDF7] border-r border-[#E8DFC8] shadow-2xl flex flex-col overflow-hidden">
@@ -667,7 +667,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
             </div>
 
             {/* Theme-Colored New Chat Button Pinned at Drawer Bottom */}
-            <div className="p-3.5 border-t border-[#E8DFC8] bg-white shrink-0">
+            <div className="px-3.5 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-[#E8DFC8] bg-white shrink-0">
               <button
                 type="button"
                 data-haptic="medium"
