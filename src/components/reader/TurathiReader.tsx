@@ -523,12 +523,10 @@ export function TurathiReader({
 
   const rawMeta = book.title_ar;
   const hasShorts = Boolean(book.shorts && Object.keys(book.shorts).length > 0);
-  const mainBookLabel =
-    hasShorts && rawMeta.includes('وحواشي')
-      ? `${rawMeta.split('وحواشي')[0].trim()} — المتن والشرح`
-      : hasShorts
-      ? `${rawMeta} — المتن والشرح`
-      : rawMeta;
+  const shortMainTitle = rawMeta.includes('وحواشي')
+    ? rawMeta.split('وحواشي')[0].trim()
+    : rawMeta.split(' - ')[0].trim();
+  const mainBookLabel = `المتن: ${shortMainTitle}`;
 
   type LayeredBlockItem = {
     block: ReaderBlock;
@@ -565,22 +563,46 @@ export function TurathiReader({
     return items;
   };
 
-  // Available layers for current primary page
-  const primaryLayered = buildLayeredItems(blocks);
-  const availableLayers: Array<{ key: string; labelAr: string }> = [];
-  for (const item of primaryLayered) {
-    if (!availableLayers.some((l) => l.key === item.layer.key)) {
-      availableLayers.push({ key: item.layer.key, labelAr: item.layer.labelAr });
+  const pagesToRender =
+    pageMode === 'scrollable' ? loadedPages : [{ page, blocks }];
+
+  // Universal layer discovery across ALL rendered pages + book.shorts metadata
+  const availableLayers: Array<{ key: string; labelAr: string }> = [
+    { key: 'matn', labelAr: 'المتن' },
+  ];
+  const seenLayerKeys = new Set<string>(['matn']);
+
+  if (book.shorts) {
+    const sortedShortKeys = Object.keys(book.shorts).sort(
+      (a, b) => Number(a) - Number(b)
+    );
+    for (const idx of sortedShortKeys) {
+      const layerKey = `s${idx}`;
+      const rawShort = book.shorts[idx];
+      if (!seenLayerKeys.has(layerKey) && rawShort) {
+        seenLayerKeys.add(layerKey);
+        availableLayers.push({
+          key: layerKey,
+          labelAr: rawShort.replace(/^\[|\]$/g, '').trim(),
+        });
+      }
     }
   }
+
+  for (const entry of pagesToRender) {
+    for (const item of buildLayeredItems(entry.blocks)) {
+      if (!seenLayerKeys.has(item.layer.key)) {
+        seenLayerKeys.add(item.layer.key);
+        availableLayers.push({ key: item.layer.key, labelAr: item.layer.labelAr });
+      }
+    }
+  }
+
   const hasMultipleLayers = availableLayers.length > 1;
   const activeLayerFilter =
     layerFilter === 'all' || availableLayers.some((l) => l.key === layerFilter)
       ? layerFilter
       : 'all';
-
-  const pagesToRender =
-    pageMode === 'scrollable' ? loadedPages : [{ page, blocks }];
 
   const scaledFontPx = Math.round((baseFontSize * zoom) / 100);
 
@@ -731,38 +753,43 @@ export function TurathiReader({
               </div>
             )}
 
-            {/* 3-Book Layer Filter Pills (if multiple layers exist) */}
+            {/* Universal Commentary Filter Bar (shown on all multi-commentary books) */}
             {hasMultipleLayers && (
               <div
                 dir="rtl"
                 lang="ar"
-                className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-border bg-surface p-2 text-xs font-arabic"
+                className="flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-border bg-surface p-2 text-xs font-arabic shadow-2xs"
               >
                 <button
                   type="button"
+                  data-haptic="selection"
                   onClick={() => setLayerFilter('all')}
-                  className={`px-3 py-1.5 rounded-xl font-bold transition-colors ${
+                  className={`shrink-0 px-3.5 py-1.5 rounded-xl font-bold transition-colors ${
                     activeLayerFilter === 'all'
-                      ? 'bg-primary text-primary-foreground shadow-xs'
+                      ? 'bg-[#C49A3A] text-white shadow-xs'
                       : 'bg-background text-muted-foreground hover:text-foreground border border-border'
                   }`}
                 >
                   {`الكل (${availableLayers.length})`}
                 </button>
-                {availableLayers.map((layer) => (
-                  <button
-                    key={layer.key}
-                    type="button"
-                    onClick={() => setLayerFilter(layer.key)}
-                    className={`px-3 py-1.5 rounded-xl font-semibold transition-colors ${
-                      activeLayerFilter === layer.key
-                        ? 'bg-primary text-primary-foreground shadow-xs'
-                        : 'bg-background text-muted-foreground hover:text-foreground border border-border'
-                    }`}
-                  >
-                    {layer.labelAr}
-                  </button>
-                ))}
+                {availableLayers.map((layer) => {
+                  const isActive = activeLayerFilter === layer.key;
+                  return (
+                    <button
+                      key={layer.key}
+                      type="button"
+                      data-haptic="selection"
+                      onClick={() => setLayerFilter(layer.key)}
+                      className={`shrink-0 px-3.5 py-1.5 rounded-xl font-semibold transition-colors ${
+                        isActive
+                          ? 'bg-[#C49A3A] text-white shadow-xs'
+                          : 'bg-background text-muted-foreground hover:text-foreground border border-border'
+                      }`}
+                    >
+                      {layer.labelAr}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -773,7 +800,7 @@ export function TurathiReader({
               onMouseUp={handleTextSelectionCapture}
               onTouchEnd={handleTextSelectionCapture}
               style={{ fontSize: `${scaledFontPx}px`, lineHeight }}
-              className={`rounded-2xl px-4 py-5 sm:px-9 sm:py-8 transition-colors ${surfaceClass} ${fontClass}`}
+              className={`rounded-2xl px-3.5 py-5 sm:px-8 sm:py-8 transition-colors ${surfaceClass} ${fontClass}`}
             >
               {pagesToRender.map((entry, pageIdx) => {
                 const entryItems = buildLayeredItems(entry.blocks);
@@ -789,34 +816,54 @@ export function TurathiReader({
                 );
                 const entryPageNum =
                   entry.page.printed_page_number ?? entry.page.page_number;
+                const entryVolDisplay =
+                  entry.page.volume_label || String(entry.page.volume_number);
 
                 return (
                   <div
                     key={entry.page.id}
-                    className={`[content-visibility:auto] [contain-intrinsic-size:auto_700px] ${
-                      pageIdx > 0
-                        ? 'mt-8 pt-8 border-t-2 border-[#C49A3A]/50'
-                        : ''
-                    }`}
+                    className="[content-visibility:auto] [contain-intrinsic-size:auto_700px]"
                   >
+                    {pageIdx > 0 && (
+                      /* Modern Centered Pill Page Separator */
+                      <div
+                        dir="rtl"
+                        className="my-8 flex items-center gap-3 select-none"
+                        aria-label={`Page ${entryPageNum}`}
+                      >
+                        <span className="h-px flex-1 bg-[#C49A3A]/35" />
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border border-[#C49A3A]/40 bg-[#FBF6EA] dark:bg-[#2A2316] text-[11px] font-arabic font-bold text-primary-strong shadow-2xs shrink-0">
+                          <span>
+                            ج <bdi>{entryVolDisplay}</bdi>
+                          </span>
+                          <span className="opacity-50">•</span>
+                          <span>
+                            صفحة <bdi>{entryPageNum}</bdi>
+                          </span>
+                        </span>
+                        <span className="h-px flex-1 bg-[#C49A3A]/35" />
+                      </div>
+                    )}
+
                     {entry.blocks.length === 0 ? (
                       <p className="text-center text-sm font-sans text-muted-foreground py-12">
                         {dict.reader.emptyPage}
                       </p>
                     ) : (
                       <div className="space-y-5">
-                        {/* LAYER 1: Main Book (Uniform Font Size) */}
+                        {/* LAYER 1: Main Text (المتن) — Clean Crisp Card with Subtle Top-Right Pill */}
                         {matnItems.length > 0 && (
-                          <section className="space-y-3">
-                            {hasMultipleLayers && (
-                              <div className="flex items-center justify-between gap-2 pb-1">
-                                <span className="inline-flex items-center rounded-lg bg-[#C49A3A]/15 px-2.5 py-1 text-xs font-arabic font-bold text-primary-strong">
-                                  {mainBookLabel}
-                                </span>
-                              </div>
-                            )}
+                          <section className="rounded-2xl bg-white/75 dark:bg-[#232323]/75 border border-[#E8D5A5]/60 dark:border-border/70 p-4 sm:p-6 space-y-3 shadow-2xs">
+                            <div className="flex items-center justify-between gap-2 pb-1 border-b border-border/50">
+                              <span className="inline-flex items-center rounded-full bg-[#C49A3A]/15 px-3 py-0.5 text-[11px] font-arabic font-bold text-primary-strong">
+                                {mainBookLabel}
+                              </span>
+                            </div>
 
-                            <div className="space-y-3">
+                            <div
+                              style={{ fontSize: `${Math.round(scaledFontPx * 1.04)}px`, lineHeight }}
+                              className="space-y-3"
+                            >
                               {matnItems.map(({ block, layer, itemKey }) => {
                                 const hl = highlights[itemKey];
                                 return (
@@ -825,7 +872,7 @@ export function TurathiReader({
                                     onClick={() => {
                                       if (readerMode === 'annotate') toggleBlockHighlight(itemKey);
                                     }}
-                                    className={`group relative rounded-xl px-2 py-1.5 transition-colors ${
+                                    className={`group relative rounded-xl px-1.5 py-1 transition-colors ${
                                       hl ? HIGHLIGHT_STYLES[hl] : ''
                                     } ${
                                       readerMode === 'annotate'
@@ -839,16 +886,20 @@ export function TurathiReader({
                                           ? seg.text
                                           : stripHarakatForDisplay(seg.text);
                                         return seg.type === 'title' ? (
-                                          <h3
+                                          <div
                                             key={sIdx}
-                                            className="font-bold text-primary-strong text-center py-1.5 px-3 rounded-lg bg-[#C49A3A]/10 border border-[#C49A3A]/25"
+                                            className="flex items-center gap-3 my-3"
                                           >
-                                            {displayText}
-                                          </h3>
+                                            <span className="h-px flex-1 bg-[#C49A3A]/35" />
+                                            <h3 className="font-bold text-primary-strong text-center px-2 leading-snug max-w-[85%]">
+                                              {displayText}
+                                            </h3>
+                                            <span className="h-px flex-1 bg-[#C49A3A]/35" />
+                                          </div>
                                         ) : (
                                           <p
                                             key={sIdx}
-                                            className="text-justify whitespace-pre-line"
+                                            className="text-justify whitespace-pre-line text-foreground"
                                           >
                                             {displayText}
                                           </p>
@@ -899,119 +950,131 @@ export function TurathiReader({
                           </section>
                         )}
 
-                        {/* LAYERS 2 & 3: Commentary / Hashiyahs — Option B (Clean spacing & unnumbered pills) */}
+                        {/* LAYERS 2 & 3+: Unified Commentaries (الحواشي) — 3px Right Border Accent + Tinted Card */}
                         {hashiyahItems.length > 0 && (
-                          <section className={matnItems.length > 0 ? 'mt-6' : ''}>
-                            <div className="space-y-4">
-                              {hashiyahItems.map(({ block, layer, itemKey }, hIdx) => {
-                                const hl = highlights[itemKey];
-                                const isFirstHashiyah = layer.key === 's0';
-                                const prevLayerKey =
-                                  hIdx > 0 ? hashiyahItems[hIdx - 1].layer.key : null;
-                                const isNewLayerGroup =
-                                  prevLayerKey !== null && prevLayerKey !== layer.key;
+                          <section className="space-y-3.5">
+                            {hashiyahItems.map(({ block, layer, itemKey }) => {
+                              const hl = highlights[itemKey];
+                              const isPrimaryCommentary = layer.key === 's0';
+                              const isSecondaryCommentary = layer.key === 's1';
 
-                                return (
-                                  <div
-                                    key={itemKey}
-                                    onClick={() => {
-                                      if (readerMode === 'annotate') toggleBlockHighlight(itemKey);
-                                    }}
-                                    className={`group relative rounded-xl px-2 py-1.5 transition-colors ${
-                                      isNewLayerGroup ? 'mt-6' : ''
-                                    } ${hl ? HIGHLIGHT_STYLES[hl] : ''} ${
-                                      readerMode === 'annotate'
-                                        ? 'cursor-pointer hover:ring-1 hover:ring-primary/60'
-                                        : ''
-                                    }`}
-                                  >
-                                    <div className="flex items-center justify-between gap-2 mb-2">
-                                      <span
-                                        className={`inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-arabic font-bold ${
-                                          isFirstHashiyah
-                                            ? 'bg-[#C49A3A]/15 text-primary-strong'
-                                            : 'bg-stone-500/15 text-foreground'
-                                        }`}
-                                      >
-                                        {layer.labelAr}
-                                      </span>
+                              const cardAccentClass = isPrimaryCommentary
+                                ? 'border-r-[3px] border-r-[#D97706] bg-[#D97706]/[0.06] dark:bg-[#D97706]/[0.12] border border-[#D97706]/20'
+                                : isSecondaryCommentary
+                                ? 'border-r-[3px] border-r-[#0D9488] bg-[#0D9488]/[0.06] dark:bg-[#0D9488]/[0.12] border border-[#0D9488]/20'
+                                : 'border-r-[3px] border-r-[#4F46E5] bg-[#4F46E5]/[0.05] dark:bg-[#4F46E5]/[0.12] border border-[#4F46E5]/20';
 
-                                      <div className="flex items-center gap-1">
-                                        {readerMode === 'annotate' && (
-                                          <button
-                                            type="button"
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              setAnnotatingBlockId(block.id);
-                                              setNoteTitle(
-                                                `${layer.labelAr} — ص ${entryPageNum}`
-                                              );
-                                              setActiveModal('note');
-                                            }}
-                                            title={dict.reader.addNote}
-                                            className="p-1 rounded-md bg-surface/80 border border-border text-muted-foreground hover:text-primary-strong"
-                                          >
-                                            <StickyNote className="w-3.5 h-3.5" />
-                                          </button>
-                                        )}
+                              const pillAccentClass = isPrimaryCommentary
+                                ? 'bg-[#D97706]/15 text-[#B45309] dark:text-[#FBBF24]'
+                                : isSecondaryCommentary
+                                ? 'bg-[#0D9488]/15 text-[#0F766E] dark:text-[#2DD4BF]'
+                                : 'bg-[#4F46E5]/15 text-[#4338CA] dark:text-[#A5B4FC]';
+
+                              return (
+                                <div
+                                  key={itemKey}
+                                  onClick={() => {
+                                    if (readerMode === 'annotate') toggleBlockHighlight(itemKey);
+                                  }}
+                                  className={`group relative rounded-xl p-3.5 sm:p-4 transition-colors ${cardAccentClass} ${
+                                    hl ? HIGHLIGHT_STYLES[hl] : ''
+                                  } ${
+                                    readerMode === 'annotate'
+                                      ? 'cursor-pointer hover:ring-1 hover:ring-primary/60'
+                                      : ''
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                                    <span
+                                      className={`inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-arabic font-bold ${pillAccentClass}`}
+                                    >
+                                      {layer.labelAr}
+                                    </span>
+
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      {readerMode === 'annotate' && (
                                         <button
                                           type="button"
                                           onClick={(e) => {
                                             e.stopPropagation();
-                                            void copyQuoteWithCitation(
-                                              itemKey,
-                                              layer.plainText,
-                                              layer.labelAr
-                                            );
+                                            setAnnotatingBlockId(block.id);
+                                            setNoteTitle(`${layer.labelAr} — ص ${entryPageNum}`);
+                                            setActiveModal('note');
                                           }}
-                                          title={dict.reader.copyCitation}
-                                          className="p-1 rounded-md bg-surface/80 border border-border text-muted-foreground hover:text-primary-strong"
+                                          title={dict.reader.addNote}
+                                          className="p-1.5 rounded-lg bg-surface/90 border border-border text-muted-foreground hover:text-primary-strong transition-colors"
                                         >
-                                          {copiedId === itemKey ? (
-                                            <Check className="w-3.5 h-3.5 text-primary" />
-                                          ) : (
-                                            <Copy className="w-3.5 h-3.5" />
-                                          )}
+                                          <StickyNote className="w-3.5 h-3.5" />
                                         </button>
-                                      </div>
-                                    </div>
-
-                                    {/* Exact Same Font Size & Line Height as Matn */}
-                                    <div className="space-y-2.5">
-                                      {layer.segments.map((seg, sIdx) => {
-                                        const displayText = showHarakat
-                                          ? seg.text
-                                          : stripHarakatForDisplay(seg.text);
-                                        return seg.type === 'title' ? (
-                                          <h4
-                                            key={sIdx}
-                                            className="font-bold text-primary-strong py-1"
-                                          >
-                                            {displayText}
-                                          </h4>
+                                      )}
+                                      <button
+                                        type="button"
+                                        data-haptic="success"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void copyQuoteWithCitation(
+                                            itemKey,
+                                            layer.plainText,
+                                            layer.labelAr
+                                          );
+                                        }}
+                                        title={dict.reader.copyCitation}
+                                        className="p-1.5 rounded-lg bg-surface/90 border border-border text-muted-foreground hover:text-primary-strong transition-colors"
+                                      >
+                                        {copiedId === itemKey ? (
+                                          <Check className="w-3.5 h-3.5 text-primary" />
                                         ) : (
-                                          <p
-                                            key={sIdx}
-                                            className="text-justify whitespace-pre-line"
-                                          >
-                                            {displayText}
-                                          </p>
-                                        );
-                                      })}
+                                          <Copy className="w-3.5 h-3.5" />
+                                        )}
+                                      </button>
                                     </div>
                                   </div>
-                                );
-                              })}
-                            </div>
+
+                                  <div className="space-y-2.5">
+                                    {layer.segments.map((seg, sIdx) => {
+                                      const displayText = showHarakat
+                                        ? seg.text
+                                        : stripHarakatForDisplay(seg.text);
+                                      return seg.type === 'title' ? (
+                                        <div
+                                          key={sIdx}
+                                          className="flex items-center gap-3 my-2.5"
+                                        >
+                                          <span className="h-px flex-1 bg-border/80" />
+                                          <h4 className="font-bold text-foreground text-center px-2 leading-snug max-w-[85%]">
+                                            {displayText}
+                                          </h4>
+                                          <span className="h-px flex-1 bg-border/80" />
+                                        </div>
+                                      ) : (
+                                        <p
+                                          key={sIdx}
+                                          className="text-justify whitespace-pre-line text-foreground/95"
+                                        >
+                                          {displayText}
+                                        </p>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              );
+                            })}
                           </section>
                         )}
                       </div>
                     )}
 
-                    {/* Page Number Centered at the Bottom of Every Page in Scrollable Mode */}
-                    {pageMode === 'scrollable' && (
-                      <div className="mt-5 pt-2 text-center font-mono text-xs text-muted-foreground select-none">
-                        — {entryPageNum} —
+                    {/* Modern Centered Pill Page Footer for Single/Last Page */}
+                    {pageMode === 'scrollable' && pageIdx === pagesToRender.length - 1 && (
+                      <div
+                        dir="rtl"
+                        className="mt-7 flex items-center gap-3 select-none"
+                      >
+                        <span className="h-px flex-1 bg-[#C49A3A]/30" />
+                        <span className="px-3 py-0.5 rounded-full border border-[#C49A3A]/35 bg-[#FBF6EA] dark:bg-[#2A2316] text-[11px] font-arabic font-semibold text-primary-strong">
+                          نهاية صفحة <bdi>{entryPageNum}</bdi>
+                        </span>
+                        <span className="h-px flex-1 bg-[#C49A3A]/30" />
                       </div>
                     )}
                   </div>
