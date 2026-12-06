@@ -73,7 +73,7 @@ export default async function BookReaderPage({
       .limit(3),
     supabase
       .from('volumes')
-      .select('id, volume_number, volume_label, title_ar, start_page, end_page')
+      .select('id, volume_number, volume_label, title_ar, start_page, end_page, storage_path')
       .eq('edition_id', edition.id)
       .order('volume_number', { ascending: true }),
     supabase
@@ -84,41 +84,99 @@ export default async function BookReaderPage({
       .limit(2500),
   ]);
 
-  const pageRow = initialPages?.find((p) => p.page_number === pageNumber);
-  if (!pageRow) {
-    notFound();
-  }
-
-  const initialPageIds = (initialPages || []).map((p) => p.id);
-
-  const [{ data: allInitialBlocks }, { data: prevPage }, { data: nextPage }] = await Promise.all([
-    supabase
-      .from('text_blocks')
-      .select('id, page_id, block_position, original_text, block_type')
-      .in('page_id', initialPageIds)
-      .order('block_position', { ascending: true }),
-    supabase
-      .from('pages')
-      .select('page_number')
-      .eq('edition_id', edition.id)
-      .lt('page_number', pageNumber)
-      .order('page_number', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    supabase
-      .from('pages')
-      .select('page_number')
-      .eq('edition_id', edition.id)
-      .gt('page_number', pageNumber)
-      .order('page_number', { ascending: true })
-      .limit(1)
-      .maybeSingle(),
-  ]);
-
+  let pageRow = initialPages?.find((p) => p.page_number === pageNumber) || null;
+  let syntheticPrevPage: number | null = null;
+  let syntheticNextPage: number | null = null;
   const blocksByPageId = new Map<
     string,
     Array<{ id: string; block_position: number; original_text: string; block_type: string }>
   >();
+  let effectiveInitialPages = initialPages || [];
+
+  // Zero-DB-bloat support: if the book's pages live purely in compressed storage (HuggingFace / R2 / Supabase Storage),
+  // synthesize page rows directly from volumes.storage_path without needing rows in public.pages or public.text_blocks!
+  if (!pageRow && volumes && volumes.length > 0) {
+    const typedVols = volumes as Array<{
+      id: string;
+      volume_number: number;
+      volume_label?: string | null;
+      title_ar?: string | null;
+      start_page: number;
+      end_page: number;
+      storage_path?: string | null;
+    }>;
+    const matchingVol =
+      typedVols.find(
+        (v) => v.storage_path && pageNumber >= v.start_page && pageNumber <= v.end_page
+      ) || typedVols.find((v) => Boolean(v.storage_path));
+
+    if (matchingVol?.storage_path) {
+      const maxEndPage = Math.max(...typedVols.map((v) => v.end_page || 1), pageNumber);
+      const minStartPage = Math.min(...typedVols.map((v) => v.start_page || 1), pageNumber);
+      const synthList: typeof effectiveInitialPages = [];
+
+      for (let pNum = pageNumber; pNum <= Math.min(pageNumber + 4, matchingVol.end_page); pNum++) {
+        const gzBlocks = await loadPageBlocksFromStorage(matchingVol.storage_path, pNum);
+        if (gzBlocks.length > 0) {
+          const synthId = `gz-page-${matchingVol.id}-${pNum}`;
+          synthList.push({
+            id: synthId,
+            page_number: pNum,
+            printed_page_number: pNum,
+            volume_number: matchingVol.volume_number,
+            volume_label: matchingVol.volume_label ?? null,
+            volume_id: matchingVol.id,
+          });
+          blocksByPageId.set(synthId, gzBlocks);
+        }
+      }
+
+      if (synthList.length > 0) {
+        effectiveInitialPages = synthList;
+        pageRow = synthList[0];
+        syntheticPrevPage = pageNumber > minStartPage ? pageNumber - 1 : null;
+        syntheticNextPage = pageNumber < maxEndPage ? pageNumber + 1 : null;
+      }
+    }
+  }
+
+  if (!pageRow) {
+    notFound();
+  }
+
+  const isSyntheticStorageBook = pageRow.id.startsWith('gz-page-');
+  const initialPageIds = isSyntheticStorageBook ? [] : effectiveInitialPages.map((p) => p.id);
+
+  const [{ data: allInitialBlocks }, { data: prevPage }, { data: nextPage }] = isSyntheticStorageBook
+    ? [
+        { data: [] },
+        { data: syntheticPrevPage ? { page_number: syntheticPrevPage } : null },
+        { data: syntheticNextPage ? { page_number: syntheticNextPage } : null },
+      ]
+    : await Promise.all([
+        supabase
+          .from('text_blocks')
+          .select('id, page_id, block_position, original_text, block_type')
+          .in('page_id', initialPageIds)
+          .order('block_position', { ascending: true }),
+        supabase
+          .from('pages')
+          .select('page_number')
+          .eq('edition_id', edition.id)
+          .lt('page_number', pageNumber)
+          .order('page_number', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        supabase
+          .from('pages')
+          .select('page_number')
+          .eq('edition_id', edition.id)
+          .gt('page_number', pageNumber)
+          .order('page_number', { ascending: true })
+          .limit(1)
+          .maybeSingle(),
+      ]);
+
   for (const b of allInitialBlocks || []) {
     const list = blocksByPageId.get(b.page_id) || [];
     list.push({
@@ -130,19 +188,13 @@ export default async function BookReaderPage({
     blocksByPageId.set(b.page_id, list);
   }
 
-  // Fallback to gzip-compressed volume storage only if a page's text_blocks are empty
-  const pagesNeedingStorage = (initialPages || []).filter(
-    (p) => (blocksByPageId.get(p.id) || []).length === 0
-  );
+  // Fallback to gzip-compressed volume storage only if a DB page's text_blocks are empty
+  const pagesNeedingStorage = isSyntheticStorageBook
+    ? []
+    : effectiveInitialPages.filter((p) => (blocksByPageId.get(p.id) || []).length === 0);
   if (pagesNeedingStorage.length > 0) {
-    const volIds = Array.from(new Set(pagesNeedingStorage.map((p) => p.volume_id)));
-    const { data: volStorageRows } = await supabase
-      .from('volumes')
-      .select('id, storage_path')
-      .in('id', volIds);
-
     const volPathById = new Map<string, string>();
-    for (const v of (volStorageRows as Array<{ id: string; storage_path?: string | null }> | null) || []) {
+    for (const v of (volumes as Array<{ id: string; storage_path?: string | null }> | null) || []) {
       if (v.storage_path) volPathById.set(v.id, v.storage_path);
     }
 
@@ -161,7 +213,7 @@ export default async function BookReaderPage({
   }
 
   const blocks = blocksByPageId.get(pageRow.id) || [];
-  const initialExtraPages = (initialPages || [])
+  const initialExtraPages = effectiveInitialPages
     .filter((p) => p.id !== pageRow.id)
     .map((p) => ({
       page: p,

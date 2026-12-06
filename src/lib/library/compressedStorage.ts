@@ -46,10 +46,16 @@ export async function loadCompressedVolume(
   try {
     let compressedBuffer: Buffer | null = null;
 
-    // Optional future Cloudflare R2 / CDN endpoint (1-env-var switch)
+    // Optional HuggingFace Dataset CDN / Cloudflare R2 endpoint (1-env-var switch)
     const cdnBase = process.env.BOOK_STORAGE_CDN_URL?.replace(/\/+$/, '');
     if (cdnBase) {
+      const headers: Record<string, string> = {};
+      const hfToken = (process.env.HF_TOKEN || '').trim();
+      if (hfToken && cdnBase.includes('huggingface.co')) {
+        headers.Authorization = `Bearer ${hfToken}`;
+      }
       const res = await fetch(`${cdnBase}/${storagePath.replace(/^\/+/, '')}`, {
+        headers,
         cache: 'force-cache',
       });
       if (res.ok) {
