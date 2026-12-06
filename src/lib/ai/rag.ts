@@ -6,13 +6,13 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { normalizeArabicForSearch } from '@/lib/arabic/normalize';
-import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
+import { cleanShamelaPlainText, parseShamelaPage } from '@/lib/arabic/shamelaMarkup';
 import { embedSearchQuery } from '@/lib/search/embed';
 import {
   DEFAULT_QDRANT_LIMIT,
   DEFAULT_QDRANT_SCORE_THRESHOLD,
-  MAX_QDRANT_BOOKS,
   isQdrantConfigured,
+  retrieveAllocatedQdrantRagChunks,
   searchQdrantVectors,
 } from '@/lib/search/qdrant';
 import {
@@ -30,6 +30,8 @@ export interface RagCitation extends ScholarlyCitation {
   volume_label: string | null;
   section_title_ar: string | null;
   readerUrl: string;
+  raw_original_text?: string;
+  book_shorts?: Record<string, string> | null;
 }
 
 export interface RunScholarlyRagOptions {
@@ -62,16 +64,143 @@ export function hasArabicText(input: string): boolean {
  * Cleans and trims a passage strictly for LLM prompt context (display/inference only).
  * Never mutates original_text in the database.
  */
-export function preparePassageForPrompt(rawOriginalText: string, maxChars: number): string {
-  const cleaned = cleanShamelaPlainText(rawOriginalText);
-  if (cleaned.length <= maxChars) return cleaned;
-  return `${cleaned.slice(0, maxChars).trimEnd()}…`;
+function extractQueryCenteredLayerText(
+  layerText: string,
+  budget: number,
+  queryTokens: string[]
+): string {
+  const clean = layerText.replace(/\s+/g, ' ').trim();
+  if (clean.length <= budget) return clean;
+
+  // Find the position where the highest number of query tokens cluster together
+  let matchPos = -1;
+  if (queryTokens.length > 0) {
+    const normLayer = normalizeArabicForSearch(clean);
+    const normBudget = Math.max(100, Math.floor((budget / Math.max(1, clean.length)) * normLayer.length));
+    const halfNorm = Math.floor(normBudget / 2);
+
+    let bestScore = -1;
+    let bestNormIdx = -1;
+
+    for (const tok of queryTokens) {
+      let searchFrom = 0;
+      let occurrences = 0;
+      while (occurrences < 4) {
+        const idx = normLayer.indexOf(tok, searchFrom);
+        if (idx === -1) break;
+        occurrences++;
+        const winStart = Math.max(0, idx - halfNorm);
+        const winEnd = Math.min(normLayer.length, idx + halfNorm);
+        const windowSlice = normLayer.slice(winStart, winEnd);
+        let clusterScore = tok.length;
+        for (const other of queryTokens) {
+          if (windowSlice.includes(other)) {
+            clusterScore += 100 + other.length;
+          }
+        }
+        if (clusterScore > bestScore) {
+          bestScore = clusterScore;
+          bestNormIdx = idx;
+        }
+        searchFrom = idx + tok.length;
+      }
+    }
+
+    if (bestNormIdx !== -1) {
+      matchPos = Math.floor((bestNormIdx / Math.max(1, normLayer.length)) * clean.length);
+    }
+  }
+
+  if (matchPos === -1) {
+    return `${clean.slice(0, budget).trimEnd()}…`;
+  }
+
+  const half = Math.floor(budget / 2);
+  let start = Math.max(0, matchPos - half);
+  let end = Math.min(clean.length, start + budget);
+  if (end === clean.length) {
+    start = Math.max(0, end - budget);
+  }
+  const prefix = start > 0 ? '…' : '';
+  const suffix = end < clean.length ? '…' : '';
+  return `${prefix}${clean.slice(start, end).trim()}${suffix}`;
+}
+
+/**
+ * Cleans and trims a passage strictly for LLM prompt context (display/inference only).
+ * When a page contains Hashiyahs (<hr><s0>, <hr><s1>, ...), parses all layers using
+ * `parseShamelaPage`, labels each Hashiyah with its real name from `source_metadata.shorts`,
+ * redistributes unused budget from shorter Hashiyahs to longer ones, and extracts
+ * multi-token cluster-centered windows so deep Hashiyah rulings are never truncated.
+ */
+export function preparePassageForPrompt(
+  rawOriginalText: string,
+  maxChars: number,
+  queryTokens: string[] = [],
+  bookTitleAr = '',
+  shorts?: Record<string, string> | null
+): string {
+  const layers = parseShamelaPage(rawOriginalText, bookTitleAr || 'المتن / الشرح', shorts);
+  if (layers.length <= 1) {
+    const cleaned = cleanShamelaPlainText(rawOriginalText);
+    if (cleaned.length <= maxChars) return cleaned;
+    return `${cleaned.slice(0, maxChars).trimEnd()}…`;
+  }
+
+  const matnLayers = layers.filter((l) => !l.isHashiyah);
+  const hashiyahLayers = layers.filter((l) => l.isHashiyah);
+
+  const effectiveBudget = hashiyahLayers.length > 0 ? Math.max(maxChars, 3800) : maxChars;
+  const matnBudget = hashiyahLayers.length > 0 ? Math.floor(effectiveBudget * 0.35) : effectiveBudget;
+  const hashiyahTotalBudget = Math.max(0, effectiveBudget - matnBudget);
+
+  // Allocate Hashiyah budgets and redistribute unused chars from shorter Hashiyahs
+  const hashiyahBudgets = new Array<number>(hashiyahLayers.length).fill(0);
+  if (hashiyahLayers.length > 0) {
+    const basePerHashiyah = Math.max(350, Math.floor(hashiyahTotalBudget / hashiyahLayers.length));
+    let unusedPool = 0;
+    const overflowIndices: number[] = [];
+
+    hashiyahLayers.forEach((h, i) => {
+      const len = h.plainText.replace(/\s+/g, ' ').trim().length;
+      if (len <= basePerHashiyah) {
+        hashiyahBudgets[i] = len;
+        unusedPool += basePerHashiyah - len;
+      } else {
+        hashiyahBudgets[i] = basePerHashiyah;
+        overflowIndices.push(i);
+      }
+    });
+
+    if (unusedPool > 0 && overflowIndices.length > 0) {
+      const extraEach = Math.floor(unusedPool / overflowIndices.length);
+      for (const idx of overflowIndices) {
+        hashiyahBudgets[idx] += extraEach;
+      }
+    }
+  }
+
+  const formattedParts: string[] = [];
+  for (const m of matnLayers) {
+    const text = extractQueryCenteredLayerText(m.plainText, matnBudget, queryTokens);
+    if (text) formattedParts.push(`[المتن / الشرح]: ${text}`);
+  }
+  hashiyahLayers.forEach((h, i) => {
+    const text = extractQueryCenteredLayerText(h.plainText, hashiyahBudgets[i], queryTokens);
+    if (text) formattedParts.push(`[${h.labelAr}]: ${text}`);
+  });
+
+  return formattedParts.join('\n');
 }
 
 /**
  * Formats retrieved citations into a structured scholarly reference block for the LLM.
  */
-export function buildEvidenceContext(citations: RagCitation[], maxCharsPerPassage: number): string {
+export function buildEvidenceContext(
+  citations: RagCitation[],
+  maxCharsPerPassage: number,
+  queryTokens: string[] = []
+): string {
   if (citations.length === 0) return '';
 
   return citations
@@ -84,7 +213,14 @@ export function buildEvidenceContext(citations: RagCitation[], maxCharsPerPassag
       const page = c.printed_page_number
         ? `${c.printed_page_number}`
         : `${c.page_number}`;
-      const snippet = preparePassageForPrompt(c.original_arabic_passage, maxCharsPerPassage);
+      const rawSource = c.raw_original_text || c.original_arabic_passage;
+      const snippet = preparePassageForPrompt(
+        rawSource,
+        maxCharsPerPassage,
+        queryTokens,
+        c.book_title_ar,
+        c.book_shorts
+      );
 
       return `[ഉദ്ധരണി ${refNum} | കിതാബ്: ${bookName}, വാല്യം: ${volume}, പേജ്: ${page}] \n ${snippet}`;
     })
@@ -324,6 +460,16 @@ interface RawHybridRow {
   printed_page_number: number | null;
   section_title_ar: string | null;
   original_text: string;
+  book_shorts?: Record<string, string> | null;
+}
+
+function extractBookShorts(bookObj: Record<string, unknown> | null | undefined): Record<string, string> | null {
+  const sm = bookObj?.source_metadata as Record<string, unknown> | undefined;
+  const shorts = sm?.shorts;
+  if (shorts && typeof shorts === 'object' && !Array.isArray(shorts)) {
+    return shorts as Record<string, string>;
+  }
+  return null;
 }
 
 function mapRowToCitation(row: RawHybridRow): RagCitation {
@@ -341,6 +487,8 @@ function mapRowToCitation(row: RawHybridRow): RagCitation {
     text_block_id: row.text_block_id,
     original_arabic_passage: cleanShamelaPlainText(row.original_text).slice(0, 2200),
     readerUrl: `/read/${row.book_slug}/${row.page_number}#tb-${row.text_block_id}`,
+    raw_original_text: row.original_text,
+    book_shorts: row.book_shorts ?? null,
   };
 }
 
@@ -523,6 +671,27 @@ function selectBalancedBookPassages(
     }
   }
 
+  // Unused Quota Redistribution: if selected < limit, fill remaining slots by highest score
+  if (selected.length < limit) {
+    for (const item of scored) {
+      if (selected.length >= limit) break;
+      if (usedIds.has(item.row.text_block_id)) continue;
+      usedIds.add(item.row.text_block_id);
+      selected.push(item.row);
+    }
+  }
+
+  // Group final chunks by book and page for structured AI synthesis
+  const bookOrder = new Map<string, number>();
+  bookGroups.forEach(([bookId], idx) => bookOrder.set(bookId, idx));
+  selected.sort((a, b) => {
+    const orderDiff = (bookOrder.get(a.book_id) ?? 999) - (bookOrder.get(b.book_id) ?? 999);
+    if (orderDiff !== 0) return orderDiff;
+    if (a.volume_number !== b.volume_number) return a.volume_number - b.volume_number;
+    if (a.page_number !== b.page_number) return a.page_number - b.page_number;
+    return a.text_block_id.localeCompare(b.text_block_id);
+  });
+
   return selected;
 }
 
@@ -573,6 +742,9 @@ async function queryLibraryPassages(
         if (semScore > existing.semanticScore) {
           existing.semanticScore = semScore;
         }
+        if (r.book_shorts && !existing.row.book_shorts) {
+          existing.row.book_shorts = r.book_shorts;
+        }
       }
     }
   };
@@ -595,7 +767,7 @@ async function queryLibraryPassages(
     let query = supabase
       .from('text_blocks')
       .select(
-        'id, book_id, volume_number, page_number, original_text, books!inner(id, slug, title_ar, category_id, publication_status)'
+        'id, book_id, volume_number, page_number, original_text, books!inner(id, slug, title_ar, category_id, publication_status, source_metadata)'
       )
       .eq('books.publication_status', 'published')
       .textSearch('search_vector', queryStr, { type: ftsType, config: 'simple' })
@@ -612,7 +784,7 @@ async function queryLibraryPassages(
     if (error || !Array.isArray(data)) return [];
 
     return data.map((row) => {
-      const bookObj = Array.isArray(row.books) ? row.books[0] : row.books;
+      const bookObj = (Array.isArray(row.books) ? row.books[0] : row.books) as Record<string, unknown> | undefined;
       return {
         text_block_id: row.id as string,
         book_id: row.book_id as string,
@@ -626,6 +798,7 @@ async function queryLibraryPassages(
         printed_page_number: null,
         section_title_ar: null,
         original_text: (row.original_text as string) || '',
+        book_shorts: extractBookShorts(bookObj),
       };
     });
   };
@@ -637,7 +810,7 @@ async function queryLibraryPassages(
       let secQuery = supabase
         .from('book_sections')
         .select(
-          'book_id, title_ar, start_page_number, books!inner(id, slug, title_ar, category_id, publication_status)'
+          'book_id, title_ar, start_page_number, books!inner(id, slug, title_ar, category_id, publication_status, source_metadata)'
         )
         .eq('books.publication_status', 'published')
         .ilike('title_ar', `%${tocStem}%`)
@@ -670,7 +843,7 @@ async function queryLibraryPassages(
 
         await Promise.all(
           sortedSecs.slice(0, 3).map(async (sec) => {
-            const bookObj = Array.isArray(sec.books) ? sec.books[0] : sec.books;
+            const bookObj = (Array.isArray(sec.books) ? sec.books[0] : sec.books) as Record<string, unknown> | undefined;
             const startPage = Number(sec.start_page_number) || 1;
             const { data: chapterBlocks } = await supabase
               .from('text_blocks')
@@ -696,6 +869,7 @@ async function queryLibraryPassages(
                   printed_page_number: null,
                   section_title_ar: (sec.title_ar as string) || null,
                   original_text: (tb.original_text as string) || '',
+                  book_shorts: extractBookShorts(bookObj),
                 })),
                 true
               );
@@ -721,12 +895,22 @@ async function queryLibraryPassages(
       const emb = await embedSearchQuery(options.semanticQuery || options.originalQuestion);
       if (!emb.vector || emb.vector.length === 0) return;
 
-      const hits = await searchQdrantVectors(emb.vector, {
-        bookIds: options.bookIds,
-        categoryIds: options.categoryIds,
-        limit: DEFAULT_QDRANT_LIMIT,
-        scoreThreshold: DEFAULT_QDRANT_SCORE_THRESHOLD,
-      });
+      const hits =
+        options.bookIds && options.bookIds.length > 0
+          ? await retrieveAllocatedQdrantRagChunks({
+              vector: emb.vector,
+              arabicKeywords: [searchQuery, ...extraSynonyms],
+              bookIds: options.bookIds,
+              categoryIds: options.categoryIds,
+              totalBudget: options.limit,
+              scoreThreshold: DEFAULT_QDRANT_SCORE_THRESHOLD,
+            })
+          : await searchQdrantVectors(emb.vector, {
+              bookIds: options.bookIds,
+              categoryIds: options.categoryIds,
+              limit: options.limit,
+              scoreThreshold: DEFAULT_QDRANT_SCORE_THRESHOLD,
+            });
       if (hits.length === 0) return;
 
       const scoreMap = new Map<string, number>();
@@ -738,7 +922,7 @@ async function queryLibraryPassages(
       const { data: tbRows } = await supabase
         .from('text_blocks')
         .select(
-          'id, book_id, volume_number, page_number, original_text, books!inner(id, slug, title_ar, category_id, publication_status)'
+          'id, book_id, volume_number, page_number, original_text, books!inner(id, slug, title_ar, category_id, publication_status, source_metadata)'
         )
         .eq('books.publication_status', 'published')
         .in('id', ids);
@@ -746,7 +930,7 @@ async function queryLibraryPassages(
       if (!Array.isArray(tbRows)) return;
 
       const mapped: RawHybridRow[] = tbRows.map((row) => {
-        const bookObj = Array.isArray(row.books) ? row.books[0] : row.books;
+        const bookObj = (Array.isArray(row.books) ? row.books[0] : row.books) as Record<string, unknown> | undefined;
         return {
           text_block_id: row.id as string,
           book_id: row.book_id as string,
@@ -760,6 +944,7 @@ async function queryLibraryPassages(
           printed_page_number: null,
           section_title_ar: null,
           original_text: (row.original_text as string) || '',
+          book_shorts: extractBookShorts(bookObj),
         };
       });
 
@@ -871,9 +1056,9 @@ export async function runScholarlyRag(
   const targetModel = resolveModel('gemini', options.model);
   const recentHistory = (options.history || []).slice(-8);
 
-  // Exhaustive multi-book retrieval: up to 80 excerpts across up to 10 selected books
+  // Exhaustive multi-book retrieval: 80-chunk dynamic budget across all selected books
   const passageLimit = DEFAULT_QDRANT_LIMIT;
-  const maxCharsPerPassage = 1800;
+  const maxCharsPerPassage = 3000;
   const maxOutputTokens = 8192;
 
   // 1. History-aware multilingual query expansion (resolves follow-ups + Arabic Fiqh synonyms)
@@ -885,11 +1070,11 @@ export async function runScholarlyRag(
   );
   const searchTermsUsed = [expanded.primaryQuery, ...expanded.synonymTerms].join(' • ');
 
-  // 2. Retrieve verified passages from published books under caller's RLS (capped at 10 books)
+  // 2. Retrieve verified passages from published books under caller's RLS
   const categoryIds = options.scope === 'category' ? options.categoryIds : undefined;
   const bookIds =
     options.scope === 'selected_books' || options.scope === 'book'
-      ? (options.bookIds || []).filter(Boolean).slice(0, MAX_QDRANT_BOOKS)
+      ? (options.bookIds || []).filter(Boolean)
       : undefined;
 
   const rawRows = await queryLibraryPassages(options.supabase, expanded.primaryQuery, {
@@ -911,7 +1096,11 @@ export async function runScholarlyRag(
   }
 
   // 3. Build grounded prompt with recent history & explicit language matching
-  const evidenceBlock = buildEvidenceContext(citations, maxCharsPerPassage);
+  const promptQueryTokens = normalizeArabicForSearch(expanded.primaryQuery)
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t));
+  const evidenceBlock = buildEvidenceContext(citations, maxCharsPerPassage, promptQueryTokens);
   const langLabel =
     expanded.responseLanguage === 'ar'
       ? 'Arabic'
@@ -931,7 +1120,7 @@ export async function runScholarlyRag(
 
   const userPromptWithSources =
     citations.length > 0
-      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). Analyze EVERY excerpt in <SOURCES> (and connect to prior conversation turns if this is a follow-up) using exact book, volume, and page citations.`
+      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). Thoroughly examine and synthesize information from BOTH the main texts ([المتن / الشرح]) AND all labeled Hashiyahs/sub-commentaries (such as [حاشية الشرواني], [حاشية ابن قاسم العبادي], etc.) across every excerpt in <SOURCES> (grouped by book and page). When citing a ruling from a Hashiyah, explicitly mention that Hashiyah's exact name alongside the book, volume, and page citation.`
       : `<SOURCES>\n(No new matching passages were found in the selected Funun AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}**. If this is a follow-up request analyzing or summarizing the previous conversation turn, answer directly using the verified facts from the previous assistant message. Otherwise, clearly inform the user in ${langLabel} that no matching passages were found in the selected books, and suggest refined Arabic search terms.`;
 
   const messages: ChatTurn[] = [

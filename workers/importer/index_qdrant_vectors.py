@@ -50,6 +50,18 @@ def clean_shamela_text(raw: str, max_chars: int = 1200) -> str:
     return text[:max_chars] if max_chars > 0 else text
 
 
+def build_layered_embedding_text(raw: str, max_chars: int = 4000) -> str:
+    """Samples main text and Hashiyahs (<hr><s0>, <s1>) so embeddings cover all layers."""
+    if not raw:
+        return ""
+    parts = re.split(r"<hr\s*/?>\s*(?:<s\d+>)?|<s\d+>", raw, flags=re.IGNORECASE)
+    cleaned_parts = [clean_shamela_text(p, max_chars=0) for p in parts if p and p.strip()]
+    if len(cleaned_parts) <= 1:
+        return (cleaned_parts[0] if cleaned_parts else "")[:max_chars]
+    per_part = max(500, max_chars // len(cleaned_parts))
+    return " | ".join(p[:per_part] for p in cleaned_parts if p)[:max_chars]
+
+
 def normalize_arabic_for_qdrant(raw: str) -> str:
     if not raw:
         return ""
@@ -293,7 +305,7 @@ def main():
             for i in range(0, len(pending), args.batch_size):
                 batch = pending[i : i + args.batch_size]
                 texts = [
-                    f"{title_ar} — {clean_shamela_text(b.get('original_text', ''))}"
+                    f"{title_ar} — {build_layered_embedding_text(b.get('original_text', ''))}"
                     for b in batch
                 ]
                 vectors = embed_batch_gemini(gemini_key, texts)
