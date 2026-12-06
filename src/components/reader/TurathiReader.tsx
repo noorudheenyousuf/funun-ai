@@ -227,6 +227,15 @@ export function TurathiReader({
   const [loadingMoreScroll, setLoadingMoreScroll] = useState(false);
   const scrollSentinelRef = useRef<HTMLDivElement | null>(null);
 
+  // Horizontal RTL Swipe Mode state (caches prev 2 + next 6 pages for zero-lag flipping)
+  const [horizontalPages, setHorizontalPages] = useState<
+    Array<{ page: ReaderPageData; blocks: ReaderBlock[] }>
+  >(() => [{ page, blocks }, ...initialExtraPages]);
+  const [activeHorizPageNum, setActiveHorizPageNum] = useState<number>(page.page_number);
+  const horizontalCarouselRef = useRef<HTMLDivElement | null>(null);
+  const horizFetchingRef = useRef<Set<string>>(new Set());
+  const horizScrollRafRef = useRef<number | null>(null);
+
   const volDisplay = page.volume_label || String(page.volume_number);
   const pageDisplay = page.printed_page_number ?? page.page_number;
   const highlightsKey = `funun_highlights_v1_${book.slug}_${page.page_number}`;
@@ -290,14 +299,134 @@ export function TurathiReader({
     return () => window.clearTimeout(timer);
   }, [zoom, fontFamily, showHarakat, pageMode, prefsStorageKey, userId]);
 
-  // Sync loadedPages & selectedIndexVol when route page changes
+  // Sync loadedPages, horizontalPages & selectedIndexVol when route page changes
   useEffect(() => {
-    setLoadedPages([{ page, blocks }, ...initialExtraPages]);
+    const initialList = [{ page, blocks }, ...initialExtraPages];
+    setLoadedPages(initialList);
+    setHorizontalPages(initialList);
+    setActiveHorizPageNum(page.page_number);
+    horizFetchingRef.current.clear();
     setHasMoreScroll(
       initialExtraPages.length > 0 ? initialExtraPages.length >= 2 : Boolean(nextPageNumber)
     );
     setSelectedIndexVol(page.volume_number);
   }, [page, blocks, initialExtraPages, nextPageNumber]);
+
+  const fetchHorizontalBatch = useCallback(
+    async (startPage: number, limit: number) => {
+      const key = `${startPage}:${limit}`;
+      if (startPage < 1 || horizFetchingRef.current.has(key)) return;
+      horizFetchingRef.current.add(key);
+      try {
+        const res = await fetch(
+          `/api/v1/books/${encodeURIComponent(book.slug)}/pages?editionId=${encodeURIComponent(
+            book.edition_id
+          )}&start=${startPage}&limit=${limit}`
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        const incoming = Array.isArray(data.pages)
+          ? (data.pages as Array<{ page: ReaderPageData; blocks: ReaderBlock[] }>)
+          : [];
+        if (incoming.length === 0) return;
+
+        setHorizontalPages((prev) => {
+          const map = new Map<number, { page: ReaderPageData; blocks: ReaderBlock[] }>();
+          for (const item of prev) map.set(item.page.page_number, item);
+          for (const item of incoming) map.set(item.page.page_number, item);
+          return Array.from(map.values()).sort(
+            (a, b) => a.page.page_number - b.page.page_number
+          );
+        });
+      } catch {
+        // Silent background prefetch
+      }
+    },
+    [book.slug, book.edition_id]
+  );
+
+  // Preload 6 pages ahead and 2 pages behind in Horizontal RTL Swipe mode
+  useEffect(() => {
+    if (pageMode !== 'single' || readerMode === 'notebook') return;
+    if (horizontalPages.length === 0) return;
+
+    const currentIdx = horizontalPages.findIndex(
+      (p) => p.page.page_number === activeHorizPageNum
+    );
+    const firstNum = horizontalPages[0].page.page_number;
+    const lastNum = horizontalPages[horizontalPages.length - 1].page.page_number;
+
+    const pagesAhead = currentIdx >= 0 ? horizontalPages.length - 1 - currentIdx : 0;
+    const pagesBehind = currentIdx >= 0 ? currentIdx : 0;
+
+    if (pagesAhead < 5) {
+      void fetchHorizontalBatch(lastNum + 1, 6);
+    }
+    if (pagesBehind < 2 && firstNum > 1) {
+      const prevStart = Math.max(1, firstNum - 3);
+      void fetchHorizontalBatch(prevStart, firstNum - prevStart);
+    }
+  }, [pageMode, readerMode, activeHorizPageNum, horizontalPages, fetchHorizontalBatch]);
+
+  const scrollToHorizSlide = useCallback(
+    (targetPageNum: number, instant = false) => {
+      const container = horizontalCarouselRef.current;
+      if (!container) return;
+      const slide = container.querySelector<HTMLElement>(
+        `[data-page-num="${targetPageNum}"]`
+      );
+      if (!slide) return;
+      slide.scrollIntoView({
+        behavior: instant ? 'auto' : 'smooth',
+        inline: 'start',
+        block: 'nearest',
+      });
+      setActiveHorizPageNum(targetPageNum);
+    },
+    []
+  );
+
+  // Center active slide when switching into Horizontal mode
+  useEffect(() => {
+    if (pageMode === 'single') {
+      const id = window.requestAnimationFrame(() => {
+        scrollToHorizSlide(activeHorizPageNum, true);
+      });
+      return () => window.cancelAnimationFrame(id);
+    }
+  }, [pageMode, scrollToHorizSlide, activeHorizPageNum]);
+
+  const handleHorizontalScroll = useCallback(() => {
+    if (horizScrollRafRef.current !== null) return;
+    horizScrollRafRef.current = window.requestAnimationFrame(() => {
+      horizScrollRafRef.current = null;
+      const container = horizontalCarouselRef.current;
+      if (!container) return;
+      const slides = Array.from(
+        container.querySelectorAll<HTMLElement>('[data-page-num]')
+      );
+      if (slides.length === 0) return;
+      const containerRect = container.getBoundingClientRect();
+      const centerX = containerRect.left + containerRect.width / 2;
+
+      let closestNum = activeHorizPageNum;
+      let closestDist = Infinity;
+      for (const el of slides) {
+        const rect = el.getBoundingClientRect();
+        const dist = Math.abs(rect.left + rect.width / 2 - centerX);
+        if (dist < closestDist) {
+          closestDist = dist;
+          const num = Number(el.dataset.pageNum);
+          if (Number.isFinite(num)) closestNum = num;
+        }
+      }
+
+      if (closestNum !== activeHorizPageNum) {
+        setActiveHorizPageNum(closestNum);
+        window.history.replaceState(null, '', `/read/${book.slug}/${closestNum}`);
+      }
+    });
+  }, [activeHorizPageNum, book.slug]);
 
   // Record recent book visit (localStorage + cross-device Supabase profile)
   useEffect(() => {
@@ -564,7 +693,7 @@ export function TurathiReader({
   };
 
   const pagesToRender =
-    pageMode === 'scrollable' ? loadedPages : [{ page, blocks }];
+    pageMode === 'scrollable' ? loadedPages : horizontalPages;
 
   // Universal layer discovery across ALL rendered pages + book.shorts metadata
   const availableLayers: Array<{ key: string; labelAr: string }> = [
@@ -793,14 +922,20 @@ export function TurathiReader({
               </div>
             )}
 
-            {/* Reading Canvas (Single Page or Scrollable Pages) */}
+            {/* Reading Canvas (Borderless Direct on Page Background — Vertical Scroll or Horizontal RTL Flip) */}
             <article
+              ref={pageMode === 'single' ? horizontalCarouselRef : undefined}
+              onScroll={pageMode === 'single' ? handleHorizontalScroll : undefined}
               dir="rtl"
               lang="ar"
               onMouseUp={handleTextSelectionCapture}
               onTouchEnd={handleTextSelectionCapture}
               style={{ fontSize: `${scaledFontPx}px`, lineHeight }}
-              className={`rounded-2xl px-3.5 py-5 sm:px-8 sm:py-8 transition-colors ${surfaceClass} ${fontClass}`}
+              className={
+                pageMode === 'single'
+                  ? `flex overflow-x-auto snap-x snap-mandatory scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-transparent ${fontClass}`
+                  : `bg-transparent px-2 py-3 sm:px-4 sm:py-5 ${fontClass}`
+              }
             >
               {pagesToRender.map((entry, pageIdx) => {
                 const entryItems = buildLayeredItems(entry.blocks);
@@ -822,17 +957,22 @@ export function TurathiReader({
                 return (
                   <div
                     key={entry.page.id}
-                    className="[content-visibility:auto] [contain-intrinsic-size:auto_700px]"
+                    data-page-num={entry.page.page_number}
+                    className={
+                      pageMode === 'single'
+                        ? 'w-full shrink-0 snap-start snap-always overflow-y-auto max-h-[calc(100vh-14.5rem)] px-2 sm:px-4 py-2'
+                        : '[content-visibility:auto] [contain-intrinsic-size:auto_700px]'
+                    }
                   >
-                    {pageIdx > 0 && (
-                      /* Modern Centered Pill Page Separator */
+                    {pageMode === 'scrollable' && pageIdx > 0 && (
+                      /* Design #1: Edge-to-Edge Thin Horizontal Line + Centered Golden Pill */
                       <div
                         dir="rtl"
-                        className="my-8 flex items-center gap-3 select-none"
+                        className="my-8 -mx-2 sm:-mx-4 flex items-center gap-3 select-none"
                         aria-label={`Page ${entryPageNum}`}
                       >
-                        <span className="h-px flex-1 bg-[#C49A3A]/35" />
-                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border border-[#C49A3A]/40 bg-[#FBF6EA] dark:bg-[#2A2316] text-[11px] font-arabic font-bold text-primary-strong shadow-2xs shrink-0">
+                        <span className="h-px flex-1 bg-[#C49A3A]/40" />
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border border-[#C49A3A]/45 bg-[#FBF6EA] dark:bg-[#2A2316] text-[11px] font-arabic font-bold text-primary-strong shadow-2xs shrink-0">
                           <span>
                             ج <bdi>{entryVolDisplay}</bdi>
                           </span>
@@ -841,7 +981,7 @@ export function TurathiReader({
                             صفحة <bdi>{entryPageNum}</bdi>
                           </span>
                         </span>
-                        <span className="h-px flex-1 bg-[#C49A3A]/35" />
+                        <span className="h-px flex-1 bg-[#C49A3A]/40" />
                       </div>
                     )}
 
@@ -850,7 +990,7 @@ export function TurathiReader({
                         {dict.reader.emptyPage}
                       </p>
                     ) : (
-                      <div className="rounded-2xl bg-white/75 dark:bg-[#232323]/75 border border-[#E8D5A5]/60 dark:border-border/70 p-4 sm:p-6 space-y-4 shadow-2xs">
+                      <div className="space-y-4">
                         {/* LAYER 1: Main Text (المتن) — Clean Unified Page Card (No Top Pill) */}
                         {matnItems.length > 0 && (
                           <section
@@ -1088,40 +1228,48 @@ export function TurathiReader({
                 )}
               </div>
             ) : (
-              /* Compact Usul-Style Single Page Navigation: [ < ]  3  [ > ] */
-              <div className="flex items-center justify-center gap-3 pt-2">
-                {prevPageNumber ? (
-                  <Link
-                    href={`/read/${book.slug}/${prevPageNumber}`}
-                    aria-label={dict.reader.prevPage}
-                    className="w-9 h-9 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground flex items-center justify-center shadow-xs transition-colors"
-                  >
-                    <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
-                  </Link>
-                ) : (
-                  <span className="w-9 h-9 rounded-lg bg-muted text-muted-foreground/40 flex items-center justify-center">
-                    <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
-                  </span>
-                )}
+              /* Instant Horizontal RTL Page Navigation (No Page Reload) */
+              (() => {
+                const curIdx = horizontalPages.findIndex(
+                  (p) => p.page.page_number === activeHorizPageNum
+                );
+                const prevTarget = curIdx > 0 ? horizontalPages[curIdx - 1].page.page_number : null;
+                const nextTarget =
+                  curIdx >= 0 && curIdx < horizontalPages.length - 1
+                    ? horizontalPages[curIdx + 1].page.page_number
+                    : null;
+                const currentEntry = curIdx >= 0 ? horizontalPages[curIdx].page : page;
+                const activeDisplay =
+                  currentEntry.printed_page_number ?? currentEntry.page_number;
 
-                <span className="min-w-[2.25rem] text-center font-mono text-sm font-bold text-foreground">
-                  {pageDisplay}
-                </span>
+                return (
+                  <div className="flex items-center justify-center gap-3 pt-2">
+                    <button
+                      type="button"
+                      disabled={!nextTarget}
+                      onClick={() => nextTarget && scrollToHorizSlide(nextTarget)}
+                      aria-label={dict.reader.nextPage}
+                      className="w-9 h-9 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground disabled:opacity-35 flex items-center justify-center shadow-xs transition-colors"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
 
-                {nextPageNumber ? (
-                  <Link
-                    href={`/read/${book.slug}/${nextPageNumber}`}
-                    aria-label={dict.reader.nextPage}
-                    className="w-9 h-9 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground flex items-center justify-center shadow-xs transition-colors"
-                  >
-                    <ChevronRight className="w-4 h-4 rtl:rotate-180" />
-                  </Link>
-                ) : (
-                  <span className="w-9 h-9 rounded-lg bg-muted text-muted-foreground/40 flex items-center justify-center">
-                    <ChevronRight className="w-4 h-4 rtl:rotate-180" />
-                  </span>
-                )}
-              </div>
+                    <span className="min-w-[2.5rem] text-center font-mono text-sm font-bold text-foreground">
+                      {activeDisplay}
+                    </span>
+
+                    <button
+                      type="button"
+                      disabled={!prevTarget}
+                      onClick={() => prevTarget && scrollToHorizSlide(prevTarget)}
+                      aria-label={dict.reader.prevPage}
+                      className="w-9 h-9 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground disabled:opacity-35 flex items-center justify-center shadow-xs transition-colors"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                );
+              })()
             )}
           </>
         )}
@@ -1270,7 +1418,7 @@ export function TurathiReader({
                     }`}
                   >
                     <FileText className="w-3.5 h-3.5" />
-                    <span>{locale === 'ar' ? 'صفحة واحدة' : 'Single Page'}</span>
+                    <span>{locale === 'ar' ? 'تقليب أفقي' : 'Horizontal Flip'}</span>
                   </button>
                   <button
                     type="button"
