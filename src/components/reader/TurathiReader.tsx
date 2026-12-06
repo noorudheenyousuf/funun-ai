@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Bookmark,
   Copy,
   Check,
@@ -186,6 +187,7 @@ export function TurathiReader({
   // Drawers & Modals
   const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
   const [rightIndexOpen, setRightIndexOpen] = useState(false);
+  const [subHeaderOpen, setSubHeaderOpen] = useState(false);
   const [selectedIndexVol, setSelectedIndexVol] = useState<number>(page.volume_number);
   const [activeModal, setActiveModal] = useState<
     'none' | 'search' | 'ai' | 'note' | 'about_book' | 'about_author'
@@ -386,15 +388,20 @@ export function TurathiReader({
     []
   );
 
-  // Center active slide when switching into Horizontal mode
+  const activeHorizPageNumRef = useRef<number>(page.page_number);
+  useEffect(() => {
+    activeHorizPageNumRef.current = activeHorizPageNum;
+  }, [activeHorizPageNum]);
+
+  // Center active slide ONLY when switching into Horizontal mode or changing route page (never mid-swipe)
   useEffect(() => {
     if (pageMode === 'single') {
       const id = window.requestAnimationFrame(() => {
-        scrollToHorizSlide(activeHorizPageNum, true);
+        scrollToHorizSlide(activeHorizPageNumRef.current, true);
       });
       return () => window.cancelAnimationFrame(id);
     }
-  }, [pageMode, scrollToHorizSlide, activeHorizPageNum]);
+  }, [pageMode, page.page_number, scrollToHorizSlide]);
 
   const handleHorizontalScroll = useCallback(() => {
     if (horizScrollRafRef.current !== null) return;
@@ -740,15 +747,37 @@ export function TurathiReader({
       {/* 1. Sticky Lighter Sub-Header (Modern SVG Icons Only) */}
       <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] z-20 border-b border-[#E8D5A5]/70 dark:border-border bg-[#FFFDF7]/98 dark:bg-[#1E1E1E]/98">
         <div className="max-w-5xl mx-auto px-3 sm:px-6 h-12 flex items-center justify-between gap-2">
-          {/* Left: Reading Settings Slide Trigger */}
+            {/* Left: Reading Settings Slide Trigger */}
           <button
             type="button"
             onClick={() => setLeftDrawerOpen(true)}
             aria-label="Reading Settings & Book Info"
             title="Reading Settings & Book Info"
-            className="w-9 h-9 rounded-xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors"
+            className="w-9 h-9 rounded-xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors shrink-0"
           >
             <SlidersHorizontal className="w-4 h-4 text-primary-strong" />
+          </button>
+
+          {/* Center: Tappable Trigger to Expand/Collapse Book Name & Layer Filters */}
+          <button
+            type="button"
+            onClick={() => setSubHeaderOpen((v) => !v)}
+            aria-expanded={subHeaderOpen}
+            aria-label="Toggle book title and commentary filters"
+            className="flex-1 min-w-0 h-9 px-2.5 rounded-xl hover:bg-[#C49A3A]/10 flex items-center justify-center gap-1.5 text-foreground transition-colors"
+          >
+            <span
+              dir="rtl"
+              lang="ar"
+              className="font-arabic text-xs font-bold text-primary-strong truncate"
+            >
+              {book.title_ar}
+            </span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 text-primary-strong shrink-0 transition-transform duration-200 ${
+                subHeaderOpen ? 'rotate-180' : ''
+              }`}
+            />
           </button>
 
           {/* Right: 3 Icon-Only Buttons (AI Search, Text Search in Book, Index) */}
@@ -784,20 +813,66 @@ export function TurathiReader({
             </button>
           </div>
         </div>
+
+        {/* Collapsible Dropdown Panel (Book Name, Author & Commentary Layer Filters) */}
+        {subHeaderOpen && (
+          <div className="border-t border-[#E8D5A5]/60 dark:border-border bg-[#FFFDF7] dark:bg-[#1E1E1E] px-3 sm:px-6 py-3.5 shadow-sm">
+            <div className="max-w-5xl mx-auto space-y-3">
+              <div dir="rtl" lang="ar" className="text-right space-y-0.5">
+                <h1 className="font-classical text-lg sm:text-xl font-bold text-foreground leading-snug">
+                  {book.title_ar}
+                </h1>
+                {book.author_name_ar && (
+                  <p className="text-xs font-arabic text-muted-foreground">
+                    {book.author_name_ar}
+                  </p>
+                )}
+              </div>
+
+              {hasMultipleLayers && (
+                <div
+                  dir="rtl"
+                  lang="ar"
+                  className="flex items-center gap-1.5 overflow-x-auto pt-1 text-xs font-arabic"
+                >
+                  <button
+                    type="button"
+                    data-haptic="selection"
+                    onClick={() => setLayerFilter('all')}
+                    className={`shrink-0 px-3.5 py-1.5 rounded-xl font-bold transition-colors ${
+                      activeLayerFilter === 'all'
+                        ? 'bg-[#C49A3A] text-white shadow-xs'
+                        : 'bg-surface text-muted-foreground hover:text-foreground border border-border'
+                    }`}
+                  >
+                    {`الكل (${availableLayers.length})`}
+                  </button>
+                  {availableLayers.map((layer) => {
+                    const isActive = activeLayerFilter === layer.key;
+                    return (
+                      <button
+                        key={layer.key}
+                        type="button"
+                        data-haptic="selection"
+                        onClick={() => setLayerFilter(layer.key)}
+                        className={`shrink-0 px-3.5 py-1.5 rounded-xl font-semibold transition-colors ${
+                          isActive
+                            ? 'bg-[#C49A3A] text-white shadow-xs'
+                            : 'bg-surface text-muted-foreground hover:text-foreground border border-border'
+                        }`}
+                      >
+                        {layer.labelAr}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
-      <div className={`${hasMultipleLayers ? 'max-w-5xl' : 'max-w-4xl'} mx-auto px-3 sm:px-6 pt-5 space-y-4`}>
-        {/* 2. Book Title (Arabic, Right-Aligned) + Author Name in Small Text Below */}
-        <div dir="rtl" lang="ar" className="text-right space-y-0.5 px-1">
-          <h1 className="font-classical text-xl sm:text-2xl font-bold text-foreground leading-snug">
-            {book.title_ar}
-          </h1>
-          {book.author_name_ar && (
-            <p className="text-xs font-arabic text-muted-foreground">
-              {book.author_name_ar}
-            </p>
-          )}
-        </div>
+      <div className={`${hasMultipleLayers ? 'max-w-5xl' : 'max-w-4xl'} mx-auto px-3 sm:px-6 pt-3 space-y-4`}>
 
         {/* MODE 3: S PEN DIGITAL NOTEBOOK (Linked per Book + Page) */}
         {readerMode === 'notebook' ? (
@@ -882,46 +957,6 @@ export function TurathiReader({
               </div>
             )}
 
-            {/* Universal Commentary Filter Bar (shown on all multi-commentary books) */}
-            {hasMultipleLayers && (
-              <div
-                dir="rtl"
-                lang="ar"
-                className="flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-border bg-surface p-2 text-xs font-arabic shadow-2xs"
-              >
-                <button
-                  type="button"
-                  data-haptic="selection"
-                  onClick={() => setLayerFilter('all')}
-                  className={`shrink-0 px-3.5 py-1.5 rounded-xl font-bold transition-colors ${
-                    activeLayerFilter === 'all'
-                      ? 'bg-[#C49A3A] text-white shadow-xs'
-                      : 'bg-background text-muted-foreground hover:text-foreground border border-border'
-                  }`}
-                >
-                  {`الكل (${availableLayers.length})`}
-                </button>
-                {availableLayers.map((layer) => {
-                  const isActive = activeLayerFilter === layer.key;
-                  return (
-                    <button
-                      key={layer.key}
-                      type="button"
-                      data-haptic="selection"
-                      onClick={() => setLayerFilter(layer.key)}
-                      className={`shrink-0 px-3.5 py-1.5 rounded-xl font-semibold transition-colors ${
-                        isActive
-                          ? 'bg-[#C49A3A] text-white shadow-xs'
-                          : 'bg-background text-muted-foreground hover:text-foreground border border-border'
-                      }`}
-                    >
-                      {layer.labelAr}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
             {/* Reading Canvas (Borderless Direct on Page Background — Vertical Scroll or Horizontal RTL Flip) */}
             <article
               ref={pageMode === 'single' ? horizontalCarouselRef : undefined}
@@ -933,7 +968,7 @@ export function TurathiReader({
               style={{ fontSize: `${scaledFontPx}px`, lineHeight }}
               className={
                 pageMode === 'single'
-                  ? `flex overflow-x-auto snap-x snap-mandatory scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-transparent ${fontClass}`
+                  ? `flex overflow-x-auto snap-x snap-mandatory overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-transparent ${fontClass}`
                   : `bg-transparent px-2 py-3 sm:px-4 sm:py-5 ${fontClass}`
               }
             >
@@ -965,10 +1000,10 @@ export function TurathiReader({
                     }
                   >
                     {pageMode === 'scrollable' && pageIdx > 0 && (
-                      /* Design #1: Edge-to-Edge Thin Horizontal Line + Centered Golden Pill */
+                      /* Design #1 + Clean White Gap Band Between Pages */
                       <div
                         dir="rtl"
-                        className="my-8 -mx-2 sm:-mx-4 flex items-center gap-3 select-none"
+                        className="my-10 -mx-2 sm:-mx-4 py-3.5 px-4 bg-white/90 dark:bg-[#222222]/90 border-y border-[#E8D5A5]/50 dark:border-border flex items-center gap-3 select-none"
                         aria-label={`Page ${entryPageNum}`}
                       >
                         <span className="h-px flex-1 bg-[#C49A3A]/40" />
