@@ -49,7 +49,7 @@ export function getDefaultGeminiModel(): string {
 }
 
 export function getFlashGeminiModel(): string {
-  return (process.env.GEMINI_FLASH_MODEL || '').trim() || 'gemini-2.5-flash';
+  return (process.env.GEMINI_FLASH_MODEL || '').trim() || 'gemini-3.5-flash-lite';
 }
 
 export function getGeminiModelOptions(): ProviderModelOption[] {
@@ -115,7 +115,7 @@ export async function generateCompletion(
     );
   }
 
-  const model = resolveModel('gemini', options.model);
+  const requestedModel = resolveModel('gemini', options.model);
   const temperature = options.temperature ?? 0.2;
   const maxOutputTokens = options.maxTokens ?? 4096;
 
@@ -126,20 +126,52 @@ export async function generateCompletion(
     parts: [{ text: m.content }],
   }));
 
-  const response = await ai.models.generateContent({
-    model,
-    contents,
-    config: {
-      systemInstruction: options.systemPrompt,
-      temperature,
-      maxOutputTokens,
-    },
-  });
+  const candidates = Array.from(
+    new Set([
+      requestedModel,
+      'gemini-3.5-flash-lite',
+      'gemini-3.8-flash',
+      getDefaultGeminiModel(),
+    ])
+  );
 
-  const text = (response.text || '').trim();
-  if (!text) {
-    throw new Error('Gemini returned an empty response.');
+  let lastErr: unknown;
+  for (const candidateModel of candidates) {
+    try {
+      const response = await ai.models.generateContent({
+        model: candidateModel,
+        contents,
+        config: {
+          systemInstruction: options.systemPrompt,
+          temperature,
+          maxOutputTokens,
+        },
+      });
+
+      const text = (response.text || '').trim();
+      if (!text) {
+        throw new Error('Gemini returned an empty response.');
+      }
+
+      return { text, provider: 'gemini', model: candidateModel };
+    } catch (err) {
+      lastErr = err;
+      const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+      const retryable =
+        msg.includes('404') ||
+        msg.includes('not_found') ||
+        msg.includes('no longer available') ||
+        msg.includes('high demand') ||
+        msg.includes('503') ||
+        msg.includes('unavailable') ||
+        msg.includes('429');
+      if (!retryable) {
+        throw err;
+      }
+    }
   }
 
-  return { text, provider: 'gemini', model };
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error('Gemini failed to generate a response.');
 }

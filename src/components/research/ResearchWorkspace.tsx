@@ -267,7 +267,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       defaultModel: 'gemini-4-hydrogen',
       models: [
         { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', tier: 'deep' },
-        { id: 'gemini-2.5-flash', label: 'Gemini Flash', tier: 'fast' },
+        { id: 'gemini-3.5-flash-lite', label: 'Gemini Flash', tier: 'fast' },
       ],
     },
   ]);
@@ -567,7 +567,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const activeProviderMeta = providerList.find((p) => p.key === provider);
   const geminiModels = activeProviderMeta?.models || [
     { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', tier: 'deep' as const },
-    { id: 'gemini-2.5-flash', label: 'Gemini Flash', tier: 'fast' as const },
+    { id: 'gemini-3.5-flash-lite', label: 'Gemini Flash', tier: 'fast' as const },
   ];
   const activeModelMeta = geminiModels.find((m) => m.id === selectedModel) || geminiModels[0];
 

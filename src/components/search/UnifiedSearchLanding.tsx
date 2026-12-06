@@ -86,35 +86,36 @@ function extractSnippet(
   text: string,
   term: string,
   matchMode: 'keyword' | 'phrase',
-  maxLen = 240
+  maxLen = 180
 ): string {
-  if (!text || text.length <= maxLen) return text;
+  const compact = text.replace(/─+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!compact || compact.length <= maxLen) return compact;
   const regex = buildArabicHighlightRegex(term, matchMode);
   let matchIdx = -1;
   if (regex) {
-    const m = regex.exec(text);
+    const m = regex.exec(compact);
     if (m) matchIdx = m.index;
   }
   if (matchIdx === -1) {
-    return `${text.slice(0, maxLen).trimEnd()}…`;
+    return `${compact.slice(0, maxLen).trimEnd()}…`;
   }
   const half = Math.floor(maxLen / 2);
   let start = Math.max(0, matchIdx - half);
-  let end = Math.min(text.length, start + maxLen);
-  if (end === text.length) {
+  let end = Math.min(compact.length, start + maxLen);
+  if (end === compact.length) {
     start = Math.max(0, end - maxLen);
   }
   if (start > 0) {
-    const nextSpace = text.indexOf(' ', start);
+    const nextSpace = compact.indexOf(' ', start);
     if (nextSpace !== -1 && nextSpace - start < 25) start = nextSpace + 1;
   }
-  if (end < text.length) {
-    const prevSpace = text.lastIndexOf(' ', end);
+  if (end < compact.length) {
+    const prevSpace = compact.lastIndexOf(' ', end);
     if (prevSpace !== -1 && end - prevSpace < 25) end = prevSpace;
   }
   const prefix = start > 0 ? '…' : '';
-  const suffix = end < text.length ? '…' : '';
-  return `${prefix}${text.slice(start, end).trim()}${suffix}`;
+  const suffix = end < compact.length ? '…' : '';
+  return `${prefix}${compact.slice(start, end).trim()}${suffix}`;
 }
 
 function highlightMatch(
@@ -130,7 +131,8 @@ function highlightMatch(
     i % 2 === 1 ? (
       <mark
         key={i}
-        className="bg-yellow-300/80 dark:bg-yellow-500/40 text-foreground rounded px-0.5 font-semibold"
+        style={{ backgroundColor: '#FDE047', color: '#171717' }}
+        className="rounded px-0.5 font-semibold"
       >
         {part}
       </mark>
@@ -262,7 +264,7 @@ function UnifiedSearchInner({
       desc: locale === 'ar' ? 'تحليل فقهي معمق (الافتراضي)' : 'Deep Fiqh Research (Default)',
     },
     {
-      id: 'gemini-2.5-flash',
+      id: 'gemini-3.5-flash-lite',
       provider: 'gemini',
       label: 'Gemini Flash',
       desc: locale === 'ar' ? 'سريع ومناسب لمتابعة المحادثة' : 'Fast & Follow-Up Chat Analysis',
@@ -286,6 +288,8 @@ function UnifiedSearchInner({
   const [textHits, setTextHits] = useState<TextSearchHit[]>([]);
   const [catalogHits, setCatalogHits] = useState<CatalogHit[]>([]);
   const [nextPageOffset, setNextPageOffset] = useState<string | number | null>(null);
+  const [activeSearchQuery, setActiveSearchQuery] = useState('');
+  const [activeMatchMode, setActiveMatchMode] = useState<'keyword' | 'phrase'>('keyword');
 
   const executeTextSearch = useCallback(
     async (rawQuery: string, appendOffset?: string | number | null) => {
@@ -301,6 +305,8 @@ function UnifiedSearchInner({
       } else {
         setLoading(true);
         setNextPageOffset(null);
+        setActiveSearchQuery(trimmed);
+        setActiveMatchMode(matchMode);
       }
       setError(null);
       setHasSearched(true);
@@ -746,7 +752,8 @@ function UnifiedSearchInner({
 
                   {textHits.map((hit) => {
                     const cleaned = cleanShamelaPlainText(hit.original_text);
-                    const snippet = extractSnippet(cleaned, textQuery, matchMode, 240);
+                    const queryForHighlight = activeSearchQuery || textQuery;
+                    const snippet = extractSnippet(cleaned, queryForHighlight, activeMatchMode, 180);
                     return (
                       <div
                         key={hit.text_block_id}
@@ -773,7 +780,7 @@ function UnifiedSearchInner({
                           lang="ar"
                           className="arabic-classical text-base text-foreground leading-relaxed"
                         >
-                          {highlightMatch(snippet, textQuery, matchMode)}
+                          {highlightMatch(snippet, queryForHighlight, activeMatchMode)}
                         </p>
 
                         <div className="flex items-center justify-between pt-0.5 text-xs">
