@@ -95,6 +95,78 @@ function isPredominantlyArabic(text: string): boolean {
   return arCount >= ltrCount;
 }
 
+function normalizeRefText(input: string): string {
+  return input
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .toLowerCase()
+    .trim();
+}
+
+function findMatchingCitation(
+  inner: string,
+  citations: CitationItem[]
+): { refNumber: number; citation: CitationItem } | null {
+  if (citations.length === 0) return null;
+
+  // 1. Check explicit index like "ഉദ്ധരണി 3" or "Ref 3"
+  const explicitIdxMatch = inner.match(/(?:ഉദ്ധരണി|المرجع|Ref(?:erence)?)\s*[:#]?\s*(\d+)/i);
+  if (explicitIdxMatch) {
+    const idx = Number.parseInt(explicitIdxMatch[1], 10);
+    if (!Number.isNaN(idx) && citations[idx - 1]) {
+      return { refNumber: idx, citation: citations[idx - 1] };
+    }
+  }
+
+  // 2. Extract page and volume numbers from Malayalam/Arabic/English citation format
+  const pageMatch = inner.match(/(?:പേജ്|ص|صفحة|page|p\.?)\s*[:.]?\s*(\d+)/i);
+  const volMatch = inner.match(/(?:വാല്യം|ج|جزء|vol(?:ume)?\.?)\s*[:.]?\s*(\d+)/i);
+  const targetPage = pageMatch ? Number.parseInt(pageMatch[1], 10) : null;
+  const targetVol = volMatch ? Number.parseInt(volMatch[1], 10) : null;
+  const normInner = normalizeRefText(inner);
+
+  let bestMatch: { refNumber: number; citation: CitationItem; score: number } | null = null;
+
+  for (let idx = 0; idx < citations.length; idx++) {
+    const cit = citations[idx];
+    let score = 0;
+    const normTitle = normalizeRefText(cit.book_title_ar || '');
+    const titleWords = normTitle.split(/\s+/).filter((w) => w.length >= 3);
+
+    if (normTitle && normInner.includes(normTitle)) {
+      score += 10;
+    } else if (titleWords.length > 0) {
+      const matchedWords = titleWords.filter((w) => normInner.includes(w)).length;
+      if (matchedWords >= Math.min(2, titleWords.length)) {
+        score += 5 + matchedWords;
+      } else if (matchedWords === 1 && titleWords[0].length >= 4) {
+        score += 2;
+      }
+    }
+
+    if (targetPage !== null) {
+      const citPage = cit.printed_page_number || cit.page_number;
+      if (citPage === targetPage || cit.page_number === targetPage) {
+        score += 8;
+      } else if (score > 0) {
+        score -= 2;
+      }
+    }
+
+    if (targetVol !== null && cit.volume_number === targetVol) {
+      score += 3;
+    }
+
+    if (score >= 5 && (!bestMatch || score > bestMatch.score)) {
+      bestMatch = { refNumber: idx + 1, citation: cit, score };
+    }
+  }
+
+  return bestMatch ? { refNumber: bestMatch.refNumber, citation: bestMatch.citation } : null;
+}
+
 function renderFormattedParagraphs(
   content: string,
   citations: CitationItem[],
@@ -106,46 +178,71 @@ function renderFormattedParagraphs(
   const dirAttr = isRtl ? 'rtl' : 'ltr';
 
   const renderCitationsInChunk = (text: string, keyPrefix: string): React.ReactNode => {
-    const parts = text.split(/(\[\s*\d+(?:\s*[,،]\s*\d+)*\s*\])/g);
+    const parts = text.split(/(\[[^\[\]\n]{1,160}\])/g);
     return parts.map((part, idx) => {
-      const match = part.match(/^\[\s*(\d+(?:\s*[,،]\s*\d+)*)\s*\]$/);
-      if (!match) {
+      if (!part.startsWith('[') || !part.endsWith(']')) {
         return <React.Fragment key={`${keyPrefix}-${idx}`}>{part}</React.Fragment>;
       }
-      const nums = match[1]
-        .split(/[,،]/)
-        .map((s) => Number.parseInt(s.trim(), 10))
-        .filter((n) => !Number.isNaN(n) && n >= 1);
 
-      return (
-        <span key={`${keyPrefix}-${idx}`} className="inline mx-0.5 align-baseline">
-          {nums.map((num, nIdx) => {
-            const cit = citations[num - 1];
-            if (!cit) {
+      const inner = part.slice(1, -1).trim();
+
+      // Case A: Numeric citation(s) like [1] or [1, 2]
+      const numericMatch = inner.match(/^(\d+(?:\s*[,،]\s*\d+)*)$/);
+      if (numericMatch) {
+        const nums = numericMatch[1]
+          .split(/[,،]/)
+          .map((s) => Number.parseInt(s.trim(), 10))
+          .filter((n) => !Number.isNaN(n) && n >= 1);
+
+        return (
+          <span key={`${keyPrefix}-${idx}`} className="inline mx-0.5 align-baseline">
+            {nums.map((num, nIdx) => {
+              const cit = citations[num - 1];
+              if (!cit) {
+                return (
+                  <span
+                    key={nIdx}
+                    className="inline-block px-1.5 py-0.5 mx-0.5 rounded-md text-[11px] font-bold bg-[#F5F1E6] text-[#525252]"
+                  >
+                    [{num}]
+                  </span>
+                );
+              }
               return (
-                <span
+                <button
                   key={nIdx}
-                  className="inline-block px-1.5 py-0.5 mx-0.5 rounded-md text-[11px] font-bold bg-[#F5F1E6] text-[#525252]"
+                  type="button"
+                  data-haptic="selection"
+                  onClick={() => onOpenCitation(num, cit)}
+                  title={`${cit.book_title_ar} — ج ${cit.volume_number} ص ${cit.printed_page_number || cit.page_number}`}
+                  className="inline-block px-1.5 py-0.5 mx-0.5 rounded-md text-[11px] font-bold bg-[#C49A3A]/15 hover:bg-[#C49A3A] text-[#84611B] hover:text-white border border-[#C49A3A]/40 transition-colors cursor-pointer"
                 >
                   [{num}]
-                </span>
+                </button>
               );
-            }
-            return (
-              <button
-                key={nIdx}
-                type="button"
-                data-haptic="selection"
-                onClick={() => onOpenCitation(num, cit)}
-                title={`${cit.book_title_ar} — ج ${cit.volume_number} ص ${cit.printed_page_number || cit.page_number}`}
-                className="inline-block px-1.5 py-0.5 mx-0.5 rounded-md text-[11px] font-bold bg-[#C49A3A]/15 hover:bg-[#C49A3A] text-[#84611B] hover:text-white border border-[#C49A3A]/40 transition-colors cursor-pointer"
-              >
-                [{num}]
-              </button>
-            );
-          })}
-        </span>
-      );
+            })}
+          </span>
+        );
+      }
+
+      // Case B: Named book/volume/page citation like [കിതാബ്, വാല്യം: 1, പേജ്: 45] or [ഉദ്ധരണി 1 ...]
+      const matched = findMatchingCitation(inner, citations);
+      if (matched) {
+        return (
+          <button
+            key={`${keyPrefix}-${idx}`}
+            type="button"
+            data-haptic="selection"
+            onClick={() => onOpenCitation(matched.refNumber, matched.citation)}
+            title={`${matched.citation.book_title_ar} — ج ${matched.citation.volume_number} ص ${matched.citation.printed_page_number || matched.citation.page_number}`}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded-md text-[11px] font-bold bg-[#C49A3A]/15 hover:bg-[#C49A3A] text-[#84611B] hover:text-white border border-[#C49A3A]/40 transition-colors cursor-pointer align-baseline"
+          >
+            <span>[{inner}]</span>
+          </button>
+        );
+      }
+
+      return <React.Fragment key={`${keyPrefix}-${idx}`}>{part}</React.Fragment>;
     });
   };
 
@@ -1239,7 +1336,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-bold shadow-sm transition-colors"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
-                  <span>{locale === 'ar' ? 'الانتقال إلى النص' : 'Go to Text'}</span>
+                  <span>{locale === 'ar' ? 'الانتقال إلى الصفحة' : 'Jump to Page'}</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </Link>
               )}
