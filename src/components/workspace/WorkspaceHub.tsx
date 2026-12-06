@@ -8,9 +8,9 @@ import {
   FileText,
   Highlighter,
   History,
+  BookMarked,
   Search,
   ArrowUpRight,
-  Lock,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
@@ -30,6 +30,8 @@ interface WorkspaceHubProps {
   bookmarks: BookmarkRecord[];
   notes: PersonalNoteRecord[];
   searches: SearchHistoryRecord[];
+  totalBooksCount: number;
+  initialRecentBooks?: RecentBookEntry[];
   isAuthenticated: boolean;
 }
 
@@ -37,23 +39,36 @@ export function WorkspaceHub({
   bookmarks,
   notes,
   searches,
+  totalBooksCount,
+  initialRecentBooks = [],
   isAuthenticated,
 }: WorkspaceHubProps) {
   const { locale, dict } = useUI();
   const [tab, setTab] = useState<WorkspaceTab>('recent');
-  const [recentBooks, setRecentBooks] = useState<RecentBookEntry[]>([]);
+  const [recentBooks, setRecentBooks] = useState<RecentBookEntry[]>(initialRecentBooks);
 
   useEffect(() => {
     try {
       const raw = localStorage.getItem(RECENT_BOOKS_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) setRecentBooks(parsed);
+      const localList: RecentBookEntry[] = raw ? JSON.parse(raw) : [];
+      const mergedMap = new Map<string, RecentBookEntry>();
+      for (const item of [
+        ...initialRecentBooks,
+        ...(Array.isArray(localList) ? localList : []),
+      ]) {
+        if (!item?.slug) continue;
+        const existing = mergedMap.get(item.slug);
+        if (!existing || (item.openedAt || 0) > (existing.openedAt || 0)) {
+          mergedMap.set(item.slug, item);
+        }
       }
+      setRecentBooks(
+        Array.from(mergedMap.values()).sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0))
+      );
     } catch {
-      // ignore
+      setRecentBooks(initialRecentBooks);
     }
-  }, []);
+  }, [initialRecentBooks]);
 
   const annotations = notes.filter(
     (n) =>
@@ -68,70 +83,15 @@ export function WorkspaceHub({
       !n.tags?.includes('notebook')
   );
 
-  const tabs: Array<{
-    id: WorkspaceTab;
-    label: string;
-    count: number;
-    icon: React.ComponentType<{ className?: string }>;
-  }> = [
-    {
-      id: 'recent',
-      label: locale === 'ar' ? 'المقروءة مؤخراً' : 'Recently Read',
-      count: recentBooks.length,
-      icon: BookOpen,
-    },
-    {
-      id: 'bookmarks',
-      label: locale === 'ar' ? 'الإشارات المرجعية' : 'Bookmarks',
-      count: bookmarks.length,
-      icon: Bookmark,
-    },
-    {
-      id: 'notes',
-      label: locale === 'ar' ? 'ملاحظاتي' : 'My Notes',
-      count: regularNotes.length,
-      icon: FileText,
-    },
-    {
-      id: 'annotations',
-      label: locale === 'ar' ? 'الشروح والتظليل' : 'Annotations',
-      count: annotations.length,
-      icon: Highlighter,
-    },
-    {
-      id: 'history',
-      label: locale === 'ar' ? 'سجل البحث' : 'History',
-      count: searches.length,
-      icon: History,
-    },
-  ];
-
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-border pb-5">
-        <div className="space-y-1">
-          <span className="text-xs font-semibold uppercase tracking-wider text-primary-strong">
-            {dict.workspace.eyebrow}
-          </span>
-          <h1 className="text-2xl font-bold text-foreground">
-            {locale === 'ar' ? 'مساحة الدراسة الخاصة' : 'Personal Study Workspace'}
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            {locale === 'ar'
-              ? 'جميع ملاحظاتك وإشاراتك المرجعية وشروحك محفوظة بخصوصية تامة لحسابك فقط.'
-              : 'Your saved books, bookmarks, notes, annotations, and reading history — strictly private to your account.'}
-          </p>
-        </div>
-
-        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface text-[11px] font-medium text-muted-foreground shrink-0">
-          <Lock className="w-3.5 h-3.5 text-primary" />
-          <span>{locale === 'ar' ? 'بيانات خاصة معزولة' : 'Private RLS Isolated'}</span>
-        </span>
-      </div>
+    <div className="max-w-3xl mx-auto space-y-5">
+      {/* Single Clean Title */}
+      <h1 className="text-2xl font-bold tracking-tight text-foreground">
+        {locale === 'ar' ? 'مساحة العمل' : 'Workspace'}
+      </h1>
 
       {!isAuthenticated && (
-        <div className="rounded-2xl border border-primary/40 bg-primary-soft/60 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="rounded-2xl border border-[#E8D5A5] dark:border-primary/40 bg-[#FAF3E0]/70 dark:bg-primary-soft/60 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
           <span className="text-foreground font-medium">
             {locale === 'ar'
               ? 'سجّل الدخول لمزامنة إشاراتك المرجعية وملاحظاتك وسجل قراءتك عبر أجهزتك.'
@@ -146,13 +106,61 @@ export function WorkspaceHub({
         </div>
       )}
 
-      {/* Workspace Tabs */}
+      {/* 2-Column Gold & White Card Grid */}
       <div
         role="tablist"
         aria-label="Workspace Sections"
-        className="flex flex-wrap gap-2 rounded-2xl border border-border bg-surface p-1.5"
+        className="grid grid-cols-2 gap-3"
       >
-        {tabs.map((item) => {
+        <Link
+          href="/library"
+          className="rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-[#C49A3A] p-4 flex flex-col justify-between gap-3 shadow-xs transition-colors"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <BookOpen className="w-4 h-4 text-[#C49A3A]" />
+            <span className="text-base font-mono font-semibold text-muted-foreground">
+              {totalBooksCount}
+            </span>
+          </div>
+          <span className="text-sm font-bold text-foreground">
+            {locale === 'ar' ? 'جميع الكتب' : 'All Books'}
+          </span>
+        </Link>
+
+        {(
+          [
+            {
+              id: 'bookmarks' as const,
+              label: locale === 'ar' ? 'الإشارات المرجعية' : 'Bookmarks',
+              count: bookmarks.length,
+              icon: Bookmark,
+            },
+            {
+              id: 'notes' as const,
+              label: locale === 'ar' ? 'ملاحظاتي' : 'My Notes',
+              count: regularNotes.length,
+              icon: FileText,
+            },
+            {
+              id: 'annotations' as const,
+              label: locale === 'ar' ? 'الشروح والتظليل' : 'Annotations',
+              count: annotations.length,
+              icon: Highlighter,
+            },
+            {
+              id: 'history' as const,
+              label: locale === 'ar' ? 'سجل البحث' : 'Reading History',
+              count: searches.length,
+              icon: History,
+            },
+            {
+              id: 'recent' as const,
+              label: locale === 'ar' ? 'المقروءة مؤخراً' : 'Recently Read',
+              count: recentBooks.length,
+              icon: BookMarked,
+            },
+          ] as const
+        ).map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
           return (
@@ -162,21 +170,19 @@ export function WorkspaceHub({
               role="tab"
               aria-selected={active}
               onClick={() => setTab(item.id)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
+              className={`text-start rounded-2xl border p-4 flex flex-col justify-between gap-3 shadow-xs transition-colors ${
                 active
-                  ? 'bg-primary text-primary-foreground shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
+                  ? 'border-[#C49A3A] bg-[#FAF3E0]/75 dark:bg-[#2E2616]'
+                  : 'border-[#E8D5A5] dark:border-border bg-surface hover:border-[#C49A3A]'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{item.label}</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                  active ? 'bg-black/15 text-primary-foreground' : 'bg-muted text-muted-foreground'
-                }`}
-              >
-                {item.count}
-              </span>
+              <div className="flex items-center justify-between gap-2 w-full">
+                <Icon className="w-4 h-4 text-[#C49A3A]" />
+                <span className="text-base font-mono font-semibold text-muted-foreground">
+                  {item.count}
+                </span>
+              </div>
+              <span className="text-sm font-bold text-foreground">{item.label}</span>
             </button>
           );
         })}

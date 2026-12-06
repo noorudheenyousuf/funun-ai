@@ -1,5 +1,6 @@
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { getCachedLibraryCatalog } from '@/lib/library/catalogCache';
 import { WorkspaceHub } from '@/components/workspace/WorkspaceHub';
 import type {
   BookmarkRecord,
@@ -8,7 +9,11 @@ import type {
 } from '@/types/database';
 
 export default async function UserWorkspacePage() {
-  const ctx = await getAuthContext();
+  const [ctx, catalog] = await Promise.all([
+    getAuthContext(),
+    getCachedLibraryCatalog(),
+  ]);
+
   let bookmarks: BookmarkRecord[] = [];
   let notes: PersonalNoteRecord[] = [];
   let searches: SearchHistoryRecord[] = [];
@@ -41,11 +46,19 @@ export default async function UserWorkspacePage() {
     searches = (searchRes.data as SearchHistoryRecord[]) || [];
   }
 
+  const initialRecentBooks = Array.isArray(
+    ctx.profile?.reading_preferences?.recentBooks
+  )
+    ? ctx.profile.reading_preferences.recentBooks
+    : [];
+
   return (
     <WorkspaceHub
       bookmarks={bookmarks}
       notes={notes}
       searches={searches}
+      totalBooksCount={catalog.books.length}
+      initialRecentBooks={initialRecentBooks}
       isAuthenticated={Boolean(ctx.user)}
     />
   );
