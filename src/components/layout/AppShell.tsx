@@ -211,13 +211,17 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div
-        className={`flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out pb-20 lg:pb-0 ${
+        className={`flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))] pb-20 lg:pb-0 ${
           sidebarExpanded ? 'lg:ps-56' : 'lg:ps-[72px]'
         }`}
       >
-        {/* Full Gold Theme Header (Consistent Gold #C49A3A in Light & Night Mode) */}
-        <header className="sticky top-0 z-20 h-14 sm:h-16 border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 transition-colors">
-          <div className="h-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+        {/* Permanently Fixed Gold Theme Header (Locked at top: 0, extends into status bar safe-area) */}
+        <header
+          className={`fixed top-0 inset-x-0 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 ${
+            sidebarExpanded ? 'lg:start-56' : 'lg:start-[72px]'
+          }`}
+        >
+          <div className="h-14 sm:h-16 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <Link href="/" className="lg:hidden">
                 <FununLogo size="sm" onGold />

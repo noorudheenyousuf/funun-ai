@@ -86,7 +86,7 @@ export function AdminDashboardShell({
   return (
     <div className="min-h-screen flex bg-background text-foreground">
       {/* Desktop Admin Sidebar */}
-      <aside className="hidden lg:flex lg:w-68 lg:flex-col border-r border-border bg-surface shrink-0">
+      <aside className="hidden lg:flex lg:w-[17rem] lg:flex-col border-r border-border bg-surface shrink-0">
         <div className="h-16 px-5 border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 flex items-center justify-between">
           <Link href="/" className="flex items-baseline gap-2">
             <span className="font-serif text-lg font-bold">Funun AI</span>
@@ -231,8 +231,8 @@ export function AdminDashboardShell({
       )}
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0 pb-20 lg:pb-0">
-        <header className="h-14 sm:h-16 border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20 transition-colors">
+      <div className="flex-1 flex flex-col min-w-0 pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))] pb-20 lg:pb-0">
+        <header className="fixed top-0 inset-x-0 lg:start-[17rem] z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <button
               type="button"

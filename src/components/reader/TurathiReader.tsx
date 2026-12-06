@@ -587,7 +587,7 @@ export function TurathiReader({
   return (
     <div className="w-full pb-24">
       {/* 1. Sticky Lighter Sub-Header (Modern SVG Icons Only) */}
-      <div className="sticky top-14 sm:top-16 z-20 border-b border-[#E8D5A5]/70 dark:border-border bg-[#FFFDF7]/98 dark:bg-[#1E1E1E]/98">
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] z-20 border-b border-[#E8D5A5]/70 dark:border-border bg-[#FFFDF7]/98 dark:bg-[#1E1E1E]/98">
         <div className="max-w-5xl mx-auto px-3 sm:px-6 h-12 flex items-center justify-between gap-2">
           {/* Left: Reading Settings Slide Trigger */}
           <button
