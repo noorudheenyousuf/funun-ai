@@ -48,15 +48,90 @@ interface CatalogHit {
   name_en: string;
 }
 
-function highlightMatch(text: string, term: string): React.ReactNode {
-  const clean = term.trim();
-  if (clean.length < 2) return text;
-  const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
+const DIACRITIC_CLASS = '[\\u064B-\\u065F\\u0670\\u06D6-\\u06ED\\u0640]*';
+
+function arabicCharToPattern(ch: string): string {
+  if ('اأإآٱ'.includes(ch)) return `[اأإآٱ]${DIACRITIC_CLASS}`;
+  if ('ةه'.includes(ch)) return `[ةه]${DIACRITIC_CLASS}`;
+  if ('ىي'.includes(ch)) return `[ىي]${DIACRITIC_CLASS}`;
+  if ('ؤو'.includes(ch)) return `[ؤو]${DIACRITIC_CLASS}`;
+  if ('ئ'.includes(ch)) return `[ئىي]${DIACRITIC_CLASS}`;
+  const escaped = ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return `${escaped}${DIACRITIC_CLASS}`;
+}
+
+function buildArabicHighlightRegex(term: string, matchMode: 'keyword' | 'phrase'): RegExp | null {
+  const normalized = term
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
+    .trim();
+  if (normalized.length < 2) return null;
+
+  const words = normalized.split(/\s+/).filter((w) => w.length >= 1);
+  if (words.length === 0) return null;
+
+  const wordPatterns = words.map((w) => Array.from(w).map(arabicCharToPattern).join(''));
+  const pattern =
+    matchMode === 'phrase' || wordPatterns.length === 1
+      ? wordPatterns.join(`(?:\\s|${DIACRITIC_CLASS})+`)
+      : wordPatterns.join('|');
+
+  try {
+    return new RegExp(`(${pattern})`, 'gi');
+  } catch {
+    return null;
+  }
+}
+
+function extractSnippet(
+  text: string,
+  term: string,
+  matchMode: 'keyword' | 'phrase',
+  maxLen = 240
+): string {
+  if (!text || text.length <= maxLen) return text;
+  const regex = buildArabicHighlightRegex(term, matchMode);
+  let matchIdx = -1;
+  if (regex) {
+    const m = regex.exec(text);
+    if (m) matchIdx = m.index;
+  }
+  if (matchIdx === -1) {
+    return `${text.slice(0, maxLen).trimEnd()}…`;
+  }
+  const half = Math.floor(maxLen / 2);
+  let start = Math.max(0, matchIdx - half);
+  let end = Math.min(text.length, start + maxLen);
+  if (end === text.length) {
+    start = Math.max(0, end - maxLen);
+  }
+  if (start > 0) {
+    const nextSpace = text.indexOf(' ', start);
+    if (nextSpace !== -1 && nextSpace - start < 25) start = nextSpace + 1;
+  }
+  if (end < text.length) {
+    const prevSpace = text.lastIndexOf(' ', end);
+    if (prevSpace !== -1 && end - prevSpace < 25) end = prevSpace;
+  }
+  const prefix = start > 0 ? '…' : '';
+  const suffix = end < text.length ? '…' : '';
+  return `${prefix}${text.slice(start, end).trim()}${suffix}`;
+}
+
+function highlightMatch(
+  text: string,
+  term: string,
+  matchMode: 'keyword' | 'phrase' = 'keyword'
+): React.ReactNode {
+  const regex = buildArabicHighlightRegex(term, matchMode);
+  if (!regex) return text;
+  const parts = text.split(regex);
   if (parts.length <= 1) return text;
   return parts.map((part, i) =>
-    part.toLowerCase() === clean.toLowerCase() ? (
-      <mark key={i} className="bg-primary-soft text-foreground rounded px-0.5">
+    i % 2 === 1 ? (
+      <mark
+        key={i}
+        className="bg-yellow-300/80 dark:bg-yellow-500/40 text-foreground rounded px-0.5 font-semibold"
+      >
         {part}
       </mark>
     ) : (
@@ -102,6 +177,7 @@ function UnifiedSearchInner({
   // AI Search state
   const [aiQuery, setAiQuery] = useState(initialMode === 'ai' ? urlQuery : '');
   const [provider, setProvider] = useState<AIProviderKey>('gemini');
+  const [selectedModel, setSelectedModel] = useState<string>('gemini-4-hydrogen');
   const [aiStatusMsg, setAiStatusMsg] = useState<string | null>(null);
   const [openModal, setOpenModal] = useState<'model' | 'filter' | null>(null);
 
@@ -178,16 +254,23 @@ function UnifiedSearchInner({
 
   const MAX_SELECTED_BOOKS = 10;
 
-  const modelOptions: Array<{ id: AIProviderKey; label: string; desc: string }> = [
+  const modelOptions: Array<{ id: string; provider: AIProviderKey; label: string; desc: string }> = [
     {
-      id: 'gemini',
+      id: 'gemini-4-hydrogen',
+      provider: 'gemini',
       label: 'Gemini 4 Hydrogen',
-      desc: locale === 'ar' ? 'نموذج Google للبحث الفقهي المتقدم' : 'Google Gemini 4 Hydrogen scholarly model',
+      desc: locale === 'ar' ? 'تحليل فقهي معمق (الافتراضي)' : 'Deep Fiqh Research (Default)',
+    },
+    {
+      id: 'gemini-2.5-flash',
+      provider: 'gemini',
+      label: 'Gemini Flash',
+      desc: locale === 'ar' ? 'سريع ومناسب لمتابعة المحادثة' : 'Fast & Follow-Up Chat Analysis',
     },
   ];
 
   const activeModelLabel =
-    modelOptions.find((m) => m.id === provider)?.label || 'Gemini';
+    modelOptions.find((m) => m.id === selectedModel)?.label || 'Gemini 4 Hydrogen';
 
   // Text Search state
   const [textQuery, setTextQuery] = useState(initialMode === 'text' ? urlQuery : '');
@@ -197,20 +280,28 @@ function UnifiedSearchInner({
   const [matchHarakat, setMatchHarakat] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
   const [textHits, setTextHits] = useState<TextSearchHit[]>([]);
   const [catalogHits, setCatalogHits] = useState<CatalogHit[]>([]);
+  const [nextPageOffset, setNextPageOffset] = useState<string | number | null>(null);
 
   const executeTextSearch = useCallback(
-    async (rawQuery: string) => {
+    async (rawQuery: string, appendOffset?: string | number | null) => {
       const trimmed = rawQuery.trim();
       if (trimmed.length < 2) {
         setError(dict.searchPage.minCharsError);
         return;
       }
 
-      setLoading(true);
+      const isLoadMore = appendOffset !== undefined && appendOffset !== null;
+      if (isLoadMore) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+        setNextPageOffset(null);
+      }
       setError(null);
       setHasSearched(true);
 
@@ -224,6 +315,7 @@ function UnifiedSearchInner({
           );
           setCatalogHits(filtered);
           setTextHits([]);
+          setNextPageOffset(null);
         } else {
           const res = await fetch('/api/v1/search', {
             method: 'POST',
@@ -233,17 +325,22 @@ function UnifiedSearchInner({
               mode: matchMode,
               matchDiacritics: matchHarakat,
               madhhabs: madhhab === 'all' ? undefined : [madhhab],
+              limit: 50,
+              nextPageOffset: isLoadMore ? appendOffset : null,
             }),
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || 'Search failed.');
-          setTextHits(data.results || []);
+          const incoming: TextSearchHit[] = data.results || [];
+          setTextHits((prev) => (isLoadMore ? [...prev, ...incoming] : incoming));
+          setNextPageOffset(data.nextPageOffset ?? null);
           setCatalogHits([]);
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Search request failed.');
       } finally {
         setLoading(false);
+        setLoadingMore(false);
       }
     },
     [dict.searchPage.minCharsError, madhhab, matchHarakat, matchMode, textScope]
@@ -262,13 +359,20 @@ function UnifiedSearchInner({
     e.preventDefault();
     const trimmed = aiQuery.trim();
     if (!trimmed) return;
+    if (effectiveFilterBookIds.length === 0) {
+      setAiStatusMsg(
+        locale === 'ar'
+          ? 'يرجى اختيار كتاب واحد على الأقل للبحث الذكي'
+          : 'Please select at least 1 book for AI Search'
+      );
+      return;
+    }
     const params = new URLSearchParams({
       q: trimmed,
       provider,
+      model: selectedModel,
+      books: effectiveFilterBookIds.join(','),
     });
-    if (effectiveFilterBookIds.length > 0) {
-      params.set('books', effectiveFilterBookIds.join(','));
-    }
     router.push(`/research?${params.toString()}`);
   };
 
@@ -440,20 +544,18 @@ function UnifiedSearchInner({
               </form>
 
               {aiStatusMsg && (
-                <div className="rounded-xl border border-[#A77D24]/30 bg-surface px-4 py-3 text-xs text-foreground flex flex-wrap items-center justify-between gap-2 shadow-xs">
-                  <span>{aiStatusMsg}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('text');
-                      setTextQuery(aiQuery);
-                      void executeTextSearch(aiQuery);
-                    }}
-                    className="inline-flex items-center gap-1 font-semibold text-primary-strong hover:underline shrink-0"
-                  >
-                    <Search className="w-3.5 h-3.5" />
-                    <span>{dict.searchBox.textMode}</span>
-                  </button>
+                <div className="rounded-xl border border-[#A77D24]/40 bg-surface px-4 py-3 text-xs text-foreground flex flex-wrap items-center justify-between gap-2 shadow-sm animate-gold-glass-in">
+                  <span className="font-medium">{aiStatusMsg}</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setOpenModal('filter')}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground px-3 py-1.5 font-semibold transition-colors"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>{locale === 'ar' ? 'اختر الكتب' : 'Select Books'}</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -593,6 +695,7 @@ function UnifiedSearchInner({
                         setHasSearched(false);
                         setTextHits([]);
                         setCatalogHits([]);
+                        setNextPageOffset(null);
                       }}
                       className="font-semibold underline hover:opacity-80"
                     >
@@ -641,48 +744,77 @@ function UnifiedSearchInner({
                     </div>
                   ))}
 
-                  {textHits.map((hit) => (
-                    <div
-                      key={hit.text_block_id}
-                      className="rounded-2xl border border-border bg-surface p-5 space-y-3 hover:border-primary/70 transition-colors shadow-sm"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-border pb-2.5">
-                        <div
+                  {textHits.map((hit) => {
+                    const cleaned = cleanShamelaPlainText(hit.original_text);
+                    const snippet = extractSnippet(cleaned, textQuery, matchMode, 240);
+                    return (
+                      <div
+                        key={hit.text_block_id}
+                        className="rounded-xl border border-border bg-surface p-3.5 sm:p-4 space-y-2 hover:border-primary/70 transition-colors shadow-sm"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-border/70 pb-2">
+                          <div
+                            dir="rtl"
+                            lang="ar"
+                            className="font-arabic font-bold text-primary-strong truncate"
+                          >
+                            {hit.book_title_ar}
+                            {hit.author_name_ar ? ` — ${hit.author_name_ar}` : ''}
+                          </div>
+                          <span className="font-mono text-[11px] px-2 py-0.5 rounded-full bg-muted text-foreground shrink-0">
+                            {locale === 'ar'
+                              ? `ج ${hit.volume_label || hit.volume_number} / ص ${hit.printed_page_number ?? hit.page_number}`
+                              : `Vol. ${hit.volume_label || hit.volume_number} · p. ${hit.printed_page_number ?? hit.page_number}`}
+                          </span>
+                        </div>
+
+                        <p
                           dir="rtl"
                           lang="ar"
-                          className="font-arabic font-bold text-primary-strong"
+                          className="arabic-classical text-base text-foreground leading-relaxed"
                         >
-                          {hit.book_title_ar}
-                          {hit.author_name_ar ? ` — ${hit.author_name_ar}` : ''}
+                          {highlightMatch(snippet, textQuery, matchMode)}
+                        </p>
+
+                        <div className="flex items-center justify-between pt-0.5 text-xs">
+                          <span className="text-muted-foreground font-arabic truncate">
+                            {hit.section_title_ar || hit.edition_name_ar}
+                          </span>
+                          <Link
+                            href={hit.readerUrl}
+                            className="inline-flex items-center gap-1 font-semibold text-primary-strong hover:underline shrink-0"
+                          >
+                            <span>{dict.searchPage.openExactPage}</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          </Link>
                         </div>
-                        <span className="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-muted text-foreground">
-                          ج {hit.volume_label || hit.volume_number} / ص{' '}
-                          {hit.printed_page_number ?? hit.page_number}
-                        </span>
                       </div>
+                    );
+                  })}
 
-                      <blockquote
-                        dir="rtl"
-                        lang="ar"
-                        className="arabic-classical text-lg text-foreground leading-loose"
+                  {nextPageOffset !== null && (
+                    <div className="flex justify-center pt-2">
+                      <button
+                        type="button"
+                        disabled={loadingMore}
+                        onClick={() => void executeTextSearch(textQuery, nextPageOffset)}
+                        className="inline-flex items-center gap-2 rounded-xl border border-[#A77D24]/40 bg-surface hover:bg-primary-soft px-5 py-2.5 text-xs font-bold text-foreground shadow-sm transition-colors disabled:opacity-60"
                       >
-                        {highlightMatch(cleanShamelaPlainText(hit.original_text), textQuery)}
-                      </blockquote>
-
-                      <div className="flex items-center justify-between pt-1 text-xs">
-                        <span className="text-muted-foreground font-arabic">
-                          {hit.section_title_ar || hit.edition_name_ar}
+                        {loadingMore ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                        ) : null}
+                        <span>
+                          {loadingMore
+                            ? locale === 'ar'
+                              ? 'جارٍ التحميل...'
+                              : 'Loading...'
+                            : locale === 'ar'
+                              ? 'تحميل المزيد'
+                              : 'Load More'}
                         </span>
-                        <Link
-                          href={hit.readerUrl}
-                          className="inline-flex items-center gap-1 font-semibold text-primary-strong hover:underline"
-                        >
-                          <span>{dict.searchPage.openExactPage}</span>
-                          <ArrowUpRight className="w-3.5 h-3.5" />
-                        </Link>
-                      </div>
+                      </button>
                     </div>
-                  ))}
+                  )}
                 </div>
               )}
             </div>
@@ -712,14 +844,15 @@ function UnifiedSearchInner({
         {openModal === 'model' ? (
           <div className="space-y-1.5">
             {modelOptions.map((opt) => {
-              const selected = provider === opt.id;
+              const selected = selectedModel === opt.id;
               return (
                 <button
                   key={opt.id}
                   type="button"
                   data-haptic="selection"
                   onClick={() => {
-                    setProvider(opt.id);
+                    setProvider(opt.provider);
+                    setSelectedModel(opt.id);
                     setOpenModal(null);
                   }}
                   className={`w-full text-start rounded-xl px-3.5 py-3 flex items-center justify-between gap-3 ${

@@ -233,6 +233,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const { locale, sidebarExpanded, haptic, dict } = useUI();
 
   const urlQuery = searchParams.get('q') || '';
+  const urlModel = searchParams.get('model') || '';
   const urlConversationId = searchParams.get('conversation');
   const urlDrawer = searchParams.get('drawer');
   const urlBooksParam = searchParams.get('books') || '';
@@ -250,6 +251,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
 
   const MAX_SELECTED_BOOKS = 10;
   const [provider, setProvider] = useState<AIProviderKey>('gemini');
+  const [selectedModel, setSelectedModel] = useState<string>(urlModel || 'gemini-4-hydrogen');
   const [selectedBookIds, setSelectedBookIds] = useState<string[]>(
     initialBookIdsFromUrl.slice(0, MAX_SELECTED_BOOKS)
   );
@@ -263,7 +265,10 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       configured: true,
       requiresPremium: false,
       defaultModel: 'gemini-4-hydrogen',
-      models: [],
+      models: [
+        { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', tier: 'deep' },
+        { id: 'gemini-2.5-flash', label: 'Gemini Flash', tier: 'fast' },
+      ],
     },
   ]);
   const [books, setBooks] = useState<ScopeBookOption[]>([]);
@@ -291,6 +296,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const [loading, setLoading] = useState(false);
   const [loadingConv, setLoadingConv] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [bookSelectionWarning, setBookSelectionWarning] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [activeCitationModal, setActiveCitationModal] = useState<ActiveCitationModalState | null>(
     null
@@ -314,6 +320,13 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         if (!mounted || !data) return;
         if (Array.isArray(data.providers) && data.providers.length > 0) {
           setProviderList(data.providers);
+          const geminiModels = data.providers[0]?.models || [];
+          if (
+            geminiModels.length > 0 &&
+            !geminiModels.some((m: { id: string }) => m.id === selectedModel)
+          ) {
+            setSelectedModel(data.providers[0].defaultModel || geminiModels[0].id);
+          }
         }
         if (Array.isArray(data.books)) setBooks(data.books);
         if (Array.isArray(data.authors)) setAuthors(data.authors);
@@ -390,6 +403,12 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       const trimmed = rawQuestion.trim();
       if (trimmed.length < 2 || loading) return;
 
+      if (effectiveBookIds.length === 0) {
+        setBookSelectionWarning(true);
+        return;
+      }
+      setBookSelectionWarning(false);
+
       const convIdToUse = overrideConvId !== undefined ? overrideConvId : activeConversationId;
       const optimisticId = `temp-user-${Date.now()}`;
       setMessages((prev) => [
@@ -399,7 +418,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
           role: 'user',
           content: trimmed,
           provider,
-          model: null,
+          model: selectedModel,
           citations: [],
           created_at: new Date().toISOString(),
         },
@@ -418,6 +437,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
             question: trimmed,
             conversationId: convIdToUse,
             provider,
+            model: selectedModel,
             scope: resolvedScope,
             categoryIds: [],
             bookIds: effectiveBookIds,
@@ -465,7 +485,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         setLoading(false);
       }
     },
-    [activeConversationId, loading, provider, effectiveBookIds]
+    [activeConversationId, loading, provider, selectedModel, effectiveBookIds]
   );
 
   useEffect(() => {
@@ -545,6 +565,11 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   };
 
   const activeProviderMeta = providerList.find((p) => p.key === provider);
+  const geminiModels = activeProviderMeta?.models || [
+    { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', tier: 'deep' as const },
+    { id: 'gemini-2.5-flash', label: 'Gemini Flash', tier: 'fast' as const },
+  ];
+  const activeModelMeta = geminiModels.find((m) => m.id === selectedModel) || geminiModels[0];
 
   return (
     <div className="min-h-[calc(100dvh-7.5rem)] lg:min-h-[calc(100dvh-4rem)] bg-[#FFFDF7] text-[#171717] flex flex-col">
@@ -755,6 +780,23 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
           sidebarExpanded ? 'lg:ps-[15rem]' : 'lg:ps-[5.5rem]'
         }`}
       >
+        {bookSelectionWarning && effectiveBookIds.length === 0 && (
+          <div className="max-w-3xl mx-auto mb-2.5 rounded-xl border border-[#A77D24]/40 bg-white px-4 py-2.5 text-xs text-[#171717] flex flex-wrap items-center justify-between gap-2 shadow-sm animate-gold-glass-in">
+            <span className="font-medium">
+              {locale === 'ar'
+                ? 'يرجى اختيار كتاب واحد على الأقل للبحث الذكي'
+                : 'Please select at least 1 book for AI Search'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setOpenInputModal('filter')}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#C49A3A] hover:bg-[#A77D24] text-white px-3 py-1.5 font-semibold transition-colors shrink-0"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>{locale === 'ar' ? 'اختر الكتب' : 'Select Books'}</span>
+            </button>
+          </div>
+        )}
         <form
           onSubmit={handleSubmit}
           className="max-w-3xl mx-auto rounded-2xl border border-[#A77D24]/30 bg-white px-3.5 py-2.5 space-y-2.5 shadow-md focus-within:border-[#A77D24] transition-colors"
@@ -789,7 +831,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8DFC8] bg-[#FFFDF7] hover:border-[#C49A3A] px-2.5 py-1.5 text-xs font-semibold text-[#171717] transition-colors shrink-0"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#C49A3A] shrink-0" />
-              <span>{activeProviderMeta?.label || 'Gemini'}</span>
+              <span>{activeModelMeta?.label || 'Gemini 4 Hydrogen'}</span>
               <ChevronDown className="w-3 h-3 text-[#737373] shrink-0" />
             </button>
 
@@ -850,15 +892,16 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       >
         {openInputModal === 'model' ? (
           <div className="space-y-1.5">
-            {providerList.map((m) => {
-              const selected = provider === m.key;
+            {geminiModels.map((m) => {
+              const selected = selectedModel === m.id;
               return (
                 <button
-                  key={m.key}
+                  key={m.id}
                   type="button"
                   data-haptic="selection"
                   onClick={() => {
-                    setProvider(m.key);
+                    setProvider('gemini');
+                    setSelectedModel(m.id);
                     setOpenInputModal(null);
                   }}
                   className={`w-full text-start rounded-xl px-3.5 py-3 flex items-center justify-between gap-3 ${
@@ -867,7 +910,15 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                 >
                   <div className="min-w-0">
                     <div className="text-sm font-bold">{m.label}</div>
-                    <div className="text-[11px] opacity-75">{m.vendor}</div>
+                    <div className="text-[11px] opacity-75">
+                      {m.tier === 'deep'
+                        ? locale === 'ar'
+                          ? 'تحليل فقهي معمق (الافتراضي)'
+                          : 'Deep Fiqh Research (Default)'
+                        : locale === 'ar'
+                          ? 'سريع ومناسب لمتابعة المحادثة'
+                          : 'Fast & Follow-Up Chat Analysis'}
+                    </div>
                   </div>
                   {selected && <Check className="w-4 h-4 text-primary-strong shrink-0" />}
                 </button>

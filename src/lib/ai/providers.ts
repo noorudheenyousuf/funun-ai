@@ -1,6 +1,6 @@
 // ============================================================================
 // FUNUN AI (فنون AI) — Server-Only Google Gemini AI Engine
-// Sole AI Engine: Google Gemini (`gemini-4-hydrogen`) via official @google/genai SDK.
+// Sole AI Engine: Google Gemini (`gemini-4-hydrogen` + `gemini-2.5-flash`) via @google/genai.
 // SECURITY: Never import this module in client components. Keys stay server-only.
 // ============================================================================
 
@@ -48,6 +48,22 @@ export function getDefaultGeminiModel(): string {
   return (process.env.GEMINI_MODEL || '').trim() || 'gemini-4-hydrogen';
 }
 
+export function getFlashGeminiModel(): string {
+  return (process.env.GEMINI_FLASH_MODEL || '').trim() || 'gemini-2.5-flash';
+}
+
+export function getGeminiModelOptions(): ProviderModelOption[] {
+  const hydrogen = getDefaultGeminiModel();
+  const flash = getFlashGeminiModel();
+  const options: ProviderModelOption[] = [
+    { id: hydrogen, label: 'Gemini 4 Hydrogen', tier: 'deep' },
+  ];
+  if (flash !== hydrogen) {
+    options.push({ id: flash, label: 'Gemini Flash', tier: 'fast' });
+  }
+  return options;
+}
+
 function cleanEnvKey(raw?: string): string {
   return (raw || '').trim().replace(/^["']|["']$/g, '').trim();
 }
@@ -63,15 +79,16 @@ export function isProviderConfigured(_provider: AIProviderKey = 'gemini'): boole
 }
 
 export function resolveModel(_provider: AIProviderKey = 'gemini', requested?: string): string {
-  const configuredDefault = getDefaultGeminiModel();
-  if (requested && requested.trim() === configuredDefault) {
-    return requested.trim();
+  const models = getGeminiModelOptions();
+  const trimmed = (requested || '').trim();
+  if (trimmed && models.some((m) => m.id === trimmed)) {
+    return trimmed;
   }
-  return configuredDefault;
+  return models[0].id;
 }
 
 export function getProviderAvailability(): ProviderInfo[] {
-  const defaultModel = getDefaultGeminiModel();
+  const models = getGeminiModelOptions();
   return [
     {
       key: 'gemini',
@@ -79,14 +96,14 @@ export function getProviderAvailability(): ProviderInfo[] {
       vendor: 'Google',
       configured: isProviderConfigured('gemini'),
       requiresPremium: false,
-      defaultModel,
-      models: [{ id: defaultModel, label: 'Gemini 4 Hydrogen', tier: 'deep' }],
+      defaultModel: models[0].id,
+      models,
     },
   ];
 }
 
 /**
- * Generates a completion using Google Gemini (`gemini-4-hydrogen`) via @google/genai.
+ * Generates a completion using Google Gemini (`gemini-4-hydrogen` or `gemini-2.5-flash`) via @google/genai.
  */
 export async function generateCompletion(
   options: GenerateCompletionOptions

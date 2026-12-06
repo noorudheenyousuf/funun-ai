@@ -105,11 +105,11 @@ export async function POST(request: Request) {
       .select('role, content')
       .eq('conversation_id', conversationId)
       .in('role', ['user', 'assistant'])
-      .order('created_at', { ascending: true })
+      .order('created_at', { ascending: false })
       .limit(12);
 
     if (Array.isArray(pastMessages)) {
-      history = pastMessages.map((m) => ({
+      history = [...pastMessages].reverse().map((m) => ({
         role: m.role as 'user' | 'assistant',
         content: m.content,
       }));

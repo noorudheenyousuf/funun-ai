@@ -17,7 +17,8 @@ import {
 } from '@/lib/search/qdrant';
 import {
   generateCompletion,
-  getDefaultGeminiModel,
+  getFlashGeminiModel,
+  resolveModel,
   type ChatTurn,
 } from '@/lib/ai/providers';
 import { buildScholarlySystemPrompt } from '@/lib/ai/constitution';
@@ -175,38 +176,73 @@ function buildArabicPrefixVariants(normalizedToken: string): string[] {
 interface ExpandedScholarlyQuery {
   primaryQuery: string;
   synonymTerms: string[];
+  standaloneQuery: string;
   correctedIntent: string | null;
   wasCorrectedOrAmbiguous: boolean;
+  responseLanguage: 'ar' | 'en' | 'ml';
+}
+
+function detectQuestionLanguage(input: string): 'ar' | 'en' | 'ml' {
+  if (/[\u0D00-\u0D7F]/.test(input)) return 'ml';
+  if (ARABIC_CHAR_RE.test(input)) return 'ar';
+  // Detect Malayalam written in Latin script (Manglish) common particles
+  if (
+    /\b(enthu|enth|entha|aanu|ano|aan|ulla|cheyyan|paranja|vidhi|kitab|mumbathe|athil|athinte|kurich|tharamo|mathi)\b/i.test(
+      input
+    )
+  ) {
+    return 'ml';
+  }
+  return 'en';
 }
 
 /**
  * Smart multilingual query expander for Malayalam, English, and Arabic questions:
+ * - Resolves follow-up pronouns/references using recent conversation history
  * - Fixes minor spelling mistakes (e.g., السلحفات البحري -> أكل السلحفاة البحرية)
  * - Translates Malayalam/English into classical Arabic Fiqh terms
  * - Expands 2-3 classical Arabic synonyms (e.g., فروض الوضوء / فرائض الوضوء / أركان الوضوء)
- * - Flags if a typo/ambiguity was resolved so the AI can politely confirm ("Did you mean...?")
  */
 async function expandScholarlyQuery(
   question: string,
+  history: ChatTurn[],
   provider: AIProviderKey,
   model?: string
 ): Promise<ExpandedScholarlyQuery> {
   const trimmed = question.trim();
+  const responseLanguage = detectQuestionLanguage(trimmed);
   const fallbackPrimary = hasArabicText(trimmed)
     ? stripArabicQuestionNoise(trimmed) || trimmed
+    : trimmed;
+
+  const recentContextBlock =
+    history.length > 0
+      ? history
+          .slice(-4)
+          .map(
+            (turn) =>
+              `${turn.role === 'user' ? 'User' : 'Assistant'}: ${turn.content.slice(0, 500)}`
+          )
+          .join('\n')
+      : '';
+
+  const expanderInput = recentContextBlock
+    ? `Recent Conversation History:\n${recentContextBlock}\n\nNew Follow-Up Question:\n${trimmed}`
     : trimmed;
 
   try {
     const result = await generateCompletion({
       provider,
-      model,
+      model: model || getFlashGeminiModel(),
       temperature: 0,
-      maxTokens: 160,
+      maxTokens: 220,
       timeoutMs: 10_000,
       systemPrompt: `You are a classical Arabic Islamic jurisprudence (Fiqh) search query planner.
-Given a user question in Malayalam, English, or Arabic (which may contain typos, gender mismatches, or colloquial wording):
+Given a user question in Malayalam, English, or Arabic (and optionally recent conversation history):
+If the new question is a follow-up (e.g., "what did Nawawi say about that?", "അതിൽ...", "മുമ്പത്തെ ഉത്തരം...", "وما دليل ذلك؟"), resolve all pronouns/references using the conversation history so "standaloneQuery" is a complete, self-contained Arabic Fiqh search query.
 Return ONLY valid JSON (no markdown fences) with this exact shape:
 {
+  "standaloneQuery": "complete self-contained topic in Arabic",
   "correctedIntent": "concise corrected scholarly topic in Arabic",
   "wasCorrectedOrAmbiguous": true or false,
   "searchTerms": ["term1", "term2", "term3"]
@@ -215,15 +251,16 @@ Rules for searchTerms:
 - 2 to 3 concise classical Arabic Fiqh terms (1-2 words each, NO book titles, NO question words, NO punctuation, NO diacritics).
 - Include the primary definite noun (with ال) AND 1-2 classical Fiqh synonyms used in Shafi'i books.
 - Examples:
-  - "حكم اكل السلحفاة البحري" -> {"correctedIntent":"حكم أكل السلحفاة البحرية","wasCorrectedOrAmbiguous":true,"searchTerms":["السلحفاة","حيوان البحر","الضفدع والسلحفاة"]}
-  - "കടലാമ തിന്നുന്നതിന്റെ വിധി" -> {"correctedIntent":"حكم أكل السلحفاة البحرية","wasCorrectedOrAmbiguous":false,"searchTerms":["السلحفاة","حيوان البحر"]}
-  - "വുളൂഇന്റെ ഫർളുകൾ എന്തെല്ലാം?" -> {"correctedIntent":"فروض الوضوء","wasCorrectedOrAmbiguous":false,"searchTerms":["فروض الوضوء","فرائض الوضوء","أركان الوضوء"]}`,
-      messages: [{ role: 'user', content: trimmed }],
+  - "حكم اكل السلحفاة البحري" -> {"standaloneQuery":"حكم أكل السلحفاة البحرية","correctedIntent":"حكم أكل السلحفاة البحرية","wasCorrectedOrAmbiguous":true,"searchTerms":["السلحفاة","حيوان البحر","الضفدع والسلحفاة"]}
+  - "കടലാമ തിന്നുന്നതിന്റെ വിധി" -> {"standaloneQuery":"حكم أكل السلحفاة البحرية","correctedIntent":"حكم أكل السلحفاة البحرية","wasCorrectedOrAmbiguous":false,"searchTerms":["السلحفاة","حيوان البحر"]}
+  - "വുളൂഇന്റെ ഫർളുകൾ എന്തെല്ലാം?" -> {"standaloneQuery":"فروض الوضوء","correctedIntent":"فروض الوضوء","wasCorrectedOrAmbiguous":false,"searchTerms":["فروض الوضوء","فرائض الوضوء","أركان الوضوء"]}`,
+      messages: [{ role: 'user', content: expanderInput }],
     });
 
     const jsonMatch = result.text.match(/\{[\s\S]*\}/);
     if (jsonMatch) {
       const parsed = JSON.parse(jsonMatch[0]) as {
+        standaloneQuery?: string;
         correctedIntent?: string;
         wasCorrectedOrAmbiguous?: boolean;
         searchTerms?: unknown[];
@@ -241,15 +278,22 @@ Rules for searchTerms:
         : [];
 
       const uniqueTerms = Array.from(new Set(rawTerms)).slice(0, 3);
+      const standaloneQuery =
+        typeof parsed.standaloneQuery === 'string' && parsed.standaloneQuery.trim()
+          ? parsed.standaloneQuery.trim()
+          : uniqueTerms[0] || fallbackPrimary;
+
       if (uniqueTerms.length > 0) {
         return {
           primaryQuery: uniqueTerms[0],
           synonymTerms: uniqueTerms.slice(1),
+          standaloneQuery,
           correctedIntent:
             typeof parsed.correctedIntent === 'string' && parsed.correctedIntent.trim()
               ? parsed.correctedIntent.trim()
               : null,
           wasCorrectedOrAmbiguous: Boolean(parsed.wasCorrectedOrAmbiguous),
+          responseLanguage,
         };
       }
     }
@@ -260,8 +304,10 @@ Rules for searchTerms:
   return {
     primaryQuery: fallbackPrimary,
     synonymTerms: [],
+    standaloneQuery: fallbackPrimary,
     correctedIntent: null,
     wasCorrectedOrAmbiguous: false,
+    responseLanguage,
   };
 }
 
@@ -485,6 +531,7 @@ async function queryLibraryPassages(
   searchQuery: string,
   options: {
     originalQuestion: string;
+    semanticQuery?: string;
     synonymTerms?: string[];
     categoryIds?: string[];
     bookIds?: string[];
@@ -671,7 +718,7 @@ async function queryLibraryPassages(
   const runQdrantSemanticSearch = async (): Promise<void> => {
     if (!isQdrantConfigured()) return;
     try {
-      const emb = await embedSearchQuery(options.originalQuestion);
+      const emb = await embedSearchQuery(options.semanticQuery || options.originalQuestion);
       if (!emb.vector || emb.vector.length === 0) return;
 
       const hits = await searchQdrantVectors(emb.vector, {
@@ -821,18 +868,20 @@ async function queryLibraryPassages(
 export async function runScholarlyRag(
   options: RunScholarlyRagOptions
 ): Promise<RunScholarlyRagResult> {
-  const geminiModel = getDefaultGeminiModel();
+  const targetModel = resolveModel('gemini', options.model);
+  const recentHistory = (options.history || []).slice(-8);
 
   // Exhaustive multi-book retrieval: up to 80 excerpts across up to 10 selected books
   const passageLimit = DEFAULT_QDRANT_LIMIT;
   const maxCharsPerPassage = 1800;
   const maxOutputTokens = 8192;
 
-  // 1. Smart multilingual query expansion (spelling correction + Arabic Fiqh synonyms)
+  // 1. History-aware multilingual query expansion (resolves follow-ups + Arabic Fiqh synonyms)
   const expanded = await expandScholarlyQuery(
     options.question,
+    recentHistory,
     'gemini',
-    geminiModel
+    getFlashGeminiModel()
   );
   const searchTermsUsed = [expanded.primaryQuery, ...expanded.synonymTerms].join(' • ');
 
@@ -845,6 +894,7 @@ export async function runScholarlyRag(
 
   const rawRows = await queryLibraryPassages(options.supabase, expanded.primaryQuery, {
     originalQuestion: options.question,
+    semanticQuery: expanded.standaloneQuery,
     synonymTerms: expanded.synonymTerms,
     categoryIds,
     bookIds,
@@ -860,19 +910,29 @@ export async function runScholarlyRag(
     citations.push(mapRowToCitation(row));
   }
 
-  // 3. Build grounded prompt with recent history (last 6 turns)
+  // 3. Build grounded prompt with recent history & explicit language matching
   const evidenceBlock = buildEvidenceContext(citations, maxCharsPerPassage);
-  const recentHistory = (options.history || []).slice(-6);
+  const langLabel =
+    expanded.responseLanguage === 'ar'
+      ? 'Arabic'
+      : expanded.responseLanguage === 'ml'
+        ? 'Malayalam'
+        : 'English';
+
+  const followUpContextNote =
+    recentHistory.length > 0
+      ? `\n<CONVERSATION_CONTEXT>\nThis is a follow-up turn in an ongoing conversation. Connect your answer directly to the earlier messages in the conversation history (even if generated by another Gemini model), while strictly adhering to the excerpts in <SOURCES> and the verified citations already established.\n</CONVERSATION_CONTEXT>\n`
+      : '';
 
   const clarificationInstruction =
     expanded.wasCorrectedOrAmbiguous && expanded.correctedIntent
-      ? `\n<QUERY_CLARIFICATION>\nThe user's question had a minor spelling/wording variation and was understood as: "${expanded.correctedIntent}".\nStart your answer with one polite sentence in Malayalam confirming the topic and then IMMEDIATELY provide the full grounded research note from <SOURCES>.\n</QUERY_CLARIFICATION>\n`
+      ? `\n<QUERY_CLARIFICATION>\nThe user's question had a minor spelling/wording variation and was understood as: "${expanded.correctedIntent}".\nBriefly confirm the topic in ${langLabel} and immediately provide the full grounded response.\n</QUERY_CLARIFICATION>\n`
       : '';
 
   const userPromptWithSources =
     citations.length > 0
-      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnalyze EVERY excerpt in <SOURCES> and write the structured Fiqh research note in Malayalam using exact book, volume, and page citations.`
-      : `<SOURCES>\n(No matching passages were found in the selected Funun AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nHonesty rule: Clearly inform the user in Malayalam that no matching passages were found in the selected books, and suggest refined Arabic search terms.`;
+      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). Analyze EVERY excerpt in <SOURCES> (and connect to prior conversation turns if this is a follow-up) using exact book, volume, and page citations.`
+      : `<SOURCES>\n(No new matching passages were found in the selected Funun AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}**. If this is a follow-up request analyzing or summarizing the previous conversation turn, answer directly using the verified facts from the previous assistant message. Otherwise, clearly inform the user in ${langLabel} that no matching passages were found in the selected books, and suggest refined Arabic search terms.`;
 
   const messages: ChatTurn[] = [
     ...recentHistory,
@@ -882,7 +942,7 @@ export async function runScholarlyRag(
   // 4. Generate grounded scholarly Fiqh research note (temperature = 0.2)
   const completion = await generateCompletion({
     provider: 'gemini',
-    model: geminiModel,
+    model: targetModel,
     systemPrompt: SCHOLARLY_SYSTEM_PROMPT,
     messages,
     temperature: 0.2,

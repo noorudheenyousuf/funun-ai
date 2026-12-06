@@ -25,7 +25,8 @@ export function HeroCommandBox() {
   const router = useRouter();
   const { dict, locale } = useUI();
   const [mode, setMode] = useState<SearchMode>('ai');
-  const [provider, setProvider] = useState<AIProvider>('gemini');
+  const [provider] = useState<AIProvider>('gemini');
+  const [selectedModel, setSelectedModel] = useState<string>('gemini-4-hydrogen');
   const [query, setQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
 
@@ -60,6 +61,7 @@ export function HeroCommandBox() {
 
     if (mode === 'ai') {
       params.set('provider', provider);
+      params.set('model', selectedModel);
       router.push(`/research?${params.toString()}`);
     } else {
       router.push(`/search?${params.toString()}`);
@@ -114,10 +116,15 @@ export function HeroCommandBox() {
           </div>
 
           {mode === 'ai' && (
-            <span className="inline-flex items-center gap-1 rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground">
-              <Sparkles className="w-3.5 h-3.5 text-primary" />
-              <span>Gemini 4 Hydrogen</span>
-            </span>
+            <select
+              aria-label={dict.searchBox.providerLabel}
+              value={selectedModel}
+              onChange={(e) => setSelectedModel(e.target.value)}
+              className="rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground focus:outline-none focus:border-primary"
+            >
+              <option value="gemini-4-hydrogen">Gemini 4 Hydrogen</option>
+              <option value="gemini-2.5-flash">Gemini Flash</option>
+            </select>
           )}
         </div>
 
