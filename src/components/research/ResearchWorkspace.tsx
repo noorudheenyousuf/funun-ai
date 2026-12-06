@@ -401,6 +401,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
 
   const autoRanQueryRef = useRef<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (urlDrawer === 'recents') {
@@ -488,11 +489,34 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       setActiveConversationId(convId);
       setMessages(Array.isArray(data.messages) ? data.messages : []);
       setProvider('gemini');
+
+      const convModel = data.conversation?.selected_model;
+      if (typeof convModel === 'string' && convModel.trim()) {
+        setSelectedModel(convModel.trim());
+      }
+
+      const convScope = data.conversation?.search_scope;
+      const convBookIds = Array.isArray(data.conversation?.scope_filter_ids)
+        ? data.conversation.scope_filter_ids.filter(Boolean).slice(0, MAX_SELECTED_BOOKS)
+        : [];
+      if ((convScope === 'selected_books' || convScope === 'book') && convBookIds.length > 0) {
+        setSelectedBookIds(convBookIds);
+        setSelectedAuthorIds([]);
+        setBookSelectionWarning(false);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load conversation.');
     } finally {
       setLoadingConv(false);
     }
+  }, []);
+
+  const handleStopAsk = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    setLoading(false);
   }, []);
 
   const sendQuestion = useCallback(
@@ -525,11 +549,14 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       setError(null);
 
       const resolvedScope = effectiveBookIds.length > 0 ? 'selected_books' : 'all';
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
 
       try {
         const res = await fetch('/api/v1/research/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
           body: JSON.stringify({
             question: trimmed,
             conversationId: convIdToUse,
@@ -577,8 +604,14 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
           return [updatedEntry, ...filtered].slice(0, 20);
         });
       } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return;
+        }
         setError(err instanceof Error ? err.message : 'AI request failed.');
       } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
         setLoading(false);
       }
     },
@@ -954,15 +987,28 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                 )}
               </button>
 
-              <button
-                type="submit"
-                data-haptic="medium"
-                disabled={loading || prompt.trim().length < 2}
-                aria-label="Send AI Search"
-                className="w-9 h-9 rounded-xl bg-[#C49A3A] hover:bg-[#A77D24] text-white flex items-center justify-center transition-colors disabled:opacity-45 shrink-0"
-              >
-                <ArrowUp className="w-4 h-4" />
-              </button>
+              {loading ? (
+                <button
+                  type="button"
+                  data-haptic="medium"
+                  onClick={handleStopAsk}
+                  aria-label="Stop AI Search"
+                  title={locale === 'ar' ? 'إيقاف البحث' : 'Stop'}
+                  className="w-9 h-9 rounded-xl bg-[#C49A3A] hover:bg-[#A77D24] text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                >
+                  <span className="w-3 h-3 rounded-[2px] bg-white block" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  data-haptic="medium"
+                  disabled={prompt.trim().length < 2}
+                  aria-label="Send AI Search"
+                  className="w-9 h-9 rounded-xl bg-[#C49A3A] hover:bg-[#A77D24] text-white flex items-center justify-center transition-colors disabled:opacity-45 shrink-0"
+                >
+                  <ArrowUp className="w-4 h-4" />
+                </button>
+              )}
             </div>
           </div>
         </form>
