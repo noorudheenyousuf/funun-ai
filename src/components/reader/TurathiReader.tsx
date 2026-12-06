@@ -744,8 +744,8 @@ export function TurathiReader({
 
   return (
     <div className="w-full pb-24">
-      {/* 1. Sticky Lighter Sub-Header (Modern SVG Icons Only) */}
-      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] z-20 border-b border-[#E8D5A5]/70 dark:border-border bg-[#FFFDF7]/98 dark:bg-[#1E1E1E]/98">
+      {/* 1. Sticky Lighter Sub-Header (Solid Opaque Background + Modern SVG Icons Only) */}
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] z-20 border-b border-[#E8D5A5]/80 dark:border-border bg-[#FFFDF7] dark:bg-[#1E1E1E] shadow-2xs">
         <div className="max-w-5xl mx-auto px-3 sm:px-6 h-12 flex items-center justify-between gap-2">
             {/* Left: Reading Settings Slide Trigger */}
           <button
@@ -995,7 +995,7 @@ export function TurathiReader({
                     data-page-num={entry.page.page_number}
                     className={
                       pageMode === 'single'
-                        ? 'w-full shrink-0 snap-start snap-always overflow-y-auto max-h-[calc(100vh-14.5rem)] px-2 sm:px-4 py-2'
+                        ? 'w-full shrink-0 snap-start snap-always overflow-y-auto max-h-[calc(100dvh-17rem)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-2 sm:px-4 py-2'
                         : '[content-visibility:auto] [contain-intrinsic-size:auto_700px]'
                     }
                   >
@@ -1278,7 +1278,7 @@ export function TurathiReader({
                   currentEntry.printed_page_number ?? currentEntry.page_number;
 
                 return (
-                  <div className="flex items-center justify-center gap-3 pt-2">
+                  <div className="flex items-center justify-center gap-3 pt-1 pb-4">
                     <button
                       type="button"
                       disabled={!nextTarget}
