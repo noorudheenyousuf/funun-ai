@@ -236,7 +236,6 @@ def upsert_book_metadata_only(
             method="PATCH",
             payload={
                 "total_volumes": total_vols,
-                "total_pages": total_pages,
                 "publication_status": "published",
             },
         )
@@ -258,7 +257,6 @@ def upsert_book_metadata_only(
                 "copyright_status": "open_waqf",
                 "publication_status": "published",
                 "total_volumes": total_vols,
-                "total_pages": total_pages,
             },
         )
         book_uuid = created[0]["id"]
@@ -369,10 +367,28 @@ def main():
             args.book_ids,
         ).fetchall()
     else:
-        q = "SELECT book_id, book_name FROM book ORDER BY book_id ASC"
+        # Automatically discover all books actually downloaded on disk in database/book/*/*.db
+        local_dbs = sorted((shamela_root / "database" / "book").glob("*/*.db"))
+        local_ids = []
+        for p in local_dbs:
+            if p.stem.isdigit():
+                local_ids.append(int(p.stem))
         if not args.all:
-            q += f" LIMIT {int(args.limit)}"
-        rows = cur.execute(q).fetchall()
+            local_ids = local_ids[: int(args.limit)]
+
+        if not local_ids:
+            rows = []
+        else:
+            name_map = {}
+            for chunk_start in range(0, len(local_ids), 500):
+                chunk = local_ids[chunk_start : chunk_start + 500]
+                placeholders = ",".join("?" for _ in chunk)
+                for bid, bname in cur.execute(
+                    f"SELECT book_id, book_name FROM book WHERE book_id IN ({placeholders})",
+                    chunk,
+                ).fetchall():
+                    name_map[int(bid)] = bname
+            rows = [(bid, name_map.get(bid, f"shamela-{bid}")) for bid in local_ids]
     conn.close()
 
     checkpoint_path = repo_root / "workers" / "importer" / ".hf_uploaded_books.json"
