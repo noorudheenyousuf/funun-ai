@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { loadPageBlocksFromStorage } from '@/lib/library/compressedStorage';
+import { loadCompressedVolume, loadPageBlocksFromStorage } from '@/lib/library/compressedStorage';
 import { TurathiReader } from '@/components/reader/TurathiReader';
 
 export default async function BookReaderPage({
@@ -111,31 +111,64 @@ export default async function BookReaderPage({
       ) || typedVols.find((v) => Boolean(v.storage_path));
 
     if (matchingVol?.storage_path) {
-      const maxEndPage = Math.max(...typedVols.map((v) => v.end_page || 1), pageNumber);
-      const minStartPage = Math.min(...typedVols.map((v) => v.start_page || 1), pageNumber);
-      const synthList: typeof effectiveInitialPages = [];
+      const volPayload = await loadCompressedVolume(matchingVol.storage_path);
+      if (volPayload && volPayload.pages) {
+        const sortedPageNums = Object.keys(volPayload.pages)
+          .map((k) => Number.parseInt(k, 10))
+          .filter((n) => !Number.isNaN(n) && Boolean(volPayload.pages[String(n)]))
+          .sort((a, b) => a - b);
 
-      for (let pNum = pageNumber; pNum <= Math.min(pageNumber + 4, matchingVol.end_page); pNum++) {
-        const gzBlocks = await loadPageBlocksFromStorage(matchingVol.storage_path, pNum);
-        if (gzBlocks.length > 0) {
-          const synthId = `gz-page-${matchingVol.id}-${pNum}`;
-          synthList.push({
-            id: synthId,
-            page_number: pNum,
-            printed_page_number: pNum,
-            volume_number: matchingVol.volume_number,
-            volume_label: matchingVol.volume_label ?? null,
-            volume_id: matchingVol.id,
-          });
-          blocksByPageId.set(synthId, gzBlocks);
+        if (sortedPageNums.length > 0) {
+          // Snap cleanly to the requested page or the nearest available real page (never 404 on blank opening pages!)
+          let startIdx = sortedPageNums.findIndex((n) => n >= pageNumber);
+          if (startIdx === -1) startIdx = sortedPageNums.length - 1;
+
+          const windowPages = sortedPageNums.slice(startIdx, startIdx + 5);
+          const synthList: typeof effectiveInitialPages = [];
+
+          for (const pNum of windowPages) {
+            const text = volPayload.pages[String(pNum)];
+            if (!text) continue;
+            const synthId = `gz-page-${matchingVol.id}-${pNum}`;
+            synthList.push({
+              id: synthId,
+              page_number: pNum,
+              printed_page_number: pNum,
+              volume_number: matchingVol.volume_number,
+              volume_label: matchingVol.volume_label ?? null,
+              volume_id: matchingVol.id,
+            });
+            blocksByPageId.set(synthId, [
+              {
+                id: `gz-${volPayload.book_slug}-v${volPayload.volume_number}-p${pNum}`,
+                block_position: 1,
+                original_text: text,
+                block_type: 'body',
+              },
+            ]);
+          }
+
+          if (synthList.length > 0) {
+            const maxEndPage = Math.max(...typedVols.map((v) => v.end_page || 1), windowPages[0]);
+            const minStartPage = Math.min(...typedVols.map((v) => v.start_page || 1), windowPages[0]);
+            const resolvedPageNum = windowPages[0];
+
+            effectiveInitialPages = synthList;
+            pageRow = synthList[0];
+            syntheticPrevPage =
+              startIdx > 0
+                ? sortedPageNums[startIdx - 1]
+                : resolvedPageNum > minStartPage
+                  ? resolvedPageNum - 1
+                  : null;
+            syntheticNextPage =
+              startIdx + 1 < sortedPageNums.length
+                ? sortedPageNums[startIdx + 1]
+                : resolvedPageNum < maxEndPage
+                  ? resolvedPageNum + 1
+                  : null;
+          }
         }
-      }
-
-      if (synthList.length > 0) {
-        effectiveInitialPages = synthList;
-        pageRow = synthList[0];
-        syntheticPrevPage = pageNumber > minStartPage ? pageNumber - 1 : null;
-        syntheticNextPage = pageNumber < maxEndPage ? pageNumber + 1 : null;
       }
     }
   }
