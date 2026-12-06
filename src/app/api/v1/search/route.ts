@@ -3,6 +3,7 @@ import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { embedSearchQuery } from '@/lib/search/embed';
 import { normalizeArabicForSearch } from '@/lib/arabic/normalize';
+import { isQdrantConfigured, scrollQdrantTextMatches } from '@/lib/search/qdrant';
 
 interface SearchRequestBody {
   query?: string;
@@ -17,6 +18,7 @@ interface SearchRequestBody {
   printedPageTo?: number | null;
   limit?: number;
   offset?: number;
+  nextPageOffset?: string | number | null;
 }
 
 /**
@@ -70,6 +72,84 @@ export async function POST(request: Request) {
         { status: 429 }
       );
     }
+  }
+
+  // Text Search (keyword / phrase): search across ALL books in Qdrant via scroll API
+  // Zero LLM / Gemini calls and no 10-book restriction.
+  if ((mode === 'keyword' || mode === 'phrase') && isQdrantConfigured()) {
+    const qdrantRes = await scrollQdrantTextMatches({
+      query,
+      matchDiacritics: Boolean(body.matchDiacritics),
+      mode,
+      madhhabs: body.madhhabs?.length ? body.madhhabs : undefined,
+      bookIds: body.bookIds?.length ? body.bookIds : undefined,
+      limit: Math.min(Math.max(1, body.limit ?? 50), 50),
+      offset: body.nextPageOffset ?? null,
+    });
+
+    // Enrich book titles/slugs from Supabase if any hit is missing them
+    const missingTitleBookIds = Array.from(
+      new Set(
+        qdrantRes.hits
+          .filter((h) => !h.bookTitleAr && h.bookId)
+          .map((h) => h.bookId)
+      )
+    );
+    const bookMetaMap = new Map<string, { slug: string; title_ar: string }>();
+    if (missingTitleBookIds.length > 0) {
+      const { data: booksData } = await supabase
+        .from('books')
+        .select('id, slug, title_ar')
+        .in('id', missingTitleBookIds);
+      for (const b of booksData || []) {
+        bookMetaMap.set(b.id, { slug: b.slug || '', title_ar: b.title_ar || '' });
+      }
+    }
+
+    const results = qdrantRes.hits.map((h) => {
+      const meta = bookMetaMap.get(h.bookId);
+      const bookSlug = h.bookSlug || meta?.slug || '';
+      const bookTitleAr = h.bookTitleAr || meta?.title_ar || '';
+      return {
+        text_block_id: h.textBlockId,
+        book_id: h.bookId,
+        book_slug: bookSlug,
+        book_title_ar: bookTitleAr,
+        author_name_ar: h.authorNameAr,
+        edition_name_ar: '',
+        volume_number: h.volumeNumber,
+        volume_label: h.volumeLabel,
+        page_number: h.pageNumber,
+        printed_page_number: h.printedPageNumber,
+        section_title_ar: h.sectionTitleAr,
+        original_text: h.originalText,
+        readerUrl: `/read/${bookSlug}/${h.pageNumber}#tb-${h.textBlockId}`,
+      };
+    });
+
+    if (!body.nextPageOffset) {
+      await supabase.from('search_history').insert({
+        user_id: ctx.user.id,
+        query_text: query,
+        search_type: mode === 'phrase' ? 'exact' : mode,
+        filters: {
+          matchDiacritics: Boolean(body.matchDiacritics),
+          madhhabs: body.madhhabs || [],
+          categoryIds: body.categoryIds || [],
+          bookIds: body.bookIds || [],
+        },
+        results_count: results.length,
+      });
+    }
+
+    return NextResponse.json({
+      query,
+      mode,
+      semanticActive: false,
+      count: results.length,
+      nextPageOffset: qdrantRes.nextPageOffset,
+      results,
+    });
   }
 
   // Embed query only for semantic or hybrid modes

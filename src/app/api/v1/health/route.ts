@@ -17,7 +17,7 @@ export async function GET() {
       tablesCount: 20,
       rlsEnabled: true,
     },
-    aiProvidersSupported: ['gemini', 'openai', 'anthropic'],
+    aiProvidersSupported: ['gemini'],
     timestamp: new Date().toISOString(),
   });
 }

@@ -12,7 +12,7 @@ import {
 import { useUI } from '@/components/layout/UIProvider';
 
 type SearchMode = 'ai' | 'text';
-type AIProvider = 'gemini' | 'openai' | 'anthropic';
+type AIProvider = 'gemini';
 
 const POPULAR_SEARCHES = [
   'الفقه الشافعي',
@@ -114,16 +114,10 @@ export function HeroCommandBox() {
           </div>
 
           {mode === 'ai' && (
-            <select
-              aria-label={dict.searchBox.providerLabel}
-              value={provider}
-              onChange={(e) => setProvider(e.target.value as AIProvider)}
-              className="rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground focus:outline-none focus:border-primary"
-            >
-              <option value="gemini">Gemini</option>
-              <option value="openai">ChatGPT</option>
-              <option value="anthropic">Claude</option>
-            </select>
+            <span className="inline-flex items-center gap-1 rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground">
+              <Sparkles className="w-3.5 h-3.5 text-primary" />
+              <span>Gemini 4 Hydrogen</span>
+            </span>
           )}
         </div>
 

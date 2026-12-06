@@ -29,7 +29,6 @@ export interface PaymentOrderItem {
 interface PremiumCheckoutViewProps {
   isPremium: boolean;
   isAdmin: boolean;
-  claudeConfigured: boolean;
   expiresAt: string | null;
   initialOrders: PaymentOrderItem[];
 }
@@ -66,8 +65,6 @@ const PLANS = [
 
 export function PremiumCheckoutView({
   isPremium,
-  isAdmin,
-  claudeConfigured,
   expiresAt,
   initialOrders,
 }: PremiumCheckoutViewProps) {
@@ -161,12 +158,12 @@ export function PremiumCheckoutView({
       </div>
 
       {/* Active Status Banner */}
-      {isPremium && claudeConfigured && (
+      {isPremium && (
         <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-xs text-emerald-700 dark:text-emerald-300">
             <CheckCircle2 className="w-5 h-5 shrink-0" />
             <div>
-              <strong className="font-bold block text-sm">Claude Premium is Active!</strong>
+              <strong className="font-bold block text-sm">Funun AI Premium is Active!</strong>
               <span>
                 {expiresAt
                   ? `Valid until ${new Date(expiresAt).toLocaleDateString()}`
@@ -175,32 +172,11 @@ export function PremiumCheckoutView({
             </div>
           </div>
           <Link
-            href="/research?provider=anthropic"
+            href="/research"
             className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold"
           >
-            Open Claude Research
+            Open AI Research
           </Link>
-        </div>
-      )}
-
-      {isAdmin && !claudeConfigured && (
-        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-foreground space-y-1">
-          <strong className="font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
-            <Sparkles className="w-4 h-4" />
-            <span>Admin Note: Claude API Key Not Connected Yet</span>
-          </strong>
-          <p className="text-muted-foreground leading-relaxed">
-            Once the first user completes a ₹499 UPI payment (or you fund \$5 on{' '}
-            <a
-              href="https://console.anthropic.com"
-              target="_blank"
-              rel="noreferrer"
-              className="underline text-primary-strong"
-            >
-              console.anthropic.com
-            </a>
-            ), add <code className="px-1 py-0.5 rounded bg-background border border-border">ANTHROPIC_API_KEY</code> in Vercel Environment Variables. Admin access unlocks automatically alongside approved users.
-          </p>
         </div>
       )}
 

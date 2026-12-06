@@ -38,14 +38,26 @@ socket.getaddrinfo = _ipv4_getaddrinfo
 
 HTML_TAG_RE = re.compile(r"<[^>]+>")
 WHITESPACE_RE = re.compile(r"\s+")
+HARAKAT_RE = re.compile(r"[\u064B-\u065F\u0670\u06D6-\u06ED]")
+TATWEEL_RE = re.compile(r"\u0640")
 
 
-def clean_shamela_text(raw: str, max_chars: int = 2400) -> str:
+def clean_shamela_text(raw: str, max_chars: int = 1200) -> str:
     if not raw:
         return ""
     text = HTML_TAG_RE.sub(" ", raw)
     text = WHITESPACE_RE.sub(" ", text).strip()
-    return text[:max_chars]
+    return text[:max_chars] if max_chars > 0 else text
+
+
+def normalize_arabic_for_qdrant(raw: str) -> str:
+    if not raw:
+        return ""
+    text = clean_shamela_text(raw, max_chars=0)
+    text = HARAKAT_RE.sub("", text)
+    text = TATWEEL_RE.sub("", text)
+    text = re.sub(r"[أإآٱ]", "ا", text)
+    return WHITESPACE_RE.sub(" ", text).strip()
 
 
 def load_env_local(repo_root: Path) -> dict:
@@ -82,7 +94,7 @@ def http_json(url: str, method: str = "GET", headers: dict = None, payload=None,
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", errors="ignore")
             if e.code == 429:
-                wait = min(30, 4 * attempt)
+                wait = min(70, 20 + 15 * (attempt - 1))
                 print(f"  [Rate limit 429] Waiting {wait}s before retry {attempt}/5...")
                 time.sleep(wait)
                 last_err = RuntimeError(f"HTTP 429: {body[:200]}")
@@ -124,8 +136,8 @@ def ensure_qdrant_collection(qdrant_url: str, qdrant_key: str, collection: str):
             payload={"vectors": {"size": 768, "distance": "Cosine"}},
         )
 
-    # Create payload indexes for fast book/category scoped filtering
-    for field in ("book_id", "category_id"):
+    # Create payload indexes for fast book/category/madhhab filtering and multilingual text search
+    for field in ("book_id", "category_id", "madhhab"):
         try:
             http_json(
                 f"{base}/collections/{collection}/index",
@@ -135,6 +147,23 @@ def ensure_qdrant_collection(qdrant_url: str, qdrant_key: str, collection: str):
             )
         except Exception:
             pass
+
+    try:
+        http_json(
+            f"{base}/collections/{collection}/index",
+            "PUT",
+            headers=headers,
+            payload={
+                "field_name": "text",
+                "field_schema": {
+                    "type": "text",
+                    "tokenizer": "multilingual",
+                    "lowercase": True,
+                },
+            },
+        )
+    except Exception:
+        pass
 
 
 def embed_batch_gemini(gemini_key: str, texts: list[str]) -> list[list[float]]:
@@ -193,7 +222,8 @@ def main():
     parser = argparse.ArgumentParser(description="Index Funun AI book pages into Qdrant Cloud")
     parser.add_argument("--book", type=str, default=None, help="Single book slug (e.g. shamela-9059)")
     parser.add_argument("--all", action="store_true", help="Index all published books")
-    parser.add_argument("--batch-size", type=int, default=40, help="Pages per Gemini batch (default 40)")
+    parser.add_argument("--batch-size", type=int, default=10, help="Pages per Gemini batch (default 10)")
+    parser.add_argument("--delay", type=float, default=3.5, help="Seconds between batches (default 3.5)")
     parser.add_argument("--resume", action="store_true", help="Skip pages already in checkpoint file")
     args = parser.parse_args()
 
@@ -277,9 +307,12 @@ def main():
                                 "text_block_id": b["id"],
                                 "book_id": book_id,
                                 "book_slug": slug,
+                                "book_title_ar": title_ar,
                                 "category_id": category_id,
                                 "volume_number": b.get("volume_number", 1),
                                 "page_number": b.get("page_number", 1),
+                                "original_text": clean_shamela_text(b.get("original_text", ""), max_chars=0),
+                                "text": normalize_arabic_for_qdrant(b.get("original_text", "")),
                             },
                         }
                     )
@@ -296,7 +329,7 @@ def main():
                 print(
                     f"  [{slug}] Indexed {total_upserted} new pages (last page #{batch[-1].get('page_number')})"
                 )
-                time.sleep(0.4)  # Polite pacing for Gemini Free Tier
+                time.sleep(args.delay)  # Stay smoothly under Gemini Free Tier TPM limit
 
     print(f"\nDONE! Total newly indexed semantic pages in Qdrant '{collection}': {total_upserted}")
 

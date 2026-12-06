@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { isProviderConfigured, resolveModel, type ChatTurn } from '@/lib/ai/providers';
+import { resolveModel, type ChatTurn } from '@/lib/ai/providers';
 import { runScholarlyRag } from '@/lib/ai/rag';
+import { MAX_QDRANT_BOOKS } from '@/lib/search/qdrant';
 import type { AIProviderKey } from '@/types/database';
 
 interface ResearchChatBody {
@@ -15,8 +16,7 @@ interface ResearchChatBody {
   bookIds?: string[];
 }
 
-function normalizeProvider(raw?: string): AIProviderKey {
-  if (raw === 'openai' || raw === 'anthropic' || raw === 'groq' || raw === 'gemini') return raw;
+function normalizeProvider(_raw?: string): AIProviderKey {
   return 'gemini';
 }
 
@@ -55,30 +55,12 @@ export async function POST(request: Request) {
   }
 
   const provider = normalizeProvider(body.provider);
-
-  // Enforce Claude Premium entitlement server-side
-  if (provider === 'anthropic') {
-    const tier = ctx.profile?.subscription_tier || 'free';
-    const expiresAt = ctx.profile?.subscription_expires_at || null;
-    const hasActivePremium =
-      tier === 'premium' && (!expiresAt || new Date(expiresAt).getTime() > Date.now());
-    const claudeConfigured = isProviderConfigured('anthropic');
-
-    if (!claudeConfigured || (!ctx.isAdmin && !hasActivePremium)) {
-      return NextResponse.json(
-        {
-          error: 'Claude is available in Funun AI Premium. Please upgrade to activate Claude.',
-          code: 'PREMIUM_REQUIRED',
-        },
-        { status: 402 }
-      );
-    }
-  }
-
   const model = resolveModel(provider, body.model);
   const scope = normalizeScope(body.scope);
   const categoryIds = Array.isArray(body.categoryIds) ? body.categoryIds.filter(Boolean) : [];
-  const bookIds = Array.isArray(body.bookIds) ? body.bookIds.filter(Boolean) : [];
+  const bookIds = Array.isArray(body.bookIds)
+    ? body.bookIds.filter(Boolean).slice(0, MAX_QDRANT_BOOKS)
+    : [];
   const scopeFilterIds =
     scope === 'category' ? categoryIds : scope === 'selected_books' || scope === 'book' ? bookIds : [];
 

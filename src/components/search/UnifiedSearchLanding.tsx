@@ -176,26 +176,13 @@ function UnifiedSearchInner({
       ? filteredAuthorsList
       : filteredAuthorsList.slice(0, FILTER_INITIAL_LIMIT);
 
+  const MAX_SELECTED_BOOKS = 10;
+
   const modelOptions: Array<{ id: AIProviderKey; label: string; desc: string }> = [
     {
       id: 'gemini',
-      label: 'Gemini',
-      desc: locale === 'ar' ? 'نموذج Google للبحث العلمي' : 'Google scholarly reasoning model',
-    },
-    {
-      id: 'openai',
-      label: 'ChatGPT',
-      desc: locale === 'ar' ? 'نموذج OpenAI للتحليل الفقهي' : 'OpenAI structured research model',
-    },
-    {
-      id: 'anthropic',
-      label: 'Claude',
-      desc: locale === 'ar' ? 'متاح في النسخة المميزة Premium' : 'Available in Funun AI Premium',
-    },
-    {
-      id: 'groq',
-      label: 'Groq',
-      desc: locale === 'ar' ? 'نموذج Llama فائق السرعة' : 'Ultra-fast Llama 3.3 70B research model',
+      label: 'Gemini 4 Hydrogen',
+      desc: locale === 'ar' ? 'نموذج Google للبحث الفقهي المتقدم' : 'Google Gemini 4 Hydrogen scholarly model',
     },
   ];
 
@@ -763,7 +750,7 @@ function UnifiedSearchInner({
                   <span>{locale === 'ar' ? 'تصفية الكتب' : 'Filter Books'}</span>
                   {selectedBookIds.length > 0 && (
                     <span className="px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground text-[10px] font-bold">
-                      {selectedBookIds.length}
+                      {selectedBookIds.length}/{MAX_SELECTED_BOOKS}
                     </span>
                   )}
                 </span>
@@ -800,11 +787,15 @@ function UnifiedSearchInner({
                             type="button"
                             data-haptic="selection"
                             onClick={() =>
-                              setSelectedBookIds((prev) =>
-                                prev.includes(book.id)
-                                  ? prev.filter((id) => id !== book.id)
-                                  : [...prev, book.id]
-                              )
+                              setSelectedBookIds((prev) => {
+                                if (prev.includes(book.id)) {
+                                  return prev.filter((id) => id !== book.id);
+                                }
+                                if (prev.length >= MAX_SELECTED_BOOKS) {
+                                  return prev;
+                                }
+                                return [...prev, book.id];
+                              })
                             }
                             className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs transition-colors ${
                               checked

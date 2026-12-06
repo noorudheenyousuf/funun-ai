@@ -1,6 +1,5 @@
 import { requireAuthenticatedUser } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { isProviderConfigured } from '@/lib/ai/providers';
 import {
   PremiumCheckoutView,
   type PaymentOrderItem,
@@ -27,13 +26,11 @@ export default async function PremiumPage() {
   const expiresAt = ctx.profile?.subscription_expires_at || null;
   const isPremium =
     tier === 'premium' && (!expiresAt || new Date(expiresAt).getTime() > Date.now());
-  const claudeConfigured = isProviderConfigured('anthropic');
 
   return (
     <PremiumCheckoutView
       isPremium={isPremium}
       isAdmin={ctx.isAdmin}
-      claudeConfigured={claudeConfigured}
       expiresAt={expiresAt}
       initialOrders={orders}
     />

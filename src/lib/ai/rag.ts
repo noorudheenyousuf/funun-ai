@@ -1,6 +1,6 @@
 // ============================================================================
 // FUNUN AI (فنون AI) — Shared Zero-Hallucination Scholarly RAG Engine
-// Used identically across Gemini, ChatGPT, and Claude.
+// Powered exclusively by Google Gemini (`gemini-4-hydrogen`) & Qdrant Cloud.
 // Strictly grounded in verified passages from public.text_blocks (RLS-enforced).
 // ============================================================================
 
@@ -8,10 +8,16 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { normalizeArabicForSearch } from '@/lib/arabic/normalize';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 import { embedSearchQuery } from '@/lib/search/embed';
-import { isQdrantConfigured, searchQdrantVectors } from '@/lib/search/qdrant';
+import {
+  DEFAULT_QDRANT_LIMIT,
+  DEFAULT_QDRANT_SCORE_THRESHOLD,
+  MAX_QDRANT_BOOKS,
+  isQdrantConfigured,
+  searchQdrantVectors,
+} from '@/lib/search/qdrant';
 import {
   generateCompletion,
-  isUsingGitHubModelsForOpenAI,
+  getDefaultGeminiModel,
   type ChatTurn,
 } from '@/lib/ai/providers';
 import { buildScholarlySystemPrompt } from '@/lib/ai/constitution';
@@ -70,15 +76,16 @@ export function buildEvidenceContext(citations: RagCitation[], maxCharsPerPassag
   return citations
     .map((c, idx) => {
       const refNum = idx + 1;
-      const volStr = c.volume_label ? `${c.volume_label} (ج ${c.volume_number})` : `ج ${c.volume_number}`;
-      const pageStr = c.printed_page_number
-        ? `ص ${c.printed_page_number} (ترقيم النظام: ${c.page_number})`
-        : `ص ${c.page_number}`;
-      const sectionStr = c.section_title_ar ? ` | الباب: ${c.section_title_ar}` : '';
-      const authorStr = c.author_name_ar ? ` — ${c.author_name_ar}` : '';
+      const bookName = c.author_name_ar
+        ? `${c.book_title_ar} — ${c.author_name_ar}`
+        : c.book_title_ar;
+      const volume = c.volume_label || String(c.volume_number || 1);
+      const page = c.printed_page_number
+        ? `${c.printed_page_number}`
+        : `${c.page_number}`;
       const snippet = preparePassageForPrompt(c.original_arabic_passage, maxCharsPerPassage);
 
-      return `[${refNum}] الكتاب: ${c.book_title_ar}${authorStr} | ${volStr} | ${pageStr}${sectionStr}\nالنص:\n${snippet}`;
+      return `[ഉദ്ധരണി ${refNum} | കിതാബ്: ${bookName}, വാല്യം: ${volume}, പേജ്: ${page}] \n ${snippet}`;
     })
     .join('\n\n---\n\n');
 }
@@ -670,8 +677,8 @@ async function queryLibraryPassages(
       const hits = await searchQdrantVectors(emb.vector, {
         bookIds: options.bookIds,
         categoryIds: options.categoryIds,
-        limit: Math.min(20, candidateLimit),
-        scoreThreshold: 0.45,
+        limit: DEFAULT_QDRANT_LIMIT,
+        scoreThreshold: DEFAULT_QDRANT_SCORE_THRESHOLD,
       });
       if (hits.length === 0) return;
 
@@ -809,34 +816,31 @@ async function queryLibraryPassages(
 }
 
 /**
- * Executes the shared Funun AI Scholarly RAG Pipeline across Gemini, ChatGPT, or Claude.
+ * Executes the shared Funun AI Scholarly RAG Pipeline powered by Google Gemini (`gemini-4-hydrogen`).
  */
 export async function runScholarlyRag(
   options: RunScholarlyRagOptions
 ): Promise<RunScholarlyRagResult> {
-  const isAdmin = Boolean(options.isAdmin);
-  const usingGitHubModels =
-    options.provider === 'openai' && isUsingGitHubModelsForOpenAI();
+  const geminiModel = getDefaultGeminiModel();
 
-  // GitHub Models free tier enforces an 8,000-token input cap (HTTP 413 if exceeded);
-  // keep its context compact while preserving full context on Gemini / OpenAI / Claude / Groq.
-  const passageLimit = usingGitHubModels ? 7 : isAdmin ? 16 : 12;
-  const maxCharsPerPassage = usingGitHubModels ? 950 : isAdmin ? 3200 : 1800;
-  const maxOutputTokens = usingGitHubModels ? 1800 : isAdmin ? 4096 : 2400;
+  // Exhaustive multi-book retrieval: up to 80 excerpts across up to 10 selected books
+  const passageLimit = DEFAULT_QDRANT_LIMIT;
+  const maxCharsPerPassage = 1800;
+  const maxOutputTokens = 8192;
 
   // 1. Smart multilingual query expansion (spelling correction + Arabic Fiqh synonyms)
   const expanded = await expandScholarlyQuery(
     options.question,
-    options.provider,
-    options.model
+    'gemini',
+    geminiModel
   );
   const searchTermsUsed = [expanded.primaryQuery, ...expanded.synonymTerms].join(' • ');
 
-  // 2. Retrieve verified passages from published books under caller's RLS
+  // 2. Retrieve verified passages from published books under caller's RLS (capped at 10 books)
   const categoryIds = options.scope === 'category' ? options.categoryIds : undefined;
   const bookIds =
     options.scope === 'selected_books' || options.scope === 'book'
-      ? options.bookIds
+      ? (options.bookIds || []).filter(Boolean).slice(0, MAX_QDRANT_BOOKS)
       : undefined;
 
   const rawRows = await queryLibraryPassages(options.supabase, expanded.primaryQuery, {
@@ -862,26 +866,26 @@ export async function runScholarlyRag(
 
   const clarificationInstruction =
     expanded.wasCorrectedOrAmbiguous && expanded.correctedIntent
-      ? `\n<QUERY_CLARIFICATION>\nThe user's question had a minor spelling/wording variation and was understood as: "${expanded.correctedIntent}".\nStart your answer with one polite sentence in the user's language asking/confirming: "Did you mean ${expanded.correctedIntent}? If so, here is the verified ruling from our library:" — and then IMMEDIATELY provide the full grounded answer from <SOURCES>. At the end, invite them to clarify if they meant a different topic.\n</QUERY_CLARIFICATION>\n`
+      ? `\n<QUERY_CLARIFICATION>\nThe user's question had a minor spelling/wording variation and was understood as: "${expanded.correctedIntent}".\nStart your answer with one polite sentence in Malayalam confirming the topic and then IMMEDIATELY provide the full grounded research note from <SOURCES>.\n</QUERY_CLARIFICATION>\n`
       : '';
 
   const userPromptWithSources =
     citations.length > 0
-      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer the user's question strictly from <SOURCES> using inline markers [1], [2], etc. Do not invent any citation.`
-      : `<SOURCES>\n(No matching passages were found in the selected Funun AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nHonesty rule: Inform the user clearly in their language that no matching passages were found in the currently available books, politely ask if they meant "${expanded.correctedIntent || searchTermsUsed}", and suggest refined Arabic search terms.`;
+      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnalyze EVERY excerpt in <SOURCES> and write the structured Fiqh research note in Malayalam using exact book, volume, and page citations.`
+      : `<SOURCES>\n(No matching passages were found in the selected Funun AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nHonesty rule: Clearly inform the user in Malayalam that no matching passages were found in the selected books, and suggest refined Arabic search terms.`;
 
   const messages: ChatTurn[] = [
     ...recentHistory,
     { role: 'user', content: userPromptWithSources },
   ];
 
-  // 4. Generate deterministic grounded scholarly answer (temperature = 0)
+  // 4. Generate grounded scholarly Fiqh research note (temperature = 0.2)
   const completion = await generateCompletion({
-    provider: options.provider,
-    model: options.model,
+    provider: 'gemini',
+    model: geminiModel,
     systemPrompt: SCHOLARLY_SYSTEM_PROMPT,
     messages,
-    temperature: 0,
+    temperature: 0.2,
     maxTokens: maxOutputTokens,
   });
 

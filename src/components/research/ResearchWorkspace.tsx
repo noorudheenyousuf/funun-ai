@@ -18,7 +18,6 @@ import {
   Trash2,
   AlertCircle,
   ChevronDown,
-  Crown,
   Search,
   Loader2,
 } from 'lucide-react';
@@ -234,7 +233,6 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const { locale, sidebarExpanded, haptic, dict } = useUI();
 
   const urlQuery = searchParams.get('q') || '';
-  const urlProvider = searchParams.get('provider') as AIProviderKey | null;
   const urlConversationId = searchParams.get('conversation');
   const urlDrawer = searchParams.get('drawer');
   const urlBooksParam = searchParams.get('books') || '';
@@ -250,57 +248,27 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
     [urlBooksParam]
   );
 
-  const [provider, setProvider] = useState<AIProviderKey>(
-    urlProvider && ['gemini', 'openai', 'anthropic', 'groq'].includes(urlProvider)
-      ? urlProvider
-      : 'gemini'
+  const MAX_SELECTED_BOOKS = 10;
+  const [provider, setProvider] = useState<AIProviderKey>('gemini');
+  const [selectedBookIds, setSelectedBookIds] = useState<string[]>(
+    initialBookIdsFromUrl.slice(0, MAX_SELECTED_BOOKS)
   );
-  const [selectedBookIds, setSelectedBookIds] = useState<string[]>(initialBookIdsFromUrl);
   const [selectedAuthorIds, setSelectedAuthorIds] = useState<string[]>([]);
 
   const [providerList, setProviderList] = useState<ProviderStatus[]>([
     {
       key: 'gemini',
-      label: 'Gemini',
+      label: 'Gemini 4 Hydrogen',
       vendor: 'Google',
       configured: true,
       requiresPremium: false,
-      defaultModel: 'gemini-3.5-flash-lite',
-      models: [],
-    },
-    {
-      key: 'openai',
-      label: 'ChatGPT',
-      vendor: 'OpenAI',
-      configured: false,
-      requiresPremium: false,
-      defaultModel: 'gpt-4o-mini',
-      models: [],
-    },
-    {
-      key: 'anthropic',
-      label: 'Claude',
-      vendor: 'Anthropic',
-      configured: false,
-      requiresPremium: true,
-      defaultModel: 'claude-3-5-haiku-latest',
-      models: [],
-    },
-    {
-      key: 'groq',
-      label: 'Groq',
-      vendor: 'Groq',
-      configured: false,
-      requiresPremium: false,
-      defaultModel: 'llama-3.3-70b-versatile',
+      defaultModel: 'gemini-4-hydrogen',
       models: [],
     },
   ]);
   const [books, setBooks] = useState<ScopeBookOption[]>([]);
   const [authors, setAuthors] = useState<ScopeAuthorOption[]>([]);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
-  const [canUseClaude, setCanUseClaude] = useState(false);
-  const [claudePremiumModalOpen, setClaudePremiumModalOpen] = useState(false);
 
   // Left Slide-Over Drawer (Recent Chats ONLY)
   const [drawerOpen, setDrawerOpen] = useState(urlDrawer === 'recents');
@@ -350,13 +318,6 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         if (Array.isArray(data.books)) setBooks(data.books);
         if (Array.isArray(data.authors)) setAuthors(data.authors);
         setCatalogLoaded(true);
-        if (typeof data.canUseClaude === 'boolean') {
-          setCanUseClaude(data.canUseClaude);
-          if (!data.canUseClaude && urlProvider === 'anthropic') {
-            setProvider('gemini');
-            setClaudePremiumModalOpen(true);
-          }
-        }
       })
       .catch(() => {
         setCatalogLoaded(true);
@@ -364,7 +325,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
     return () => {
       mounted = false;
     };
-  }, [urlProvider]);
+  }, []);
 
   const effectiveBookIds = useMemo(() => {
     const idSet = new Set<string>(selectedBookIds);
@@ -374,7 +335,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         for (const bid of author.bookIds) idSet.add(bid);
       }
     }
-    return Array.from(idSet);
+    return Array.from(idSet).slice(0, MAX_SELECTED_BOOKS);
   }, [selectedBookIds, selectedAuthorIds, authors]);
 
   const activeFilterCount = selectedBookIds.length + selectedAuthorIds.length;
@@ -416,9 +377,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
 
       setActiveConversationId(convId);
       setMessages(Array.isArray(data.messages) ? data.messages : []);
-      if (data.conversation?.selected_provider) {
-        setProvider(data.conversation.selected_provider as AIProviderKey);
-      }
+      setProvider('gemini');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load conversation.');
     } finally {
@@ -568,9 +527,15 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   };
 
   const toggleBookSelection = (bookId: string) => {
-    setSelectedBookIds((prev) =>
-      prev.includes(bookId) ? prev.filter((id) => id !== bookId) : [...prev, bookId]
-    );
+    setSelectedBookIds((prev) => {
+      if (prev.includes(bookId)) {
+        return prev.filter((id) => id !== bookId);
+      }
+      if (prev.length >= MAX_SELECTED_BOOKS) {
+        return prev;
+      }
+      return [...prev, bookId];
+    });
   };
 
   const toggleAuthorSelection = (authorId: string) => {
@@ -694,7 +659,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
 
       {/* Main Clean Light-Theme Q&A Content Area */}
       <div className="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-52 lg:pb-40 space-y-6">
-        {activeProviderMeta && !activeProviderMeta.configured && provider !== 'anthropic' && (
+        {activeProviderMeta && !activeProviderMeta.configured && (
           <div className="rounded-xl border border-amber-500/40 bg-amber-50 px-4 py-3 text-xs text-[#171717] flex items-start gap-2.5">
             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <span>
@@ -893,11 +858,6 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                   type="button"
                   data-haptic="selection"
                   onClick={() => {
-                    if (m.key === 'anthropic' && !canUseClaude) {
-                      setOpenInputModal(null);
-                      setClaudePremiumModalOpen(true);
-                      return;
-                    }
                     setProvider(m.key);
                     setOpenInputModal(null);
                   }}
@@ -909,11 +869,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                     <div className="text-sm font-bold">{m.label}</div>
                     <div className="text-[11px] opacity-75">{m.vendor}</div>
                   </div>
-                  {selected ? (
-                    <Check className="w-4 h-4 text-primary-strong shrink-0" />
-                  ) : m.key === 'anthropic' && !canUseClaude ? (
-                    <Crown className="w-4 h-4 text-primary shrink-0" />
-                  ) : null}
+                  {selected && <Check className="w-4 h-4 text-primary-strong shrink-0" />}
                 </button>
               );
             })}
@@ -933,7 +889,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                   <span>{locale === 'ar' ? 'تصفية الكتب' : 'Filter Books'}</span>
                   {selectedBookIds.length > 0 && (
                     <span className="px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground text-[10px] font-bold">
-                      {selectedBookIds.length}
+                      {selectedBookIds.length}/{MAX_SELECTED_BOOKS}
                     </span>
                   )}
                 </span>
@@ -1239,60 +1195,6 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
             </div>
           </div>
         )}
-      </GoldGlassModal>
-
-      {/* Claude Premium Modal */}
-      <GoldGlassModal
-        open={claudePremiumModalOpen}
-        onClose={() => setClaudePremiumModalOpen(false)}
-        maxWidthClass="max-w-md"
-        icon={<Crown className="w-4 h-4 text-primary" />}
-        title={<span>Claude • Funun AI Premium</span>}
-      >
-        <div className="space-y-4">
-          <div className="rounded-xl border border-primary/30 bg-primary/10 p-4 space-y-1.5">
-            <p className="text-sm font-bold text-foreground">
-              {locale === 'ar'
-                ? 'نموذج Claude متاح في النسخة المميزة (Premium)'
-                : 'Claude is available in Funun AI Premium'}
-            </p>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              {locale === 'ar'
-                ? 'قم بالترقية لتفعيل نموذج Claude للتحليل الفقهي العميق للنصوص الطويلة والحواشي، بينما تبقى نماذج Gemini وChatGPT وGroq مجانية.'
-                : 'Upgrade to activate Claude for deep classical Arabic & multi-Hashiyah analysis. Gemini, ChatGPT, and Groq remain free.'}
-            </p>
-          </div>
-
-          <ul className="space-y-2 text-xs text-muted-foreground">
-            <li className="flex items-center gap-2">
-              <Check className="w-4 h-4 text-primary shrink-0" />
-              <span>Claude AI grounded in your verified classical Islamic library</span>
-            </li>
-            <li className="flex items-center gap-2">
-              <Check className="w-4 h-4 text-primary shrink-0" />
-              <span>Instant UPI QR activation starting at ₹499 (3 Months)</span>
-            </li>
-          </ul>
-
-          <div className="flex items-center justify-end gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={() => setClaudePremiumModalOpen(false)}
-              className="px-3.5 py-2 rounded-xl border border-border bg-surface text-xs font-semibold text-muted-foreground hover:text-foreground"
-            >
-              {locale === 'ar' ? 'لاحقاً' : 'Maybe Later'}
-            </button>
-            <Link
-              href="/premium"
-              onClick={() => setClaudePremiumModalOpen(false)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-bold shadow-sm transition-colors"
-            >
-              <Crown className="w-3.5 h-3.5" />
-              <span>{locale === 'ar' ? 'تفعيل النسخة المميزة' : 'Upgrade & Activate'}</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-        </div>
       </GoldGlassModal>
     </div>
   );
