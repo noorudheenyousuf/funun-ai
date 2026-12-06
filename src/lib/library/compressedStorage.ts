@@ -46,8 +46,12 @@ export async function loadCompressedVolume(
   try {
     let compressedBuffer: Buffer | null = null;
 
-    // Optional HuggingFace Dataset CDN / Cloudflare R2 endpoint (1-env-var switch)
-    const cdnBase = process.env.BOOK_STORAGE_CDN_URL?.replace(/\/+$/, '');
+    // Primary CDN: BOOK_STORAGE_CDN_URL (Cloudflare R2 or HuggingFace), falling back to our public HuggingFace library dataset
+    const DEFAULT_HF_CDN =
+      'https://huggingface.co/datasets/noorudheenmuzammil09/funun-library/resolve/main';
+    const cdnBase = (process.env.BOOK_STORAGE_CDN_URL || DEFAULT_HF_CDN)
+      .trim()
+      .replace(/\/+$/, '');
     if (cdnBase) {
       const headers: Record<string, string> = {};
       const hfToken = (process.env.HF_TOKEN || '').trim();
