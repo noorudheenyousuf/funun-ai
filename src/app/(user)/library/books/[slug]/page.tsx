@@ -1,9 +1,14 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { BookOpen, User, Layers, ChevronLeft, ChevronRight } from 'lucide-react';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { getServerI18n } from '@/lib/i18n/server';
+import { getAuthContext } from '@/lib/auth/guards';
+import { getCachedLibraryCatalog } from '@/lib/library/catalogCache';
+import { BookDetailsView } from '@/components/book/BookDetailsView';
+import type {
+  BookDetailData,
+  BookDetailNote,
+  BookDetailVolume,
+} from '@/components/book/types';
 import type { BookRecord } from '@/types/database';
 
 export default async function BookDetailsPage({
@@ -11,13 +16,17 @@ export default async function BookDetailsPage({
 }: {
   params: Promise<{ slug: string }>;
 }) {
-  const [{ slug }, { locale }] = await Promise.all([params, getServerI18n()]);
+  const { slug } = await params;
 
   if (!isSupabaseConfigured()) {
     notFound();
   }
 
-  const supabase = await createServerSupabaseClient();
+  const [supabase, ctx, catalog] = await Promise.all([
+    createServerSupabaseClient(),
+    getAuthContext(),
+    getCachedLibraryCatalog(),
+  ]);
 
   const { data: bookRow } = await supabase
     .from('books')
@@ -32,10 +41,21 @@ export default async function BookDetailsPage({
 
   const book = bookRow as BookRecord;
 
-  const [{ data: authorJoin }, { data: category }] = await Promise.all([
+  const [
+    { data: authorJoin },
+    { data: category },
+    { data: edition },
+    { data: volumeRows },
+    { count: pagesCount },
+    { data: sectionRows },
+    bookmarksRes,
+    notesRes,
+  ] = await Promise.all([
     supabase
       .from('book_authors')
-      .select('authors(name_ar, name_en, biography_ar, biography_en, madhhab)')
+      .select(
+        'authors(id, name_ar, name_en, biography_ar, biography_en, madhhab, death_year_hijri)'
+      )
       .eq('book_id', book.id)
       .order('author_order', { ascending: true })
       .limit(1)
@@ -47,169 +67,207 @@ export default async function BookDetailsPage({
           .eq('id', book.category_id)
           .maybeSingle()
       : Promise.resolve({ data: null }),
+    supabase
+      .from('book_editions')
+      .select('edition_name_ar, publisher_ar, investigator_ar, publication_year_hijri')
+      .eq('book_id', book.id)
+      .order('is_default', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from('volumes')
+      .select('volume_number, title_ar, start_page, end_page, total_pages')
+      .eq('book_id', book.id)
+      .order('volume_number', { ascending: true }),
+    supabase
+      .from('pages')
+      .select('*', { count: 'exact', head: true })
+      .eq('book_id', book.id),
+    supabase
+      .from('book_sections')
+      .select('title_ar, start_page_number, section_level')
+      .eq('book_id', book.id)
+      .order('sort_order', { ascending: true })
+      .limit(150),
+    ctx.user
+      ? supabase
+          .from('bookmarks')
+          .select('id, label, quoted_original_text, created_at, pages(page_number, volume_number)')
+          .eq('user_id', ctx.user.id)
+          .eq('book_id', book.id)
+          .order('created_at', { ascending: false })
+          .limit(40)
+      : Promise.resolve({ data: null }),
+    ctx.user
+      ? supabase
+          .from('personal_notes')
+          .select('id, title, content, created_at, pages(page_number, volume_number)')
+          .eq('user_id', ctx.user.id)
+          .eq('book_id', book.id)
+          .order('created_at', { ascending: false })
+          .limit(40)
+      : Promise.resolve({ data: null }),
   ]);
 
   const rawAuthor = authorJoin?.authors as
     | {
+        id?: string;
         name_ar?: string;
         name_en?: string;
         biography_ar?: string;
         biography_en?: string;
         madhhab?: string;
+        death_year_hijri?: number | null;
       }
     | Array<{
+        id?: string;
         name_ar?: string;
         name_en?: string;
         biography_ar?: string;
         biography_en?: string;
         madhhab?: string;
+        death_year_hijri?: number | null;
       }>
     | null
     | undefined;
 
   const author = Array.isArray(rawAuthor) ? rawAuthor[0] : rawAuthor;
-  const BackIcon = locale === 'ar' ? ChevronRight : ChevronLeft;
 
-  return (
-    <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-      {/* Back to Library */}
-      <Link
-        href="/library?view=books"
-        className="inline-flex items-center gap-1 text-xs font-semibold text-primary-strong hover:underline"
-      >
-        <BackIcon className="w-4 h-4" />
-        <span>{locale === 'ar' ? 'العودة إلى المكتبة' : 'Back to Library'}</span>
-      </Link>
+  const totalVolumes = Math.max(book.total_volumes || 1, volumeRows?.length || 0);
+  const volumesSynthesized = !volumeRows || volumeRows.length === 0;
+  const volumes: BookDetailVolume[] =
+    volumeRows && volumeRows.length > 0
+      ? (volumeRows as BookDetailVolume[])
+      : Array.from({ length: totalVolumes }, (_, i) => ({
+          volume_number: i + 1,
+        }));
 
-      {/* Book Details Card */}
-      <article className="rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-5 sm:p-7 shadow-xs space-y-6">
-        <div className="flex flex-col sm:flex-row gap-5 sm:gap-6 items-start">
-          {/* Book Cover */}
-          {book.cover_image_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={book.cover_image_url}
-              alt={book.title_ar}
-              className="w-28 h-40 rounded-2xl object-cover border border-[#E8D5A5] shadow-sm shrink-0"
-            />
-          ) : (
-            <div className="w-28 h-40 rounded-2xl bg-gradient-to-br from-[#F5EEDB] via-[#E8D5A5] to-[#D6B875]/60 dark:from-[#2E2616] dark:to-[#222222] border border-[#C49A3A]/40 flex flex-col items-center justify-center p-3 text-center shrink-0 shadow-xs">
-              <BookOpen className="w-8 h-8 text-[#A77D24] dark:text-[#E8D5A5] mb-2" />
-              <span
-                dir="rtl"
-                lang="ar"
-                className="font-classical text-xs font-bold text-[#292929] dark:text-[#F5F5F5] line-clamp-2"
-              >
-                {book.title_ar}
-              </span>
-            </div>
-          )}
+  const totalPages = typeof pagesCount === 'number' && pagesCount > 0 ? pagesCount : null;
 
-          {/* Title, Author, Discipline & Primary Read CTA */}
-          <div className="flex-1 min-w-0 space-y-3">
-            {category && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong text-xs font-semibold">
-                <Layers className="w-3.5 h-3.5" />
-                <span>{locale === 'ar' ? category.name_ar : category.name_en}</span>
-              </span>
-            )}
+  const mappedNotes: BookDetailNote[] = [];
 
-            <div className="space-y-1">
-              <h1
-                dir="rtl"
-                lang="ar"
-                className="font-classical text-2xl sm:text-3xl font-bold text-foreground leading-snug"
-              >
-                {book.title_ar}
-              </h1>
-              {book.title_en && (
-                <p className="text-sm font-medium text-muted-foreground">{book.title_en}</p>
-              )}
-            </div>
+  if (Array.isArray(bookmarksRes.data)) {
+    for (const bm of bookmarksRes.data) {
+      const pageObj = Array.isArray(bm.pages) ? bm.pages[0] : bm.pages;
+      mappedNotes.push({
+        id: `bm-${bm.id}`,
+        kind: 'bookmark',
+        title: bm.label || 'Bookmarked Page',
+        excerpt: bm.quoted_original_text || null,
+        page_number: pageObj?.page_number ?? null,
+        volume_number: pageObj?.volume_number ?? null,
+        created_at: bm.created_at,
+      });
+    }
+  }
 
-            {author && (author.name_ar || author.name_en) && (
-              <div className="flex items-center gap-2 text-xs sm:text-sm text-foreground">
-                <User className="w-4 h-4 text-primary shrink-0" />
-                <span dir="rtl" lang="ar" className="font-arabic font-semibold">
-                  {author.name_ar}
-                </span>
-                {author.name_en && (
-                  <span className="text-muted-foreground">({author.name_en})</span>
-                )}
-              </div>
-            )}
+  if (Array.isArray(notesRes.data)) {
+    for (const note of notesRes.data) {
+      const pageObj = Array.isArray(note.pages) ? note.pages[0] : note.pages;
+      mappedNotes.push({
+        id: `note-${note.id}`,
+        kind: 'note',
+        title: note.title || 'Scholarly Note',
+        excerpt: note.content || null,
+        page_number: pageObj?.page_number ?? null,
+        volume_number: pageObj?.volume_number ?? null,
+        created_at: note.created_at,
+      });
+    }
+  }
 
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <span>{book.madhhab}</span>
-              <span>•</span>
-              <span>
-                {book.total_volumes}{' '}
-                {locale === 'ar'
-                  ? 'مجلد'
-                  : book.total_volumes === 1
-                  ? 'Volume'
-                  : 'Volumes'}
-              </span>
-            </div>
-
-            <div className="pt-2">
-              <Link
-                href={`/read/${book.slug}/1`}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-sm font-semibold shadow-xs transition-colors"
-              >
-                <BookOpen className="w-4 h-4" />
-                <span>{locale === 'ar' ? 'فتح وقراءة الكتاب' : 'Open / Read Book'}</span>
-              </Link>
-            </div>
-          </div>
-        </div>
-
-        {/* Book Description */}
-        {(book.description_ar || book.description_en) && (
-          <section className="pt-5 border-t border-border space-y-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-primary-strong">
-              {locale === 'ar' ? 'نبذة عن الكتاب' : 'Book Description'}
-            </h2>
-            {book.description_ar && (
-              <p
-                dir="rtl"
-                lang="ar"
-                className="text-sm font-arabic text-foreground leading-relaxed"
-              >
-                {book.description_ar}
-              </p>
-            )}
-            {book.description_en && (
-              <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                {book.description_en}
-              </p>
-            )}
-          </section>
-        )}
-
-        {/* Author Biography (if available) */}
-        {author && (author.biography_ar || author.biography_en) && (
-          <section className="pt-5 border-t border-border space-y-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-primary-strong">
-              {locale === 'ar' ? 'عن المؤلف' : 'Author Information'}
-            </h2>
-            {author.biography_ar && (
-              <p
-                dir="rtl"
-                lang="ar"
-                className="text-sm font-arabic text-foreground leading-relaxed"
-              >
-                {author.biography_ar}
-              </p>
-            )}
-            {author.biography_en && (
-              <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                {author.biography_en}
-              </p>
-            )}
-          </section>
-        )}
-      </article>
-    </div>
+  mappedNotes.sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
   );
+
+  const recentMatch = (ctx.profile?.reading_preferences?.recentBooks || []).find(
+    (r) => r.slug === book.slug
+  );
+  const progress =
+    recentMatch && recentMatch.page_number > 0
+      ? {
+          page_number: recentMatch.page_number,
+          volume_label: recentMatch.volume_label,
+          percent:
+            totalPages && totalPages > 0
+              ? Math.min(100, Math.max(1, (recentMatch.page_number / totalPages) * 100))
+              : null,
+        }
+      : null;
+
+  const authorObj = author?.id
+    ? catalog.authors.find((a) => a.id === author.id)
+    : undefined;
+  const moreFromAuthor = (authorObj?.books || [])
+    .filter((b) => b.slug !== book.slug)
+    .slice(0, 8)
+    .map((b) => {
+      const full = catalog.books.find((cb) => cb.slug === b.slug);
+      return {
+        slug: b.slug,
+        title_ar: b.title_ar,
+        cover_image_url: full?.cover_image_url || null,
+      };
+    });
+
+  const authorSlugs = new Set(moreFromAuthor.map((b) => b.slug));
+  const moreInDiscipline = catalog.books
+    .filter(
+      (b) =>
+        b.slug !== book.slug &&
+        !authorSlugs.has(b.slug) &&
+        b.category_id === book.category_id
+    )
+    .slice(0, 8)
+    .map((b) => ({
+      slug: b.slug,
+      title_ar: b.title_ar,
+      cover_image_url: b.cover_image_url,
+    }));
+
+  const detailData: BookDetailData = {
+    slug: book.slug,
+    title_ar: book.title_ar,
+    title_en: book.title_en,
+    description_ar: book.description_ar,
+    description_en: book.description_en,
+    cover_image_url: book.cover_image_url,
+    madhhab: book.madhhab,
+    language: book.language,
+    disciplineLabel: category?.name_en || category?.name_ar || null,
+    disciplineSlug: category?.slug || null,
+    edition: edition
+      ? {
+          name_ar: edition.edition_name_ar,
+          publisher_ar: edition.publisher_ar,
+          investigator_ar: edition.investigator_ar,
+          year_hijri: edition.publication_year_hijri,
+        }
+      : null,
+    totalVolumes,
+    totalPages,
+    author: author
+      ? {
+          id: author.id,
+          name_ar: author.name_ar,
+          name_en: author.name_en,
+          biography_ar: author.biography_ar,
+          biography_en: author.biography_en,
+          madhhab: author.madhhab,
+          death_year_hijri: author.death_year_hijri ?? null,
+        }
+      : null,
+    volumes,
+    volumesSynthesized,
+    sections: (sectionRows as BookDetailData['sections']) || [],
+    notes: mappedNotes,
+    bookmarkCount: bookmarksRes.data?.length ?? 0,
+    noteCount: notesRes.data?.length ?? 0,
+    isAuthenticated: Boolean(ctx.user),
+    progress,
+    moreFromAuthor,
+    moreInDiscipline,
+  };
+
+  return <BookDetailsView book={detailData} />;
 }

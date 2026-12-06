@@ -1,0 +1,243 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import {
+  ChevronLeft,
+  Share2,
+  MoreHorizontal,
+  Copy,
+  Check,
+  Flag,
+} from 'lucide-react';
+import type { BookDetailData, BookDetailProgress } from '@/components/book/types';
+import type { RecentBookEntry } from '@/components/home/RecentBooksSection';
+import { BookHero } from '@/components/book/BookHero';
+import { BookStats } from '@/components/book/BookStats';
+import { BookActions } from '@/components/book/BookActions';
+import { BookTabs, type BookTabKey } from '@/components/book/BookTabs';
+import { RelatedBooks } from '@/components/book/RelatedBooks';
+
+interface BookDetailsViewProps {
+  book: BookDetailData;
+}
+
+export function BookDetailsView({ book }: BookDetailsViewProps) {
+  const [activeTab, setActiveTab] = useState<BookTabKey>('volumes');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [showStickyBar, setShowStickyBar] = useState(false);
+  const [progress, setProgress] = useState<BookDetailProgress | null>(book.progress);
+
+  const heroEndRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  // Hydrate reading progress from localStorage if server profile didn't have it
+  useEffect(() => {
+    if (book.progress) {
+      setProgress(book.progress);
+      return;
+    }
+    try {
+      const raw = localStorage.getItem('funun_recent_books');
+      if (!raw) return;
+      const list = JSON.parse(raw) as RecentBookEntry[];
+      const found = Array.isArray(list) ? list.find((b) => b.slug === book.slug) : undefined;
+      if (found && found.page_number > 0) {
+        const pct =
+          book.totalPages && book.totalPages > 0
+            ? Math.min(100, Math.max(1, (found.page_number / book.totalPages) * 100))
+            : null;
+        setProgress({
+          page_number: found.page_number,
+          volume_label: found.volume_label,
+          percent: pct,
+        });
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [book.progress, book.slug, book.totalPages]);
+
+  // Show sticky bottom CTA bar once the user scrolls past the Hero + Primary Actions
+  useEffect(() => {
+    const el = heroEndRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setShowStickyBar(!entry.isIntersecting);
+      },
+      { threshold: 0 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Close overflow menu on outside click
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [menuOpen]);
+
+  const showToast = (msg: string) => {
+    setStatusNotice(msg);
+    window.setTimeout(() => setStatusNotice((prev) => (prev === msg ? null : prev)), 2200);
+  };
+
+  const handleShare = async () => {
+    const shareUrl = typeof window !== 'undefined' ? window.location.href : '';
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: book.title_ar,
+          url: shareUrl,
+        });
+        return;
+      }
+    } catch {
+      // Fall back to clipboard copy
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showToast('Book link copied');
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleCopyTitle = async () => {
+    setMenuOpen(false);
+    try {
+      await navigator.clipboard.writeText(book.title_ar);
+      showToast('Arabic title copied');
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleJumpToNotes = () => {
+    setActiveTab('notes');
+    document.getElementById('book-tabs-section')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const currentVolumeNum = progress?.volume_label
+    ? Number.parseInt(progress.volume_label, 10) || null
+    : null;
+
+  return (
+    <div className="w-full min-h-screen bg-background pb-28 space-y-5">
+      {/* Top Bar */}
+      <div className="sticky top-14 sm:top-16 z-20 bg-[#FBF4E2]/95 dark:bg-[#2C2314]/95 backdrop-blur-md border-b border-[#E8D5A5]/60 dark:border-border/60 px-4 sm:px-6">
+        <div className="max-w-3xl mx-auto h-12 flex items-center justify-between gap-2">
+          <Link
+            href="/library?view=books"
+            aria-label="Back to Library"
+            className="inline-flex items-center gap-1 min-h-[44px] px-1 text-xs font-semibold text-primary-strong hover:underline"
+          >
+            <ChevronLeft className="w-4 h-4 shrink-0" />
+            <span>Library</span>
+          </Link>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => void handleShare()}
+              aria-label="Share book"
+              className="w-11 h-11 rounded-xl flex items-center justify-center text-foreground hover:bg-[#C49A3A]/15 transition-colors"
+            >
+              <Share2 className="w-4 h-4" />
+            </button>
+
+            <div className="relative" ref={menuRef}>
+              <button
+                type="button"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-label="More book actions"
+                className="w-11 h-11 rounded-xl flex items-center justify-center text-foreground hover:bg-[#C49A3A]/15 transition-colors"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </button>
+
+              {menuOpen && (
+                <div className="absolute right-0 mt-1 w-48 rounded-2xl gold-glass-surface p-1.5 shadow-xl z-40">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyTitle()}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-foreground hover:bg-[#C49A3A]/15 transition-colors"
+                  >
+                    <Copy className="w-3.5 h-3.5 text-[#C49A3A]" />
+                    <span>Copy Arabic Title</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      showToast('Use Workspace → Notes or Feedback to report an issue');
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-foreground hover:bg-[#C49A3A]/15 transition-colors"
+                  >
+                    <Flag className="w-3.5 h-3.5 text-[#C49A3A]" />
+                    <span>Report Issue</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Subtle Toast Notice */}
+      {statusNotice && (
+        <div className="fixed top-28 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#292929] text-[#FFFDF7] text-xs font-semibold shadow-lg flex items-center gap-1.5">
+          <Check className="w-3.5 h-3.5 text-[#E8D5A5]" />
+          <span>{statusNotice}</span>
+        </div>
+      )}
+
+      {/* Hero Section */}
+      <div className="-mt-5">
+        <BookHero book={book} />
+      </div>
+
+      {/* Stats Row */}
+      <BookStats book={book} />
+
+      {/* Primary & Secondary Actions */}
+      <BookActions
+        slug={book.slug}
+        progress={progress}
+        bookmarkCount={book.bookmarkCount}
+        noteCount={book.noteCount}
+        onJumpToNotes={handleJumpToNotes}
+        showStickyBar={showStickyBar}
+      />
+
+      {/* Sentinel for Sticky Bottom CTA visibility */}
+      <div ref={heroEndRef} aria-hidden="true" className="h-px" />
+
+      {/* Segmented Tabs: Volumes | About | Author | My Notes */}
+      <BookTabs
+        book={book}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        currentVolumeNumber={currentVolumeNum}
+      />
+
+      {/* Related Books Horizontal Rows */}
+      <RelatedBooks
+        moreFromAuthor={book.moreFromAuthor}
+        moreInDiscipline={book.moreInDiscipline}
+        authorNameAr={book.author?.name_ar}
+        authorId={book.author?.id}
+        disciplineLabel={book.disciplineLabel}
+        disciplineSlug={book.disciplineSlug}
+      />
+    </div>
+  );
+}

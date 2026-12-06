@@ -4,13 +4,12 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { BookOpen, MoreHorizontal, Play, Trash2, ArrowRight } from 'lucide-react';
 import type { RecentBookEntry } from '@/components/home/RecentBooksSection';
-import { BookRow } from '@/components/library/BookRow';
 
 interface ContinueReadingSectionProps {
   recentBooks: RecentBookEntry[];
   onRemoveBook: (slug: string) => void;
   onBrowseBooks: () => void;
-  coverBySlug: Record<string, { coverUrl?: string | null; disciplineKey?: string | null }>;
+  coverBySlug?: Record<string, { coverUrl?: string | null; disciplineKey?: string | null }>;
 }
 
 function formatRelativeTime(timestamp?: number): string {
@@ -30,12 +29,10 @@ export function ContinueReadingSection({
   recentBooks,
   onRemoveBook,
   onBrowseBooks,
-  coverBySlug,
 }: ContinueReadingSectionProps) {
   const [openMenuSlug, setOpenMenuSlug] = useState<string | null>(null);
 
   const featured = recentBooks[0] || null;
-  const secondary = recentBooks.slice(1, 5);
 
   return (
     <section aria-labelledby="continue-reading-heading" className="space-y-3">
@@ -160,43 +157,6 @@ export function ContinueReadingSection({
               </p>
             </div>
           </div>
-
-          {/* Horizontal Scroll Row of Next 3-4 Recent Books */}
-          {secondary.length > 0 && (
-            <div className="flex gap-2.5 overflow-x-auto pb-1 snap-x">
-              {secondary.map((item) => {
-                const meta = coverBySlug[item.slug] || {};
-                return (
-                  <BookRow
-                    key={item.slug}
-                    variant="compact"
-                    href={`/read/${item.slug}/${item.page_number}`}
-                    titleAr={item.title_ar}
-                    authorAr={item.author_name_ar}
-                    coverImageUrl={meta.coverUrl}
-                    disciplineKey={meta.disciplineKey}
-                    volumeLabel={item.volume_label}
-                    pageNumber={item.page_number}
-                    actionSlot={
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          onRemoveBook(item.slug);
-                        }}
-                        aria-label={`Remove ${item.title_ar} from history`}
-                        title="Remove from history"
-                        className="w-7 h-7 rounded-lg bg-surface/90 border border-border/80 flex items-center justify-center text-muted-foreground hover:text-red-600 transition-colors"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    }
-                  />
-                );
-              })}
-            </div>
-          )}
         </div>
       )}
     </section>
