@@ -129,46 +129,69 @@ export async function generateCompletion(
   const candidates = Array.from(
     new Set([
       requestedModel,
-      'gemini-3.5-flash-lite',
-      'gemini-3.8-flash',
+      getFlashGeminiModel(),
+      'gemini-2.5-flash',
+      'gemini-2.5-pro',
       getDefaultGeminiModel(),
     ])
   );
 
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
   let lastErr: unknown;
-  for (const candidateModel of candidates) {
-    try {
-      const response = await ai.models.generateContent({
-        model: candidateModel,
-        contents,
-        config: {
-          systemInstruction: options.systemPrompt,
-          temperature,
-          maxOutputTokens,
-        },
-      });
+  for (let i = 0; i < candidates.length; i++) {
+    const candidateModel = candidates[i];
+    const maxAttempts = i === 0 ? 2 : 1;
 
-      const text = (response.text || '').trim();
-      if (!text) {
-        throw new Error('Gemini returned an empty response.');
-      }
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const response = await ai.models.generateContent({
+          model: candidateModel,
+          contents,
+          config: {
+            systemInstruction: options.systemPrompt,
+            temperature,
+            maxOutputTokens,
+          },
+        });
 
-      return { text, provider: 'gemini', model: candidateModel };
-    } catch (err) {
-      lastErr = err;
-      const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
-      const retryable =
-        msg.includes('404') ||
-        msg.includes('not_found') ||
-        msg.includes('no longer available') ||
-        msg.includes('high demand') ||
-        msg.includes('503') ||
-        msg.includes('unavailable') ||
-        msg.includes('429');
-      if (!retryable) {
-        throw err;
+        const text = (response.text || '').trim();
+        if (!text) {
+          throw new Error('Gemini returned an empty response.');
+        }
+
+        return { text, provider: 'gemini', model: candidateModel };
+      } catch (err) {
+        lastErr = err;
+        const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+        const isTransientLoad =
+          msg.includes('high demand') ||
+          msg.includes('503') ||
+          msg.includes('unavailable') ||
+          msg.includes('429');
+        const retryable =
+          isTransientLoad ||
+          msg.includes('404') ||
+          msg.includes('not_found') ||
+          msg.includes('no longer available');
+
+        if (!retryable) {
+          throw err;
+        }
+        if (isTransientLoad && attempt < maxAttempts) {
+          await sleep(1200);
+          continue;
+        }
+        break;
       }
     }
+  }
+
+  const rawMsg = lastErr instanceof Error ? lastErr.message : String(lastErr || '');
+  if (/503|unavailable|high demand|429/i.test(rawMsg)) {
+    throw new Error(
+      'AI servers are temporarily busy due to high demand. Please try again in a few seconds.'
+    );
   }
 
   throw lastErr instanceof Error
