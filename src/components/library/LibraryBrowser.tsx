@@ -224,7 +224,7 @@ export function LibraryBrowser({
   const activeAuthorObj = authors.find((a) => a.id === filters.authorId);
 
   return (
-    <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 pt-4 pb-24 space-y-5">
+    <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 lg:pb-12 space-y-5">
       {/* 1. Compact Header & Non-Autofocused Search + Filter Trigger */}
       <header className="space-y-3">
         <div className="space-y-0.5">
@@ -437,26 +437,28 @@ export function LibraryBrowser({
           </div>
         )}
 
-        {/* BOOKS TAB (Paginated 48/page for smooth 20,000-book mobile browsing) */}
+        {/* BOOKS TAB (Paginated 48/page for smooth 20,000-book mobile & desktop browsing) */}
         {activeTab === 'books' && (
-          <div role="tabpanel" className="space-y-2.5">
+          <div role="tabpanel" className="space-y-4">
             {filteredBooks.length > 0 ? (
               <>
-                {filteredBooks
-                  .slice((booksPage - 1) * BOOKS_PER_PAGE, booksPage * BOOKS_PER_PAGE)
-                  .map((book) => (
-                    <BookRow
-                      key={book.id}
-                      href={`/library/books/${book.slug}`}
-                      titleAr={book.title_ar}
-                      authorAr={book.authorNameAr || book.authorNameEn}
-                      coverImageUrl={book.cover_image_url}
-                      disciplineKey={book.categorySlug || book.madhhab}
-                      disciplineLabel={book.categoryNameEn || book.madhhab}
-                      volumeCount={book.total_volumes}
-                      deathYearHijri={book.authorDeathHijri}
-                    />
-                  ))}
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                  {filteredBooks
+                    .slice((booksPage - 1) * BOOKS_PER_PAGE, booksPage * BOOKS_PER_PAGE)
+                    .map((book) => (
+                      <BookRow
+                        key={book.id}
+                        href={`/library/books/${book.slug}`}
+                        titleAr={book.title_ar}
+                        authorAr={book.authorNameAr || book.authorNameEn}
+                        coverImageUrl={book.cover_image_url}
+                        disciplineKey={book.categorySlug || book.madhhab}
+                        disciplineLabel={book.categoryNameEn || book.madhhab}
+                        volumeCount={book.total_volumes}
+                        deathYearHijri={book.authorDeathHijri}
+                      />
+                    ))}
+                </div>
 
                 {filteredBooks.length > BOOKS_PER_PAGE && (
                   <div className="pt-3 flex items-center justify-between gap-3">
@@ -492,7 +494,7 @@ export function LibraryBrowser({
                 )}
               </>
             ) : (
-              <div className="rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center space-y-2">
+              <div className="col-span-full rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center space-y-2">
                 <p className="text-sm font-bold text-foreground">No Matching Books Found</p>
                 <p className="text-xs text-muted-foreground">
                   Try clearing your search or adjusting the active filters.
@@ -504,7 +506,7 @@ export function LibraryBrowser({
 
         {/* AUTHORS TAB */}
         {activeTab === 'authors' && (
-          <div role="tabpanel" className="space-y-2.5">
+          <div role="tabpanel" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {filteredAuthors.length > 0 ? (
               filteredAuthors.map((author) => (
                 <button
@@ -543,7 +545,7 @@ export function LibraryBrowser({
                 </button>
               ))
             ) : (
-              <div className="rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center space-y-2">
+              <div className="col-span-full rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center space-y-2">
                 <p className="text-sm font-bold text-foreground">No Authors Found</p>
                 <p className="text-xs text-muted-foreground">
                   Classical scholars will appear here as books are published.
@@ -553,9 +555,9 @@ export function LibraryBrowser({
           </div>
         )}
 
-        {/* DISCIPLINES TAB (2-Column Grid, Arabic Name Only + Book Count) */}
+        {/* DISCIPLINES TAB (Responsive Multi-Column Grid, Arabic Name Only + Book Count) */}
         {activeTab === 'disciplines' && (
-          <div role="tabpanel" className="grid grid-cols-2 gap-2.5">
+          <div role="tabpanel" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
             {filteredCategories.length > 0 ? (
               filteredCategories.map((cat) => {
                 const count = books.filter((b) => b.category_id === cat.id).length;
@@ -583,7 +585,7 @@ export function LibraryBrowser({
                 );
               })
             ) : (
-              <div className="col-span-2 rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center">
+              <div className="col-span-full rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center">
                 <p className="text-sm font-bold text-foreground">No Disciplines Available</p>
               </div>
             )}

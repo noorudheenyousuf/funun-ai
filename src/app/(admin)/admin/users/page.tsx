@@ -1,7 +1,10 @@
-import { UserCog, CheckCircle2, ShieldAlert } from 'lucide-react';
+import Link from 'next/link';
+import { UserRoundCog, CheckCircle2, ShieldAlert } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { adminToggleUserStatusAction } from '@/lib/auth/actions';
+import { AdminPageHeader } from '@/components/admin/AdminPrimitives';
+import { AdminUsersClient, type AdminUserRow } from '@/components/admin/AdminUsersClient';
 import {
   PaymentApprovalsPanel,
   type AdminPaymentOrderRow,
@@ -11,28 +14,40 @@ import type { ProfileRecord } from '@/types/database';
 export default async function AdminUsersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ message?: string; error?: string }>;
+  searchParams: Promise<{ message?: string; error?: string; tab?: string }>;
 }) {
   const ctx = await getAuthContext();
   const params = await searchParams;
-  let profiles: ProfileRecord[] = [];
+  const activeTab =
+    params.tab === 'status' || params.tab === 'roles' ? params.tab : 'all';
+
+  let userRows: AdminUserRow[] = [];
   let paymentOrders: AdminPaymentOrderRow[] = [];
 
   if (ctx.isConfigured) {
     const supabase = await createServerSupabaseClient();
-    const [{ data: profileData }, { data: orderData }] = await Promise.all([
-      supabase
-        .from('profiles')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(100),
+    const [{ data: profileData }, { data: rolesData }, { data: orderData }] = await Promise.all([
+      supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(200),
+      supabase.from('user_roles').select('user_id, role'),
       supabase
         .from('payment_orders')
         .select('id, user_id, plan_id, amount_inr, duration_days, upi_utr, status, created_at')
         .order('created_at', { ascending: false })
         .limit(30),
     ]);
-    profiles = (profileData as ProfileRecord[]) ?? [];
+
+    const roleMap = new Map<string, string[]>();
+    for (const r of rolesData || []) {
+      const list = roleMap.get(r.user_id) || [];
+      list.push(r.role);
+      roleMap.set(r.user_id, list);
+    }
+
+    const profiles = (profileData as ProfileRecord[]) ?? [];
+    userRows = profiles.map((p) => ({
+      ...p,
+      roles: roleMap.get(p.id) || ['user'],
+    }));
 
     const profileMap = new Map(profiles.map((p) => [p.id, p]));
     if (Array.isArray(orderData)) {
@@ -57,15 +72,51 @@ export default async function AdminUsersPage({
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-border pb-5">
-        <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-          <UserCog className="w-6 h-6 text-primary" />
-          <span>User Management</span>
-        </h1>
-        <p className="text-xs text-muted-foreground mt-1">
-          View internal Funun User IDs (<code className="font-mono">FN-XXXXX</code>), activate or deactivate scholar accounts, and audit role changes.
-        </p>
-      </div>
+      <AdminPageHeader
+        title={
+          activeTab === 'status'
+            ? 'Account Status'
+            : activeTab === 'roles'
+              ? 'Roles & Permissions'
+              : 'User Management'
+        }
+        subtitle="Search Funun User IDs (FN-XXXXX), manage account activation, review role assignments, and approve premium orders."
+        icon={UserRoundCog}
+        actions={
+          <div className="inline-flex rounded-xl border border-[#E8E3D6] dark:border-border bg-white dark:bg-surface p-1 gap-1">
+            <Link
+              href="/admin/users"
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                activeTab === 'all'
+                  ? 'bg-[#C29D3D] text-white'
+                  : 'text-[#777777] hover:text-[#292929]'
+              }`}
+            >
+              All Users
+            </Link>
+            <Link
+              href="/admin/users?tab=status"
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                activeTab === 'status'
+                  ? 'bg-[#C29D3D] text-white'
+                  : 'text-[#777777] hover:text-[#292929]'
+              }`}
+            >
+              Account Status
+            </Link>
+            <Link
+              href="/admin/users?tab=roles"
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                activeTab === 'roles'
+                  ? 'bg-[#C29D3D] text-white'
+                  : 'text-[#777777] hover:text-[#292929]'
+              }`}
+            >
+              Roles &amp; Permissions
+            </Link>
+          </div>
+        }
+      />
 
       {params.message === 'user_status_updated' && (
         <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
@@ -81,63 +132,24 @@ export default async function AdminUsersPage({
         </div>
       )}
 
-      <PaymentApprovalsPanel initialOrders={paymentOrders} />
-
-      {profiles.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-surface p-10 text-center text-xs text-muted-foreground">
-          No registered user profiles loaded yet. Connect Supabase in <code className="font-mono">.env.local</code> to manage users.
-        </div>
-      ) : (
-        <div className="rounded-2xl border border-border bg-surface overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-muted/60 border-b border-border text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Funun ID</th>
-                <th className="px-4 py-3 font-semibold">Full Name</th>
-                <th className="px-4 py-3 font-semibold">Email</th>
-                <th className="px-4 py-3 font-semibold">Provider</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 font-semibold">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {profiles.map((p) => (
-                <tr key={p.id}>
-                  <td className="px-4 py-3 font-mono font-bold text-primary">{p.user_code}</td>
-                  <td className="px-4 py-3 font-semibold text-foreground">{p.full_name}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{p.email}</td>
-                  <td className="px-4 py-3 uppercase font-mono">{p.auth_provider}</td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`px-2 py-0.5 rounded-full font-semibold text-[10px] ${
-                        p.is_active
-                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                          : 'bg-red-500/15 text-red-700 dark:text-red-400'
-                      }`}
-                    >
-                      {p.is_active ? 'ACTIVE' : 'DEACTIVATED'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    {p.id !== ctx.user?.id && (
-                      <form action={adminToggleUserStatusAction}>
-                        <input type="hidden" name="target_user_id" value={p.id} />
-                        <input type="hidden" name="next_active" value={p.is_active ? 'false' : 'true'} />
-                        <button
-                          type="submit"
-                          className="px-3 py-1 rounded-lg border border-border hover:border-primary/50 text-xs font-semibold"
-                        >
-                          {p.is_active ? 'Deactivate' : 'Activate'}
-                        </button>
-                      </form>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {activeTab === 'roles' && (
+        <div className="rounded-2xl border border-[#E8E3D6] dark:border-border bg-white dark:bg-surface p-5 space-y-2 text-xs">
+          <h2 className="text-sm font-bold text-[#292929] dark:text-foreground">
+            Server-Enforced Role-Based Access Control
+          </h2>
+          <p className="text-[#777777] leading-relaxed">
+            Administrator privileges are enforced on the server via <code className="font-mono">public.is_admin()</code> and Supabase Row-Level Security. Role mutations are audited in <code className="font-mono">public.audit_logs</code>.
+          </p>
         </div>
       )}
+
+      <PaymentApprovalsPanel initialOrders={paymentOrders} />
+
+      <AdminUsersClient
+        profiles={userRows}
+        currentAdminId={ctx.user?.id}
+        toggleUserStatusAction={adminToggleUserStatusAction}
+      />
     </div>
   );
 }

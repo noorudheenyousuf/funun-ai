@@ -49,7 +49,7 @@ export function BookStats({ book }: BookStatsProps) {
   if (cells.length === 0) return null;
 
   return (
-    <section aria-label="Book statistics" className="w-full px-4 sm:px-6">
+    <section aria-label="Book statistics" className="w-full px-4 sm:px-6 lg:px-0">
       <div
         className="max-w-3xl mx-auto grid divide-x divide-border rounded-2xl border border-[#E8D5A5]/70 dark:border-border bg-surface py-3 shadow-xs"
         style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}

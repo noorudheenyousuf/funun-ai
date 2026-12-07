@@ -27,7 +27,7 @@ export function BookHero({ book }: BookHeroProps) {
     book.edition?.name_ar || book.edition?.publisher_ar || null;
 
   return (
-    <section className="w-full bg-gradient-to-b from-[#FBF4E2] via-[#FAF0D7]/70 to-background dark:from-[#2C2314] dark:via-[#211B11]/80 dark:to-background pt-5 pb-7 px-4 sm:px-6 border-b border-[#E8D5A5]/60 dark:border-border/60 animate-fade-in">
+    <section className="w-full bg-gradient-to-b from-[#FBF4E2] via-[#FAF0D7]/70 to-background dark:from-[#2C2314] dark:via-[#211B11]/80 dark:to-background pt-5 pb-7 px-4 sm:px-6 lg:px-5 lg:rounded-3xl border-b lg:border border-[#E8D5A5]/60 dark:border-border/60 animate-fade-in">
       <div className="max-w-3xl mx-auto flex flex-col items-center text-center space-y-5">
         {/* Large Centered Cover (~55% width on mobile, 2:3 aspect ratio) */}
         <div className="w-[55vw] max-w-[210px] aspect-[2/3] rounded-2xl overflow-hidden shadow-lg ring-1 ring-[#C49A3A]/35 shrink-0">

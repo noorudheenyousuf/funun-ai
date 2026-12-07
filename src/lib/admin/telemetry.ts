@@ -1,0 +1,322 @@
+// ============================================================================
+// FUNUN AI — Server-Only Admin Console Telemetry & Statistics Aggregator
+// Fetches real metrics from Supabase PostgreSQL, Supabase Storage, Qdrant Cloud,
+// and server environment configuration. Never fabricates missing values.
+// ============================================================================
+
+import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createServiceRoleClient } from '@/lib/supabase/admin';
+import { getQdrantCollectionStatus, type QdrantCollectionTelemetry } from '@/lib/search/qdrant';
+import { getDefaultGeminiModel, isProviderConfigured } from '@/lib/ai/providers';
+import type { DatabaseStorageStats } from '@/components/admin/StorageMonitor';
+import type { AuditLogRecord, BookRecord, ImportJobRecord } from '@/types/database';
+
+export interface DailyMetricPoint {
+  dateKey: string;
+  label: string;
+  aiRequests: number;
+  textSearches: number;
+}
+
+export interface FileStorageTelemetry {
+  checked: boolean;
+  bucketCount: number;
+  bucketNames: string[];
+  /** Exact total file bytes if exposed by list APIs; null if unavailable */
+  totalBytes: number | null;
+  note: string;
+}
+
+export interface AdminTelemetrySnapshot {
+  libraryStats: {
+    totalBooks: number;
+    publishedBooks: number;
+    draftBooks: number;
+    totalPages: number;
+    totalAuthors: number;
+    totalCategories: number;
+    totalImportJobs: number;
+    totalUsers: number;
+  };
+  storage: {
+    database: DatabaseStorageStats | null;
+    databaseRpcMissing: boolean;
+    fileStorage: FileStorageTelemetry;
+    qdrant: QdrantCollectionTelemetry;
+  };
+  aiUsage: {
+    activeModel: string;
+    providerConfigured: boolean;
+    requestsToday: number;
+    requestsLast7Days: number;
+    requestsLast30Days: number;
+    textSearchesToday: number;
+    textSearchesLast7Days: number;
+    textSearchesLast30Days: number;
+    dailySeries: DailyMetricPoint[];
+    /** Null when not tracked in DB */
+    tokensUsed: number | null;
+    estimatedCostUsd: number | null;
+    failedRequests: number | null;
+  };
+  recentActivity: {
+    recentBooks: Pick<BookRecord, 'id' | 'slug' | 'title_ar' | 'publication_status' | 'created_at' | 'updated_at'>[];
+    recentImports: Pick<ImportJobRecord, 'id' | 'source_name' | 'source_type' | 'status' | 'processed_items' | 'total_items' | 'failed_items' | 'created_at'>[];
+    recentAudits: Pick<AuditLogRecord, 'id' | 'action' | 'target_table' | 'created_at'>[];
+  };
+}
+
+function toDayKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function buildLast7DaysSkeleton(now: Date): DailyMetricPoint[] {
+  const points: DailyMetricPoint[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now);
+    d.setUTCHours(0, 0, 0, 0);
+    d.setUTCDate(d.getUTCDate() - i);
+    const key = toDayKey(d);
+    const label = d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+    points.push({ dateKey: key, label, aiRequests: 0, textSearches: 0 });
+  }
+  return points;
+}
+
+async function inspectFileStorage(): Promise<FileStorageTelemetry> {
+  const adminClient = createServiceRoleClient();
+  if (!adminClient) {
+    return {
+      checked: false,
+      bucketCount: 0,
+      bucketNames: [],
+      totalBytes: null,
+      note: 'Service role key not configured; bucket telemetry unavailable.',
+    };
+  }
+  try {
+    const { data: buckets, error } = await adminClient.storage.listBuckets();
+    if (error || !buckets) {
+      return {
+        checked: false,
+        bucketCount: 0,
+        bucketNames: [],
+        totalBytes: null,
+        note: error?.message || 'Unable to query Supabase Storage buckets.',
+      };
+    }
+    return {
+      checked: true,
+      bucketCount: buckets.length,
+      bucketNames: buckets.map((b) => b.name),
+      totalBytes: buckets.length === 0 ? 0 : null,
+      note:
+        buckets.length === 0
+          ? 'No Supabase Storage buckets configured (books are stored in PostgreSQL).'
+          : `${buckets.length} bucket(s) active; exact byte quota requires Supabase Management API.`,
+    };
+  } catch {
+    return {
+      checked: false,
+      bucketCount: 0,
+      bucketNames: [],
+      totalBytes: null,
+      note: 'Storage bucket check failed.',
+    };
+  }
+}
+
+export async function getAdminTelemetry(isConfigured: boolean): Promise<AdminTelemetrySnapshot> {
+  const now = new Date();
+  const todayKey = toDayKey(now);
+  const sevenDaysAgo = new Date(now);
+  sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 6);
+  sevenDaysAgo.setUTCHours(0, 0, 0, 0);
+  const thirtyDaysAgo = new Date(now);
+  thirtyDaysAgo.setUTCDate(thirtyDaysAgo.getUTCDate() - 29);
+  thirtyDaysAgo.setUTCHours(0, 0, 0, 0);
+
+  const dailySeries = buildLast7DaysSkeleton(now);
+  const activeModel = getDefaultGeminiModel();
+  const providerConfigured = isProviderConfigured('gemini');
+
+  const qdrantPromise = getQdrantCollectionStatus();
+  const fileStoragePromise = inspectFileStorage();
+
+  if (!isConfigured) {
+    const [qdrant, fileStorage] = await Promise.all([qdrantPromise, fileStoragePromise]);
+    return {
+      libraryStats: {
+        totalBooks: 0,
+        publishedBooks: 0,
+        draftBooks: 0,
+        totalPages: 0,
+        totalAuthors: 0,
+        totalCategories: 0,
+        totalImportJobs: 0,
+        totalUsers: 0,
+      },
+      storage: {
+        database: null,
+        databaseRpcMissing: false,
+        fileStorage,
+        qdrant,
+      },
+      aiUsage: {
+        activeModel,
+        providerConfigured,
+        requestsToday: 0,
+        requestsLast7Days: 0,
+        requestsLast30Days: 0,
+        textSearchesToday: 0,
+        textSearchesLast7Days: 0,
+        textSearchesLast30Days: 0,
+        dailySeries,
+        tokensUsed: null,
+        estimatedCostUsd: null,
+        failedRequests: null,
+      },
+      recentActivity: {
+        recentBooks: [],
+        recentImports: [],
+        recentAudits: [],
+      },
+    };
+  }
+
+  const supabase = await createServerSupabaseClient();
+
+  const [
+    booksTotalRes,
+    booksPubRes,
+    booksDraftRes,
+    pagesRes,
+    authorsRes,
+    categoriesRes,
+    importJobsCountRes,
+    usersRes,
+    storageRes,
+    aiMessagesRes,
+    searchHistoryRes,
+    recentBooksRes,
+    recentImportsRes,
+    recentAuditsRes,
+    qdrant,
+    fileStorage,
+  ] = await Promise.all([
+    supabase.from('books').select('id', { count: 'exact', head: true }),
+    supabase.from('books').select('id', { count: 'exact', head: true }).eq('publication_status', 'published'),
+    supabase.from('books').select('id', { count: 'exact', head: true }).eq('publication_status', 'draft'),
+    supabase.from('pages').select('id', { count: 'exact', head: true }),
+    supabase.from('authors').select('id', { count: 'exact', head: true }),
+    supabase.from('categories').select('id', { count: 'exact', head: true }),
+    supabase.from('import_jobs').select('id', { count: 'exact', head: true }),
+    supabase.from('profiles').select('id', { count: 'exact', head: true }),
+    supabase.rpc('get_database_storage_stats'),
+    supabase
+      .from('messages')
+      .select('created_at')
+      .eq('role', 'assistant')
+      .gte('created_at', thirtyDaysAgo.toISOString()),
+    supabase
+      .from('search_history')
+      .select('created_at')
+      .gte('created_at', thirtyDaysAgo.toISOString()),
+    supabase
+      .from('books')
+      .select('id, slug, title_ar, publication_status, created_at, updated_at')
+      .order('created_at', { ascending: false })
+      .limit(5),
+    supabase
+      .from('import_jobs')
+      .select('id, source_name, source_type, status, processed_items, total_items, failed_items, created_at')
+      .order('created_at', { ascending: false })
+      .limit(5),
+    supabase
+      .from('audit_logs')
+      .select('id, action, target_table, created_at')
+      .order('created_at', { ascending: false })
+      .limit(6),
+    qdrantPromise,
+    fileStoragePromise,
+  ]);
+
+  let database: DatabaseStorageStats | null = null;
+  let databaseRpcMissing = false;
+  if (storageRes.error) {
+    databaseRpcMissing = true;
+  } else if (storageRes.data) {
+    database = storageRes.data as DatabaseStorageStats;
+  }
+
+  // Aggregate AI requests (messages.role = 'assistant')
+  const dayMap = new Map(dailySeries.map((d) => [d.dateKey, d]));
+  let requestsToday = 0;
+  let requestsLast7Days = 0;
+  const aiRows = Array.isArray(aiMessagesRes.data) ? aiMessagesRes.data : [];
+  for (const row of aiRows) {
+    const createdAt = typeof row.created_at === 'string' ? row.created_at : '';
+    const key = createdAt.slice(0, 10);
+    if (!key) continue;
+    if (key === todayKey) requestsToday++;
+    const bucket = dayMap.get(key);
+    if (bucket) {
+      bucket.aiRequests++;
+      requestsLast7Days++;
+    }
+  }
+
+  // Aggregate Text Search requests separately (search_history)
+  let textSearchesToday = 0;
+  let textSearchesLast7Days = 0;
+  const searchRows = Array.isArray(searchHistoryRes.data) ? searchHistoryRes.data : [];
+  for (const row of searchRows) {
+    const createdAt = typeof row.created_at === 'string' ? row.created_at : '';
+    const key = createdAt.slice(0, 10);
+    if (!key) continue;
+    if (key === todayKey) textSearchesToday++;
+    const bucket = dayMap.get(key);
+    if (bucket) {
+      bucket.textSearches++;
+      textSearchesLast7Days++;
+    }
+  }
+
+  return {
+    libraryStats: {
+      totalBooks: booksTotalRes.count ?? 0,
+      publishedBooks: booksPubRes.count ?? 0,
+      draftBooks: booksDraftRes.count ?? 0,
+      totalPages: pagesRes.count ?? database?.pages_count ?? 0,
+      totalAuthors: authorsRes.count ?? 0,
+      totalCategories: categoriesRes.count ?? 0,
+      totalImportJobs: importJobsCountRes.count ?? 0,
+      totalUsers: usersRes.count ?? 0,
+    },
+    storage: {
+      database,
+      databaseRpcMissing,
+      fileStorage,
+      qdrant,
+    },
+    aiUsage: {
+      activeModel,
+      providerConfigured,
+      requestsToday,
+      requestsLast7Days,
+      requestsLast30Days: aiRows.length,
+      textSearchesToday,
+      textSearchesLast7Days,
+      textSearchesLast30Days: searchRows.length,
+      dailySeries,
+      tokensUsed: null,
+      estimatedCostUsd: null,
+      failedRequests: null,
+    },
+    recentActivity: {
+      recentBooks: (recentBooksRes.data as AdminTelemetrySnapshot['recentActivity']['recentBooks']) ?? [],
+      recentImports: (recentImportsRes.data as AdminTelemetrySnapshot['recentActivity']['recentImports']) ?? [],
+      recentAudits: (recentAuditsRes.data as AdminTelemetrySnapshot['recentActivity']['recentAudits']) ?? [],
+    },
+  };
+}

@@ -132,8 +132,8 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
   return (
     <div className="w-full min-h-screen bg-background pb-28 space-y-5">
       {/* Top Bar */}
-      <div className="sticky top-14 sm:top-16 z-20 bg-[#FBF4E2]/95 dark:bg-[#2C2314]/95 backdrop-blur-md border-b border-[#E8D5A5]/60 dark:border-border/60 px-4 sm:px-6">
-        <div className="max-w-3xl mx-auto h-12 flex items-center justify-between gap-2">
+      <div className="sticky top-14 sm:top-16 z-20 bg-[#FBF4E2]/95 dark:bg-[#2C2314]/95 backdrop-blur-md border-b border-[#E8D5A5]/60 dark:border-border/60 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-3xl lg:max-w-6xl mx-auto h-12 flex items-center justify-between gap-2">
           <Link
             href="/library?view=books"
             aria-label="Back to Library"
@@ -199,34 +199,42 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
         </div>
       )}
 
-      {/* Hero Section */}
-      <div className="-mt-5">
-        <BookHero book={book} />
+      {/* Main Responsive Container: Single-column on mobile, 2-column (sticky summary + tabs) on desktop */}
+      <div className="max-w-6xl mx-auto lg:px-8 lg:pt-2 lg:grid lg:grid-cols-[340px_1fr] lg:gap-8 lg:items-start space-y-5 lg:space-y-0">
+        {/* Left Sticky Column on Desktop */}
+        <div className="space-y-5 lg:sticky lg:top-[7.5rem]">
+          {/* Hero Section */}
+          <div className="-mt-5 lg:mt-0">
+            <BookHero book={book} />
+          </div>
+
+          {/* Stats Row */}
+          <BookStats book={book} />
+
+          {/* Primary & Secondary Actions */}
+          <BookActions
+            slug={book.slug}
+            progress={progress}
+            bookmarkCount={book.bookmarkCount}
+            noteCount={book.noteCount}
+            onJumpToNotes={handleJumpToNotes}
+            showStickyBar={showStickyBar}
+          />
+
+          {/* Sentinel for Sticky Bottom CTA visibility */}
+          <div ref={heroEndRef} aria-hidden="true" className="h-px" />
+        </div>
+
+        {/* Right Content Column: Segmented Tabs: Volumes | About | Author | My Notes */}
+        <div className="min-w-0">
+          <BookTabs
+            book={book}
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+            currentVolumeNumber={currentVolumeNum}
+          />
+        </div>
       </div>
-
-      {/* Stats Row */}
-      <BookStats book={book} />
-
-      {/* Primary & Secondary Actions */}
-      <BookActions
-        slug={book.slug}
-        progress={progress}
-        bookmarkCount={book.bookmarkCount}
-        noteCount={book.noteCount}
-        onJumpToNotes={handleJumpToNotes}
-        showStickyBar={showStickyBar}
-      />
-
-      {/* Sentinel for Sticky Bottom CTA visibility */}
-      <div ref={heroEndRef} aria-hidden="true" className="h-px" />
-
-      {/* Segmented Tabs: Volumes | About | Author | My Notes */}
-      <BookTabs
-        book={book}
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        currentVolumeNumber={currentVolumeNum}
-      />
     </div>
   );
 }

@@ -1,0 +1,254 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { BookOpen, Search, Filter } from 'lucide-react';
+import { AdminEmptyState, AdminStatusBadge } from '@/components/admin/AdminPrimitives';
+import type { BookRecord, CategoryRecord } from '@/types/database';
+
+export interface AdminBookRow extends BookRecord {
+  categoryName?: string | null;
+  authorNames?: string[];
+  authorIds?: string[];
+}
+
+interface AdminBooksClientProps {
+  books: AdminBookRow[];
+  categories: Pick<CategoryRecord, 'id' | 'name_en' | 'name_ar'>[];
+  authors: { id: string; name_ar: string }[];
+  initialStatus?: string;
+  toggleStatusAction: (formData: FormData) => Promise<void>;
+}
+
+export function AdminBooksClient({
+  books,
+  categories,
+  authors,
+  initialStatus = 'all',
+  toggleStatusAction,
+}: AdminBooksClientProps) {
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [authorFilter, setAuthorFilter] = useState<string>('all');
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return books.filter((b) => {
+      if (statusFilter !== 'all' && b.publication_status !== statusFilter) return false;
+      if (categoryFilter !== 'all' && b.category_id !== categoryFilter) return false;
+      if (authorFilter !== 'all' && !(b.authorIds || []).includes(authorFilter)) return false;
+      if (!q) return true;
+      return (
+        b.title_ar.toLowerCase().includes(q) ||
+        (b.title_en || '').toLowerCase().includes(q) ||
+        b.slug.toLowerCase().includes(q) ||
+        (b.authorNames || []).some((n) => n.toLowerCase().includes(q))
+      );
+    });
+  }, [books, query, statusFilter, categoryFilter, authorFilter]);
+
+  if (books.length === 0) {
+    return (
+      <AdminEmptyState
+        icon={BookOpen}
+        title="No Books in Database Yet"
+        description="Add a book manually or run the Shamela importer. Imported books start as draft until reviewed and published."
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Search & Filter Toolbar */}
+      <div className="rounded-2xl border border-[#E8E3D6] dark:border-border bg-white dark:bg-surface p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="relative">
+          <Search className="w-4 h-4 text-[#777777] absolute start-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search title, slug, author..."
+            className="w-full rounded-xl border border-[#E8E3D6] dark:border-border bg-[#FCFBF7] dark:bg-background ps-9 pe-3 py-2 text-xs text-[#292929] dark:text-foreground focus:outline-none focus:border-[#C29D3D]"
+          />
+        </div>
+
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          aria-label="Filter by status"
+          className="rounded-xl border border-[#E8E3D6] dark:border-border bg-[#FCFBF7] dark:bg-background px-3 py-2 text-xs text-[#292929] dark:text-foreground focus:outline-none focus:border-[#C29D3D]"
+        >
+          <option value="all">All Statuses ({books.length})</option>
+          <option value="published">Published</option>
+          <option value="draft">Draft</option>
+          <option value="archived">Archived</option>
+        </select>
+
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          aria-label="Filter by category"
+          className="rounded-xl border border-[#E8E3D6] dark:border-border bg-[#FCFBF7] dark:bg-background px-3 py-2 text-xs text-[#292929] dark:text-foreground focus:outline-none focus:border-[#C29D3D]"
+        >
+          <option value="all">All Categories</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name_en} ({c.name_ar})
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={authorFilter}
+          onChange={(e) => setAuthorFilter(e.target.value)}
+          aria-label="Filter by author"
+          className="rounded-xl border border-[#E8E3D6] dark:border-border bg-[#FCFBF7] dark:bg-background px-3 py-2 text-xs text-[#292929] dark:text-foreground focus:outline-none focus:border-[#C29D3D]"
+        >
+          <option value="all">All Authors</option>
+          {authors.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name_ar}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Results Count */}
+      <div className="flex items-center justify-between text-xs text-[#777777] px-1">
+        <span className="inline-flex items-center gap-1.5">
+          <Filter className="w-3.5 h-3.5 text-[#C29D3D]" />
+          Showing <strong className="text-[#292929] dark:text-foreground">{filtered.length}</strong> of {books.length} books
+        </span>
+      </div>
+
+      {/* Mobile Book Cards (md:hidden) */}
+      <div className="md:hidden space-y-3">
+        {filtered.map((book) => (
+          <div
+            key={book.id}
+            className="rounded-2xl border border-[#E8E3D6] bg-white p-4 space-y-3 shadow-2xs"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <AdminStatusBadge status={book.publication_status} />
+              <Link
+                href={`/library/books/${book.slug}`}
+                dir="rtl"
+                className="font-classical text-base font-bold text-[#292929] hover:text-[#C29D3D] text-right leading-snug"
+              >
+                {book.title_ar}
+              </Link>
+            </div>
+            {book.authorNames && book.authorNames.length > 0 && (
+              <p dir="rtl" className="text-xs font-arabic text-[#777777] text-right truncate">
+                {book.authorNames.join('، ')}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#777777] pt-1 border-t border-[#E8E3D6]">
+              <span>
+                {book.categoryName || 'Uncategorized'} · {book.total_volumes} vols
+              </span>
+              <div className="flex items-center gap-2">
+                <Link
+                  href={`/read/${book.slug}/1`}
+                  className="px-2.5 py-1 rounded-lg border border-[#E8E3D6] text-[#292929] font-semibold"
+                >
+                  Read
+                </Link>
+                <form action={toggleStatusAction}>
+                  <input type="hidden" name="book_id" value={book.id} />
+                  <input
+                    type="hidden"
+                    name="next_status"
+                    value={book.publication_status === 'published' ? 'draft' : 'published'}
+                  />
+                  <button
+                    type="submit"
+                    className="px-2.5 py-1 rounded-lg bg-[#F7F0DE] text-[#967323] font-semibold"
+                  >
+                    {book.publication_status === 'published' ? 'Unpublish' : 'Publish'}
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Responsive Books Table */}
+      <div className="hidden md:block rounded-2xl border border-[#E8E3D6] bg-white overflow-x-auto shadow-2xs">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-[#FCFBF7] dark:bg-muted/60 border-b border-[#E8E3D6] dark:border-border text-[#777777] dark:text-muted-foreground">
+            <tr>
+              <th className="px-4 py-3 font-semibold">Arabic Title</th>
+              <th className="px-4 py-3 font-semibold">Category / Madhhab</th>
+              <th className="px-4 py-3 font-semibold">Source</th>
+              <th className="px-4 py-3 font-semibold">Volumes</th>
+              <th className="px-4 py-3 font-semibold">Status</th>
+              <th className="px-4 py-3 font-semibold text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#E8E3D6] dark:divide-border">
+            {filtered.map((book) => (
+              <tr key={book.id} className="hover:bg-[#FCFBF7] dark:hover:bg-muted/30 transition-colors">
+                <td className="px-4 py-3">
+                  <Link
+                    href={`/library/books/${book.slug}`}
+                    dir="rtl"
+                    className="font-classical text-base font-bold text-[#292929] dark:text-foreground hover:text-[#C29D3D] hover:underline block text-right"
+                  >
+                    {book.title_ar}
+                  </Link>
+                  {book.authorNames && book.authorNames.length > 0 && (
+                    <p dir="rtl" className="text-[11px] font-arabic text-[#777777] text-right truncate">
+                      {book.authorNames.join('، ')}
+                    </p>
+                  )}
+                </td>
+                <td className="px-4 py-3 text-[#777777]">
+                  <span className="font-medium text-[#292929] dark:text-foreground">
+                    {book.categoryName || 'Uncategorized'}
+                  </span>
+                  {book.madhhab && (
+                    <span className="block text-[10px] text-[#777777]">{book.madhhab}</span>
+                  )}
+                </td>
+                <td className="px-4 py-3 uppercase font-mono text-[11px] text-[#777777]">
+                  {book.original_source}
+                </td>
+                <td className="px-4 py-3 font-mono">{book.total_volumes}</td>
+                <td className="px-4 py-3">
+                  <AdminStatusBadge status={book.publication_status} />
+                </td>
+                <td className="px-4 py-3 text-right">
+                  <div className="inline-flex items-center gap-2">
+                    <Link
+                      href={`/read/${book.slug}/1`}
+                      className="px-2.5 py-1 rounded-lg border border-[#E8E3D6] hover:border-[#C29D3D] text-[11px] font-semibold text-[#292929] dark:text-foreground"
+                    >
+                      Read
+                    </Link>
+                    <form action={toggleStatusAction}>
+                      <input type="hidden" name="book_id" value={book.id} />
+                      <input
+                        type="hidden"
+                        name="next_status"
+                        value={book.publication_status === 'published' ? 'draft' : 'published'}
+                      />
+                      <button
+                        type="submit"
+                        className="px-2.5 py-1 rounded-lg bg-[#C29D3D]/12 hover:bg-[#C29D3D]/25 text-[#967323] dark:text-[#E9D49A] text-[11px] font-semibold transition-colors"
+                      >
+                        {book.publication_status === 'published' ? 'Unpublish' : 'Publish'}
+                      </button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

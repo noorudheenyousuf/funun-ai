@@ -561,3 +561,106 @@ export async function retrieveAllocatedQdrantRagChunks(
     clearTimeout(timer);
   }
 }
+
+export interface QdrantCollectionTelemetry {
+  configured: boolean;
+  reachable: boolean;
+  collection: string;
+  status: string | null;
+  pointsCount: number | null;
+  indexedVectorsCount: number | null;
+  vectorSize: number | null;
+}
+
+/**
+ * Fetches live Qdrant Cloud collection status and vector counts for the Admin Console.
+ * Never exposes QDRANT_URL or QDRANT_API_KEY.
+ */
+export async function getQdrantCollectionStatus(): Promise<QdrantCollectionTelemetry> {
+  const { url, apiKey, collection } = getQdrantConfig();
+  if (!url || !apiKey) {
+    return {
+      configured: false,
+      reachable: false,
+      collection,
+      status: null,
+      pointsCount: null,
+      indexedVectorsCount: null,
+      vectorSize: null,
+    };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+
+  try {
+    const res = await fetch(`${url}/collections/${encodeURIComponent(collection)}`, {
+      method: 'GET',
+      headers: { 'api-key': apiKey },
+      signal: controller.signal,
+      cache: 'no-store',
+    });
+
+    if (!res.ok) {
+      return {
+        configured: true,
+        reachable: false,
+        collection,
+        status: `HTTP ${res.status}`,
+        pointsCount: null,
+        indexedVectorsCount: null,
+        vectorSize: null,
+      };
+    }
+
+    const data = (await res.json()) as {
+      result?: {
+        status?: string;
+        points_count?: number;
+        indexed_vectors_count?: number;
+        config?: {
+          params?: {
+            vectors?: { size?: number } | Record<string, { size?: number }>;
+          };
+        };
+      };
+    };
+
+    const result = data.result;
+    let vectorSize: number | null = null;
+    const vecCfg = result?.config?.params?.vectors;
+    if (vecCfg && typeof vecCfg === 'object') {
+      if ('size' in vecCfg && typeof vecCfg.size === 'number') {
+        vectorSize = vecCfg.size;
+      } else {
+        const firstNamed = Object.values(vecCfg)[0];
+        if (firstNamed && typeof firstNamed === 'object' && typeof firstNamed.size === 'number') {
+          vectorSize = firstNamed.size;
+        }
+      }
+    }
+
+    return {
+      configured: true,
+      reachable: true,
+      collection,
+      status: result?.status ?? 'unknown',
+      pointsCount: typeof result?.points_count === 'number' ? result.points_count : null,
+      indexedVectorsCount:
+        typeof result?.indexed_vectors_count === 'number' ? result.indexed_vectors_count : null,
+      vectorSize,
+    };
+  } catch {
+    return {
+      configured: true,
+      reachable: false,
+      collection,
+      status: 'unreachable',
+      pointsCount: null,
+      indexedVectorsCount: null,
+      vectorSize: null,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}

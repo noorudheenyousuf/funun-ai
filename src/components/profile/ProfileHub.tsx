@@ -127,7 +127,7 @@ export function ProfileHub({
   ];
 
   return (
-    <div className="max-w-3xl mx-auto space-y-5 pb-10">
+    <div className="max-w-5xl mx-auto space-y-5 pb-10">
       {/* Status Banners */}
       {message === 'profile_updated' && (
         <div className="rounded-xl border border-primary/50 bg-primary-soft p-3.5 text-xs text-foreground flex items-center gap-2">
