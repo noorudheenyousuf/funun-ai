@@ -16,18 +16,45 @@ export interface CompressedVolumePayload {
   pages: Record<string, string>; // key: stringified page_number -> verbatim original_text
 }
 
-// Lightweight server-side LRU cache (max 32 volumes in RAM) for instant page turns & AI search
-const MAX_CACHED_VOLUMES = 32;
+// Lightweight server-side LRU cache (max 300 volumes in RAM) for instant page turns & text search
+const MAX_CACHED_VOLUMES = 300;
 const volumeCache = new Map<string, CompressedVolumePayload>();
+const normalizedVolumeCache = new Map<
+  string,
+  Array<{ pageNumber: number; rawText: string; norm: string }>
+>();
 
 function setCachedVolume(key: string, value: CompressedVolumePayload) {
   if (volumeCache.has(key)) {
     volumeCache.delete(key);
   } else if (volumeCache.size >= MAX_CACHED_VOLUMES) {
     const oldestKey = volumeCache.keys().next().value;
-    if (oldestKey) volumeCache.delete(oldestKey);
+    if (oldestKey) {
+      volumeCache.delete(oldestKey);
+      normalizedVolumeCache.delete(oldestKey);
+    }
   }
   volumeCache.set(key, value);
+}
+
+function getNormalizedVolumePages(
+  storagePath: string,
+  payload: CompressedVolumePayload
+): Array<{ pageNumber: number; rawText: string; norm: string }> {
+  const cached = normalizedVolumeCache.get(storagePath);
+  if (cached) return cached;
+
+  const entries: Array<{ pageNumber: number; rawText: string; norm: string }> = [];
+  for (const [pageKey, rawText] of Object.entries(payload.pages || {})) {
+    if (!rawText) continue;
+    const pageNumber = Number.parseInt(pageKey, 10) || 1;
+    const norm = normalizeArabicForSearch(cleanShamelaPlainText(rawText));
+    if (!norm) continue;
+    entries.push({ pageNumber, rawText, norm });
+  }
+  entries.sort((a, b) => a.pageNumber - b.pageNumber);
+  normalizedVolumeCache.set(storagePath, entries);
+  return entries;
 }
 
 /**
@@ -253,4 +280,144 @@ export async function searchCompressedVolumes(
 
   hits.sort((a, b) => b.score - a.score || a.page_number - b.page_number);
   return hits.slice(0, maxResults);
+}
+
+export interface CompressedGroupedHit {
+  text_block_id: string;
+  book_id: string;
+  book_slug: string;
+  book_title_ar: string;
+  author_name_ar: string | null;
+  volume_number: number;
+  volume_label: string | null;
+  page_number: number;
+  original_text: string;
+  book_total_matches: number;
+  book_hit_rank: number;
+}
+
+/**
+ * Searches all compressed volumes (.json.gz) and returns hits grouped by book_id,
+ * with exact per-book match counts and per-book pagination for the One-Card-Per-Book UI.
+ */
+export async function searchCompressedVolumesGrouped(
+  volumes: Array<CompressedVolumeDescriptor & { author_name_ar?: string | null }>,
+  rawQuery: string,
+  options: {
+    mode?: 'keyword' | 'phrase';
+    matchDiacritics?: boolean;
+    perBookLimit?: number;
+    perBookOffset?: number;
+    maxBooks?: number;
+    timeBudgetMs?: number;
+    concurrency?: number;
+  } = {}
+): Promise<CompressedGroupedHit[]> {
+  const trimmed = (rawQuery || '').trim();
+  const normalizedQuery = normalizeArabicForSearch(trimmed);
+  if (volumes.length === 0 || normalizedQuery.length < 2) {
+    return [];
+  }
+
+  const mode = options.mode === 'phrase' ? 'phrase' : 'keyword';
+  const matchDiacritics = Boolean(options.matchDiacritics);
+  const perBookLimit = Math.min(Math.max(1, options.perBookLimit ?? 5), 50);
+  const perBookOffset = Math.max(0, options.perBookOffset ?? 0);
+  const maxBooks = Math.min(Math.max(1, options.maxBooks ?? 100), 200);
+  const timeBudgetMs = options.timeBudgetMs ?? 12000;
+  const concurrency = Math.min(options.concurrency ?? 16, 20);
+  const deadline = Date.now() + timeBudgetMs;
+
+  const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
+  const tokenVariants = tokens.map((t) => {
+    const bare = t.replace(/^(وال|بال|كال|فال|ال|لل)/, '');
+    const stem = bare.length >= 3 ? bare : t;
+    const list = [t];
+    if (stem !== t) list.push(stem);
+    if (stem.endsWith('ت') && stem.length >= 4) list.push(`${stem.slice(0, -1)}ه`);
+    return Array.from(new Set(list));
+  });
+
+  const perBookRaw = new Map<
+    string,
+    Array<Omit<CompressedGroupedHit, 'book_total_matches' | 'book_hit_rank'>>
+  >();
+  let cursor = 0;
+
+  const worker = async () => {
+    while (cursor < volumes.length && Date.now() < deadline) {
+      const idx = cursor++;
+      const vol = volumes[idx];
+      if (!vol?.storage_path) continue;
+
+      const payload = await loadCompressedVolume(vol.storage_path);
+      if (!payload || !payload.pages) continue;
+
+      const pages = getNormalizedVolumePages(vol.storage_path, payload);
+      for (const { pageNumber, rawText, norm } of pages) {
+        let matched = false;
+        if (matchDiacritics) {
+          matched = cleanShamelaPlainText(rawText).includes(trimmed);
+        } else if (mode === 'phrase') {
+          matched = norm.includes(normalizedQuery);
+        } else {
+          matched = tokenVariants.every((variants) =>
+            variants.some((v) => norm.includes(v))
+          );
+        }
+
+        if (!matched) continue;
+
+        let list = perBookRaw.get(vol.book_id);
+        if (!list) {
+          list = [];
+          perBookRaw.set(vol.book_id, list);
+        }
+        list.push({
+          text_block_id: `gz-${vol.book_slug}-v${vol.volume_number}-p${pageNumber}`,
+          book_id: vol.book_id,
+          book_slug: vol.book_slug,
+          book_title_ar: vol.book_title_ar,
+          author_name_ar: vol.author_name_ar ?? null,
+          volume_number: vol.volume_number,
+          volume_label: vol.volume_label,
+          page_number: pageNumber,
+          original_text: rawText,
+        });
+      }
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, volumes.length) }, () => worker())
+  );
+
+  const bookEntries = Array.from(perBookRaw.entries())
+    .map(([bookId, hits]) => {
+      hits.sort(
+        (a, b) => a.volume_number - b.volume_number || a.page_number - b.page_number
+      );
+      return {
+        bookId,
+        total: hits.length,
+        title: hits[0]?.book_title_ar || '',
+        hits,
+      };
+    })
+    .sort((a, b) => b.total - a.total || a.title.localeCompare(b.title))
+    .slice(0, maxBooks);
+
+  const output: CompressedGroupedHit[] = [];
+  for (const entry of bookEntries) {
+    const sliced = entry.hits.slice(perBookOffset, perBookOffset + perBookLimit);
+    sliced.forEach((h, i) => {
+      output.push({
+        ...h,
+        book_total_matches: entry.total,
+        book_hit_rank: perBookOffset + i + 1,
+      });
+    });
+  }
+
+  return output;
 }

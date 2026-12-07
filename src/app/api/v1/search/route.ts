@@ -3,6 +3,7 @@ import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { embedSearchQuery } from '@/lib/search/embed';
 import { normalizeArabicForSearch } from '@/lib/arabic/normalize';
+import { searchCompressedVolumesGrouped } from '@/lib/library/compressedStorage';
 
 interface SearchRequestBody {
   query?: string;
@@ -146,7 +147,7 @@ export async function POST(request: Request) {
       }
     );
 
-    if (!groupedError && Array.isArray(groupedData)) {
+    if (!groupedError && Array.isArray(groupedData) && groupedData.length > 0) {
       const results = (groupedData as Array<Record<string, unknown>>).map((row) => ({
         ...row,
         book_total_matches: Number(row.book_total_matches ?? 1),
@@ -182,6 +183,80 @@ export async function POST(request: Request) {
         results,
       });
     }
+
+    // Compressed Storage Search (.json.gz volumes — covers all 252+ existing & future compressed books)
+    let volQuery = supabase
+      .from('volumes')
+      .select(
+        'book_id, volume_number, volume_label, storage_path, books!inner(id, slug, title_ar, madhhab, category_id, publication_status)'
+      )
+      .eq('books.publication_status', 'published')
+      .not('storage_path', 'is', null);
+
+    if (body.bookIds?.length) volQuery = volQuery.in('book_id', body.bookIds);
+    if (body.madhhabs?.length) volQuery = volQuery.in('books.madhhab', body.madhhabs);
+    if (body.categoryIds?.length) volQuery = volQuery.in('books.category_id', body.categoryIds);
+    if (body.volumeNumber != null) volQuery = volQuery.eq('volume_number', body.volumeNumber);
+
+    const { data: volumeRows } = await volQuery.order('volume_number', { ascending: true });
+    const descriptors = (volumeRows || [])
+      .map((v) => {
+        const b = Array.isArray(v.books) ? v.books[0] : v.books;
+        if (!v.storage_path || !b?.slug) return null;
+        return {
+          book_id: v.book_id as string,
+          book_slug: b.slug as string,
+          book_title_ar: (b.title_ar as string) || '',
+          volume_number: Number(v.volume_number ?? 1),
+          volume_label: (v.volume_label as string | null) ?? null,
+          storage_path: v.storage_path as string,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    const compressedHits = await searchCompressedVolumesGrouped(descriptors, query, {
+      mode,
+      matchDiacritics: Boolean(body.matchDiacritics),
+      perBookLimit,
+      perBookOffset,
+      maxBooks: 100,
+    });
+
+    const results = compressedHits.map((h) => ({
+      ...h,
+      edition_name_ar: '',
+      printed_page_number: null,
+      section_title_ar: null,
+      original_text: buildCompactSearchSnippet(h.original_text, query),
+      readerUrl: `/read/${h.book_slug}/${h.page_number}`,
+    }));
+
+    if (perBookOffset === 0) {
+      void Promise.resolve(
+        supabase.from('search_history').insert({
+          user_id: ctx.user.id,
+          query_text: query,
+          search_type: mode === 'phrase' ? 'exact' : mode,
+          filters: {
+            matchDiacritics: Boolean(body.matchDiacritics),
+            madhhabs: body.madhhabs || [],
+            categoryIds: body.categoryIds || [],
+            bookIds: body.bookIds || [],
+          },
+          results_count: results.length,
+        })
+      ).catch(() => {});
+    }
+
+    return NextResponse.json({
+      query,
+      mode,
+      semanticActive: false,
+      grouped: true,
+      count: results.length,
+      nextPageOffset: null,
+      results,
+    });
   }
 
   // Embed query only for semantic or hybrid modes
@@ -227,7 +302,7 @@ export async function POST(request: Request) {
       )
       .eq('books.publication_status', 'published')
       .textSearch('search_vector', normalized, {
-        type: mode === 'phrase' ? 'phrase' : 'websearch',
+        type: 'websearch',
         config: 'simple',
       })
       .range(offsetVal, offsetVal + limitVal - 1);
@@ -268,7 +343,7 @@ export async function POST(request: Request) {
     supabase.from('search_history').insert({
       user_id: ctx.user.id,
       query_text: query,
-      search_type: mode === 'phrase' ? 'exact' : mode,
+      search_type: mode,
       filters: {
         matchDiacritics: Boolean(body.matchDiacritics),
         madhhabs: body.madhhabs || [],
