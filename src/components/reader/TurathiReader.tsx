@@ -169,7 +169,7 @@ export function TurathiReader({
   initialPrefs,
 }: TurathiReaderProps) {
   const router = useRouter();
-  const { dict, locale } = useUI();
+  const { dict, locale, sidebarExpanded } = useUI();
   const { setTabRoute } = useTabState();
 
   // Core Reader State
@@ -1010,7 +1010,7 @@ export function TurathiReader({
                     data-page-num={entry.page.page_number}
                     className={
                       pageMode === 'single'
-                        ? `w-full shrink-0 snap-start snap-always overflow-y-auto h-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-2 sm:px-4 pt-2 pb-3 transition-[opacity,transform] duration-300 ease-out ${
+                        ? `w-full shrink-0 snap-start snap-always overflow-y-auto h-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-2 sm:px-4 pt-2 pb-20 transition-[opacity,transform] duration-300 ease-out ${
                             isActiveSlide ? 'opacity-100 scale-100' : 'opacity-75 scale-[0.985]'
                           }`
                         : '[content-visibility:auto] [contain-intrinsic-size:auto_700px]'
@@ -1295,7 +1295,11 @@ export function TurathiReader({
                   currentEntry.printed_page_number ?? currentEntry.page_number;
 
                 return (
-                  <div className="shrink-0 pt-[7px] pb-1 flex items-center justify-center gap-3">
+                  <div
+                    className={`fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] lg:bottom-0 inset-x-0 z-30 bg-[#FFFDF7] dark:bg-[#1E1E1E] border-t border-[#E8D5A5]/70 dark:border-border pt-2.5 pb-4 lg:py-3 flex items-center justify-center gap-3 transition-[padding] duration-200 ${
+                      sidebarExpanded ? 'lg:ps-56' : 'lg:ps-[72px]'
+                    }`}
+                  >
                     <button
                       type="button"
                       disabled={!nextTarget}
