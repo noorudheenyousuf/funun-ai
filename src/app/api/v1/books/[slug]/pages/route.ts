@@ -84,11 +84,14 @@ export async function GET(
     }
 
     const synthPages: Array<{
-      id: string;
-      pageNumber: number;
-      printedPageNumber: number | null;
-      volumeNumber: number;
-      volumeLabel: string | null;
+      page: {
+        id: string;
+        volume_id: string;
+        volume_number: number;
+        volume_label: string | null;
+        page_number: number;
+        printed_page_number: number | null;
+      };
       blocks: Array<{ id: string; block_position: number; original_text: string; block_type: string }>;
     }> = [];
 
@@ -100,20 +103,30 @@ export async function GET(
       const gzBlocks = await loadPageBlocksFromStorage(vol.storage_path, pNum);
       if (gzBlocks.length > 0) {
         synthPages.push({
-          id: `gz-page-${vol.id}-${pNum}`,
-          pageNumber: pNum,
-          printedPageNumber: pNum,
-          volumeNumber: vol.volume_number,
-          volumeLabel: vol.volume_label ?? null,
+          page: {
+            id: `gz-page-${vol.id}-${pNum}`,
+            volume_id: vol.id,
+            volume_number: vol.volume_number,
+            volume_label: vol.volume_label ?? null,
+            page_number: pNum,
+            printed_page_number: pNum,
+          },
           blocks: gzBlocks,
         });
       }
     }
 
-    return NextResponse.json({
-      pages: synthPages,
-      hasMore: start + limit <= maxEndPage,
-    });
+    return NextResponse.json(
+      {
+        pages: synthPages,
+        hasMore: start + limit <= maxEndPage,
+      },
+      {
+        headers: {
+          'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600',
+        },
+      }
+    );
   }
 
   const pageIds = slice.map((p) => p.id);

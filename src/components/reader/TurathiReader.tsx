@@ -490,7 +490,8 @@ export function TurathiReader({
         setLoadedPages((prev) => {
           const existingIds = new Set(prev.map((p) => p.page.id));
           const uniqueNew = incoming.filter(
-            (item: { page: ReaderPageData }) => !existingIds.has(item.page.id)
+            (item: { page?: ReaderPageData }) =>
+              Boolean(item?.page?.id) && !existingIds.has(item.page!.id)
           );
           return [...prev, ...uniqueNew];
         });
