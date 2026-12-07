@@ -1,7 +1,8 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { TopLoadingFlow } from '@/components/layout/TopLoadingFlow';
 import { getDictionary, type Dictionary, type Locale } from '@/lib/i18n/dictionaries';
 import {
   isHapticsEnabled,
@@ -260,6 +261,9 @@ export function UIProvider({
         haptic,
       }}
     >
+      <Suspense fallback={null}>
+        <TopLoadingFlow />
+      </Suspense>
       {children}
     </UIContext.Provider>
   );

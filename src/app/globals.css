@@ -280,3 +280,25 @@
 .funun-square-dot {
   animation: funun-square-pulse 1.15s infinite ease-in-out both;
 }
+
+@keyframes funun-top-flow {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.funun-top-flow-bar {
+  background: linear-gradient(
+    90deg,
+    #A77D24 0%,
+    #C49A3A 25%,
+    #FFFDF7 50%,
+    #E8D5A5 75%,
+    #A77D24 100%
+  );
+  background-size: 200% 100%;
+  animation: funun-top-flow 1.1s linear infinite;
+}
