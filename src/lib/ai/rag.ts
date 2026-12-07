@@ -1197,7 +1197,7 @@ export async function runScholarlyRag(
   // 100% complete page reading (0% truncation of Matn + all Hashiyahs)
   const maxCharsPerPassage = 20000;
   const maxOutputTokens =
-    responseLength === 'short' ? 1024 : responseLength === 'medium' ? 3072 : 8192;
+    responseLength === 'short' ? 4096 : responseLength === 'medium' ? 8192 : 16384;
 
   const rawRows = await queryLibraryPassages(options.supabase, expanded.primaryQuery, {
     originalQuestion: options.question,
