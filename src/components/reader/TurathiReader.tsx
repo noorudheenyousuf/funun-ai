@@ -882,7 +882,7 @@ export function TurathiReader({
       <div
         className={`${hasMultipleLayers ? 'max-w-5xl' : 'max-w-4xl'} mx-auto px-3 sm:px-6 pt-3 ${
           isSingleReadingMode
-            ? 'flex flex-col min-h-[calc(100dvh-7rem-env(safe-area-inset-top))] sm:min-h-[calc(100dvh-7.5rem-env(safe-area-inset-top))] gap-3'
+            ? 'flex flex-col h-[calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-11rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-7.5rem-env(safe-area-inset-top))]'
             : 'space-y-4'
         }`}
       >
@@ -1010,7 +1010,7 @@ export function TurathiReader({
                     data-page-num={entry.page.page_number}
                     className={
                       pageMode === 'single'
-                        ? `w-full shrink-0 snap-start snap-always overflow-y-auto h-[calc(100dvh-11.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-8.5rem-env(safe-area-inset-top))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-2 sm:px-4 pt-2 pb-20 transition-[opacity,transform] duration-300 ease-out ${
+                        ? `w-full shrink-0 snap-start snap-always overflow-y-auto h-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-2 sm:px-4 pt-2 pb-3 transition-[opacity,transform] duration-300 ease-out ${
                             isActiveSlide ? 'opacity-100 scale-100' : 'opacity-75 scale-[0.985]'
                           }`
                         : '[content-visibility:auto] [contain-intrinsic-size:auto_700px]'
@@ -1295,7 +1295,7 @@ export function TurathiReader({
                   currentEntry.printed_page_number ?? currentEntry.page_number;
 
                 return (
-                  <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom)+14px)] lg:bottom-4 z-20 mx-auto w-fit mt-auto mb-2 lg:mb-4 flex items-center justify-center gap-3">
+                  <div className="shrink-0 pt-[7px] pb-1 flex items-center justify-center gap-3">
                     <button
                       type="button"
                       disabled={!nextTarget}
