@@ -1634,7 +1634,18 @@ export function TurathiReader({
         maxWidthClass="max-w-lg"
       >
         <div className="space-y-4">
-          <form onSubmit={handleInBookSearch} className="flex items-center gap-2">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const trimmed = bookQuery.trim();
+              if (trimmed.length < 2) return;
+              setActiveModal('none');
+              router.push(
+                `/search?mode=text&q=${encodeURIComponent(trimmed)}&books=${encodeURIComponent(book.id)}`
+              );
+            }}
+            className="flex items-center gap-2"
+          >
             <input
               type="text"
               value={bookQuery}
@@ -1696,11 +1707,11 @@ export function TurathiReader({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            const q = aiQuery.trim()
-              ? `${aiQuery.trim()} (${book.title_ar})`
-              : book.title_ar;
+            const q = aiQuery.trim() || book.title_ar;
             setActiveModal('none');
-            router.push(`/?mode=ai&q=${encodeURIComponent(q)}`);
+            router.push(
+              `/research?q=${encodeURIComponent(q)}&books=${encodeURIComponent(book.id)}`
+            );
           }}
           className="space-y-3"
         >

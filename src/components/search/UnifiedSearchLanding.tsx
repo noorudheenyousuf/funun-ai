@@ -173,6 +173,17 @@ function UnifiedSearchInner({
 
   const urlQuery = searchParams.get('q') || '';
   const urlMode = searchParams.get('mode');
+  const urlBooksParam = searchParams.get('books') || '';
+  const urlBookIds = useMemo(
+    () =>
+      urlBooksParam
+        ? urlBooksParam
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [],
+    [urlBooksParam]
+  );
   const initialMode: MainSearchMode =
     urlMode === 'text'
       ? 'text'
@@ -290,6 +301,8 @@ function UnifiedSearchInner({
   const [textQuery, setTextQuery] = useState(
     initialMode === 'text' ? urlQuery || savedSearch?.textQuery || '' : savedSearch?.textQuery || ''
   );
+  const [textScopedBookIds, setTextScopedBookIds] = useState<string[]>(urlBookIds);
+  const lastAutoUrlSearchRef = React.useRef<string | null>(null);
   const [textScope, setTextScope] = useState<TextSearchScope>(savedSearch?.textScope || 'content');
   const [matchMode, setMatchMode] = useState<'keyword' | 'phrase'>(
     savedSearch?.matchMode || 'keyword'
@@ -350,13 +363,18 @@ function UnifiedSearchInner({
   ]);
 
   const executeTextSearch = useCallback(
-    async (rawQuery: string, appendOffset?: string | number | null) => {
+    async (
+      rawQuery: string,
+      appendOffset?: string | number | null,
+      overrideBookIds?: string[]
+    ) => {
       const trimmed = rawQuery.trim();
       if (trimmed.length < 2) {
         setError(dict.searchPage.minCharsError);
         return;
       }
 
+      const activeBookIds = overrideBookIds !== undefined ? overrideBookIds : textScopedBookIds;
       const isLoadMore = appendOffset !== undefined && appendOffset !== null;
       if (isLoadMore) {
         setLoadingMore(true);
@@ -389,6 +407,7 @@ function UnifiedSearchInner({
               mode: matchMode,
               matchDiacritics: matchHarakat,
               madhhabs: madhhab === 'all' ? undefined : [madhhab],
+              bookIds: activeBookIds.length > 0 ? activeBookIds : undefined,
               limit: 50,
               nextPageOffset: isLoadMore ? appendOffset : null,
             }),
@@ -407,21 +426,32 @@ function UnifiedSearchInner({
         setLoadingMore(false);
       }
     },
-    [dict.searchPage.minCharsError, madhhab, matchHarakat, matchMode, textScope]
+    [dict.searchPage.minCharsError, madhhab, matchHarakat, matchMode, textScope, textScopedBookIds]
   );
 
   useEffect(() => {
     const trimmedUrl = urlQuery.trim();
-    if (trimmedUrl.length >= 2 && initialMode === 'text') {
+    const isTextTarget = urlMode === 'text' || (!urlMode && initialMode === 'text');
+    if (trimmedUrl.length >= 2 && isTextTarget) {
+      const autoKey = `${trimmedUrl}::${urlBooksParam}`;
       setMode('text');
+      setTextScope('content');
       setTextQuery(urlQuery);
-      // Skip re-fetching if we already have cached results for this exact query (e.g. phone Back)
-      if (!(savedSearch?.hasSearched && savedSearch.activeSearchQuery === trimmedUrl)) {
-        void executeTextSearch(urlQuery);
+      setTextScopedBookIds(urlBookIds);
+
+      if (lastAutoUrlSearchRef.current !== autoKey) {
+        lastAutoUrlSearchRef.current = autoKey;
+        const alreadyCachedSameUnscoped =
+          !urlBooksParam &&
+          savedSearch?.hasSearched &&
+          savedSearch.activeSearchQuery === trimmedUrl;
+        if (!alreadyCachedSameUnscoped) {
+          void executeTextSearch(urlQuery, null, urlBookIds);
+        }
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlQuery]);
+  }, [urlQuery, urlMode, urlBooksParam]);
 
   const handleAiSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -693,6 +723,25 @@ function UnifiedSearchInner({
                     {item.label}
                   </button>
                 ))}
+                {textScopedBookIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTextScopedBookIds([]);
+                      if (textQuery.trim().length >= 2) {
+                        void executeTextSearch(textQuery, null, []);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-primary/50 bg-primary/15 text-primary-strong hover:bg-primary/25 transition-colors"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>
+                      {locale === 'ar'
+                        ? `ضمن كتاب محدد (${textScopedBookIds.length}) ×`
+                        : `Scoped to ${textScopedBookIds.length} book ×`}
+                    </span>
+                  </button>
+                )}
               </div>
 
               {showFilters && (
