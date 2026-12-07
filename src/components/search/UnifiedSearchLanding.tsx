@@ -80,6 +80,10 @@ function GroupedBookSearchCard({
 
   const cleaned = cleanShamelaPlainText(hit.original_text);
   const snippet = extractSnippet(cleaned, queryForHighlight, activeMatchMode, 180);
+  const [baseUrl, hashPart] = hit.readerUrl.split('#');
+  const jumpUrl = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}q=${encodeURIComponent(
+    queryForHighlight
+  )}&m=${activeMatchMode}${hashPart ? `#${hashPart}` : ''}`;
 
   const handleStep = async (delta: number) => {
     const nextIdx = safeIndex + delta;
@@ -127,7 +131,7 @@ function GroupedBookSearchCard({
           {hit.section_title_ar || hit.edition_name_ar}
         </span>
         <Link
-          href={hit.readerUrl}
+          href={jumpUrl}
           className="inline-flex items-center gap-1 font-semibold text-primary-strong hover:underline shrink-0"
         >
           <span>{openExactPageLabel}</span>

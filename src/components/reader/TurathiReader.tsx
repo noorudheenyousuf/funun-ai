@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ChevronLeft,
   ChevronRight,
@@ -200,8 +200,20 @@ export function TurathiReader({
   const [bookmarked, setBookmarked] = useState(false);
 
   // Annotate mode state (block highlights + text selection highlights)
+  const searchParams = useSearchParams();
   const [highlightColor, setHighlightColor] = useState<HighlightColor>('gold');
   const [highlights, setHighlights] = useState<Record<string, HighlightColor>>({});
+  const [phraseHighlights, setPhraseHighlights] = useState<PhraseHighlight[]>([]);
+  const [selectionPopover, setSelectionPopover] = useState<{
+    text: string;
+    top: number;
+    left: number;
+  } | null>(null);
+  const [jumpHighlightQuery, setJumpHighlightQuery] = useState<string>(
+    () => searchParams.get('q') || ''
+  );
+  const jumpHighlightMode: 'keyword' | 'phrase' =
+    searchParams.get('m') === 'phrase' ? 'phrase' : 'keyword';
   const [selectedQuote, setSelectedQuote] = useState('');
   const [annotatingBlockId, setAnnotatingBlockId] = useState<string | null>(null);
   const [annotateToast, setAnnotateToast] = useState<string | null>(null);
@@ -239,6 +251,134 @@ export function TurathiReader({
   const horizontalCarouselRef = useRef<HTMLDivElement | null>(null);
   const horizFetchingRef = useRef<Set<string>>(new Set());
   const horizScrollRafRef = useRef<number | null>(null);
+
+const SELECTION_COLORS = [
+  { id: 'yellow', label: 'Yellow', hex: '#FDE047' },
+  { id: 'red', label: 'Red', hex: '#FDA4AF' },
+  { id: 'blue', label: 'Blue', hex: '#93C5FD' },
+  { id: 'green', label: 'Green', hex: '#86EFAC' },
+  { id: 'orange', label: 'Orange', hex: '#FDBA74' },
+] as const;
+
+interface PhraseHighlight {
+  id: string;
+  text: string;
+  hex: string;
+}
+
+const READER_DIACRITIC_CLASS = '[\\u064B-\\u065F\\u0670\\u06D6-\\u06ED\\u0640]*';
+
+function readerCharToPattern(ch: string): string {
+  if ('اأإآٱ'.includes(ch)) return `[اأإآٱ]${READER_DIACRITIC_CLASS}`;
+  if ('ةه'.includes(ch)) return `[ةه]${READER_DIACRITIC_CLASS}`;
+  if ('ىي'.includes(ch)) return `[ىي]${READER_DIACRITIC_CLASS}`;
+  if ('ؤو'.includes(ch)) return `[ؤو]${READER_DIACRITIC_CLASS}`;
+  if ('ئ'.includes(ch)) return `[ئىي]${READER_DIACRITIC_CLASS}`;
+  const escaped = ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return `${escaped}${READER_DIACRITIC_CLASS}`;
+}
+
+function buildReaderArabicRegex(
+  term: string,
+  matchMode: 'keyword' | 'phrase',
+  allowStemPrefix = true
+): RegExp | null {
+  const normalized = term
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
+    .trim();
+  if (normalized.length < 2) return null;
+  const words = normalized.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return null;
+
+  const wordPatterns = words.map((w) => {
+    const cleanW = w.replace(/^[اأإآٱ]ل/, '');
+    if (allowStemPrefix && matchMode === 'keyword' && w.startsWith('ال') && cleanW.length >= 2) {
+      const alPat = Array.from('ال').map(readerCharToPattern).join('');
+      const stemPat = Array.from(cleanW).map(readerCharToPattern).join('');
+      return `(?:${alPat})?${stemPat}`;
+    }
+    return Array.from(w).map(readerCharToPattern).join('');
+  });
+
+  const pattern =
+    matchMode === 'phrase' || wordPatterns.length === 1
+      ? wordPatterns.join(`(?:\\s|${READER_DIACRITIC_CLASS})+`)
+      : wordPatterns.join('|');
+
+  try {
+    return new RegExp(`(${pattern})`, 'gi');
+  } catch {
+    return null;
+  }
+}
+
+function renderReaderHighlightedText(
+  displayText: string,
+  phraseHighlights: PhraseHighlight[],
+  jumpQuery: string,
+  jumpMode: 'keyword' | 'phrase'
+): React.ReactNode {
+  if (phraseHighlights.length === 0 && !jumpQuery) return displayText;
+
+  type Segment = { text: string; bg?: string; isJump?: boolean };
+  let segments: Segment[] = [{ text: displayText }];
+
+  for (const ph of phraseHighlights) {
+    const regex = buildReaderArabicRegex(ph.text, 'phrase', false);
+    if (!regex) continue;
+    const next: Segment[] = [];
+    for (const seg of segments) {
+      if (seg.bg) {
+        next.push(seg);
+        continue;
+      }
+      const parts = seg.text.split(regex);
+      parts.forEach((p, i) => {
+        if (!p) return;
+        next.push(i % 2 === 1 ? { text: p, bg: ph.hex } : { text: p });
+      });
+    }
+    segments = next;
+  }
+
+  if (jumpQuery) {
+    const jRegex = buildReaderArabicRegex(jumpQuery, jumpMode, true);
+    if (jRegex) {
+      const next: Segment[] = [];
+      for (const seg of segments) {
+        if (seg.bg) {
+          next.push(seg);
+          continue;
+        }
+        const parts = seg.text.split(jRegex);
+        parts.forEach((p, i) => {
+          if (!p) return;
+          next.push(
+            i % 2 === 1 ? { text: p, bg: '#FDE047', isJump: true } : { text: p }
+          );
+        });
+      }
+      segments = next;
+    }
+  }
+
+  if (segments.length === 1 && !segments[0].bg) return displayText;
+
+  return segments.map((seg, i) =>
+    seg.bg ? (
+      <mark
+        key={i}
+        data-jump-match={seg.isJump ? 'true' : undefined}
+        style={{ backgroundColor: seg.bg, color: '#171717' }}
+        className={`rounded px-0.5 ${seg.isJump ? 'font-semibold shadow-2xs' : ''}`}
+      >
+        {seg.text}
+      </mark>
+    ) : (
+      <React.Fragment key={i}>{seg.text}</React.Fragment>
+    )
+  );
+}
 
   const volDisplay = page.volume_label || String(page.volume_number);
   const pageDisplay = page.printed_page_number ?? page.page_number;
@@ -543,12 +683,123 @@ export function TurathiReader({
     });
   };
 
-  // Capture text selection in Annotate mode
-  const handleTextSelectionCapture = () => {
-    if (readerMode !== 'annotate') return;
-    const sel = window.getSelection()?.toString().trim() || '';
-    if (sel.length >= 2) {
-      setSelectedQuote(sel);
+  const phraseHighlightsKey = `funun_phrase_highlights_v1_${book.slug}_${page.page_number}`;
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(phraseHighlightsKey);
+      if (raw) setPhraseHighlights(JSON.parse(raw));
+      else setPhraseHighlights([]);
+    } catch {
+      setPhraseHighlights([]);
+    }
+  }, [phraseHighlightsKey]);
+
+  // Temporary yellow discovery highlight + smooth scroll when jumping from Text Search
+  useEffect(() => {
+    if (!jumpHighlightQuery) return;
+    const scrollTimer = window.setTimeout(() => {
+      const matchEl = document.querySelector<HTMLElement>('[data-jump-match="true"]');
+      if (matchEl) {
+        matchEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 150);
+    const clearTimer = window.setTimeout(() => {
+      setJumpHighlightQuery('');
+    }, 7000);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [jumpHighlightQuery]);
+
+  // Clear temporary jump highlight if user flips to another page
+  useEffect(() => {
+    if (activeHorizPageNum !== page.page_number && jumpHighlightQuery) {
+      setJumpHighlightQuery('');
+    }
+  }, [activeHorizPageNum, page.page_number, jumpHighlightQuery]);
+
+  // Capture text selection in BOTH Read & Annotate modes and position floating color bar
+  const handleTextSelectionCapture = useCallback(() => {
+    const selObj = window.getSelection();
+    const sel = selObj?.toString().trim() || '';
+    if (sel.length < 2 || !selObj || selObj.rangeCount === 0) {
+      setSelectionPopover(null);
+      return;
+    }
+    const range = selObj.getRangeAt(0);
+    const rect = range.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return;
+
+    const clampedLeft = Math.min(
+      Math.max(125, rect.left + rect.width / 2),
+      window.innerWidth - 125
+    );
+    const clampedTop = Math.min(rect.bottom + 10, window.innerHeight - 135);
+    setSelectionPopover({ text: sel, top: clampedTop, left: clampedLeft });
+    setSelectedQuote(sel);
+  }, []);
+
+  useEffect(() => {
+    let timer: number | undefined;
+    const onSelectionChange = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const sel = window.getSelection()?.toString().trim() || '';
+        if (sel.length < 2) {
+          setSelectionPopover(null);
+        } else {
+          handleTextSelectionCapture();
+        }
+      }, 160);
+    };
+    document.addEventListener('selectionchange', onSelectionChange);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('selectionchange', onSelectionChange);
+    };
+  }, [handleTextSelectionCapture]);
+
+  const handleApplyPhraseColor = async (hex: string) => {
+    const textToHighlight = selectionPopover?.text || selectedQuote;
+    if (!textToHighlight) return;
+
+    const newItem: PhraseHighlight = {
+      id: `${Date.now()}`,
+      text: textToHighlight,
+      hex,
+    };
+    setPhraseHighlights((prev) => {
+      const next = [...prev, newItem];
+      try {
+        localStorage.setItem(phraseHighlightsKey, JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+
+    setSelectionPopover(null);
+    setSelectedQuote('');
+    window.getSelection()?.removeAllRanges();
+
+    const res = await saveBookmarkAction({
+      bookId: book.id,
+      editionId: book.edition_id,
+      volumeId: page.volume_id,
+      pageId: page.id,
+      bookmarkType: 'quotation',
+      quotedOriginalText: textToHighlight,
+      label: `Annotation — ${book.title_ar} — ج ${volDisplay} / ص ${pageDisplay}`,
+    });
+    if (res.ok) {
+      setAnnotateToast(
+        locale === 'ar'
+          ? 'تم التظليل والحفظ في مساحتك'
+          : 'Highlighted & saved to your Workspace'
+      );
+      setTimeout(() => setAnnotateToast(null), 2500);
     }
   };
 
@@ -970,6 +1221,56 @@ export function TurathiReader({
               </div>
             )}
 
+            {/* Floating 5-Color Selection Bar right underneath selected text (Read & Annotate modes) */}
+            {selectionPopover && (
+              <div
+                style={{ top: `${selectionPopover.top}px`, left: `${selectionPopover.left}px` }}
+                className="fixed z-40 -translate-x-1/2 flex items-center gap-2 px-3 py-2 rounded-2xl bg-surface/95 backdrop-blur-md border border-[#C49A3A]/50 shadow-lg"
+              >
+                {SELECTION_COLORS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => void handleApplyPhraseColor(c.hex)}
+                    style={{ backgroundColor: c.hex }}
+                    aria-label={`Highlight ${c.label}`}
+                    title={`Highlight ${c.label} & Save to Workspace`}
+                    className="w-6 h-6 rounded-full border border-black/15 hover:scale-110 active:scale-95 transition-transform shadow-2xs"
+                  />
+                ))}
+                <span className="w-px h-4 bg-border mx-0.5" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    void copyQuoteWithCitation(
+                      'selection',
+                      selectionPopover.text,
+                      book.title_ar
+                    );
+                  }}
+                  aria-label="Copy selected text"
+                  className="p-1 rounded-lg text-muted-foreground hover:text-primary-strong"
+                >
+                  {copiedId === 'selection' ? (
+                    <Check className="w-4 h-4 text-primary" />
+                  ) : (
+                    <Copy className="w-4 h-4" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectionPopover(null);
+                    setSelectedQuote('');
+                  }}
+                  aria-label="Close highlight bar"
+                  className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             {/* Reading Canvas (Borderless Direct on Page Background — Vertical Scroll or Horizontal RTL Flip) */}
             <article
               ref={pageMode === 'single' ? horizontalCarouselRef : undefined}
@@ -1077,7 +1378,12 @@ export function TurathiReader({
                                         >
                                           <span className="h-px flex-1 bg-[#C49A3A]/35" />
                                           <h3 className="font-bold text-primary-strong text-center px-2 leading-snug max-w-[85%]">
-                                            {displayText}
+                                            {renderReaderHighlightedText(
+                                              displayText,
+                                              phraseHighlights,
+                                              jumpHighlightQuery,
+                                              jumpHighlightMode
+                                            )}
                                           </h3>
                                           <span className="h-px flex-1 bg-[#C49A3A]/35" />
                                         </div>
@@ -1086,7 +1392,12 @@ export function TurathiReader({
                                           key={sIdx}
                                           className="text-justify whitespace-pre-line text-foreground"
                                         >
-                                          {displayText}
+                                          {renderReaderHighlightedText(
+                                            displayText,
+                                            phraseHighlights,
+                                            jumpHighlightQuery,
+                                            jumpHighlightMode
+                                          )}
                                         </p>
                                       );
                                     })}
@@ -1184,7 +1495,12 @@ export function TurathiReader({
                                         >
                                           <span className="h-px flex-1 bg-[#C49A3A]/35" />
                                           <h4 className="font-bold text-primary-strong text-center px-2 leading-snug max-w-[85%]">
-                                            {displayText}
+                                            {renderReaderHighlightedText(
+                                              displayText,
+                                              phraseHighlights,
+                                              jumpHighlightQuery,
+                                              jumpHighlightMode
+                                            )}
                                           </h4>
                                           <span className="h-px flex-1 bg-[#C49A3A]/35" />
                                         </div>
@@ -1193,7 +1509,12 @@ export function TurathiReader({
                                           key={sIdx}
                                           className="text-justify whitespace-pre-line text-foreground"
                                         >
-                                          {displayText}
+                                          {renderReaderHighlightedText(
+                                            displayText,
+                                            phraseHighlights,
+                                            jumpHighlightQuery,
+                                            jumpHighlightMode
+                                          )}
                                         </p>
                                       );
                                     })}
