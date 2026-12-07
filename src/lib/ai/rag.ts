@@ -16,6 +16,10 @@ import {
   searchQdrantVectors,
 } from '@/lib/search/qdrant';
 import {
+  searchCompressedVolumes,
+  type CompressedVolumeDescriptor,
+} from '@/lib/library/compressedStorage';
+import {
   generateCompletion,
   getFlashGeminiModel,
   resolveModel,
@@ -987,7 +991,115 @@ async function queryLibraryPassages(
     }
   }
 
-  // Only invoke slower embedding + hybrid_search RPC if fast GIN FTS returned fewer than 4 candidates
+  // WAVE 3 (Zero-DB-Bloat HuggingFace Compressed Volume Search):
+  // When Supabase text_blocks is empty (0 rows) or the selected books live purely on HuggingFace (.json.gz),
+  // search directly inside the compressed volumes in RAM with a 6.5s safety time budget!
+  if (candidateMap.size < 4) {
+    try {
+      let volQuery = supabase
+        .from('volumes')
+        .select(
+          'book_id, volume_number, volume_label, storage_path, books!inner(id, slug, title_ar, category_id, publication_status, source_metadata)'
+        )
+        .eq('books.publication_status', 'published')
+        .not('storage_path', 'is', null)
+        .order('volume_number', { ascending: true });
+
+      if (options.bookIds?.length) {
+        volQuery = volQuery.in('book_id', options.bookIds.slice(0, 10)).limit(60);
+      } else if (options.categoryIds?.length) {
+        volQuery = volQuery.in('books.category_id', options.categoryIds).limit(45);
+      } else {
+        // Default "All Books" scope: prioritize core Shafi'i classics so search stays ultra-fast
+        volQuery = volQuery
+          .in('books.slug', [
+            'shamela-9059',
+            'shamela-11444',
+            'shamela-3565',
+            'shamela-2186',
+            'shamela-21603',
+            'shamela-11327',
+          ])
+          .limit(40);
+      }
+
+      const { data: volRows } = await volQuery;
+      if (Array.isArray(volRows) && volRows.length > 0) {
+        const shortsByBook = new Map<string, Record<string, string> | null>();
+        const descriptors: CompressedVolumeDescriptor[] = [];
+
+        for (const v of volRows) {
+          const sp = v.storage_path as string | null;
+          if (!sp) continue;
+          const bookObj = Array.isArray(v.books) ? v.books[0] : v.books;
+          const slug = (bookObj?.slug as string) || '';
+          const titleAr = (bookObj?.title_ar as string) || '';
+          if (!slug) continue;
+
+          const meta = bookObj?.source_metadata as { shorts?: Record<string, string> } | null | undefined;
+          shortsByBook.set(v.book_id as string, meta?.shorts ?? null);
+
+          descriptors.push({
+            book_id: v.book_id as string,
+            book_slug: slug,
+            book_title_ar: titleAr,
+            volume_number: Number(v.volume_number) || 1,
+            volume_label: (v.volume_label as string | null) ?? null,
+            storage_path: sp,
+          });
+        }
+
+        // Prioritize any explicitly mentioned book first
+        if (mentionedBookTitle) {
+          descriptors.sort((a, b) => {
+            const aHit = a.book_title_ar.includes(mentionedBookTitle) ? 1 : 0;
+            const bHit = b.book_title_ar.includes(mentionedBookTitle) ? 1 : 0;
+            return bHit - aHit;
+          });
+        }
+
+        // Combine primary query tokens + synonym tokens for high recall (e.g. الحمار + الحمر)
+        const synTokens = extraSynonyms.flatMap((s) =>
+          s.split(/\s+/).filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t))
+        );
+        const combinedTokens = Array.from(new Set([...queryTokens, ...synTokens])).slice(0, 6);
+
+        const gzHits = await searchCompressedVolumes(
+          descriptors,
+          normalizedQuery,
+          combinedTokens,
+          {
+            maxResults: Math.max(options.limit * 2, 24),
+            timeBudgetMs: 6500,
+            concurrency: 6,
+          }
+        );
+
+        addCandidates(
+          gzHits.map((h) => ({
+            text_block_id: h.text_block_id,
+            book_id: h.book_id,
+            book_slug: h.book_slug,
+            book_title_ar: h.book_title_ar,
+            author_name_ar: null,
+            edition_name_ar: null,
+            volume_number: h.volume_number,
+            volume_label: h.volume_label,
+            page_number: h.page_number,
+            printed_page_number: h.page_number,
+            section_title_ar: null,
+            original_text: h.original_text,
+            book_shorts: shortsByBook.get(h.book_id) ?? null,
+          })),
+          false
+        );
+      }
+    } catch {
+      // Non-blocking fallback
+    }
+  }
+
+  // Only invoke slower embedding + hybrid_search RPC if fast GIN FTS & compressed search returned fewer than 4 candidates
   if (candidateMap.size < 4) {
     let queryVector: string | null = null;
     let embeddingModel = 'gemini-embedding-001';
