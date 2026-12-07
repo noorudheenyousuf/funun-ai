@@ -75,11 +75,11 @@ matched AS (
     tb.book_id,
     tb.volume_number,
     tb.page_number,
-    tb.block_order,
+    tb.block_position,
     COUNT(*) OVER (PARTITION BY tb.book_id) AS book_total_matches,
     (ROW_NUMBER() OVER (
       PARTITION BY tb.book_id
-      ORDER BY tb.volume_number ASC, tb.page_number ASC, tb.block_order ASC
+      ORDER BY tb.volume_number ASC, tb.page_number ASC, tb.block_position ASC
     ))::int AS book_hit_rank
   FROM public.text_blocks tb
   JOIN public.pages pg ON pg.id = tb.page_id
