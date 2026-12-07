@@ -292,7 +292,7 @@ function UnifiedSearchInner({
       desc: locale === 'ar' ? 'تحليل فقهي معمق (الافتراضي)' : 'Deep Fiqh Research (Default)',
     },
     {
-      id: 'gemini-3.5-flash-lite',
+      id: 'gemini-3.8-flash',
       provider: 'gemini',
       label: 'Gemini Flash',
       desc: locale === 'ar' ? 'سريع ومناسب لمتابعة المحادثة' : 'Fast & Follow-Up Chat Analysis',

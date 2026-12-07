@@ -123,7 +123,7 @@ export function HeroCommandBox() {
               className="rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground focus:outline-none focus:border-primary"
             >
               <option value="gemini-4-hydrogen">Gemini 4 Hydrogen</option>
-              <option value="gemini-3.5-flash-lite">Gemini Flash</option>
+              <option value="gemini-3.8-flash">Gemini Flash</option>
             </select>
           )}
         </div>

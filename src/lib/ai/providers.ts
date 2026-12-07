@@ -49,7 +49,7 @@ export function getDefaultGeminiModel(): string {
 }
 
 export function getFlashGeminiModel(): string {
-  return (process.env.GEMINI_FLASH_MODEL || '').trim() || 'gemini-3.5-flash-lite';
+  return (process.env.GEMINI_FLASH_MODEL || '').trim() || 'gemini-3.8-flash';
 }
 
 export function getGeminiModelOptions(): ProviderModelOption[] {
@@ -130,7 +130,7 @@ export async function generateCompletion(
     new Set([
       requestedModel,
       getFlashGeminiModel(),
-      'gemini-2.5-flash',
+      'gemini-3.5-flash-lite',
       'gemini-2.5-pro',
       getDefaultGeminiModel(),
     ])

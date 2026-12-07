@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Menu,
   X,
@@ -335,7 +335,9 @@ function ThreeSquareDotsLoader() {
 }
 
 export function ResearchWorkspace({ conversations: initialConversations }: ResearchWorkspaceProps) {
+  const router = useRouter();
   const searchParams = useSearchParams();
+  const newSessionRequestedRef = useRef(false);
   const { locale, haptic, dict } = useUI();
   const {
     researchState: savedResearch,
@@ -380,7 +382,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       defaultModel: 'gemini-4-hydrogen',
       models: [
         { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', tier: 'deep' },
-        { id: 'gemini-3.5-flash-lite', label: 'Gemini Flash', tier: 'fast' },
+        { id: 'gemini-3.8-flash', label: 'Gemini Flash', tier: 'fast' },
       ],
     },
   ]);
@@ -526,6 +528,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
 
   const loadConversation = useCallback(
     async (convId: string) => {
+      newSessionRequestedRef.current = false;
       setDrawerOpen(false);
       setError(null);
       if (typeof window !== 'undefined' && convId) {
@@ -544,6 +547,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         const res = await fetch(`/api/v1/research/conversations/${encodeURIComponent(convId)}`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Failed to load conversation.');
+        if (newSessionRequestedRef.current) return;
 
         setActiveConversationId(convId);
         setMessages(Array.isArray(data.messages) ? data.messages : []);
@@ -708,14 +712,23 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   };
 
   const handleNewSession = () => {
+    newSessionRequestedRef.current = true;
     setActiveConversationId(null);
     setMessages([]);
     setError(null);
     setPrompt('');
     setDrawerOpen(false);
+    setSavedResearch({
+      conversationId: null,
+      messages: [],
+      prompt: '',
+      selectedBookIds,
+      selectedAuthorIds,
+      selectedModel,
+    });
     if (typeof window !== 'undefined') {
-      window.history.replaceState(null, '', '/research');
       setTabRoute('search', '/research');
+      router.replace('/research');
     }
   };
 
@@ -768,7 +781,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const activeProviderMeta = providerList.find((p) => p.key === provider);
   const geminiModels = activeProviderMeta?.models || [
     { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', tier: 'deep' as const },
-    { id: 'gemini-3.5-flash-lite', label: 'Gemini Flash', tier: 'fast' as const },
+    { id: 'gemini-3.8-flash', label: 'Gemini Flash', tier: 'fast' as const },
   ];
   const activeModelMeta = geminiModels.find((m) => m.id === selectedModel) || geminiModels[0];
 
