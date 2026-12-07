@@ -448,9 +448,9 @@ def upsert_book_metadata_only(
         created = sb_request(
             sb_url,
             sb_key,
-            "books",
+            "books?on_conflict=slug",
             method="POST",
-            prefer="return=representation",
+            prefer="resolution=merge-duplicates,return=representation",
             payload={
                 "slug": slug,
                 "title_ar": title_ar,
