@@ -43,6 +43,13 @@ function buildCompactSearchSnippet(rawText: string, query: string, maxLen = 520)
         normIdx = idx;
         break;
       }
+      if (tok.startsWith('ال') && tok.length > 3) {
+        const stemIdx = normCleaned.indexOf(tok.slice(2));
+        if (stemIdx !== -1) {
+          normIdx = stemIdx;
+          break;
+        }
+      }
     }
   }
   if (normIdx === -1) return `${cleaned.slice(0, maxLen)}…`;

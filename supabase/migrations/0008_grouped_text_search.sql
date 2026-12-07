@@ -5,6 +5,72 @@
 -- paged per-book hits for the One-Card-Per-Book reader UI.
 -- ============================================================================
 
+CREATE OR REPLACE FUNCTION public.build_arabic_prefix_tsquery(p_query text)
+RETURNS tsquery
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+  norm text;
+  tokens text[];
+  tok text;
+  base text;
+  al_form text;
+  variants text[];
+  and_parts text[] := ARRAY[]::text[];
+  tsq_str text;
+BEGIN
+  norm := public.normalize_arabic_text(p_query);
+  IF norm = '' THEN
+    RETURN to_tsquery('simple', '');
+  END IF;
+
+  tokens := regexp_split_to_array(norm, '\s+');
+  FOREACH tok IN ARRAY tokens LOOP
+    tok := regexp_replace(tok, '[''":!&|()<>\\]', '', 'g');
+    IF length(tok) = 0 THEN
+      CONTINUE;
+    END IF;
+
+    IF tok LIKE 'ال%' AND length(tok) > 3 THEN
+      base := substr(tok, 3);
+      al_form := tok;
+    ELSE
+      base := tok;
+      al_form := 'ال' || tok;
+    END IF;
+
+    variants := ARRAY[
+      quote_literal(tok),
+      quote_literal(base),
+      quote_literal(al_form),
+      quote_literal('و' || base),
+      quote_literal('ف' || base),
+      quote_literal('ب' || base),
+      quote_literal('ك' || base),
+      quote_literal('ل' || base),
+      quote_literal('و' || al_form),
+      quote_literal('ف' || al_form),
+      quote_literal('ب' || al_form),
+      quote_literal('ك' || al_form),
+      quote_literal('لل' || base)
+    ];
+
+    and_parts := array_append(and_parts, '(' || array_to_string(variants, ' | ') || ')');
+  END LOOP;
+
+  IF array_length(and_parts, 1) IS NULL THEN
+    RETURN to_tsquery('simple', '');
+  END IF;
+
+  tsq_str := array_to_string(and_parts, ' & ');
+  RETURN to_tsquery('simple', tsq_str);
+EXCEPTION
+  WHEN OTHERS THEN
+    RETURN websearch_to_tsquery('simple', norm);
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.search_books_grouped(
   p_query text,
   p_mode text DEFAULT 'keyword',
@@ -45,7 +111,9 @@ WITH params AS (
   SELECT CASE
     WHEN p_mode = 'phrase'
       THEN phraseto_tsquery('simple', public.normalize_arabic_text(p_query))
-    ELSE websearch_to_tsquery('simple', public.normalize_arabic_text(p_query))
+    WHEN p_match_diacritics
+      THEN websearch_to_tsquery('simple', public.normalize_arabic_text(p_query))
+    ELSE public.build_arabic_prefix_tsquery(p_query)
   END AS tsq
 ),
 scope AS (

@@ -198,7 +198,15 @@ function buildArabicHighlightRegex(term: string, matchMode: 'keyword' | 'phrase'
   const words = normalized.split(/\s+/).filter((w) => w.length >= 1);
   if (words.length === 0) return null;
 
-  const wordPatterns = words.map((w) => Array.from(w).map(arabicCharToPattern).join(''));
+  const wordPatterns = words.map((w) => {
+    const cleanW = w.replace(/^[اأإآٱ]ل/, '');
+    if (matchMode === 'keyword' && w.startsWith('ال') && cleanW.length >= 2) {
+      const alPattern = Array.from('ال').map(arabicCharToPattern).join('');
+      const stemPattern = Array.from(cleanW).map(arabicCharToPattern).join('');
+      return `(?:${alPattern})?${stemPattern}`;
+    }
+    return Array.from(w).map(arabicCharToPattern).join('');
+  });
   const pattern =
     matchMode === 'phrase' || wordPatterns.length === 1
       ? wordPatterns.join(`(?:\\s|${DIACRITIC_CLASS})+`)
