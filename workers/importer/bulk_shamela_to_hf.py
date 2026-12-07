@@ -126,20 +126,114 @@ def start_lucene_reader(shamela_root: Path):
     TermQuery = jpype.JClass("org.apache.lucene.search.TermQuery")
 
     page_store = shamela_root / "database" / "store" / "page"
-    directory = FSDirectory.open(Paths.get(str(page_store)))
-    reader = DirectoryReader.open(directory)
-    searcher = IndexSearcher(reader)
+    page_reader = DirectoryReader.open(FSDirectory.open(Paths.get(str(page_store))))
+    page_searcher = IndexSearcher(page_reader)
+
+    title_store = shamela_root / "database" / "store" / "title"
+    title_searcher = None
+    if title_store.exists():
+        title_reader = DirectoryReader.open(FSDirectory.open(Paths.get(str(title_store))))
+        title_searcher = IndexSearcher(title_reader)
 
     def fetch_page_body(book_id: int, page_id: int) -> str:
         q = TermQuery(Term("id", f"{book_id}-{page_id}"))
-        top = searcher.search(q, 1)
+        top = page_searcher.search(q, 1)
         if top.scoreDocs and len(top.scoreDocs) > 0:
-            doc = searcher.storedFields().document(top.scoreDocs[0].doc)
+            doc = page_searcher.storedFields().document(top.scoreDocs[0].doc)
             val = doc.get("body")
             return str(val) if val else ""
         return ""
 
-    return fetch_page_body
+    def fetch_title_body(book_id: int, title_id: int) -> str:
+        if not title_searcher:
+            return ""
+        q = TermQuery(Term("id", f"{book_id}-{title_id}"))
+        top = title_searcher.search(q, 1)
+        if top.scoreDocs and len(top.scoreDocs) > 0:
+            doc = title_searcher.storedFields().document(top.scoreDocs[0].doc)
+            val = doc.get("body")
+            return str(val).strip() if val else ""
+        return ""
+
+    return fetch_page_body, fetch_title_body
+
+
+def sync_book_sections(
+    sb_url: str,
+    sb_key: str,
+    shamela_root: Path,
+    book_id: int,
+    book_uuid: str,
+    edition_uuid: str,
+    fetch_title_body,
+    skip_if_exists: bool = True,
+) -> int:
+    if skip_if_exists:
+        existing = sb_request(
+            sb_url, sb_key, f"book_sections?select=id&edition_id=eq.{edition_uuid}&limit=1"
+        )
+        if existing:
+            return 0
+
+    db_path = find_shamela_book_db(shamela_root, book_id)
+    if not db_path:
+        return 0
+
+    conn = sqlite3.connect(str(db_path))
+    cur = conn.cursor()
+    page_rows = cur.execute("SELECT id FROM page ORDER BY id ASC").fetchall()
+    page_id_to_seq = {int(pid): idx for idx, (pid,) in enumerate(page_rows, start=1)}
+
+    try:
+        title_rows = cur.execute("SELECT id, page, parent FROM title ORDER BY id ASC").fetchall()
+    except Exception:
+        title_rows = []
+    conn.close()
+
+    if not title_rows:
+        return 0
+
+    # Smart Tafsir Surah filtering: if a book has > 600 TOC entries (e.g. 6,344 Ayah rows in Jalalayn),
+    # keep clean top-level chapters (parent == 0) so all 114 Surahs show cleanly without clutter.
+    selected_rows = title_rows
+    if len(title_rows) > 600:
+        top_level = [r for r in title_rows if not r[2] or int(r[2]) == 0]
+        if len(top_level) >= 5:
+            selected_rows = top_level[:600]
+        else:
+            top_ids = {int(r[0]) for r in top_level}
+            lvl2 = [r for r in title_rows if (not r[2] or int(r[2]) == 0 or int(r[2]) in top_ids)]
+            selected_rows = lvl2[:600]
+
+    # Build clean section payload
+    section_payloads = []
+    for sort_idx, (tid, page_ref, parent_ref) in enumerate(selected_rows, start=1):
+        title_ar = fetch_title_body(book_id, int(tid))
+        if not title_ar:
+            continue
+        seq_page = page_id_to_seq.get(int(page_ref or 0), 1)
+        level = 1 if (not parent_ref or int(parent_ref) == 0) else 2
+        section_payloads.append(
+            {
+                "book_id": book_uuid,
+                "edition_id": edition_uuid,
+                "title_ar": title_ar[:300],
+                "title_en": "",
+                "section_level": level,
+                "sort_order": sort_idx,
+                "start_page_number": max(1, seq_page),
+            }
+        )
+
+    if not section_payloads:
+        return 0
+
+    # Batch insert 100 chapters per request
+    for i in range(0, len(section_payloads), 100):
+        chunk = section_payloads[i : i + 100]
+        sb_request(sb_url, sb_key, "book_sections", method="POST", payload=chunk)
+
+    return len(section_payloads)
 
 
 def extract_book_volumes_to_gzip(
@@ -455,6 +549,11 @@ def main():
         action="store_true",
         help="Sync real Categories, Madhhabs, and Authors for all already-uploaded books without re-uploading to HF",
     )
+    parser.add_argument(
+        "--sync-toc-only",
+        action="store_true",
+        help="Backfill Chapters (book_sections) for all books that don't have chapters yet",
+    )
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parents[2]
@@ -503,14 +602,17 @@ def main():
             )
         return out
 
-    if args.sync_metadata_only:
-        # Sync every shamela-* book currently in Supabase
-        sb_books = sb_request(sb_url, sb_key, "books?select=slug&slug=like.shamela-*&limit=25000")
+    if args.sync_metadata_only or args.sync_toc_only:
+        # Load every shamela-* book currently in Supabase
+        sb_books = sb_request(sb_url, sb_key, "books?select=id,slug&slug=like.shamela-*&limit=25000")
         sb_ids = []
+        sb_book_uuid_by_bid = {}
         for b in sb_books or []:
             s = str(b.get("slug") or "")
             if s.startswith("shamela-") and s[8:].isdigit():
-                sb_ids.append(int(s[8:]))
+                bid_int = int(s[8:])
+                sb_ids.append(bid_int)
+                sb_book_uuid_by_bid[bid_int] = b["id"]
         rows = load_book_meta_rows(sorted(set(sb_ids)))
     elif args.book_ids:
         rows = load_book_meta_rows(args.book_ids)
@@ -543,6 +645,29 @@ def main():
         print(f"\nMetadata sync complete for {synced} books!")
         return
 
+    if args.sync_toc_only:
+        print(f"Syncing Chapters (book_sections) for {len(rows)} books...")
+        _, fetch_title_body = start_lucene_reader(shamela_root)
+        total_added = 0
+        for idx, (bid, title_ar, *_rest) in enumerate(rows, start=1):
+            book_uuid = sb_book_uuid_by_bid.get(int(bid))
+            if not book_uuid:
+                continue
+            eds = sb_request(sb_url, sb_key, f"book_editions?select=id&book_id=eq.{book_uuid}&limit=1")
+            if not eds:
+                continue
+            edition_uuid = eds[0]["id"]
+            added = sync_book_sections(
+                sb_url, sb_key, shamela_root, int(bid), book_uuid, edition_uuid, fetch_title_body, skip_if_exists=True
+            )
+            total_added += added
+            if added > 0:
+                print(f"  [{idx}/{len(rows)}] shamela-{bid} -> +{added} chapters ({title_ar})")
+            else:
+                print(f"  [{idx}/{len(rows)}] shamela-{bid} -> already has chapters (skipped)")
+        print(f"\nChapters sync complete! Total new chapters added: {total_added}")
+        return
+
     checkpoint_path = repo_root / "workers" / "importer" / ".hf_uploaded_books.json"
     done_ids: set[int] = set()
     if args.resume and checkpoint_path.exists():
@@ -554,7 +679,7 @@ def main():
     staging_dir = repo_root / "workers" / "importer" / "hf_staging"
     staging_dir.mkdir(parents=True, exist_ok=True)
 
-    fetch_page_body = start_lucene_reader(shamela_root)
+    fetch_page_body, fetch_title_body = start_lucene_reader(shamela_root)
     processed = 0
 
     for bid, title_ar, cat_name, auth_id, auth_name, death_hijri in rows:
@@ -574,6 +699,11 @@ def main():
         upsert_author_and_link(
             sb_url, sb_key, book_uuid, auth_id, auth_name, death_hijri, madhhab, author_cache
         )
+        eds = sb_request(sb_url, sb_key, f"book_editions?select=id&book_id=eq.{book_uuid}&limit=1")
+        if eds:
+            sync_book_sections(
+                sb_url, sb_key, shamela_root, int(bid), book_uuid, eds[0]["id"], fetch_title_body, skip_if_exists=True
+            )
         done_ids.add(bid)
         processed += 1
         total_kb = sum(v["compressed_bytes"] for v in vols) / 1024.0
