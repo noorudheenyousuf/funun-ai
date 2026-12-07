@@ -160,6 +160,7 @@ function findMatchingCitation(
       score += 3;
     }
 
+    // Also allow matching Hashiyah references like [الشرواني، ج: 9، ص: 4215] when page matches
     if (score >= 5 && (!bestMatch || score > bestMatch.score)) {
       bestMatch = { refNumber: idx + 1, citation: cit, score };
     }
@@ -179,16 +180,18 @@ function renderFormattedParagraphs(
   const dirAttr = isRtl ? 'rtl' : 'ltr';
 
   const renderCitationsInChunk = (text: string, keyPrefix: string): React.ReactNode => {
-    const parts = text.split(/(\[[^\[\]\n]{1,160}\])/g);
+    const parts = text.split(/(\[[^\[\]\n]{1,160}\]|\([^()\n]{2,160}\))/g);
     return parts.map((part, idx) => {
-      if (!part.startsWith('[') || !part.endsWith(']')) {
+      const isSquare = part.startsWith('[') && part.endsWith(']');
+      const isParen = part.startsWith('(') && part.endsWith(')');
+      if (!isSquare && !isParen) {
         return <React.Fragment key={`${keyPrefix}-${idx}`}>{part}</React.Fragment>;
       }
 
       const inner = part.slice(1, -1).trim();
 
       // Case A: Numeric citation(s) like [1] or [1, 2]
-      const numericMatch = inner.match(/^(\d+(?:\s*[,،]\s*\d+)*)$/);
+      const numericMatch = isSquare ? inner.match(/^(\d+(?:\s*[,،]\s*\d+)*)$/) : null;
       if (numericMatch) {
         const nums = numericMatch[1]
           .split(/[,،]/)
@@ -226,7 +229,12 @@ function renderFormattedParagraphs(
         );
       }
 
-      // Case B: Named book/volume/page citation like [കിതാബ്, വാല്യം: 1, പേജ്: 45] or [ഉദ്ധരണി 1 ...]
+      // Case B: Named book/volume/page citation in [...] or citation-like (...)
+      const hasVolOrPageMarker = /(?:പേജ്|ص|صفحة|page|p\.?|വാല്യം|ج|جزء|vol)/i.test(inner);
+      if (isParen && !hasVolOrPageMarker) {
+        return <React.Fragment key={`${keyPrefix}-${idx}`}>{part}</React.Fragment>;
+      }
+
       const matched = findMatchingCitation(inner, citations);
       if (matched) {
         return (
@@ -238,7 +246,7 @@ function renderFormattedParagraphs(
             title={`${matched.citation.book_title_ar} — ج ${matched.citation.volume_number} ص ${matched.citation.printed_page_number || matched.citation.page_number}`}
             className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded-md text-[11px] font-bold bg-[#C49A3A]/15 hover:bg-[#C49A3A] text-[#84611B] hover:text-white border border-[#C49A3A]/40 transition-colors cursor-pointer align-baseline"
           >
-            <span>[{inner}]</span>
+            <span>{isParen ? `(${inner})` : `[${inner}]`}</span>
           </button>
         );
       }
