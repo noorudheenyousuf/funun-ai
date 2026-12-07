@@ -438,12 +438,22 @@ function UnifiedSearchInner({
   const activeModelLabel =
     modelOptions.find((m) => m.id === selectedModel)?.label || 'Gemini 4 Hydrogen';
 
+interface DisciplineOption {
+  id: string;
+  slug: string;
+  name_ar: string;
+  name_en: string;
+  book_count: number;
+}
+
   // Text Search state
   const [textQuery, setTextQuery] = useState(
     initialMode === 'text' ? urlQuery || savedSearch?.textQuery || '' : savedSearch?.textQuery || ''
   );
   const [textScopedBookIds, setTextScopedBookIds] = useState<string[]>(urlBookIds);
   const lastAutoUrlSearchRef = React.useRef<string | null>(null);
+  const [disciplines, setDisciplines] = useState<DisciplineOption[]>([]);
+  const [selectedDisciplineId, setSelectedDisciplineId] = useState<string | null>(null);
   const [textScope, setTextScope] = useState<TextSearchScope>(savedSearch?.textScope || 'content');
   const [matchMode, setMatchMode] = useState<'keyword' | 'phrase'>(
     savedSearch?.matchMode || 'keyword'
@@ -453,6 +463,11 @@ function UnifiedSearchInner({
   const [showFilters, setShowFilters] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [scanProgress, setScanProgress] = useState<{
+    scannedBooks: number;
+    totalBooks: number;
+  } | null>(null);
+  const searchRunIdRef = React.useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(savedSearch?.hasSearched || false);
   const [textHits, setTextHits] = useState<TextSearchHit[]>(savedSearch?.textHits || []);
@@ -503,11 +518,28 @@ function UnifiedSearchInner({
     setSavedSearch,
   ]);
 
+  // Load dynamic disciplines (categories with published books)
+  useEffect(() => {
+    let active = true;
+    fetch('/api/v1/catalog?disciplines=1')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data && Array.isArray(data.disciplines)) {
+          setDisciplines(data.disciplines);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const executeTextSearch = useCallback(
     async (
       rawQuery: string,
-      appendOffset?: string | number | null,
-      overrideBookIds?: string[]
+      _appendOffset?: string | number | null,
+      overrideBookIds?: string[],
+      overrideDisciplineId?: string | null
     ) => {
       const trimmed = rawQuery.trim();
       if (trimmed.length < 2) {
@@ -516,30 +548,27 @@ function UnifiedSearchInner({
       }
 
       const activeBookIds = overrideBookIds !== undefined ? overrideBookIds : textScopedBookIds;
-      const isLoadMore = appendOffset !== undefined && appendOffset !== null;
-      if (isLoadMore) {
-        setLoadingMore(true);
-      } else {
-        setLoading(true);
-        setNextPageOffset(null);
-        setActiveSearchQuery(trimmed);
-        setActiveMatchMode(matchMode);
-      }
+      const activeDisciplineId =
+        overrideDisciplineId !== undefined ? overrideDisciplineId : selectedDisciplineId;
+      const runId = ++searchRunIdRef.current;
+
+      setLoading(true);
+      setLoadingMore(false);
+      setScanProgress(null);
+      setNextPageOffset(null);
+      setActiveSearchQuery(trimmed);
+      setActiveMatchMode(matchMode);
+      setTextScope('content');
       setError(null);
       setHasSearched(true);
+      setTextHits([]);
+      setCatalogHits([]);
 
       try {
-        if (textScope === 'titles' || textScope === 'authors') {
-          const res = await fetch(`/api/v1/catalog?q=${encodeURIComponent(trimmed)}`);
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error || 'Catalog search failed.');
-          const filtered = (data.results || []).filter((item: CatalogHit) =>
-            textScope === 'titles' ? item.kind === 'book' : item.kind === 'author'
-          );
-          setCatalogHits(filtered);
-          setTextHits([]);
-          setNextPageOffset(null);
-        } else {
+        let bookOffset = 0;
+        let hasMoreBatches = true;
+
+        while (hasMoreBatches && searchRunIdRef.current === runId) {
           const res = await fetch('/api/v1/search', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -547,27 +576,57 @@ function UnifiedSearchInner({
               query: trimmed,
               mode: matchMode,
               matchDiacritics: matchHarakat,
-              madhhabs: madhhab === 'all' ? undefined : [madhhab],
+              categoryIds: activeDisciplineId ? [activeDisciplineId] : undefined,
               bookIds: activeBookIds.length > 0 ? activeBookIds : undefined,
-              limit: 50,
-              nextPageOffset: isLoadMore ? appendOffset : null,
+              bookOffset,
             }),
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || 'Search failed.');
+          if (searchRunIdRef.current !== runId) return;
+
           const incoming: TextSearchHit[] = data.results || [];
-          setTextHits((prev) => (isLoadMore ? [...prev, ...incoming] : incoming));
-          setNextPageOffset(data.nextPageOffset ?? null);
-          setCatalogHits([]);
+          setTextHits((prev) => {
+            if (bookOffset === 0) return incoming;
+            const seen = new Set(prev.map((h) => h.text_block_id));
+            const merged = [...prev];
+            for (const item of incoming) {
+              if (!seen.has(item.text_block_id)) {
+                seen.add(item.text_block_id);
+                merged.push(item);
+              }
+            }
+            return merged;
+          });
+
+          if (data.scanProgress) {
+            setScanProgress(data.scanProgress);
+          }
+
+          // Show first batch results immediately while remaining book batches stream
+          if (bookOffset === 0) {
+            setLoading(false);
+          }
+
+          if (typeof data.nextBookOffset === 'number') {
+            bookOffset = data.nextBookOffset;
+          } else {
+            hasMoreBatches = false;
+          }
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Search request failed.');
+        if (searchRunIdRef.current === runId) {
+          setError(err instanceof Error ? err.message : 'Search request failed.');
+        }
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
+        if (searchRunIdRef.current === runId) {
+          setLoading(false);
+          setLoadingMore(false);
+          setScanProgress(null);
+        }
       }
     },
-    [dict.searchPage.minCharsError, madhhab, matchHarakat, matchMode, textScope, textScopedBookIds]
+    [dict.searchPage.minCharsError, matchHarakat, matchMode, selectedDisciplineId, textScopedBookIds]
   );
 
   const loadMoreMatchesForBook = useCallback(
@@ -700,26 +759,28 @@ function UnifiedSearchInner({
     >
       <div
         className={`w-full mx-auto flex flex-col flex-1 ${
-          showingResults
-            ? 'max-w-5xl justify-start gap-6'
+          showingResults || mode === 'text'
+            ? 'max-w-5xl justify-start gap-4'
             : 'max-w-4xl justify-between lg:justify-center gap-8'
         }`}
       >
-        {/* Top / Upper-Middle Scholarly Heading */}
-        <div
-          className={`text-center space-y-2.5 ${
-            showingResults ? '' : 'my-auto lg:my-0'
-          }`}
-        >
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5]">
-            {locale === 'ar' ? 'استكشف المعرفة الإسلامية' : 'Explore Islamic Knowledge'}
-          </h1>
-          <p className="text-sm sm:text-base text-[#292929]/85 dark:text-[#A3A3A3] max-w-xl mx-auto">
-            {locale === 'ar'
-              ? 'اكتشف التراث الإسلامي الكلاسيكي عبر البحث الذكي والبحث النصي.'
-              : 'Discover classical Islamic knowledge through intelligent search.'}
-          </p>
-        </div>
+        {/* Top / Upper-Middle Scholarly Heading (AI Search mode only) */}
+        {mode === 'ai' && (
+          <div
+            className={`text-center space-y-2.5 ${
+              showingResults ? '' : 'my-auto lg:my-0'
+            }`}
+          >
+            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5]">
+              {locale === 'ar' ? 'استكشف المعرفة الإسلامية' : 'Explore Islamic Knowledge'}
+            </h1>
+            <p className="text-sm sm:text-base text-[#292929]/85 dark:text-[#A3A3A3] max-w-xl mx-auto">
+              {locale === 'ar'
+                ? 'اكتشف التراث الإسلامي الكلاسيكي عبر البحث الذكي والبحث النصي.'
+                : 'Discover classical Islamic knowledge through intelligent search.'}
+            </p>
+          </div>
+        )}
 
         {/* Thumb-Friendly Bottom-Anchored (Mobile) / Centered (Desktop) Search Controls */}
         <div className="w-full space-y-4">
@@ -916,27 +977,50 @@ function UnifiedSearchInner({
                 </button>
               </form>
 
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {(
-                  [
-                    { id: 'content', label: dict.searchPage.scopeContent },
-                    { id: 'titles', label: dict.searchPage.scopeTitles },
-                    { id: 'authors', label: dict.searchPage.scopeAuthors },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setTextScope(item.id)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                      textScope === item.id
-                        ? 'border-[#292929] bg-[#292929] text-[#FFFDF7] dark:border-primary dark:bg-primary dark:text-[#171717]'
-                        : 'border-[#292929]/20 bg-[#FFFDF7]/80 text-[#292929] hover:bg-[#FFFDF7] dark:border-border dark:bg-surface dark:text-muted-foreground dark:hover:text-foreground'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+              {/* Horizontal Scrollable Discipline Filter Chips */}
+              <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedDisciplineId(null);
+                    if (textQuery.trim().length >= 2) {
+                      void executeTextSearch(textQuery, null, undefined, null);
+                    }
+                  }}
+                  className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                    selectedDisciplineId === null
+                      ? 'border-[#292929] bg-[#292929] text-[#FFFDF7] dark:border-primary dark:bg-primary dark:text-[#171717]'
+                      : 'border-[#292929]/20 bg-[#FFFDF7]/85 text-[#292929] hover:bg-[#FFFDF7] dark:border-border dark:bg-surface dark:text-muted-foreground dark:hover:text-foreground'
+                  }`}
+                >
+                  {locale === 'ar' ? 'الكل' : 'All Disciplines'}
+                </button>
+                {disciplines.map((disc) => {
+                  const isActive = selectedDisciplineId === disc.id;
+                  const shortEn = disc.name_en.replace(/\s*\(.*?\)\s*/g, '').trim();
+                  return (
+                    <button
+                      key={disc.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedDisciplineId(disc.id);
+                        if (textQuery.trim().length >= 2) {
+                          void executeTextSearch(textQuery, null, undefined, disc.id);
+                        }
+                      }}
+                      className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                        isActive
+                          ? 'border-[#292929] bg-[#292929] text-[#FFFDF7] dark:border-primary dark:bg-primary dark:text-[#171717]'
+                          : 'border-[#292929]/20 bg-[#FFFDF7]/85 text-[#292929] hover:bg-[#FFFDF7] dark:border-border dark:bg-surface dark:text-muted-foreground dark:hover:text-foreground'
+                      }`}
+                    >
+                      <span className={locale === 'ar' ? 'font-arabic' : ''}>
+                        {locale === 'ar' ? disc.name_ar : shortEn}
+                      </span>
+                      <span className="ms-1 opacity-70">({disc.book_count})</span>
+                    </button>
+                  );
+                })}
                 {textScopedBookIds.length > 0 && (
                   <button
                     type="button"
@@ -946,7 +1030,7 @@ function UnifiedSearchInner({
                         void executeTextSearch(textQuery, null, []);
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-primary/50 bg-primary/15 text-primary-strong hover:bg-primary/25 transition-colors"
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-primary/50 bg-primary/15 text-primary-strong hover:bg-primary/25 transition-colors"
                   >
                     <BookOpen className="w-3.5 h-3.5" />
                     <span>
@@ -959,7 +1043,7 @@ function UnifiedSearchInner({
               </div>
 
               {showFilters && (
-                <div className="rounded-2xl gold-glass-surface animate-gold-glass-in p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="rounded-2xl gold-glass-surface animate-gold-glass-in p-4 space-y-3 text-xs">
                   <div>
                     <label className="block font-semibold mb-1.5 opacity-80">
                       {dict.searchPage.matchMode}
@@ -974,24 +1058,7 @@ function UnifiedSearchInner({
                       ]}
                     />
                   </div>
-                  <div>
-                    <label className="block font-semibold mb-1.5 opacity-80">
-                      {dict.searchPage.madhhab}
-                    </label>
-                    <GoldGlassDropdown
-                      ariaLabel={dict.searchPage.madhhab}
-                      value={madhhab}
-                      onChange={setMadhhab}
-                      options={[
-                        { value: 'all', label: dict.searchPage.allMadhhabs },
-                        { value: 'Shafii', label: "Shafi'i (الشافعي)" },
-                        { value: 'Hanafi', label: 'Hanafi (الحنفي)' },
-                        { value: 'Maliki', label: 'Maliki (المالكي)' },
-                        { value: 'Hanbali', label: 'Hanbali (الحنبلي)' },
-                      ]}
-                    />
-                  </div>
-                  <label className="sm:col-span-2 flex items-center gap-2 pt-1 cursor-pointer select-none">
+                  <label className="flex items-center gap-2 pt-1 cursor-pointer select-none">
                     <input
                       type="checkbox"
                       checked={matchHarakat}
@@ -1013,28 +1080,42 @@ function UnifiedSearchInner({
 
               {hasSearched && !loading && (
                 <div className="space-y-4 pt-2">
-                  <div className="flex items-center justify-between text-xs text-[#292929] dark:text-muted-foreground font-medium">
-                    <span>
-                      {dict.searchPage.foundResults.replace(
-                        '{count}',
-                        String(totalTextMatchCount + catalogHits.length)
-                      )}
-                      {groupedBookResults.length > 0 && (
-                        <span className="ms-1.5 opacity-80">
-                          ({groupedBookResults.length}{' '}
-                          {locale === 'ar' ? 'كتاب' : groupedBookResults.length === 1 ? 'book' : 'books'})
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#292929] dark:text-muted-foreground font-medium">
+                    <span className="inline-flex items-center gap-2 flex-wrap">
+                      <span>
+                        {dict.searchPage.foundResults.replace(
+                          '{count}',
+                          String(totalTextMatchCount + catalogHits.length)
+                        )}
+                        {groupedBookResults.length > 0 && (
+                          <span className="ms-1.5 opacity-80">
+                            ({groupedBookResults.length}{' '}
+                            {locale === 'ar' ? 'كتاب' : groupedBookResults.length === 1 ? 'book' : 'books'})
+                          </span>
+                        )}
+                      </span>
+                      {scanProgress && scanProgress.scannedBooks < scanProgress.totalBooks && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFFDF7]/80 dark:bg-surface border border-border text-[11px]">
+                          <Loader2 className="w-3 h-3 animate-spin text-primary" />
+                          <span>
+                            {locale === 'ar'
+                              ? `جاري البحث (${scanProgress.scannedBooks}/${scanProgress.totalBooks})`
+                              : `Scanning (${scanProgress.scannedBooks}/${scanProgress.totalBooks})`}
+                          </span>
                         </span>
                       )}
                     </span>
                     <button
                       type="button"
                       onClick={() => {
+                        searchRunIdRef.current += 1;
+                        setScanProgress(null);
                         setHasSearched(false);
                         setTextHits([]);
                         setCatalogHits([]);
                         setNextPageOffset(null);
                       }}
-                      className="font-semibold underline hover:opacity-80"
+                      className="font-semibold underline hover:opacity-80 shrink-0"
                     >
                       {dict.searchPage.clearResults}
                     </button>

@@ -20,6 +20,7 @@ interface SearchRequestBody {
   offset?: number;
   perBookLimit?: number;
   perBookOffset?: number;
+  bookOffset?: number;
   nextPageOffset?: string | number | null;
 }
 
@@ -199,7 +200,7 @@ export async function POST(request: Request) {
     if (body.volumeNumber != null) volQuery = volQuery.eq('volume_number', body.volumeNumber);
 
     const { data: volumeRows } = await volQuery.order('volume_number', { ascending: true });
-    const descriptors = (volumeRows || [])
+    const allDescriptors = (volumeRows || [])
       .map((v) => {
         const b = Array.isArray(v.books) ? v.books[0] : v.books;
         if (!v.storage_path || !b?.slug) return null;
@@ -214,7 +215,41 @@ export async function POST(request: Request) {
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
 
-    const compressedHits = await searchCompressedVolumesGrouped(descriptors, query, {
+    // Group volumes by complete book so every book's ALL volumes are searched together
+    const bookMap = new Map<string, typeof allDescriptors>();
+    for (const d of allDescriptors) {
+      const list = bookMap.get(d.book_id);
+      if (list) list.push(d);
+      else bookMap.set(d.book_id, [d]);
+    }
+    const bookGroups = Array.from(bookMap.values()).sort((a, b) =>
+      (a[0]?.book_title_ar || '').localeCompare(b[0]?.book_title_ar || '')
+    );
+
+    const isSingleBookQuery = (body.bookIds?.length || 0) === 1;
+    const bookOffset = Math.max(0, Number(body.bookOffset ?? 0));
+    let batchDescriptors = allDescriptors;
+    let nextBookOffset: number | null = null;
+    let scannedBooks = bookGroups.length;
+
+    if (!isSingleBookQuery && bookGroups.length > 0) {
+      const MAX_BATCH_VOLUMES = 55;
+      const selected: typeof allDescriptors = [];
+      let endIdx = bookOffset;
+      while (endIdx < bookGroups.length) {
+        const grp = bookGroups[endIdx];
+        if (selected.length > 0 && selected.length + grp.length > MAX_BATCH_VOLUMES) {
+          break;
+        }
+        selected.push(...grp);
+        endIdx += 1;
+      }
+      batchDescriptors = selected;
+      scannedBooks = Math.min(endIdx, bookGroups.length);
+      nextBookOffset = endIdx < bookGroups.length ? endIdx : null;
+    }
+
+    const compressedHits = await searchCompressedVolumesGrouped(batchDescriptors, query, {
       mode,
       matchDiacritics: Boolean(body.matchDiacritics),
       perBookLimit,
@@ -231,7 +266,7 @@ export async function POST(request: Request) {
       readerUrl: `/read/${h.book_slug}/${h.page_number}`,
     }));
 
-    if (perBookOffset === 0) {
+    if (perBookOffset === 0 && bookOffset === 0) {
       void Promise.resolve(
         supabase.from('search_history').insert({
           user_id: ctx.user.id,
@@ -254,6 +289,11 @@ export async function POST(request: Request) {
       semanticActive: false,
       grouped: true,
       count: results.length,
+      nextBookOffset,
+      scanProgress: {
+        scannedBooks,
+        totalBooks: bookGroups.length,
+      },
       nextPageOffset: null,
       results,
     });

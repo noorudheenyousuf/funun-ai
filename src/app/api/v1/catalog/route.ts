@@ -16,6 +16,39 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
+  if (searchParams.get('disciplines') === '1') {
+    const supabase = await createServerSupabaseClient();
+    const [{ data: cats }, { data: books }] = await Promise.all([
+      supabase
+        .from('categories')
+        .select('id, slug, name_ar, name_en, sort_order')
+        .order('sort_order', { ascending: true }),
+      supabase
+        .from('books')
+        .select('category_id')
+        .eq('publication_status', 'published'),
+    ]);
+
+    const counts = new Map<string, number>();
+    for (const b of books || []) {
+      if (b.category_id) {
+        counts.set(b.category_id, (counts.get(b.category_id) || 0) + 1);
+      }
+    }
+
+    const disciplines = (cats || [])
+      .map((c) => ({
+        id: c.id as string,
+        slug: c.slug as string,
+        name_ar: c.name_ar as string,
+        name_en: c.name_en as string,
+        book_count: counts.get(c.id) || 0,
+      }))
+      .filter((d) => d.book_count > 0);
+
+    return NextResponse.json({ disciplines });
+  }
+
   const raw = (searchParams.get('q') || '').trim();
   if (raw.length < 2) {
     return NextResponse.json({ results: [] });
