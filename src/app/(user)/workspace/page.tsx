@@ -46,19 +46,12 @@ export default async function UserWorkspacePage() {
     searches = (searchRes.data as SearchHistoryRecord[]) || [];
   }
 
-  const initialRecentBooks = Array.isArray(
-    ctx.profile?.reading_preferences?.recentBooks
-  )
-    ? ctx.profile.reading_preferences.recentBooks
-    : [];
-
   return (
     <WorkspaceHub
       bookmarks={bookmarks}
       notes={notes}
       searches={searches}
       totalBooksCount={catalog.books.length}
-      initialRecentBooks={initialRecentBooks}
       isAuthenticated={Boolean(ctx.user)}
     />
   );

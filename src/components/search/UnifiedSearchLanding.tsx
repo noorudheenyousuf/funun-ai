@@ -17,6 +17,7 @@ import {
   Check,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
+import { useTabState } from '@/components/layout/TabStateProvider';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
@@ -168,16 +169,25 @@ function UnifiedSearchInner({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { dict, locale } = useUI();
+  const { searchState: savedSearch, setSearchState: setSavedSearch } = useTabState();
 
   const urlQuery = searchParams.get('q') || '';
   const urlMode = searchParams.get('mode');
   const initialMode: MainSearchMode =
-    urlMode === 'text' ? 'text' : urlMode === 'ai' ? 'ai' : urlQuery ? 'text' : defaultMode;
+    urlMode === 'text'
+      ? 'text'
+      : urlMode === 'ai'
+        ? 'ai'
+        : urlQuery
+          ? 'text'
+          : savedSearch?.mode || defaultMode;
 
   const [mode, setMode] = useState<MainSearchMode>(initialMode);
 
   // AI Search state
-  const [aiQuery, setAiQuery] = useState(initialMode === 'ai' ? urlQuery : '');
+  const [aiQuery, setAiQuery] = useState(
+    initialMode === 'ai' ? urlQuery || savedSearch?.aiQuery || '' : savedSearch?.aiQuery || ''
+  );
   const [provider, setProvider] = useState<AIProviderKey>('gemini');
   const [selectedModel, setSelectedModel] = useState<string>('gemini-4-hydrogen');
   const [aiStatusMsg, setAiStatusMsg] = useState<string | null>(null);
@@ -187,8 +197,10 @@ function UnifiedSearchInner({
   const [filterBooks, setFilterBooks] = useState<FilterBookOption[]>([]);
   const [filterAuthors, setFilterAuthors] = useState<FilterAuthorOption[]>([]);
   const [filterLoaded, setFilterLoaded] = useState(false);
-  const [selectedBookIds, setSelectedBookIds] = useState<string[]>([]);
-  const [selectedAuthorIds, setSelectedAuthorIds] = useState<string[]>([]);
+  const [selectedBookIds, setSelectedBookIds] = useState<string[]>(savedSearch?.selectedBookIds || []);
+  const [selectedAuthorIds, setSelectedAuthorIds] = useState<string[]>(
+    savedSearch?.selectedAuthorIds || []
+  );
   const [booksOpen, setBooksOpen] = useState(true);
   const [authorsOpen, setAuthorsOpen] = useState(false);
   const [showAllBooks, setShowAllBooks] = useState(false);
@@ -275,21 +287,67 @@ function UnifiedSearchInner({
     modelOptions.find((m) => m.id === selectedModel)?.label || 'Gemini 4 Hydrogen';
 
   // Text Search state
-  const [textQuery, setTextQuery] = useState(initialMode === 'text' ? urlQuery : '');
-  const [textScope, setTextScope] = useState<TextSearchScope>('content');
-  const [matchMode, setMatchMode] = useState<'keyword' | 'phrase'>('keyword');
-  const [madhhab, setMadhhab] = useState('all');
-  const [matchHarakat, setMatchHarakat] = useState(false);
+  const [textQuery, setTextQuery] = useState(
+    initialMode === 'text' ? urlQuery || savedSearch?.textQuery || '' : savedSearch?.textQuery || ''
+  );
+  const [textScope, setTextScope] = useState<TextSearchScope>(savedSearch?.textScope || 'content');
+  const [matchMode, setMatchMode] = useState<'keyword' | 'phrase'>(
+    savedSearch?.matchMode || 'keyword'
+  );
+  const [madhhab, setMadhhab] = useState(savedSearch?.madhhab || 'all');
+  const [matchHarakat, setMatchHarakat] = useState(savedSearch?.matchHarakat || false);
   const [showFilters, setShowFilters] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [hasSearched, setHasSearched] = useState(false);
-  const [textHits, setTextHits] = useState<TextSearchHit[]>([]);
-  const [catalogHits, setCatalogHits] = useState<CatalogHit[]>([]);
-  const [nextPageOffset, setNextPageOffset] = useState<string | number | null>(null);
-  const [activeSearchQuery, setActiveSearchQuery] = useState('');
-  const [activeMatchMode, setActiveMatchMode] = useState<'keyword' | 'phrase'>('keyword');
+  const [hasSearched, setHasSearched] = useState(savedSearch?.hasSearched || false);
+  const [textHits, setTextHits] = useState<TextSearchHit[]>(savedSearch?.textHits || []);
+  const [catalogHits, setCatalogHits] = useState<CatalogHit[]>(savedSearch?.catalogHits || []);
+  const [nextPageOffset, setNextPageOffset] = useState<string | number | null>(
+    savedSearch?.nextPageOffset ?? null
+  );
+  const [activeSearchQuery, setActiveSearchQuery] = useState(savedSearch?.activeSearchQuery || '');
+  const [activeMatchMode, setActiveMatchMode] = useState<'keyword' | 'phrase'>(
+    savedSearch?.activeMatchMode || 'keyword'
+  );
+
+  // Persist tab state so switching tabs or pressing phone Back never loses work
+  useEffect(() => {
+    setSavedSearch({
+      mode,
+      aiQuery,
+      textQuery,
+      activeSearchQuery,
+      activeMatchMode,
+      textScope,
+      matchMode,
+      madhhab,
+      matchHarakat,
+      selectedBookIds,
+      selectedAuthorIds,
+      hasSearched,
+      textHits,
+      catalogHits,
+      nextPageOffset,
+    });
+  }, [
+    mode,
+    aiQuery,
+    textQuery,
+    activeSearchQuery,
+    activeMatchMode,
+    textScope,
+    matchMode,
+    madhhab,
+    matchHarakat,
+    selectedBookIds,
+    selectedAuthorIds,
+    hasSearched,
+    textHits,
+    catalogHits,
+    nextPageOffset,
+    setSavedSearch,
+  ]);
 
   const executeTextSearch = useCallback(
     async (rawQuery: string, appendOffset?: string | number | null) => {
@@ -353,10 +411,14 @@ function UnifiedSearchInner({
   );
 
   useEffect(() => {
-    if (urlQuery.trim().length >= 2 && initialMode === 'text') {
+    const trimmedUrl = urlQuery.trim();
+    if (trimmedUrl.length >= 2 && initialMode === 'text') {
       setMode('text');
       setTextQuery(urlQuery);
-      void executeTextSearch(urlQuery);
+      // Skip re-fetching if we already have cached results for this exact query (e.g. phone Back)
+      if (!(savedSearch?.hasSearched && savedSearch.activeSearchQuery === trimmedUrl)) {
+        void executeTextSearch(urlQuery);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlQuery]);
@@ -393,10 +455,10 @@ function UnifiedSearchInner({
       }`}
     >
       <div
-        className={`max-w-3xl w-full mx-auto flex flex-col flex-1 ${
+        className={`w-full mx-auto flex flex-col flex-1 ${
           showingResults
-            ? 'justify-start gap-6'
-            : 'justify-between lg:justify-center gap-8'
+            ? 'max-w-5xl justify-start gap-6'
+            : 'max-w-4xl justify-between lg:justify-center gap-8'
         }`}
       >
         {/* Top / Upper-Middle Scholarly Heading */}

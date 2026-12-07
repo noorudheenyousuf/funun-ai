@@ -15,6 +15,7 @@ import {
   LogIn,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
+import { useTabState, type MainTabKey } from '@/components/layout/TabStateProvider';
 import { FununLogo } from '@/components/brand/FununLogo';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 
@@ -55,15 +56,24 @@ export function AppShell({
     sidebarExpanded,
     toggleSidebar,
   } = useUI();
+  const { lastRouteByTab } = useTabState();
 
-  const navItems = [
+  const navItems: Array<{
+    key: MainTabKey;
+    href: string;
+    label: string;
+    icon: typeof Search;
+    match: (p: string) => boolean;
+  }> = [
     {
+      key: 'search',
       href: '/',
       label: dict.nav.search,
       icon: Search,
       match: (p: string) => p === '/' || p.startsWith('/search') || p.startsWith('/research'),
     },
     {
+      key: 'library',
       href: '/library',
       label: dict.nav.library,
       icon: BookOpen,
@@ -71,6 +81,7 @@ export function AppShell({
         p.startsWith('/library') || p.startsWith('/categories') || p.startsWith('/read/'),
     },
     {
+      key: 'workspace',
       href: '/workspace',
       label: dict.nav.workspace,
       icon: FolderKanban,
@@ -82,6 +93,7 @@ export function AppShell({
         p.startsWith('/history'),
     },
     {
+      key: 'profile',
       href: '/profile',
       label: dict.nav.profile,
       icon: User,
@@ -142,13 +154,14 @@ export function AppShell({
         <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1.5">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const active = pendingHref ? pendingHref === item.href : item.match(pathname);
+            const active = pendingHref ? pendingHref === item.key : item.match(pathname);
+            const targetHref = active ? item.href : lastRouteByTab[item.key] || item.href;
             return (
               <Link
-                key={item.href}
-                href={item.href}
+                key={item.key}
+                href={targetHref}
                 prefetch={true}
-                onClick={() => setPendingHref(item.href)}
+                onClick={() => setPendingHref(item.key)}
                 title={!sidebarExpanded ? item.label : undefined}
                 aria-current={active ? 'page' : undefined}
                 className={`group relative flex items-center rounded-xl transition-colors ${

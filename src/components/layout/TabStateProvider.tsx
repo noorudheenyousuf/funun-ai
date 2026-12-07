@@ -1,0 +1,229 @@
+'use client';
+
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
+
+export type WorkspaceTabKey = 'bookmarks' | 'notes' | 'annotations' | 'history';
+export type MainTabKey = 'search' | 'library' | 'workspace' | 'profile';
+
+export const DEFAULT_TAB_ROUTES: Record<MainTabKey, string> = {
+  search: '/',
+  library: '/library',
+  workspace: '/workspace',
+  profile: '/profile',
+};
+
+export function getMainTabForPath(pathname: string): MainTabKey | null {
+  if (pathname === '/' || pathname.startsWith('/search') || pathname.startsWith('/research')) {
+    return 'search';
+  }
+  if (
+    pathname.startsWith('/library') ||
+    pathname.startsWith('/categories') ||
+    pathname.startsWith('/read/')
+  ) {
+    return 'library';
+  }
+  if (
+    pathname.startsWith('/workspace') ||
+    pathname.startsWith('/dashboard') ||
+    pathname.startsWith('/bookmarks') ||
+    pathname.startsWith('/notes') ||
+    pathname.startsWith('/history')
+  ) {
+    return 'workspace';
+  }
+  if (pathname.startsWith('/profile') || pathname.startsWith('/settings')) {
+    return 'profile';
+  }
+  return null;
+}
+
+export interface PersistedSearchHit {
+  text_block_id: string;
+  book_slug: string;
+  book_title_ar: string;
+  author_name_ar: string | null;
+  edition_name_ar: string;
+  volume_number: number;
+  volume_label: string | null;
+  page_number: number;
+  printed_page_number: number | null;
+  section_title_ar: string | null;
+  original_text: string;
+  readerUrl: string;
+}
+
+export interface PersistedCatalogHit {
+  kind: 'book' | 'author';
+  id: string;
+  slug: string;
+  name_ar: string;
+  name_en: string;
+}
+
+export interface PersistedSearchState {
+  mode: 'ai' | 'text';
+  aiQuery: string;
+  textQuery: string;
+  activeSearchQuery: string;
+  activeMatchMode: 'keyword' | 'phrase';
+  textScope: 'content' | 'titles' | 'authors';
+  matchMode: 'keyword' | 'phrase';
+  madhhab: string;
+  matchHarakat: boolean;
+  selectedBookIds: string[];
+  selectedAuthorIds: string[];
+  hasSearched: boolean;
+  textHits: PersistedSearchHit[];
+  catalogHits: PersistedCatalogHit[];
+  nextPageOffset: string | number | null;
+}
+
+interface TabStateContextValue {
+  searchState: PersistedSearchState | null;
+  setSearchState: React.Dispatch<React.SetStateAction<PersistedSearchState | null>>;
+  workspaceTab: WorkspaceTabKey;
+  setWorkspaceTab: (tab: WorkspaceTabKey) => void;
+  lastRouteByTab: Record<MainTabKey, string>;
+}
+
+const SEARCH_STORAGE_KEY = 'funun_tab_search_state_v1';
+const WORKSPACE_STORAGE_KEY = 'funun_tab_workspace_v1';
+const SCROLL_STORAGE_KEY = 'funun_scroll_positions_v1';
+const TAB_ROUTES_STORAGE_KEY = 'funun_last_route_by_tab_v1';
+
+const TabStateContext = createContext<TabStateContextValue | null>(null);
+
+function readSessionJson<T>(key: string, fallback: T): T {
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeSessionJson(key: string, value: unknown): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function ScrollRestorationHandler({
+  onRouteVisit,
+}: {
+  onRouteVisit: (pathname: string, fullRoute: string) => void;
+}) {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const routeKey = `${pathname}${searchParams?.toString() ? `?${searchParams.toString()}` : ''}`;
+
+  const currentRouteRef = useRef(routeKey);
+  const scrollMapRef = useRef<Record<string, number>>({});
+  const isFirstMountRef = useRef(true);
+
+  useEffect(() => {
+    scrollMapRef.current = readSessionJson<Record<string, number>>(SCROLL_STORAGE_KEY, {});
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onScroll = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        scrollMapRef.current[currentRouteRef.current] = window.scrollY;
+        writeSessionJson(SCROLL_STORAGE_KEY, scrollMapRef.current);
+      }, 120);
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
+
+  useEffect(() => {
+    currentRouteRef.current = routeKey;
+    onRouteVisit(pathname, routeKey);
+
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      return;
+    }
+
+    const savedY = scrollMapRef.current[routeKey];
+    if (typeof savedY === 'number' && savedY > 0) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: savedY, behavior: 'instant' as ScrollBehavior });
+        });
+      });
+    }
+  }, [pathname, routeKey, onRouteVisit]);
+
+  return null;
+}
+
+export function TabStateProvider({ children }: { children: React.ReactNode }) {
+  const [searchState, setSearchState] = useState<PersistedSearchState | null>(() =>
+    readSessionJson<PersistedSearchState | null>(SEARCH_STORAGE_KEY, null)
+  );
+  const [workspaceTab, setWorkspaceTabState] = useState<WorkspaceTabKey>(() =>
+    readSessionJson<WorkspaceTabKey>(WORKSPACE_STORAGE_KEY, 'bookmarks')
+  );
+  const [lastRouteByTab, setLastRouteByTab] = useState<Record<MainTabKey, string>>(() => ({
+    ...DEFAULT_TAB_ROUTES,
+    ...readSessionJson<Partial<Record<MainTabKey, string>>>(TAB_ROUTES_STORAGE_KEY, {}),
+  }));
+
+  useEffect(() => {
+    if (searchState !== null) {
+      writeSessionJson(SEARCH_STORAGE_KEY, searchState);
+    }
+  }, [searchState]);
+
+  const setWorkspaceTab = useCallback((tab: WorkspaceTabKey) => {
+    setWorkspaceTabState(tab);
+    writeSessionJson(WORKSPACE_STORAGE_KEY, tab);
+  }, []);
+
+  const handleRouteVisit = useCallback((pathname: string, fullRoute: string) => {
+    const tabKey = getMainTabForPath(pathname);
+    if (!tabKey) return;
+    setLastRouteByTab((prev) => {
+      if (prev[tabKey] === fullRoute) return prev;
+      const next = { ...prev, [tabKey]: fullRoute };
+      writeSessionJson(TAB_ROUTES_STORAGE_KEY, next);
+      return next;
+    });
+  }, []);
+
+  return (
+    <TabStateContext.Provider
+      value={{
+        searchState,
+        setSearchState,
+        workspaceTab,
+        setWorkspaceTab,
+        lastRouteByTab,
+      }}
+    >
+      <React.Suspense fallback={null}>
+        <ScrollRestorationHandler onRouteVisit={handleRouteVisit} />
+      </React.Suspense>
+      {children}
+    </TabStateContext.Provider>
+  );
+}
+
+export function useTabState(): TabStateContextValue {
+  const ctx = useContext(TabStateContext);
+  if (!ctx) {
+    throw new Error('useTabState must be used inside TabStateProvider');
+  }
+  return ctx;
+}

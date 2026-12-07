@@ -327,7 +327,7 @@ function ThreeSquareDotsLoader() {
 
 export function ResearchWorkspace({ conversations: initialConversations }: ResearchWorkspaceProps) {
   const searchParams = useSearchParams();
-  const { locale, sidebarExpanded, haptic, dict } = useUI();
+  const { locale, haptic, dict } = useUI();
 
   const urlQuery = searchParams.get('q') || '';
   const urlModel = searchParams.get('model') || '';
@@ -575,6 +575,10 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
 
         const newConvId = data.conversationId as string;
         setActiveConversationId(newConvId);
+        if (typeof window !== 'undefined' && newConvId) {
+          const nextUrl = `/research?id=${encodeURIComponent(newConvId)}`;
+          window.history.replaceState(null, '', nextUrl);
+        }
 
         const assistantItem: ChatMessageItem = {
           ...(data.assistantMessage as ChatMessageItem),
@@ -702,9 +706,78 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const activeModelMeta = geminiModels.find((m) => m.id === selectedModel) || geminiModels[0];
 
   return (
-    <div className="min-h-[calc(100dvh-7.5rem)] lg:min-h-[calc(100dvh-4rem)] bg-[#FFFDF7] text-[#171717] flex flex-col">
-      {/* Minimal Light Sub-Header: Only Left 3-line Menu Button (No "AI Search" title, No Back arrow) */}
-      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8]">
+    <div className="min-h-[calc(100dvh-7.5rem)] lg:h-[calc(100dvh-4rem)] bg-[#FFFDF7] text-[#171717] flex flex-col lg:flex-row lg:overflow-hidden">
+      {/* Desktop Persistent Recent Chats Sidebar */}
+      <aside
+        aria-label="Recent Chats"
+        className="hidden lg:flex lg:flex-col w-72 xl:w-80 shrink-0 h-full bg-[#FFFDF7] border-e border-[#E8DFC8] overflow-hidden"
+      >
+        <div className="px-4 py-3.5 border-b border-[#E8DFC8] flex items-center justify-between gap-2 bg-white shrink-0">
+          <h2 className="text-base font-bold text-[#C49A3A] tracking-tight truncate">
+            {locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
+          </h2>
+          <button
+            type="button"
+            data-haptic="medium"
+            onClick={handleNewSession}
+            title={locale === 'ar' ? 'بحث جديد' : 'New Chat'}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#C49A3A] hover:bg-[#A77D24] text-white text-xs font-semibold transition-colors shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>{locale === 'ar' ? 'جديد' : 'New'}</span>
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+          {conversations.length > 0 ? (
+            conversations.map((conv) => {
+              const isActive = conv.id === activeConversationId;
+              const isAr = isPredominantlyArabic(conv.title);
+              return (
+                <div
+                  key={conv.id}
+                  onClick={() => void loadConversation(conv.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void loadConversation(conv.id);
+                  }}
+                  className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                    isActive
+                      ? 'border-[#C49A3A] bg-[#C49A3A]/12'
+                      : 'border-[#E8DFC8] bg-white hover:border-[#C49A3A]/60'
+                  }`}
+                >
+                  <p
+                    dir={isAr ? 'rtl' : 'ltr'}
+                    className={`flex-1 min-w-0 text-xs font-medium text-[#171717] truncate ${
+                      isAr ? 'text-right font-arabic' : 'text-left'
+                    }`}
+                  >
+                    {conv.title}
+                  </p>
+                  <button
+                    type="button"
+                    data-haptic="warning"
+                    onClick={(e) => void handleDeleteConversation(conv.id, e)}
+                    title="Delete"
+                    className="p-1 text-[#737373] hover:text-red-600 transition-colors shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              );
+            })
+          ) : (
+            <p className="text-xs text-[#737373] text-center py-8">
+              {locale === 'ar' ? 'لا توجد أبحاث سابقة بعد' : 'No recent chats yet.'}
+            </p>
+          )}
+        </div>
+      </aside>
+
+      {/* Mobile Minimal Light Sub-Header: Only Left 3-line Menu Button */}
+      <div className="lg:hidden sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8]">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
           <button
             type="button"
@@ -812,8 +885,10 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         </div>
       )}
 
-      {/* Main Clean Light-Theme Q&A Content Area */}
-      <div className="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-52 lg:pb-40 space-y-6">
+      {/* Main Clean Light-Theme Q&A Column (Scrollable independently on desktop) */}
+      <div className="flex-1 min-w-0 flex flex-col lg:h-full lg:overflow-hidden">
+        <div className="flex-1 w-full lg:overflow-y-auto">
+          <div className="w-full max-w-3xl lg:max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-52 lg:pb-8 space-y-6">
         {activeProviderMeta && !activeProviderMeta.configured && (
           <div className="rounded-xl border border-amber-500/40 bg-amber-50 px-4 py-3 text-xs text-[#171717] flex items-start gap-2.5">
             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -902,16 +977,13 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
             <div ref={chatEndRef} />
           </div>
         )}
-      </div>
+          </div>
+        </div>
 
-      {/* Bottom-Docked Unified AI Search Input (Matches Home Search Page: AI Model + Books/Authors Filter + Send) */}
-      <div
-        className={`fixed bottom-16 lg:bottom-0 inset-x-0 z-30 bg-gradient-to-t from-[#FFFDF7] via-[#FFFDF7]/95 to-transparent pt-4 pb-3 px-4 sm:px-6 transition-[padding] duration-200 ${
-          sidebarExpanded ? 'lg:ps-[15rem]' : 'lg:ps-[5.5rem]'
-        }`}
-      >
-        {bookSelectionWarning && effectiveBookIds.length === 0 && (
-          <div className="max-w-3xl mx-auto mb-2.5 rounded-xl border border-[#A77D24]/40 bg-white px-4 py-2.5 text-xs text-[#171717] flex flex-wrap items-center justify-between gap-2 shadow-sm animate-gold-glass-in">
+        {/* Bottom-Docked Unified AI Search Input (Fixed on Mobile, Docked Non-Overlapping Footer on Desktop) */}
+        <div className="fixed bottom-16 inset-x-0 z-30 bg-gradient-to-t from-[#FFFDF7] via-[#FFFDF7]/95 to-transparent pt-4 pb-3 px-4 sm:px-6 lg:static lg:inset-auto lg:z-auto lg:bg-none lg:bg-[#FFFDF7] lg:border-t lg:border-[#E8DFC8]/70 lg:pt-3 lg:pb-4 lg:px-8 shrink-0">
+          {bookSelectionWarning && effectiveBookIds.length === 0 && (
+            <div className="max-w-3xl lg:max-w-4xl mx-auto mb-2.5 rounded-xl border border-[#A77D24]/40 bg-white px-4 py-2.5 text-xs text-[#171717] flex flex-wrap items-center justify-between gap-2 shadow-sm animate-gold-glass-in">
             <span className="font-medium">
               {locale === 'ar'
                 ? 'يرجى اختيار كتاب واحد على الأقل للبحث الذكي'
@@ -929,7 +1001,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         )}
         <form
           onSubmit={handleSubmit}
-          className="max-w-3xl mx-auto rounded-2xl border border-[#A77D24]/30 bg-white px-3.5 py-2.5 space-y-2.5 shadow-md focus-within:border-[#A77D24] transition-colors"
+          className="max-w-3xl lg:max-w-4xl mx-auto rounded-2xl border border-[#A77D24]/30 bg-white px-3.5 py-2.5 space-y-2.5 shadow-md focus-within:border-[#A77D24] transition-colors"
         >
           <textarea
             rows={2}
@@ -1012,6 +1084,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
             </div>
           </div>
         </form>
+        </div>
       </div>
 
       {/* Custom Gold Glass Modal for AI Model & Books/Authors Filter */}

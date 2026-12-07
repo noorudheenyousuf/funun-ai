@@ -5,24 +5,34 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Search, BookOpen, FolderKanban, User } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
+import { useTabState, type MainTabKey } from '@/components/layout/TabStateProvider';
 
 export function MobileBottomNav() {
   const pathname = usePathname();
   const { dict } = useUI();
+  const { lastRouteByTab } = useTabState();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
 
   useEffect(() => {
     setPendingHref(null);
   }, [pathname]);
 
-  const items = [
+  const items: Array<{
+    key: MainTabKey;
+    href: string;
+    label: string;
+    icon: typeof Search;
+    match: (p: string) => boolean;
+  }> = [
     {
+      key: 'search',
       href: '/',
       label: dict.nav.search,
       icon: Search,
       match: (p: string) => p === '/' || p.startsWith('/search') || p.startsWith('/research'),
     },
     {
+      key: 'library',
       href: '/library',
       label: dict.nav.library,
       icon: BookOpen,
@@ -30,6 +40,7 @@ export function MobileBottomNav() {
         p.startsWith('/library') || p.startsWith('/categories') || p.startsWith('/read/'),
     },
     {
+      key: 'workspace',
       href: '/workspace',
       label: dict.nav.workspace,
       icon: FolderKanban,
@@ -41,6 +52,7 @@ export function MobileBottomNav() {
         p.startsWith('/history'),
     },
     {
+      key: 'profile',
       href: '/profile',
       label: dict.nav.profile,
       icon: User,
@@ -56,14 +68,15 @@ export function MobileBottomNav() {
       <div className="grid grid-cols-4 h-16 max-w-lg mx-auto px-2">
         {items.map((item) => {
           const Icon = item.icon;
-          const active = pendingHref ? pendingHref === item.href : item.match(pathname);
+          const active = pendingHref ? pendingHref === item.key : item.match(pathname);
+          const targetHref = active ? item.href : lastRouteByTab[item.key] || item.href;
           return (
             <Link
-              key={item.href}
-              href={item.href}
+              key={item.key}
+              href={targetHref}
               prefetch={true}
               data-haptic="selection"
-              onClick={() => setPendingHref(item.href)}
+              onClick={() => setPendingHref(item.key)}
               aria-current={active ? 'page' : undefined}
               className={`relative flex flex-col items-center justify-center gap-1 rounded-xl transition-colors min-h-[48px] ${
                 active

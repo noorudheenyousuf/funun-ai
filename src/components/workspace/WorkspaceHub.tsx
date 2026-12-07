@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import {
   BookOpen,
@@ -8,30 +8,22 @@ import {
   FileText,
   Highlighter,
   History,
-  BookMarked,
   Search,
-  ArrowUpRight,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
+import { useTabState } from '@/components/layout/TabStateProvider';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
-import {
-  RECENT_BOOKS_STORAGE_KEY,
-  type RecentBookEntry,
-} from '@/components/home/RecentBooksSection';
 import type {
   BookmarkRecord,
   PersonalNoteRecord,
   SearchHistoryRecord,
 } from '@/types/database';
 
-type WorkspaceTab = 'recent' | 'bookmarks' | 'notes' | 'annotations' | 'history';
-
 interface WorkspaceHubProps {
   bookmarks: BookmarkRecord[];
   notes: PersonalNoteRecord[];
   searches: SearchHistoryRecord[];
   totalBooksCount: number;
-  initialRecentBooks?: RecentBookEntry[];
   isAuthenticated: boolean;
 }
 
@@ -40,35 +32,10 @@ export function WorkspaceHub({
   notes,
   searches,
   totalBooksCount,
-  initialRecentBooks = [],
   isAuthenticated,
 }: WorkspaceHubProps) {
   const { locale, dict } = useUI();
-  const [tab, setTab] = useState<WorkspaceTab>('recent');
-  const [recentBooks, setRecentBooks] = useState<RecentBookEntry[]>(initialRecentBooks);
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(RECENT_BOOKS_STORAGE_KEY);
-      const localList: RecentBookEntry[] = raw ? JSON.parse(raw) : [];
-      const mergedMap = new Map<string, RecentBookEntry>();
-      for (const item of [
-        ...initialRecentBooks,
-        ...(Array.isArray(localList) ? localList : []),
-      ]) {
-        if (!item?.slug) continue;
-        const existing = mergedMap.get(item.slug);
-        if (!existing || (item.openedAt || 0) > (existing.openedAt || 0)) {
-          mergedMap.set(item.slug, item);
-        }
-      }
-      setRecentBooks(
-        Array.from(mergedMap.values()).sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0))
-      );
-    } catch {
-      setRecentBooks(initialRecentBooks);
-    }
-  }, [initialRecentBooks]);
+  const { workspaceTab: tab, setWorkspaceTab: setTab } = useTabState();
 
   const annotations = notes.filter(
     (n) =>
@@ -84,7 +51,7 @@ export function WorkspaceHub({
   );
 
   return (
-    <div className="max-w-3xl mx-auto space-y-5">
+    <div className="max-w-5xl mx-auto space-y-5">
       {/* Single Clean Title */}
       <h1 className="text-2xl font-bold tracking-tight text-foreground">
         {locale === 'ar' ? 'مساحة العمل' : 'Workspace'}
@@ -106,11 +73,11 @@ export function WorkspaceHub({
         </div>
       )}
 
-      {/* 2-Column Gold & White Card Grid */}
+      {/* Responsive Multi-Column Gold & White Card Grid */}
       <div
         role="tablist"
         aria-label="Workspace Sections"
-        className="grid grid-cols-2 gap-3"
+        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3"
       >
         <Link
           href="/library"
@@ -153,12 +120,6 @@ export function WorkspaceHub({
               count: searches.length,
               icon: History,
             },
-            {
-              id: 'recent' as const,
-              label: locale === 'ar' ? 'المقروءة مؤخراً' : 'Recently Read',
-              count: recentBooks.length,
-              icon: BookMarked,
-            },
           ] as const
         ).map((item) => {
           const Icon = item.icon;
@@ -188,55 +149,7 @@ export function WorkspaceHub({
         })}
       </div>
 
-      {/* TAB 1: RECENTLY READ & READING HISTORY */}
-      {tab === 'recent' && (
-        <div>
-          {recentBooks.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {recentBooks.map((book) => (
-                <Link
-                  key={book.slug}
-                  href={`/read/${book.slug}/${book.page_number}`}
-                  className="rounded-2xl border border-border bg-surface hover:border-primary/70 p-5 flex flex-col justify-between gap-3 transition-colors"
-                >
-                  <div className="space-y-1.5">
-                    <span className="text-[11px] font-semibold text-primary-strong">
-                      {book.volume_label ? `ج ${book.volume_label} • ` : ''}ص {book.page_number}
-                    </span>
-                    <h2 dir="rtl" lang="ar" className="font-classical text-xl font-bold text-foreground">
-                      {book.title_ar}
-                    </h2>
-                    {book.author_name_ar && (
-                      <p dir="rtl" lang="ar" className="text-xs font-arabic text-muted-foreground">
-                        {book.author_name_ar}
-                      </p>
-                    )}
-                  </div>
-                  <div className="pt-2.5 border-t border-border flex items-center justify-between text-xs font-semibold text-primary-strong">
-                    <span>{dict.home.continueReading}</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </div>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-3">
-              <BookOpen className="w-8 h-8 text-primary mx-auto" />
-              <p className="text-sm font-bold text-foreground">
-                {locale === 'ar' ? 'لا توجد كتب مقروءة مؤخراً' : 'No Recently Read Books Yet'}
-              </p>
-              <Link
-                href="/library"
-                className="inline-flex items-center px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
-              >
-                {dict.bookmarksPage.exploreLibrary}
-              </Link>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 2: BOOKMARKS & SAVED BOOKS */}
+      {/* TAB 1: BOOKMARKS & SAVED BOOKS */}
       {tab === 'bookmarks' && (
         <div className="space-y-3">
           {bookmarks.length > 0 ? (
