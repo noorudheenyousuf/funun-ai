@@ -1295,7 +1295,7 @@ export function TurathiReader({
                   currentEntry.printed_page_number ?? currentEntry.page_number;
 
                 return (
-                  <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom)+14px)] lg:bottom-4 z-20 mx-auto w-fit mt-auto mb-2 lg:mb-4 flex items-center justify-center gap-3 px-2.5 py-1.5 rounded-2xl bg-surface/90 backdrop-blur-md border border-[#E8D5A5]/70 dark:border-border shadow-sm">
+                  <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom)+14px)] lg:bottom-4 z-20 mx-auto w-fit mt-auto mb-2 lg:mb-4 flex items-center justify-center gap-3">
                     <button
                       type="button"
                       disabled={!nextTarget}
