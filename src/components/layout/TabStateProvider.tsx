@@ -80,18 +80,44 @@ export interface PersistedSearchState {
   nextPageOffset: string | number | null;
 }
 
+export interface PersistedResearchState {
+  conversationId: string | null;
+  messages: unknown[];
+  prompt: string;
+  selectedBookIds: string[];
+  selectedAuthorIds: string[];
+  selectedModel?: string;
+}
+
 interface TabStateContextValue {
   searchState: PersistedSearchState | null;
   setSearchState: React.Dispatch<React.SetStateAction<PersistedSearchState | null>>;
+  researchState: PersistedResearchState | null;
+  setResearchState: React.Dispatch<React.SetStateAction<PersistedResearchState | null>>;
   workspaceTab: WorkspaceTabKey;
   setWorkspaceTab: (tab: WorkspaceTabKey) => void;
   lastRouteByTab: Record<MainTabKey, string>;
+  setTabRoute: (tab: MainTabKey, fullRoute: string) => void;
 }
 
 const SEARCH_STORAGE_KEY = 'funun_tab_search_state_v1';
+const RESEARCH_STORAGE_KEY = 'funun_tab_research_state_v1';
 const WORKSPACE_STORAGE_KEY = 'funun_tab_workspace_v1';
 const SCROLL_STORAGE_KEY = 'funun_scroll_positions_v1';
 const TAB_ROUTES_STORAGE_KEY = 'funun_last_route_by_tab_v1';
+
+function sanitizeRouteForTab(fullRoute: string): string {
+  try {
+    const url = new URL(fullRoute, 'http://localhost');
+    if (url.searchParams.get('drawer') === 'recents') {
+      url.searchParams.delete('drawer');
+    }
+    const qs = url.searchParams.toString();
+    return qs ? `${url.pathname}?${qs}` : url.pathname;
+  } catch {
+    return fullRoute;
+  }
+}
 
 const TabStateContext = createContext<TabStateContextValue | null>(null);
 
@@ -172,6 +198,9 @@ export function TabStateProvider({ children }: { children: React.ReactNode }) {
   const [searchState, setSearchState] = useState<PersistedSearchState | null>(() =>
     readSessionJson<PersistedSearchState | null>(SEARCH_STORAGE_KEY, null)
   );
+  const [researchState, setResearchState] = useState<PersistedResearchState | null>(() =>
+    readSessionJson<PersistedResearchState | null>(RESEARCH_STORAGE_KEY, null)
+  );
   const [workspaceTab, setWorkspaceTabState] = useState<WorkspaceTabKey>(() =>
     readSessionJson<WorkspaceTabKey>(WORKSPACE_STORAGE_KEY, 'bookmarks')
   );
@@ -186,30 +215,47 @@ export function TabStateProvider({ children }: { children: React.ReactNode }) {
     }
   }, [searchState]);
 
+  useEffect(() => {
+    if (researchState !== null) {
+      writeSessionJson(RESEARCH_STORAGE_KEY, researchState);
+    }
+  }, [researchState]);
+
   const setWorkspaceTab = useCallback((tab: WorkspaceTabKey) => {
     setWorkspaceTabState(tab);
     writeSessionJson(WORKSPACE_STORAGE_KEY, tab);
   }, []);
 
-  const handleRouteVisit = useCallback((pathname: string, fullRoute: string) => {
-    const tabKey = getMainTabForPath(pathname);
-    if (!tabKey) return;
+  const setTabRoute = useCallback((tabKey: MainTabKey, fullRoute: string) => {
+    const cleaned = sanitizeRouteForTab(fullRoute);
     setLastRouteByTab((prev) => {
-      if (prev[tabKey] === fullRoute) return prev;
-      const next = { ...prev, [tabKey]: fullRoute };
+      if (prev[tabKey] === cleaned) return prev;
+      const next = { ...prev, [tabKey]: cleaned };
       writeSessionJson(TAB_ROUTES_STORAGE_KEY, next);
       return next;
     });
   }, []);
+
+  const handleRouteVisit = useCallback(
+    (pathname: string, fullRoute: string) => {
+      const tabKey = getMainTabForPath(pathname);
+      if (!tabKey) return;
+      setTabRoute(tabKey, fullRoute);
+    },
+    [setTabRoute]
+  );
 
   return (
     <TabStateContext.Provider
       value={{
         searchState,
         setSearchState,
+        researchState,
+        setResearchState,
         workspaceTab,
         setWorkspaceTab,
         lastRouteByTab,
+        setTabRoute,
       }}
     >
       <React.Suspense fallback={null}>

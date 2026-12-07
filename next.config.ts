@@ -4,8 +4,8 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   experimental: {
     staleTimes: {
-      dynamic: 300,
-      static: 300,
+      dynamic: 3600,
+      static: 3600,
     },
   },
 };

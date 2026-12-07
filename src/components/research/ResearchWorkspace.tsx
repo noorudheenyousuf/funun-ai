@@ -22,6 +22,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
+import { useTabState } from '@/components/layout/TabStateProvider';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import type { AIProviderKey, ConversationRecord, ScholarlyCitation } from '@/types/database';
 
@@ -328,10 +329,15 @@ function ThreeSquareDotsLoader() {
 export function ResearchWorkspace({ conversations: initialConversations }: ResearchWorkspaceProps) {
   const searchParams = useSearchParams();
   const { locale, haptic, dict } = useUI();
+  const {
+    researchState: savedResearch,
+    setResearchState: setSavedResearch,
+    setTabRoute,
+  } = useTabState();
 
   const urlQuery = searchParams.get('q') || '';
   const urlModel = searchParams.get('model') || '';
-  const urlConversationId = searchParams.get('conversation');
+  const urlConversationId = searchParams.get('id') || searchParams.get('conversation');
   const urlDrawer = searchParams.get('drawer');
   const urlBooksParam = searchParams.get('books') || '';
 
@@ -384,12 +390,23 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const [bookSearch, setBookSearch] = useState('');
   const [authorSearch, setAuthorSearch] = useState('');
 
+  const canRestoreSavedChat =
+    !urlQuery &&
+    Boolean(savedResearch?.conversationId) &&
+    (!urlConversationId || urlConversationId === savedResearch?.conversationId);
+
   const [conversations, setConversations] = useState<ConversationRecord[]>(initialConversations);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(
-    urlConversationId || null
+    urlConversationId || (canRestoreSavedChat ? savedResearch?.conversationId ?? null : null)
   );
-  const [messages, setMessages] = useState<ChatMessageItem[]>([]);
-  const [prompt, setPrompt] = useState('');
+  const [messages, setMessages] = useState<ChatMessageItem[]>(
+    canRestoreSavedChat && Array.isArray(savedResearch?.messages)
+      ? (savedResearch.messages as ChatMessageItem[])
+      : []
+  );
+  const [prompt, setPrompt] = useState(
+    canRestoreSavedChat ? savedResearch?.prompt || '' : ''
+  );
   const [loading, setLoading] = useState(false);
   const [loadingConv, setLoadingConv] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -477,39 +494,73 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       ? filteredAuthors
       : filteredAuthors.slice(0, DROPDOWN_INITIAL_LIMIT);
 
-  const loadConversation = useCallback(async (convId: string) => {
-    setLoadingConv(true);
-    setError(null);
-    setDrawerOpen(false);
-    try {
-      const res = await fetch(`/api/v1/research/conversations/${encodeURIComponent(convId)}`);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to load conversation.');
+  // Persist active AI research chat in TabStateProvider so returning via Bottom Nav never reloads
+  useEffect(() => {
+    setSavedResearch({
+      conversationId: activeConversationId,
+      messages,
+      prompt,
+      selectedBookIds,
+      selectedAuthorIds,
+      selectedModel,
+    });
+  }, [
+    activeConversationId,
+    messages,
+    prompt,
+    selectedBookIds,
+    selectedAuthorIds,
+    selectedModel,
+    setSavedResearch,
+  ]);
 
-      setActiveConversationId(convId);
-      setMessages(Array.isArray(data.messages) ? data.messages : []);
-      setProvider('gemini');
-
-      const convModel = data.conversation?.selected_model;
-      if (typeof convModel === 'string' && convModel.trim()) {
-        setSelectedModel(convModel.trim());
+  const loadConversation = useCallback(
+    async (convId: string) => {
+      setDrawerOpen(false);
+      setError(null);
+      if (typeof window !== 'undefined' && convId) {
+        const nextUrl = `/research?id=${encodeURIComponent(convId)}`;
+        window.history.replaceState(null, '', nextUrl);
+        setTabRoute('search', nextUrl);
       }
 
-      const convScope = data.conversation?.search_scope;
-      const convBookIds = Array.isArray(data.conversation?.scope_filter_ids)
-        ? data.conversation.scope_filter_ids.filter(Boolean).slice(0, MAX_SELECTED_BOOKS)
-        : [];
-      if ((convScope === 'selected_books' || convScope === 'book') && convBookIds.length > 0) {
-        setSelectedBookIds(convBookIds);
-        setSelectedAuthorIds([]);
-        setBookSelectionWarning(false);
+      // If this exact conversation is already hydrated in memory, skip re-fetching
+      if (activeConversationId === convId && messages.length > 0) {
+        return;
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load conversation.');
-    } finally {
-      setLoadingConv(false);
-    }
-  }, []);
+
+      setLoadingConv(true);
+      try {
+        const res = await fetch(`/api/v1/research/conversations/${encodeURIComponent(convId)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to load conversation.');
+
+        setActiveConversationId(convId);
+        setMessages(Array.isArray(data.messages) ? data.messages : []);
+        setProvider('gemini');
+
+        const convModel = data.conversation?.selected_model;
+        if (typeof convModel === 'string' && convModel.trim()) {
+          setSelectedModel(convModel.trim());
+        }
+
+        const convScope = data.conversation?.search_scope;
+        const convBookIds = Array.isArray(data.conversation?.scope_filter_ids)
+          ? data.conversation.scope_filter_ids.filter(Boolean).slice(0, MAX_SELECTED_BOOKS)
+          : [];
+        if ((convScope === 'selected_books' || convScope === 'book') && convBookIds.length > 0) {
+          setSelectedBookIds(convBookIds);
+          setSelectedAuthorIds([]);
+          setBookSelectionWarning(false);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load conversation.');
+      } finally {
+        setLoadingConv(false);
+      }
+    },
+    [activeConversationId, messages.length, setTabRoute]
+  );
 
   const handleStopAsk = useCallback(() => {
     if (abortControllerRef.current) {
@@ -578,6 +629,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         if (typeof window !== 'undefined' && newConvId) {
           const nextUrl = `/research?id=${encodeURIComponent(newConvId)}`;
           window.history.replaceState(null, '', nextUrl);
+          setTabRoute('search', nextUrl);
         }
 
         const assistantItem: ChatMessageItem = {
@@ -650,6 +702,10 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
     setError(null);
     setPrompt('');
     setDrawerOpen(false);
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(null, '', '/research');
+      setTabRoute('search', '/research');
+    }
   };
 
   const handleDeleteConversation = async (convId: string, e: React.MouseEvent) => {

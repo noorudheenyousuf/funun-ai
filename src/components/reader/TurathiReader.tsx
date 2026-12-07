@@ -36,6 +36,7 @@ import {
 } from '@/lib/arabic/shamelaMarkup';
 import { saveBookmarkAction, savePersonalNoteAction } from '@/lib/library/actions';
 import { useUI } from '@/components/layout/UIProvider';
+import { useTabState } from '@/components/layout/TabStateProvider';
 import { recordRecentBook } from '@/components/home/RecentBooksSection';
 import { SPenNotebook } from '@/components/reader/SPenNotebook';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
@@ -169,6 +170,7 @@ export function TurathiReader({
 }: TurathiReaderProps) {
   const router = useRouter();
   const { dict, locale } = useUI();
+  const { setTabRoute } = useTabState();
 
   // Core Reader State
   const [readerMode, setReaderMode] = useState<ReaderMode>('read');
@@ -430,10 +432,12 @@ export function TurathiReader({
 
       if (closestNum !== activeHorizPageNum) {
         setActiveHorizPageNum(closestNum);
-        window.history.replaceState(null, '', `/read/${book.slug}/${closestNum}`);
+        const nextReadUrl = `/read/${book.slug}/${closestNum}`;
+        window.history.replaceState(null, '', nextReadUrl);
+        setTabRoute('library', nextReadUrl);
       }
     });
-  }, [activeHorizPageNum, book.slug]);
+  }, [activeHorizPageNum, book.slug, setTabRoute]);
 
   // Record recent book visit (localStorage + cross-device Supabase profile)
   useEffect(() => {
