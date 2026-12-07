@@ -169,7 +169,12 @@ function UnifiedSearchInner({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { dict, locale } = useUI();
-  const { searchState: savedSearch, setSearchState: setSavedSearch } = useTabState();
+  const {
+    searchState: savedSearch,
+    setSearchState: setSavedSearch,
+    responseLength,
+    setResponseLength,
+  } = useTabState();
 
   const urlQuery = searchParams.get('q') || '';
   const urlMode = searchParams.get('mode');
@@ -985,6 +990,45 @@ function UnifiedSearchInner({
                 </button>
               );
             })}
+
+            <div className="pt-3 mt-2 border-t border-border/70 space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-wide opacity-75 px-0.5">
+                {locale === 'ar' ? 'طول الإجابة' : 'Response Length'}
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    {
+                      id: 'short' as const,
+                      label: locale === 'ar' ? 'مختصر' : 'Short',
+                    },
+                    {
+                      id: 'medium' as const,
+                      label: locale === 'ar' ? 'متوسط' : 'Medium',
+                    },
+                    {
+                      id: 'long' as const,
+                      label: locale === 'ar' ? 'مفصّل' : 'Long',
+                    },
+                  ] as const
+                ).map((lenOpt) => {
+                  const isLenActive = responseLength === lenOpt.id;
+                  return (
+                    <button
+                      key={lenOpt.id}
+                      type="button"
+                      data-haptic="selection"
+                      onClick={() => setResponseLength(lenOpt.id)}
+                      className={`px-2.5 py-2 rounded-xl text-xs font-bold transition-colors ${
+                        isLenActive ? 'gold-glass-item-active' : 'gold-glass-item'
+                      }`}
+                    >
+                      {lenOpt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         ) : (
           <div className="space-y-3">

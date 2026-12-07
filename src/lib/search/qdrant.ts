@@ -5,7 +5,7 @@
 // ============================================================================
 
 export const MAX_QDRANT_BOOKS = 10;
-export const DEFAULT_QDRANT_LIMIT = 80;
+export const DEFAULT_QDRANT_LIMIT = 50;
 export const DEFAULT_QDRANT_SCORE_THRESHOLD = 0.45;
 
 export interface QdrantSearchFilter {
@@ -354,8 +354,9 @@ export async function retrieveAllocatedQdrantRagChunks(
   options: QdrantRagAllocationOptions
 ): Promise<QdrantVectorHit[]> {
   const { url, apiKey, collection } = getQdrantConfig();
-  const bookIds = Array.from(new Set((options.bookIds || []).filter(Boolean)));
-  const totalBudget = Math.min(Math.max(1, options.totalBudget ?? DEFAULT_QDRANT_LIMIT), 120);
+  const bookIds = Array.from(new Set((options.bookIds || []).filter(Boolean))).slice(0, MAX_QDRANT_BOOKS);
+  const defaultBudget = bookIds.length === 1 ? 30 : DEFAULT_QDRANT_LIMIT;
+  const totalBudget = Math.min(Math.max(1, options.totalBudget ?? defaultBudget), DEFAULT_QDRANT_LIMIT);
   const scoreThreshold =
     typeof options.scoreThreshold === 'number'
       ? options.scoreThreshold

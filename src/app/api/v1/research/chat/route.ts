@@ -11,6 +11,7 @@ interface ResearchChatBody {
   conversationId?: string | null;
   provider?: AIProviderKey;
   model?: string;
+  responseLength?: 'short' | 'medium' | 'long';
   scope?: 'all' | 'category' | 'book' | 'selected_books';
   categoryIds?: string[];
   bookIds?: string[];
@@ -160,12 +161,18 @@ export async function POST(request: Request) {
   }
 
   // Execute shared Scholarly RAG pipeline
+  const responseLength =
+    body.responseLength === 'short' || body.responseLength === 'long'
+      ? body.responseLength
+      : 'medium';
+
   try {
     const rag = await runScholarlyRag({
       supabase,
       question,
       provider,
       model,
+      responseLength,
       scope,
       categoryIds,
       bookIds,

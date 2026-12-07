@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 
 export type WorkspaceTabKey = 'bookmarks' | 'notes' | 'annotations' | 'history';
 export type MainTabKey = 'search' | 'library' | 'workspace' | 'profile';
+export type ResponseLengthPref = 'short' | 'medium' | 'long';
 
 export const DEFAULT_TAB_ROUTES: Record<MainTabKey, string> = {
   search: '/',
@@ -96,6 +97,8 @@ interface TabStateContextValue {
   setResearchState: React.Dispatch<React.SetStateAction<PersistedResearchState | null>>;
   workspaceTab: WorkspaceTabKey;
   setWorkspaceTab: (tab: WorkspaceTabKey) => void;
+  responseLength: ResponseLengthPref;
+  setResponseLength: (mode: ResponseLengthPref) => void;
   lastRouteByTab: Record<MainTabKey, string>;
   setTabRoute: (tab: MainTabKey, fullRoute: string) => void;
 }
@@ -103,6 +106,7 @@ interface TabStateContextValue {
 const SEARCH_STORAGE_KEY = 'funun_tab_search_state_v1';
 const RESEARCH_STORAGE_KEY = 'funun_tab_research_state_v1';
 const WORKSPACE_STORAGE_KEY = 'funun_tab_workspace_v1';
+const RESPONSE_LENGTH_STORAGE_KEY = 'funun_response_length_v1';
 const SCROLL_STORAGE_KEY = 'funun_scroll_positions_v1';
 const TAB_ROUTES_STORAGE_KEY = 'funun_last_route_by_tab_v1';
 
@@ -204,6 +208,9 @@ export function TabStateProvider({ children }: { children: React.ReactNode }) {
   const [workspaceTab, setWorkspaceTabState] = useState<WorkspaceTabKey>(() =>
     readSessionJson<WorkspaceTabKey>(WORKSPACE_STORAGE_KEY, 'bookmarks')
   );
+  const [responseLength, setResponseLengthState] = useState<ResponseLengthPref>(() =>
+    readSessionJson<ResponseLengthPref>(RESPONSE_LENGTH_STORAGE_KEY, 'medium')
+  );
   const [lastRouteByTab, setLastRouteByTab] = useState<Record<MainTabKey, string>>(() => ({
     ...DEFAULT_TAB_ROUTES,
     ...readSessionJson<Partial<Record<MainTabKey, string>>>(TAB_ROUTES_STORAGE_KEY, {}),
@@ -224,6 +231,11 @@ export function TabStateProvider({ children }: { children: React.ReactNode }) {
   const setWorkspaceTab = useCallback((tab: WorkspaceTabKey) => {
     setWorkspaceTabState(tab);
     writeSessionJson(WORKSPACE_STORAGE_KEY, tab);
+  }, []);
+
+  const setResponseLength = useCallback((mode: ResponseLengthPref) => {
+    setResponseLengthState(mode);
+    writeSessionJson(RESPONSE_LENGTH_STORAGE_KEY, mode);
   }, []);
 
   const setTabRoute = useCallback((tabKey: MainTabKey, fullRoute: string) => {
@@ -254,6 +266,8 @@ export function TabStateProvider({ children }: { children: React.ReactNode }) {
         setResearchState,
         workspaceTab,
         setWorkspaceTab,
+        responseLength,
+        setResponseLength,
         lastRouteByTab,
         setTabRoute,
       }}
