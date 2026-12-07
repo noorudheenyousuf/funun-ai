@@ -14,6 +14,8 @@ import {
   ArrowUp,
   MessageSquare,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Check,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
@@ -28,6 +30,7 @@ type TextSearchScope = 'content' | 'titles' | 'authors';
 
 interface TextSearchHit {
   text_block_id: string;
+  book_id?: string;
   book_slug: string;
   book_title_ar: string;
   author_name_ar: string | null;
@@ -38,7 +41,132 @@ interface TextSearchHit {
   printed_page_number: number | null;
   section_title_ar: string | null;
   original_text: string;
+  book_total_matches?: number;
+  book_hit_rank?: number;
   readerUrl: string;
+}
+
+interface BookSearchGroup {
+  key: string;
+  book_id: string;
+  book_slug: string;
+  book_title_ar: string;
+  author_name_ar: string | null;
+  totalMatches: number;
+  hits: TextSearchHit[];
+}
+
+function GroupedBookSearchCard({
+  group,
+  queryForHighlight,
+  activeMatchMode,
+  locale,
+  openExactPageLabel,
+  onLoadMoreForBook,
+}: {
+  group: BookSearchGroup;
+  queryForHighlight: string;
+  activeMatchMode: 'keyword' | 'phrase';
+  locale: string;
+  openExactPageLabel: string;
+  onLoadMoreForBook: (bookId: string, offset: number) => Promise<void>;
+}) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [loadingMoreBook, setLoadingMoreBook] = useState(false);
+
+  const safeIndex = Math.min(activeIndex, Math.max(0, group.hits.length - 1));
+  const hit = group.hits[safeIndex];
+  if (!hit) return null;
+
+  const cleaned = cleanShamelaPlainText(hit.original_text);
+  const snippet = extractSnippet(cleaned, queryForHighlight, activeMatchMode, 180);
+
+  const handleStep = async (delta: number) => {
+    const nextIdx = safeIndex + delta;
+    if (nextIdx < 0 || nextIdx >= group.totalMatches) return;
+
+    if (nextIdx >= group.hits.length && group.book_id && !loadingMoreBook) {
+      setLoadingMoreBook(true);
+      try {
+        await onLoadMoreForBook(group.book_id, group.hits.length);
+      } finally {
+        setLoadingMoreBook(false);
+      }
+    }
+    setActiveIndex(nextIdx);
+  };
+
+  return (
+    <div className="rounded-xl border border-border bg-surface p-3.5 sm:p-4 space-y-2.5 hover:border-primary/70 transition-colors shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-border/70 pb-2">
+        <div
+          dir="rtl"
+          lang="ar"
+          className="font-arabic font-bold text-primary-strong truncate"
+        >
+          {group.book_title_ar}
+          {group.author_name_ar ? ` — ${group.author_name_ar}` : ''}
+        </div>
+        <span className="font-mono text-[11px] px-2 py-0.5 rounded-full bg-muted text-foreground shrink-0">
+          {locale === 'ar'
+            ? `ج ${hit.volume_label || hit.volume_number} / ص ${hit.printed_page_number ?? hit.page_number}`
+            : `Vol. ${hit.volume_label || hit.volume_number} · p. ${hit.printed_page_number ?? hit.page_number}`}
+        </span>
+      </div>
+
+      <p
+        dir="rtl"
+        lang="ar"
+        className="arabic-classical text-base text-foreground leading-relaxed"
+      >
+        {highlightMatch(snippet, queryForHighlight, activeMatchMode)}
+      </p>
+
+      <div className="flex items-center justify-between pt-0.5 text-xs">
+        <span className="text-muted-foreground font-arabic truncate">
+          {hit.section_title_ar || hit.edition_name_ar}
+        </span>
+        <Link
+          href={hit.readerUrl}
+          className="inline-flex items-center gap-1 font-semibold text-primary-strong hover:underline shrink-0"
+        >
+          <span>{openExactPageLabel}</span>
+          <ArrowUpRight className="w-3.5 h-3.5" />
+        </Link>
+      </div>
+
+      {group.totalMatches > 1 && (
+        <div className="flex items-center justify-between pt-2.5 mt-1 border-t border-border/60">
+          <button
+            type="button"
+            onClick={() => void handleStep(-1)}
+            disabled={safeIndex === 0 || loadingMoreBook}
+            aria-label="Previous match in book"
+            className="w-8 h-8 rounded-lg border border-border bg-muted/40 hover:bg-primary/10 hover:border-primary/50 disabled:opacity-35 flex items-center justify-center transition-colors"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-muted-foreground">
+            {loadingMoreBook && <Loader2 className="w-3 h-3 animate-spin text-primary" />}
+            <span>
+              {safeIndex + 1} / {group.totalMatches}
+            </span>
+          </span>
+
+          <button
+            type="button"
+            onClick={() => void handleStep(1)}
+            disabled={safeIndex >= group.totalMatches - 1 || loadingMoreBook}
+            aria-label="Next match in book"
+            className="w-8 h-8 rounded-lg border border-border bg-muted/40 hover:bg-primary/10 hover:border-primary/50 disabled:opacity-35 flex items-center justify-center transition-colors"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 interface CatalogHit {
@@ -434,6 +562,79 @@ function UnifiedSearchInner({
     [dict.searchPage.minCharsError, madhhab, matchHarakat, matchMode, textScope, textScopedBookIds]
   );
 
+  const loadMoreMatchesForBook = useCallback(
+    async (bookId: string, perBookOffset: number) => {
+      const q = (activeSearchQuery || textQuery).trim();
+      if (q.length < 2 || !bookId) return;
+      try {
+        const res = await fetch('/api/v1/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query: q,
+            mode: activeMatchMode,
+            matchDiacritics: matchHarakat,
+            madhhabs: madhhab === 'all' ? undefined : [madhhab],
+            bookIds: [bookId],
+            perBookLimit: 20,
+            perBookOffset,
+          }),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const incoming: TextSearchHit[] = data.results || [];
+        if (incoming.length === 0) return;
+        setTextHits((prev) => {
+          const seen = new Set(prev.map((h) => h.text_block_id));
+          const merged = [...prev];
+          for (const item of incoming) {
+            if (!seen.has(item.text_block_id)) {
+              seen.add(item.text_block_id);
+              merged.push(item);
+            }
+          }
+          return merged;
+        });
+      } catch {
+        // Silent per-book pagination fallback
+      }
+    },
+    [activeMatchMode, activeSearchQuery, madhhab, matchHarakat, textQuery]
+  );
+
+  const groupedBookResults = useMemo<BookSearchGroup[]>(() => {
+    const map = new Map<string, BookSearchGroup>();
+    for (const hit of textHits) {
+      const key = hit.book_slug || hit.book_id || hit.book_title_ar;
+      const totalFromHit = Number(hit.book_total_matches ?? 0);
+      const existing = map.get(key);
+      if (existing) {
+        existing.hits.push(hit);
+        existing.totalMatches = Math.max(
+          existing.totalMatches,
+          existing.hits.length,
+          totalFromHit
+        );
+      } else {
+        map.set(key, {
+          key,
+          book_id: hit.book_id || '',
+          book_slug: hit.book_slug,
+          book_title_ar: hit.book_title_ar,
+          author_name_ar: hit.author_name_ar,
+          totalMatches: Math.max(1, totalFromHit),
+          hits: [hit],
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [textHits]);
+
+  const totalTextMatchCount = useMemo(
+    () => groupedBookResults.reduce((sum, g) => sum + g.totalMatches, 0),
+    [groupedBookResults]
+  );
+
   useEffect(() => {
     const trimmedUrl = urlQuery.trim();
     const isTextTarget = urlMode === 'text' || (!urlMode && initialMode === 'text');
@@ -808,7 +1009,13 @@ function UnifiedSearchInner({
                     <span>
                       {dict.searchPage.foundResults.replace(
                         '{count}',
-                        String(textHits.length + catalogHits.length)
+                        String(totalTextMatchCount + catalogHits.length)
+                      )}
+                      {groupedBookResults.length > 0 && (
+                        <span className="ms-1.5 opacity-80">
+                          ({groupedBookResults.length}{' '}
+                          {locale === 'ar' ? 'كتاب' : groupedBookResults.length === 1 ? 'book' : 'books'})
+                        </span>
                       )}
                     </span>
                     <button
@@ -866,54 +1073,17 @@ function UnifiedSearchInner({
                     </div>
                   ))}
 
-                  {textHits.map((hit) => {
-                    const cleaned = cleanShamelaPlainText(hit.original_text);
-                    const queryForHighlight = activeSearchQuery || textQuery;
-                    const snippet = extractSnippet(cleaned, queryForHighlight, activeMatchMode, 180);
-                    return (
-                      <div
-                        key={hit.text_block_id}
-                        className="rounded-xl border border-border bg-surface p-3.5 sm:p-4 space-y-2 hover:border-primary/70 transition-colors shadow-sm"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-border/70 pb-2">
-                          <div
-                            dir="rtl"
-                            lang="ar"
-                            className="font-arabic font-bold text-primary-strong truncate"
-                          >
-                            {hit.book_title_ar}
-                            {hit.author_name_ar ? ` — ${hit.author_name_ar}` : ''}
-                          </div>
-                          <span className="font-mono text-[11px] px-2 py-0.5 rounded-full bg-muted text-foreground shrink-0">
-                            {locale === 'ar'
-                              ? `ج ${hit.volume_label || hit.volume_number} / ص ${hit.printed_page_number ?? hit.page_number}`
-                              : `Vol. ${hit.volume_label || hit.volume_number} · p. ${hit.printed_page_number ?? hit.page_number}`}
-                          </span>
-                        </div>
-
-                        <p
-                          dir="rtl"
-                          lang="ar"
-                          className="arabic-classical text-base text-foreground leading-relaxed"
-                        >
-                          {highlightMatch(snippet, queryForHighlight, activeMatchMode)}
-                        </p>
-
-                        <div className="flex items-center justify-between pt-0.5 text-xs">
-                          <span className="text-muted-foreground font-arabic truncate">
-                            {hit.section_title_ar || hit.edition_name_ar}
-                          </span>
-                          <Link
-                            href={hit.readerUrl}
-                            className="inline-flex items-center gap-1 font-semibold text-primary-strong hover:underline shrink-0"
-                          >
-                            <span>{dict.searchPage.openExactPage}</span>
-                            <ArrowUpRight className="w-3.5 h-3.5" />
-                          </Link>
-                        </div>
-                      </div>
-                    );
-                  })}
+                  {groupedBookResults.map((group) => (
+                    <GroupedBookSearchCard
+                      key={`${activeSearchQuery || textQuery}:${group.key}`}
+                      group={group}
+                      queryForHighlight={activeSearchQuery || textQuery}
+                      activeMatchMode={activeMatchMode}
+                      locale={locale}
+                      openExactPageLabel={dict.searchPage.openExactPage}
+                      onLoadMoreForBook={loadMoreMatchesForBook}
+                    />
+                  ))}
 
                   {nextPageOffset !== null && (
                     <div className="flex justify-center pt-2">
