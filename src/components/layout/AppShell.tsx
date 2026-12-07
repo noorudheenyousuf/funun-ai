@@ -234,17 +234,17 @@ export function AppShell({
             sidebarExpanded ? 'lg:start-56' : 'lg:start-[72px]'
           }`}
         >
-          <div className="h-14 sm:h-16 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+          <div className="h-14 sm:h-16 w-full px-4 sm:px-6 lg:px-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <Link href="/" className="lg:hidden">
                 <FununLogo size="sm" onGold />
               </Link>
-              <div className="hidden lg:flex items-center gap-2.5 min-w-0">
+              <div className="hidden lg:flex items-center gap-3 min-w-0">
                 <span
-                  className="w-2 h-2 rounded-full bg-[#292929] shrink-0"
+                  className="w-1 h-5 rounded-full bg-[#292929]/80 shrink-0"
                   aria-hidden="true"
                 />
-                <span className="text-xs font-semibold text-[#292929] truncate">
+                <span className="text-base xl:text-[17px] font-bold tracking-tight text-[#1F1A11] drop-shadow-[0_1px_0_rgba(255,253,247,0.35)] truncate">
                   {dict.brand.tagline}
                 </span>
               </div>
@@ -265,7 +265,7 @@ export function AppShell({
                   href="/profile"
                   aria-label={user.fullName || dict.nav.profile}
                   title={user.fullName || dict.nav.profile}
-                  className="w-9 h-9 rounded-xl overflow-hidden flex items-center justify-center shrink-0 hover:opacity-90 transition-opacity"
+                  className="w-9 h-9 rounded-xl overflow-hidden ring-1 ring-[#292929]/20 flex items-center justify-center shrink-0 hover:opacity-90 transition-opacity"
                 >
                   {user.avatarUrl && !avatarFailed ? (
                     // eslint-disable-next-line @next/next/no-img-element
