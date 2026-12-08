@@ -123,3 +123,142 @@ export async function savePersonalNoteAction(params: {
   revalidatePath('/notes');
   return { ok: true };
 }
+
+export interface AnnotationItem {
+  id: string;
+  text: string;
+  hex: string;
+  pageNumber: number;
+}
+
+/**
+ * Save a colored highlight from the reader so it appears in Workspace → Annotations.
+ */
+export async function saveAnnotationAction(params: {
+  bookId: string;
+  pageId: string;
+  slug: string;
+  pageNumber: number;
+  title: string;
+  text: string;
+  hex: string;
+}): Promise<{ ok: boolean; id?: string; error?: string }> {
+  const ctx = await requireAuthenticatedUser();
+  if (!ctx.isConfigured || !ctx.user) {
+    return { ok: false, error: 'Database not configured.' };
+  }
+
+  const text = params.text.trim();
+  if (!text) return { ok: false, error: 'Empty selection.' };
+
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase
+    .from('personal_notes')
+    .insert({
+      user_id: ctx.user.id,
+      book_id: params.bookId,
+      page_id: params.pageId,
+      title: params.title,
+      content: text,
+      tags: ['annotation', 'highlight', `color:${params.hex}`, `slug:${params.slug}`, `page:${params.pageNumber}`],
+    })
+    .select('id')
+    .single();
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath('/workspace');
+  return { ok: true, id: data?.id as string | undefined };
+}
+
+/**
+ * Update an annotation's color and/or text from Workspace.
+ */
+export async function updateAnnotationAction(params: {
+  id: string;
+  hex?: string;
+  text?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const ctx = await requireAuthenticatedUser();
+  if (!ctx.isConfigured || !ctx.user) {
+    return { ok: false, error: 'Database not configured.' };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { data: existing, error: readErr } = await supabase
+    .from('personal_notes')
+    .select('tags, content')
+    .eq('id', params.id)
+    .eq('user_id', ctx.user.id)
+    .maybeSingle();
+  if (readErr || !existing) return { ok: false, error: readErr?.message || 'Not found.' };
+
+  const patch: Record<string, unknown> = {};
+  if (params.hex) {
+    patch.tags = ((existing.tags as string[] | null) || [])
+      .filter((t) => !t.startsWith('color:'))
+      .concat(`color:${params.hex}`);
+  }
+  if (typeof params.text === 'string' && params.text.trim()) {
+    patch.content = params.text.trim();
+  }
+
+  const { error } = await supabase
+    .from('personal_notes')
+    .update(patch)
+    .eq('id', params.id)
+    .eq('user_id', ctx.user.id);
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath('/workspace');
+  return { ok: true };
+}
+
+/**
+ * Delete an annotation from Workspace (also removes the highlight from the reader).
+ */
+export async function deleteAnnotationAction(
+  id: string
+): Promise<{ ok: boolean; error?: string }> {
+  const ctx = await requireAuthenticatedUser();
+  if (!ctx.isConfigured || !ctx.user) {
+    return { ok: false, error: 'Database not configured.' };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase
+    .from('personal_notes')
+    .delete()
+    .eq('id', id)
+    .eq('user_id', ctx.user.id);
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath('/workspace');
+  return { ok: true };
+}
+
+/**
+ * Load this user's annotations for a book so Workspace edits/deletes reflect in the Library.
+ */
+export async function getBookAnnotationsAction(
+  bookId: string
+): Promise<AnnotationItem[]> {
+  const ctx = await requireAuthenticatedUser();
+  if (!ctx.isConfigured || !ctx.user) return [];
+
+  const supabase = await createServerSupabaseClient();
+  const { data } = await supabase
+    .from('personal_notes')
+    .select('id, content, tags')
+    .eq('user_id', ctx.user.id)
+    .eq('book_id', bookId)
+    .contains('tags', ['annotation'])
+    .limit(500);
+
+  return (data || []).map((row) => {
+    const tags = (row.tags as string[] | null) || [];
+    const hex = tags.find((t) => t.startsWith('color:'))?.slice(6) || '#FDE047';
+    const page = Number(tags.find((t) => t.startsWith('page:'))?.slice(5) || 0);
+    return { id: row.id as string, text: row.content as string, hex, pageNumber: page };
+  });
+}

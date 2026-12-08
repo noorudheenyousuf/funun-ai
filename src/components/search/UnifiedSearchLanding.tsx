@@ -633,6 +633,30 @@ interface DisciplineOption {
     [dict.searchPage.minCharsError, matchHarakat, matchMode, selectedDisciplineId, textScopedBookIds]
   );
 
+  // Second tap on Search tab resets in-place (no reload) back to initial AI Search screen
+  useEffect(() => {
+    const handleReset = () => {
+      searchRunIdRef.current += 1;
+      setMode('ai');
+      setTextQuery('');
+      setAiQuery('');
+      setHasSearched(false);
+      setTextHits([]);
+      setCatalogHits([]);
+      setNextPageOffset(null);
+      setActiveSearchQuery('');
+      setScanProgress(null);
+      setSelectedDisciplineId(null);
+      setTextScopedBookIds([]);
+      setShowFilters(false);
+      setError(null);
+      setLoading(false);
+      setLoadingMore(false);
+    };
+    window.addEventListener('funun:reset-search', handleReset);
+    return () => window.removeEventListener('funun:reset-search', handleReset);
+  }, []);
+
   const loadMoreMatchesForBook = useCallback(
     async (bookId: string, perBookOffset: number) => {
       const q = (activeSearchQuery || textQuery).trim();

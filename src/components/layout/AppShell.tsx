@@ -56,7 +56,7 @@ export function AppShell({
     sidebarExpanded,
     toggleSidebar,
   } = useUI();
-  const { lastRouteByTab } = useTabState();
+  const { lastRouteByTab, setSearchState } = useTabState();
 
   const navItems: Array<{
     key: MainTabKey;
@@ -161,7 +161,15 @@ export function AppShell({
                 key={item.key}
                 href={targetHref}
                 prefetch={true}
-                onClick={() => setPendingHref(item.key)}
+                onClick={(e) => {
+                  if (active && item.key === 'search') {
+                    e.preventDefault();
+                    setSearchState(null);
+                    window.dispatchEvent(new Event('funun:reset-search'));
+                    return;
+                  }
+                  setPendingHref(item.key);
+                }}
                 title={!sidebarExpanded ? item.label : undefined}
                 aria-current={active ? 'page' : undefined}
                 className={`group relative flex items-center rounded-xl transition-colors ${

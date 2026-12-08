@@ -10,7 +10,7 @@ import { useTabState, type MainTabKey } from '@/components/layout/TabStateProvid
 export function MobileBottomNav() {
   const pathname = usePathname();
   const { dict } = useUI();
-  const { lastRouteByTab } = useTabState();
+  const { lastRouteByTab, setSearchState } = useTabState();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
 
   useEffect(() => {
@@ -76,7 +76,15 @@ export function MobileBottomNav() {
               href={targetHref}
               prefetch={true}
               data-haptic="selection"
-              onClick={() => setPendingHref(item.key)}
+              onClick={(e) => {
+                if (active && item.key === 'search') {
+                  e.preventDefault();
+                  setSearchState(null);
+                  window.dispatchEvent(new Event('funun:reset-search'));
+                  return;
+                }
+                setPendingHref(item.key);
+              }}
               aria-current={active ? 'page' : undefined}
               className={`relative flex flex-col items-center justify-center gap-1 rounded-xl transition-colors min-h-[48px] ${
                 active

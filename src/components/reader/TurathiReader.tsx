@@ -34,7 +34,12 @@ import {
   cleanShamelaPlainText,
   type ParsedBookLayer,
 } from '@/lib/arabic/shamelaMarkup';
-import { saveBookmarkAction, savePersonalNoteAction } from '@/lib/library/actions';
+import {
+  saveBookmarkAction,
+  savePersonalNoteAction,
+  saveAnnotationAction,
+  getBookAnnotationsAction,
+} from '@/lib/library/actions';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
 import { recordRecentBook } from '@/components/home/RecentBooksSection';
@@ -686,6 +691,21 @@ function renderReaderHighlightedText(
   const phraseHighlightsKey = `funun_phrase_highlights_v1_${book.slug}_${page.page_number}`;
 
   useEffect(() => {
+    if (userId) {
+      let active = true;
+      const activePageNum = pageMode === 'single' ? activeHorizPageNum : page.page_number;
+      void getBookAnnotationsAction(book.id).then((items) => {
+        if (!active) return;
+        setPhraseHighlights(
+          items
+            .filter((it) => it.pageNumber === activePageNum || it.pageNumber === page.page_number)
+            .map((it) => ({ id: it.id, text: it.text, hex: it.hex }))
+        );
+      });
+      return () => {
+        active = false;
+      };
+    }
     try {
       const raw = localStorage.getItem(phraseHighlightsKey);
       if (raw) setPhraseHighlights(JSON.parse(raw));
@@ -693,7 +713,7 @@ function renderReaderHighlightedText(
     } catch {
       setPhraseHighlights([]);
     }
-  }, [phraseHighlightsKey]);
+  }, [activeHorizPageNum, book.id, page.page_number, pageMode, phraseHighlightsKey, userId]);
 
   // Temporary yellow discovery highlight + smooth scroll when jumping from Text Search
   useEffect(() => {
@@ -765,17 +785,20 @@ function renderReaderHighlightedText(
     const textToHighlight = selectionPopover?.text || selectedQuote;
     if (!textToHighlight) return;
 
+    const tempId = `tmp-${Date.now()}`;
     const newItem: PhraseHighlight = {
-      id: `${Date.now()}`,
+      id: tempId,
       text: textToHighlight,
       hex,
     };
     setPhraseHighlights((prev) => {
       const next = [...prev, newItem];
-      try {
-        localStorage.setItem(phraseHighlightsKey, JSON.stringify(next));
-      } catch {
-        // ignore storage quota errors
+      if (!userId) {
+        try {
+          localStorage.setItem(phraseHighlightsKey, JSON.stringify(next));
+        } catch {
+          // ignore storage quota errors
+        }
       }
       return next;
     });
@@ -784,21 +807,39 @@ function renderReaderHighlightedText(
     setSelectedQuote('');
     window.getSelection()?.removeAllRanges();
 
-    const res = await saveBookmarkAction({
+    if (!userId) {
+      setAnnotateToast(
+        locale === 'ar'
+          ? 'سجّل الدخول لحفظ التظليل في مساحتك'
+          : 'Sign in to save highlights to your Workspace'
+      );
+      setTimeout(() => setAnnotateToast(null), 2500);
+      return;
+    }
+
+    const activePageNum = pageMode === 'single' ? activeHorizPageNum : page.page_number;
+    const res = await saveAnnotationAction({
       bookId: book.id,
-      editionId: book.edition_id,
-      volumeId: page.volume_id,
       pageId: page.id,
-      bookmarkType: 'quotation',
-      quotedOriginalText: textToHighlight,
-      label: `Annotation — ${book.title_ar} — ج ${volDisplay} / ص ${pageDisplay}`,
+      slug: book.slug,
+      pageNumber: activePageNum,
+      title: `${book.title_ar} — ج ${volDisplay} / ص ${pageDisplay}`,
+      text: textToHighlight,
+      hex,
     });
-    if (res.ok) {
+    if (res.ok && res.id) {
+      setPhraseHighlights((prev) =>
+        prev.map((item) => (item.id === tempId ? { ...item, id: res.id as string } : item))
+      );
       setAnnotateToast(
         locale === 'ar'
           ? 'تم التظليل والحفظ في مساحتك'
           : 'Highlighted & saved to your Workspace'
       );
+      setTimeout(() => setAnnotateToast(null), 2500);
+    } else {
+      setPhraseHighlights((prev) => prev.filter((item) => item.id !== tempId));
+      setAnnotateToast(res.error || 'Could not save highlight.');
       setTimeout(() => setAnnotateToast(null), 2500);
     }
   };
