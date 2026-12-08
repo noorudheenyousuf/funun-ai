@@ -92,6 +92,30 @@ export async function saveBookmarkAction(params: {
 }
 
 /**
+ * Delete a user bookmark from Workspace.
+ */
+export async function deleteBookmarkAction(
+  id: string
+): Promise<{ ok: boolean; error?: string }> {
+  const ctx = await requireAuthenticatedUser();
+  if (!ctx.isConfigured || !ctx.user) {
+    return { ok: false, error: 'Database not configured.' };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase
+    .from('bookmarks')
+    .delete()
+    .eq('id', id)
+    .eq('user_id', ctx.user.id);
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath('/bookmarks');
+  revalidatePath('/workspace');
+  return { ok: true };
+}
+
+/**
  * User Action: Save a private scholarly note attached to a book/page.
  */
 export async function savePersonalNoteAction(params: {

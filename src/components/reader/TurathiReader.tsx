@@ -733,24 +733,28 @@ function renderReaderHighlightedText(
     };
   }, [jumpHighlightQuery]);
 
-  // Auto-select the matching volume & scroll to active section when Right Index Drawer opens
+  // Auto-select matching volume when Right Index Drawer opens, and scroll active section into view once rendered
   useEffect(() => {
     if (!rightIndexOpen) return;
     const currentPageNum = pageMode === 'single' ? activeHorizPageNum : page.page_number;
-    const matchingVol = volumes.find(
-      (v) => currentPageNum >= v.start_page && currentPageNum <= v.end_page
-    );
+    const matchingVol =
+      volumes.find((v) => currentPageNum >= v.start_page && currentPageNum <= v.end_page) ||
+      volumes.find((v) => v.volume_number === page.volume_number);
     if (matchingVol) {
       setSelectedIndexVol(matchingVol.volume_number);
     }
+  }, [rightIndexOpen, pageMode, activeHorizPageNum, page.page_number, page.volume_number, volumes]);
+
+  useEffect(() => {
+    if (!rightIndexOpen) return;
     const timer = window.setTimeout(() => {
       const activeEl = document.querySelector<HTMLElement>('[data-active-section="true"]');
       if (activeEl) {
         activeEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
-    }, 80);
+    }, 120);
     return () => window.clearTimeout(timer);
-  }, [rightIndexOpen, pageMode, activeHorizPageNum, page.page_number, volumes]);
+  }, [rightIndexOpen, selectedIndexVol]);
 
   // Clear temporary jump highlight if user flips to another page
   useEffect(() => {
@@ -1944,26 +1948,6 @@ function renderReaderHighlightedText(
                       </button>
                     ))}
                   </div>
-                  {(() => {
-                    const activeVol = volumes.find(
-                      (v) => v.volume_number === selectedIndexVol
-                    );
-                    if (!activeVol) return null;
-                    return (
-                      <Link
-                        href={`/read/${book.slug}/${activeVol.start_page}`}
-                        onClick={() => setRightIndexOpen(false)}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#C49A3A]/15 hover:bg-[#C49A3A]/25 text-xs font-bold text-primary-strong transition-colors"
-                      >
-                        <span>
-                          {locale === 'ar'
-                            ? `الانتقال إلى بداية ${dict.reader.volume} ${activeVol.volume_label || activeVol.volume_number}`
-                            : `Go to ${dict.reader.volume} ${activeVol.volume_label || activeVol.volume_number} Start`}
-                        </span>
-                        <span className="font-mono">ص {activeVol.start_page}</span>
-                      </Link>
-                    );
-                  })()}
                 </div>
               )}
 
@@ -1972,22 +1956,32 @@ function renderReaderHighlightedText(
                   volumes.length > 1
                     ? volumes.find((v) => v.volume_number === selectedIndexVol)
                     : null;
-                const visibleSections = activeVol
-                  ? sections.filter((sec) =>
-                      sec.volume_id
-                        ? sec.volume_id === activeVol.id
-                        : sec.start_page_number >= activeVol.start_page &&
-                          sec.start_page_number <= activeVol.end_page
-                    )
+                let visibleSections = activeVol
+                  ? sections.filter((sec) => sec.volume_id === activeVol.id)
                   : sections;
+                if (activeVol && visibleSections.length === 0) {
+                  visibleSections = sections.filter(
+                    (sec) =>
+                      sec.start_page_number >= activeVol.start_page &&
+                      sec.start_page_number <= activeVol.end_page
+                  );
+                }
 
                 const currentPageNum =
                   pageMode === 'single' ? activeHorizPageNum : page.page_number;
                 let activeSectionId: string | null = null;
+                let bestStartPage = -1;
                 for (const sec of visibleSections) {
-                  if (sec.start_page_number <= currentPageNum) {
+                  if (
+                    sec.start_page_number <= currentPageNum &&
+                    sec.start_page_number >= bestStartPage
+                  ) {
+                    bestStartPage = sec.start_page_number;
                     activeSectionId = sec.id;
                   }
+                }
+                if (!activeSectionId && visibleSections.length > 0) {
+                  activeSectionId = visibleSections[0].id;
                 }
 
                 return visibleSections.length > 0 ? (

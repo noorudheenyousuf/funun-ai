@@ -2,11 +2,24 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Bookmark, Check, Highlighter, Loader2, Pencil, Trash2, X } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Bookmark,
+  Check,
+  Highlighter,
+  Loader2,
+  Pencil,
+  Trash2,
+} from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
-import { deleteAnnotationAction, updateAnnotationAction } from '@/lib/library/actions';
+import {
+  deleteAnnotationAction,
+  deleteBookmarkAction,
+  updateAnnotationAction,
+} from '@/lib/library/actions';
+import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import type { BookmarkRecord, PersonalNoteRecord } from '@/types/database';
 
 interface WorkspaceHubProps {
@@ -41,7 +54,7 @@ function toAnnotationView(n: PersonalNoteRecord): AnnotationView {
 }
 
 export function WorkspaceHub({
-  bookmarks,
+  bookmarks: initialBookmarks,
   annotationNotes,
   isAuthenticated,
 }: WorkspaceHubProps) {
@@ -49,57 +62,71 @@ export function WorkspaceHub({
   const { workspaceTab, setWorkspaceTab } = useTabState();
   const tab = workspaceTab === 'annotations' ? 'annotations' : 'bookmarks';
 
+  const [bookmarks, setBookmarks] = useState<BookmarkRecord[]>(initialBookmarks);
   const [annotations, setAnnotations] = useState<AnnotationView[]>(() =>
     annotationNotes.map(toAnnotationView)
   );
-  const [editingId, setEditingId] = useState<string | null>(null);
+
+  // Active custom GoldGlassModal state for Annotation card
+  const [activeAnn, setActiveAnn] = useState<AnnotationView | null>(null);
+  const [annMode, setAnnMode] = useState<'actions' | 'edit' | 'confirm_delete'>('actions');
   const [editDraftText, setEditDraftText] = useState('');
   const [editDraftHex, setEditDraftHex] = useState('#FDE047');
-  const [busyId, setBusyId] = useState<string | null>(null);
 
-  const startEdit = (ann: AnnotationView) => {
-    if (editingId === ann.id) {
-      setEditingId(null);
-      return;
-    }
-    setEditingId(ann.id);
+  // Active custom GoldGlassModal state for Bookmark card
+  const [activeBm, setActiveBm] = useState<BookmarkRecord | null>(null);
+  const [bmConfirmDelete, setBmConfirmDelete] = useState(false);
+
+  const [busy, setBusy] = useState(false);
+
+  const openAnnotationModal = (ann: AnnotationView) => {
+    setActiveAnn(ann);
+    setAnnMode('actions');
     setEditDraftText(ann.text);
     setEditDraftHex(ann.hex);
   };
 
-  const handleSaveEdit = async (id: string) => {
-    setBusyId(id);
+  const handleSaveEdit = async () => {
+    if (!activeAnn) return;
+    setBusy(true);
     const res = await updateAnnotationAction({
-      id,
+      id: activeAnn.id,
       hex: editDraftHex,
       text: editDraftText,
     });
     if (res.ok) {
+      const updatedText = editDraftText.trim() || activeAnn.text;
       setAnnotations((prev) =>
         prev.map((a) =>
-          a.id === id
-            ? { ...a, hex: editDraftHex, text: editDraftText.trim() || a.text }
-            : a
+          a.id === activeAnn.id ? { ...a, hex: editDraftHex, text: updatedText } : a
         )
       );
-      setEditingId(null);
+      setActiveAnn(null);
     }
-    setBusyId(null);
+    setBusy(false);
   };
 
-  const handleDelete = async (id: string) => {
-    const ok = window.confirm(
-      locale === 'ar'
-        ? 'حذف هذا التظليل؟ سيُزال أيضاً من الكتاب.'
-        : 'Delete this highlight? It will also be removed from the book.'
-    );
-    if (!ok) return;
-    setBusyId(id);
-    const res = await deleteAnnotationAction(id);
+  const handleDeleteAnnotation = async () => {
+    if (!activeAnn) return;
+    setBusy(true);
+    const res = await deleteAnnotationAction(activeAnn.id);
     if (res.ok) {
-      setAnnotations((prev) => prev.filter((a) => a.id !== id));
+      setAnnotations((prev) => prev.filter((a) => a.id !== activeAnn.id));
+      setActiveAnn(null);
     }
-    setBusyId(null);
+    setBusy(false);
+  };
+
+  const handleDeleteBookmark = async () => {
+    if (!activeBm) return;
+    setBusy(true);
+    const res = await deleteBookmarkAction(activeBm.id);
+    if (res.ok) {
+      setBookmarks((prev) => prev.filter((b) => b.id !== activeBm.id));
+      setActiveBm(null);
+      setBmConfirmDelete(false);
+    }
+    setBusy(false);
   };
 
   return (
@@ -169,12 +196,28 @@ export function WorkspaceHub({
         })}
       </div>
 
-      {/* TAB 1: BOOKMARKS */}
+      {/* TAB 1: BOOKMARKS (Tap card to open custom modal for Delete) */}
       {tab === 'bookmarks' && (
         <div className="space-y-3">
           {bookmarks.length > 0 ? (
             bookmarks.map((bm) => (
-              <div key={bm.id} className="rounded-2xl border border-border bg-surface p-5 space-y-2">
+              <div
+                key={bm.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setActiveBm(bm);
+                  setBmConfirmDelete(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setActiveBm(bm);
+                    setBmConfirmDelete(false);
+                  }
+                }}
+                className="rounded-2xl border border-border bg-surface hover:border-primary/70 p-5 space-y-2 cursor-pointer transition-colors"
+              >
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span className="font-semibold text-primary-strong uppercase">
                     {bm.bookmark_type}
@@ -203,123 +246,43 @@ export function WorkspaceHub({
         </div>
       )}
 
-      {/* TAB 2: ANNOTATIONS (Library highlights with Edit & Delete) */}
+      {/* TAB 2: ANNOTATIONS (Tap card to open custom modal for Edit / Delete) */}
       {tab === 'annotations' && (
         <div className="space-y-3">
           {annotations.length > 0 ? (
-            annotations.map((ann) => {
-              const busy = busyId === ann.id;
-              const isEditing = editingId === ann.id;
-              return (
-                <div
-                  key={ann.id}
-                  className="rounded-2xl border border-border bg-surface p-4 flex items-start gap-3"
+            annotations.map((ann) => (
+              <div
+                key={ann.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => openAnnotationModal(ann)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openAnnotationModal(ann);
+                  }
+                }}
+                className="rounded-2xl border border-border bg-surface hover:border-primary/70 p-4 space-y-2 cursor-pointer transition-colors"
+              >
+                <blockquote
+                  dir="rtl"
+                  lang="ar"
+                  style={{ borderRightColor: ann.hex }}
+                  className="arabic-classical text-lg text-foreground border-r-4 pr-3"
                 >
-                  <div className="flex-1 min-w-0 space-y-2">
-                    <blockquote
-                      dir="rtl"
-                      lang="ar"
-                      style={{ borderRightColor: ann.hex }}
-                      className="arabic-classical text-lg text-foreground border-r-4 pr-3"
-                    >
-                      <mark
-                        style={{ backgroundColor: ann.hex, color: '#171717' }}
-                        className="rounded px-0.5"
-                      >
-                        {cleanShamelaPlainText(ann.text)}
-                      </mark>
-                    </blockquote>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                      {ann.slug ? (
-                        <Link
-                          href={`/read/${ann.slug}/${ann.page}`}
-                          className="font-semibold text-primary-strong hover:underline truncate"
-                        >
-                          {ann.title}
-                        </Link>
-                      ) : (
-                        <span className="truncate">{ann.title}</span>
-                      )}
-                      <span>{new Date(ann.updatedAt).toLocaleDateString()}</span>
-                    </div>
-
-                    {isEditing && (
-                      <div className="space-y-2 pt-2 border-t border-border/60">
-                        <textarea
-                          rows={2}
-                          dir="rtl"
-                          value={editDraftText}
-                          onChange={(e) => setEditDraftText(e.target.value)}
-                          className="w-full rounded-xl border border-[#C49A3A]/40 bg-background px-3 py-2 text-sm font-arabic text-foreground focus:outline-none focus:border-primary"
-                        />
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            {ANNOTATION_COLORS.map((c) => (
-                              <button
-                                key={c}
-                                type="button"
-                                disabled={busy}
-                                onClick={() => setEditDraftHex(c)}
-                                style={{ backgroundColor: c }}
-                                aria-label={`Select color ${c}`}
-                                className={`w-6 h-6 rounded-full border border-black/15 transition-transform flex items-center justify-center ${
-                                  editDraftHex === c ? 'scale-110 ring-2 ring-foreground/60' : ''
-                                }`}
-                              >
-                                {editDraftHex === c && <Check className="w-3.5 h-3.5 text-black/70" />}
-                              </button>
-                            ))}
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setEditingId(null)}
-                              className="p-1.5 rounded-lg border border-border text-muted-foreground hover:text-foreground"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => void handleSaveEdit(ann.id)}
-                              className="px-3 py-1 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
-                            >
-                              {busy ? '...' : locale === 'ar' ? 'حفظ' : 'Save'}
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex flex-col gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => startEdit(ann)}
-                      aria-label="Edit annotation"
-                      title="Edit"
-                      className="p-1.5 rounded-lg border border-border text-muted-foreground hover:text-primary-strong hover:border-primary/60"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleDelete(ann.id)}
-                      aria-label="Delete annotation"
-                      title="Delete"
-                      className="p-1.5 rounded-lg border border-border text-muted-foreground hover:text-red-600 hover:border-red-400"
-                    >
-                      {busy ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Trash2 className="w-3.5 h-3.5" />
-                      )}
-                    </button>
-                  </div>
+                  <mark
+                    style={{ backgroundColor: ann.hex, color: '#171717' }}
+                    className="rounded px-0.5"
+                  >
+                    {cleanShamelaPlainText(ann.text)}
+                  </mark>
+                </blockquote>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                  <span className="font-semibold text-primary-strong truncate">{ann.title}</span>
+                  <span>{new Date(ann.updatedAt).toLocaleDateString()}</span>
                 </div>
-              );
-            })
+              </div>
+            ))
           ) : (
             <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-2">
               <Highlighter className="w-8 h-8 text-primary mx-auto" />
@@ -335,6 +298,225 @@ export function WorkspaceHub({
           )}
         </div>
       )}
+
+      {/* Custom GoldGlassModal for Annotation Actions (Edit / Delete / Open Page) */}
+      <GoldGlassModal
+        open={Boolean(activeAnn)}
+        onClose={() => {
+          if (!busy) setActiveAnn(null);
+        }}
+        title={
+          annMode === 'edit'
+            ? locale === 'ar'
+              ? 'تعديل التظليل'
+              : 'Edit Highlight'
+            : annMode === 'confirm_delete'
+              ? locale === 'ar'
+                ? 'حذف التظليل؟'
+                : 'Delete Highlight?'
+              : activeAnn?.title || (locale === 'ar' ? 'التظليل' : 'Highlight')
+        }
+        icon={<Highlighter className="w-4 h-4 text-primary-strong" />}
+        maxWidthClass="max-w-md"
+      >
+        {activeAnn && annMode === 'actions' && (
+          <div className="space-y-4">
+            <blockquote
+              dir="rtl"
+              lang="ar"
+              style={{ borderRightColor: activeAnn.hex }}
+              className="arabic-classical text-base text-foreground border-r-4 pr-3 max-h-40 overflow-y-auto"
+            >
+              <mark
+                style={{ backgroundColor: activeAnn.hex, color: '#171717' }}
+                className="rounded px-0.5"
+              >
+                {cleanShamelaPlainText(activeAnn.text)}
+              </mark>
+            </blockquote>
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {activeAnn.slug && (
+                <Link
+                  href={`/read/${activeAnn.slug}/${activeAnn.page}`}
+                  onClick={() => setActiveAnn(null)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-surface hover:border-primary text-xs font-semibold text-foreground"
+                >
+                  <span>{locale === 'ar' ? 'فتح الصفحة' : 'Open Page'}</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={() => setAnnMode('edit')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>{locale === 'ar' ? 'تعديل' : 'Edit'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAnnMode('confirm_delete')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-xs font-semibold"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{locale === 'ar' ? 'حذف' : 'Delete'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeAnn && annMode === 'edit' && (
+          <div className="space-y-3">
+            <textarea
+              rows={3}
+              dir="rtl"
+              value={editDraftText}
+              onChange={(e) => setEditDraftText(e.target.value)}
+              className="w-full rounded-xl border border-[#C49A3A]/40 bg-surface px-3 py-2 text-sm font-arabic text-foreground focus:outline-none focus:border-primary"
+            />
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <div className="flex items-center gap-2">
+                {ANNOTATION_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setEditDraftHex(c)}
+                    style={{ backgroundColor: c }}
+                    aria-label={`Select color ${c}`}
+                    className={`w-6 h-6 rounded-full border border-black/15 transition-transform flex items-center justify-center ${
+                      editDraftHex === c ? 'scale-110 ring-2 ring-foreground/60' : ''
+                    }`}
+                  >
+                    {editDraftHex === c && <Check className="w-3.5 h-3.5 text-black/70" />}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setAnnMode('actions')}
+                  className="px-3 py-1.5 rounded-xl border border-border text-xs font-semibold text-foreground"
+                >
+                  {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleSaveEdit()}
+                  className="px-4 py-1.5 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
+                >
+                  {busy ? '...' : locale === 'ar' ? 'حفظ' : 'Save'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeAnn && annMode === 'confirm_delete' && (
+          <div className="space-y-4">
+            <p className="text-xs text-muted-foreground">
+              {locale === 'ar'
+                ? 'سيتم حذف هذا التظليل من مساحة العمل ومن صفحة الكتاب أيضاً.'
+                : 'This highlight will be deleted from Workspace and removed from the book page too.'}
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setAnnMode('actions')}
+                className="px-3.5 py-2 rounded-xl border border-border text-xs font-semibold text-foreground"
+              >
+                {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleDeleteAnnotation()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold"
+              >
+                {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{locale === 'ar' ? 'تأكيد الحذف' : 'Delete'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </GoldGlassModal>
+
+      {/* Custom GoldGlassModal for Bookmark Card (Delete confirmation) */}
+      <GoldGlassModal
+        open={Boolean(activeBm)}
+        onClose={() => {
+          if (!busy) {
+            setActiveBm(null);
+            setBmConfirmDelete(false);
+          }
+        }}
+        title={
+          bmConfirmDelete
+            ? locale === 'ar'
+              ? 'حذف الإشارة المرجعية؟'
+              : 'Delete Bookmark?'
+            : activeBm?.label || (locale === 'ar' ? 'الإشارة المرجعية' : 'Bookmark')
+        }
+        icon={<Bookmark className="w-4 h-4 text-primary-strong" />}
+        maxWidthClass="max-w-md"
+      >
+        {activeBm && !bmConfirmDelete && (
+          <div className="space-y-4">
+            {activeBm.quoted_original_text && (
+              <blockquote
+                dir="rtl"
+                lang="ar"
+                className="arabic-classical text-base text-foreground border-r-2 border-primary pr-3 max-h-40 overflow-y-auto"
+              >
+                {cleanShamelaPlainText(activeBm.quoted_original_text)}
+              </blockquote>
+            )}
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setBmConfirmDelete(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-xs font-semibold"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{locale === 'ar' ? 'حذف' : 'Delete'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeBm && bmConfirmDelete && (
+          <div className="space-y-4">
+            <p className="text-xs text-muted-foreground">
+              {locale === 'ar'
+                ? 'هل تريد حذف هذه الإشارة المرجعية نهائياً؟'
+                : 'Remove this bookmark permanently from your Workspace?'}
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setBmConfirmDelete(false)}
+                className="px-3.5 py-2 rounded-xl border border-border text-xs font-semibold text-foreground"
+              >
+                {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleDeleteBookmark()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold"
+              >
+                {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{locale === 'ar' ? 'تأكيد الحذف' : 'Delete'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </GoldGlassModal>
     </div>
   );
 }
