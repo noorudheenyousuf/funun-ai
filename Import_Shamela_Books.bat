@@ -11,6 +11,7 @@ echo.
 set "SHAMELA_DIR=D:\shamela5"
 set /p "INPUT_DIR=Enter Shamela folder path [Press Enter for D:\shamela5]: "
 if not "%INPUT_DIR%"=="" set "SHAMELA_DIR=%INPUT_DIR%"
+set "SHAMELA_ROOT=%SHAMELA_DIR%"
 
 echo.
 echo Using Shamela folder: "%SHAMELA_DIR%"
@@ -40,7 +41,7 @@ if "%BOOK_IDS%"=="" (
   exit /b 1
 )
 echo.
-python workers/importer/bulk_shamela_to_hf.py --shamela-root "%SHAMELA_DIR%" --book-ids %BOOK_IDS% --resume
+python workers/importer/bulk_shamela_to_hf.py --book-ids %BOOK_IDS% --resume
 goto DONE
 
 :BY_LIMIT
@@ -49,12 +50,12 @@ set "LIMIT_COUNT=20"
 set /p "INPUT_LIMIT=How many new books to import? [Press Enter for 20]: "
 if not "%INPUT_LIMIT%"=="" set "LIMIT_COUNT=%INPUT_LIMIT%"
 echo.
-python workers/importer/bulk_shamela_to_hf.py --shamela-root "%SHAMELA_DIR%" --limit %LIMIT_COUNT% --resume
+python workers/importer/bulk_shamela_to_hf.py --limit %LIMIT_COUNT% --resume
 goto DONE
 
 :ALL_BOOKS
 echo.
-python workers/importer/bulk_shamela_to_hf.py --shamela-root "%SHAMELA_DIR%" --all --resume
+python workers/importer/bulk_shamela_to_hf.py --all --resume
 goto DONE
 
 :DONE
