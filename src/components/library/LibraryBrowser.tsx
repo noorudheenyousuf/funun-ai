@@ -70,8 +70,6 @@ export function LibraryBrowser({
   const [quickChip, setQuickChip] = useState<QuickChip>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const [booksPage, setBooksPage] = useState(1);
-  const BOOKS_PER_PAGE = 48;
   const [recentBooks, setRecentBooks] = useState<RecentBookEntry[]>(initialRecentBooks);
   const [filters, setFilters] = useState<LibraryFilters>({
     sort: 'recent',
@@ -80,11 +78,6 @@ export function LibraryBrowser({
     language: '',
     madhhab: '',
   });
-
-  // Reset to page 1 when search/filters/quickChip change
-  useEffect(() => {
-    setBooksPage(1);
-  }, [searchQuery, quickChip, filters]);
 
   // Merge account-synced initialRecentBooks with localStorage recents
   useEffect(() => {
@@ -443,55 +436,20 @@ export function LibraryBrowser({
             {filteredBooks.length > 0 ? (
               <>
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                  {filteredBooks
-                    .slice((booksPage - 1) * BOOKS_PER_PAGE, booksPage * BOOKS_PER_PAGE)
-                    .map((book) => (
-                      <BookRow
-                        key={book.id}
-                        href={`/library/books/${book.slug}`}
-                        titleAr={book.title_ar}
-                        authorAr={book.authorNameAr || book.authorNameEn}
-                        coverImageUrl={book.cover_image_url}
-                        disciplineKey={book.categorySlug || book.madhhab}
-                        disciplineLabel={book.categoryNameEn || book.madhhab}
-                        volumeCount={book.total_volumes}
-                        deathYearHijri={book.authorDeathHijri}
-                      />
-                    ))}
+                  {filteredBooks.map((book) => (
+                    <BookRow
+                      key={book.id}
+                      href={`/library/books/${book.slug}`}
+                      titleAr={book.title_ar}
+                      authorAr={book.authorNameAr || book.authorNameEn}
+                      coverImageUrl={book.cover_image_url}
+                      disciplineKey={book.categorySlug || book.madhhab}
+                      disciplineLabel={book.categoryNameEn || book.madhhab}
+                      volumeCount={book.total_volumes}
+                      deathYearHijri={book.authorDeathHijri}
+                    />
+                  ))}
                 </div>
-
-                {filteredBooks.length > BOOKS_PER_PAGE && (
-                  <div className="pt-3 flex items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      disabled={booksPage <= 1}
-                      onClick={() => {
-                        setBooksPage((p) => Math.max(1, p - 1));
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="px-4 py-2 rounded-xl border border-border bg-surface text-xs font-bold text-foreground disabled:opacity-40"
-                    >
-                      Previous
-                    </button>
-                    <span className="text-xs font-semibold text-muted-foreground">
-                      Page {booksPage} of {Math.ceil(filteredBooks.length / BOOKS_PER_PAGE)} (
-                      {filteredBooks.length.toLocaleString()} books)
-                    </span>
-                    <button
-                      type="button"
-                      disabled={booksPage >= Math.ceil(filteredBooks.length / BOOKS_PER_PAGE)}
-                      onClick={() => {
-                        setBooksPage((p) =>
-                          Math.min(Math.ceil(filteredBooks.length / BOOKS_PER_PAGE), p + 1)
-                        );
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="px-4 py-2 rounded-xl border border-border bg-surface text-xs font-bold text-foreground disabled:opacity-40"
-                    >
-                      Next
-                    </button>
-                  </div>
-                )}
               </>
             ) : (
               <div className="col-span-full rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center space-y-2">

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
@@ -105,12 +106,18 @@ export default async function BookReaderPage({
       end_page: number;
       storage_path?: string | null;
     }>;
-    const matchingVol =
+    const primaryVol =
       typedVols.find(
         (v) => v.storage_path && pageNumber >= v.start_page && pageNumber <= v.end_page
       ) || typedVols.find((v) => Boolean(v.storage_path));
 
-    if (matchingVol?.storage_path) {
+    const volCandidates = [
+      ...(primaryVol ? [primaryVol] : []),
+      ...typedVols.filter((v) => v.storage_path && v.id !== primaryVol?.id),
+    ];
+
+    for (const matchingVol of volCandidates) {
+      if (!matchingVol.storage_path) continue;
       const volPayload = await loadCompressedVolume(matchingVol.storage_path);
       if (volPayload && volPayload.pages) {
         const sortedPageNums = Object.keys(volPayload.pages)
@@ -167,6 +174,7 @@ export default async function BookReaderPage({
                 : resolvedPageNum < maxEndPage
                   ? resolvedPageNum + 1
                   : null;
+            break;
           }
         }
       }
@@ -174,6 +182,24 @@ export default async function BookReaderPage({
   }
 
   if (!pageRow) {
+    if (volumes && volumes.length > 0) {
+      return (
+        <div className="max-w-xl mx-auto my-12 rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center space-y-3 shadow-sm">
+          <h1 dir="rtl" lang="ar" className="font-arabic text-xl font-bold text-foreground">
+            {book.title_ar}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            This book&apos;s compressed volume is still syncing to CDN storage. Please finish uploading or try again shortly.
+          </p>
+          <Link
+            href="/library"
+            className="inline-flex items-center px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
+          >
+            Back to Library
+          </Link>
+        </div>
+      );
+    }
     notFound();
   }
 

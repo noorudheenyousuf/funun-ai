@@ -787,33 +787,34 @@ interface DisciplineOption {
     >
       <div
         className={`w-full mx-auto flex flex-col flex-1 ${
-          showingResults || mode === 'text'
+          showingResults
             ? 'max-w-5xl justify-start gap-4'
             : 'max-w-4xl justify-between lg:justify-center gap-8'
         }`}
       >
-        {/* Top / Upper-Middle Scholarly Heading (AI Search mode only) */}
-        {mode === 'ai' && (
-          <div
-            className={`text-center space-y-2.5 ${
-              showingResults ? '' : 'my-auto lg:my-0'
-            }`}
-          >
-            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5]">
-              {locale === 'ar' ? 'استكشف المعرفة الإسلامية' : 'Explore Islamic Knowledge'}
-            </h1>
-            <p className="text-sm sm:text-base text-[#292929]/85 dark:text-[#A3A3A3] max-w-xl mx-auto">
-              {locale === 'ar'
-                ? 'اكتشف التراث الإسلامي الكلاسيكي عبر البحث الذكي والبحث النصي.'
-                : 'Discover classical Islamic knowledge through intelligent search.'}
-            </p>
+        {/* Top / Upper-Middle Scholarly Heading (AI Search pre-search) or spacer for bottom-anchored Text Search */}
+        {!showingResults && (
+          <div className="text-center space-y-2.5 my-auto lg:my-0">
+            {mode === 'ai' && (
+              <>
+                <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5]">
+                  {locale === 'ar' ? 'استكشف المعرفة الإسلامية' : 'Explore Islamic Knowledge'}
+                </h1>
+                <p className="text-sm sm:text-base text-[#292929]/85 dark:text-[#A3A3A3] max-w-xl mx-auto">
+                  {locale === 'ar'
+                    ? 'اكتشف التراث الإسلامي الكلاسيكي عبر البحث الذكي والبحث النصي.'
+                    : 'Discover classical Islamic knowledge through intelligent search.'}
+                </p>
+              </>
+            )}
           </div>
         )}
 
         {/* Thumb-Friendly Bottom-Anchored (Mobile) / Centered (Desktop) Search Controls */}
         <div className="w-full space-y-4">
-          {/* Segmented Mode Switch: AI Search vs Text Search */}
-          <div className="flex justify-center">
+          {/* Segmented Mode Switch: AI Search vs Text Search (hidden while viewing Text Search results) */}
+          {!showingResults && (
+            <div className="flex justify-center">
             <div
               role="tablist"
               aria-label="Search Modes"
@@ -852,7 +853,8 @@ interface DisciplineOption {
                 <span>{dict.searchBox.textMode}</span>
               </button>
             </div>
-          </div>
+            </div>
+          )}
 
           {/* MODE A: AI SEARCH */}
           {mode === 'ai' && (

@@ -5,6 +5,14 @@ import { redirect } from 'next/navigation';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { requireAdminUser, requireAuthenticatedUser } from '@/lib/auth/guards';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function toNullableUuid(val: string | null | undefined): string | null {
+  if (!val) return null;
+  const trimmed = val.trim();
+  return UUID_RE.test(trimmed) ? trimmed : null;
+}
+
 /**
  * Admin Action: Publish or Unpublish a book (with automatic audit log).
  */
@@ -68,8 +76,8 @@ export async function saveBookmarkAction(params: {
     book_id: params.bookId,
     edition_id: params.editionId,
     volume_id: params.volumeId,
-    page_id: params.pageId,
-    text_block_id: params.textBlockId || null,
+    page_id: toNullableUuid(params.pageId),
+    text_block_id: toNullableUuid(params.textBlockId),
     bookmark_type: params.bookmarkType,
     quoted_original_text: params.quotedOriginalText || null,
     label: params.label || '',
@@ -109,8 +117,8 @@ export async function savePersonalNoteAction(params: {
   const { error } = await supabase.from('personal_notes').insert({
     user_id: ctx.user.id,
     book_id: params.bookId || null,
-    page_id: params.pageId || null,
-    text_block_id: params.textBlockId || null,
+    page_id: toNullableUuid(params.pageId),
+    text_block_id: toNullableUuid(params.textBlockId),
     title,
     content,
     tags: params.tags || [],
@@ -157,7 +165,7 @@ export async function saveAnnotationAction(params: {
     .insert({
       user_id: ctx.user.id,
       book_id: params.bookId,
-      page_id: params.pageId,
+      page_id: toNullableUuid(params.pageId),
       title: params.title,
       content: text,
       tags: ['annotation', 'highlight', `color:${params.hex}`, `slug:${params.slug}`, `page:${params.pageNumber}`],

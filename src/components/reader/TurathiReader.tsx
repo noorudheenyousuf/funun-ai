@@ -733,6 +733,25 @@ function renderReaderHighlightedText(
     };
   }, [jumpHighlightQuery]);
 
+  // Auto-select the matching volume & scroll to active section when Right Index Drawer opens
+  useEffect(() => {
+    if (!rightIndexOpen) return;
+    const currentPageNum = pageMode === 'single' ? activeHorizPageNum : page.page_number;
+    const matchingVol = volumes.find(
+      (v) => currentPageNum >= v.start_page && currentPageNum <= v.end_page
+    );
+    if (matchingVol) {
+      setSelectedIndexVol(matchingVol.volume_number);
+    }
+    const timer = window.setTimeout(() => {
+      const activeEl = document.querySelector<HTMLElement>('[data-active-section="true"]');
+      if (activeEl) {
+        activeEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [rightIndexOpen, pageMode, activeHorizPageNum, page.page_number, volumes]);
+
   // Clear temporary jump highlight if user flips to another page
   useEffect(() => {
     if (activeHorizPageNum !== page.page_number && jumpHighlightQuery) {
@@ -1962,23 +1981,38 @@ function renderReaderHighlightedText(
                     )
                   : sections;
 
+                const currentPageNum =
+                  pageMode === 'single' ? activeHorizPageNum : page.page_number;
+                let activeSectionId: string | null = null;
+                for (const sec of visibleSections) {
+                  if (sec.start_page_number <= currentPageNum) {
+                    activeSectionId = sec.id;
+                  }
+                }
+
                 return visibleSections.length > 0 ? (
                   <div className="space-y-1">
-                    {visibleSections.map((sec) => (
-                      <Link
-                        key={sec.id}
-                        href={`/read/${book.slug}/${sec.start_page_number}`}
-                        onClick={() => setRightIndexOpen(false)}
-                        dir="rtl"
-                        lang="ar"
-                        className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl gold-glass-item text-sm font-arabic"
-                      >
-                        <span className="truncate">{sec.title_ar}</span>
-                        <span className="text-xs font-mono opacity-75 shrink-0">
-                          {sec.start_page_number}
-                        </span>
-                      </Link>
-                    ))}
+                    {visibleSections.map((sec) => {
+                      const isActiveSec = sec.id === activeSectionId;
+                      return (
+                        <Link
+                          key={sec.id}
+                          href={`/read/${book.slug}/${sec.start_page_number}`}
+                          data-active-section={isActiveSec ? 'true' : undefined}
+                          onClick={() => setRightIndexOpen(false)}
+                          dir="rtl"
+                          lang="ar"
+                          className={`flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm font-arabic transition-colors ${
+                            isActiveSec ? 'gold-glass-item-active' : 'gold-glass-item'
+                          }`}
+                        >
+                          <span className="truncate">{sec.title_ar}</span>
+                          <span className="text-xs font-mono opacity-75 shrink-0">
+                            {sec.start_page_number}
+                          </span>
+                        </Link>
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="text-xs opacity-75 p-2">{dict.reader.noToc}</p>
