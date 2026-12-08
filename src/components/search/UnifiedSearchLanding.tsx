@@ -17,7 +17,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Check,
-  History as HistoryIcon,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
@@ -27,7 +26,6 @@ import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 import type { AIProviderKey, ConversationRecord } from '@/types/database';
 
 type MainSearchMode = 'ai' | 'text';
-const RECENT_TEXT_SEARCHES_KEY = 'funun_recent_text_searches_v1';
 type TextSearchScope = 'content' | 'titles' | 'authors';
 
 interface TextSearchHit {
@@ -467,32 +465,6 @@ interface DisciplineOption {
   const [madhhab, setMadhhab] = useState(savedSearch?.madhhab || 'all');
   const [matchHarakat, setMatchHarakat] = useState(savedSearch?.matchHarakat || false);
   const [showFilters, setShowFilters] = useState(false);
-  const [showRecent, setShowRecent] = useState(false);
-  const [recentSearches, setRecentSearches] = useState<string[]>([]);
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(RECENT_TEXT_SEARCHES_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) setRecentSearches(parsed.slice(0, 8));
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  const recordRecentSearch = useCallback((q: string) => {
-    setRecentSearches((prev) => {
-      const next = [q, ...prev.filter((x) => x !== q)].slice(0, 8);
-      try {
-        localStorage.setItem(RECENT_TEXT_SEARCHES_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  }, []);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [scanProgress, setScanProgress] = useState<{
@@ -583,8 +555,6 @@ interface DisciplineOption {
       const activeDisciplineId =
         overrideDisciplineId !== undefined ? overrideDisciplineId : selectedDisciplineId;
       const runId = ++searchRunIdRef.current;
-      recordRecentSearch(trimmed);
-      setShowRecent(false);
 
       setLoading(true);
       setLoadingMore(false);
@@ -660,40 +630,8 @@ interface DisciplineOption {
         }
       }
     },
-    [
-      dict.searchPage.minCharsError,
-      matchHarakat,
-      matchMode,
-      recordRecentSearch,
-      selectedDisciplineId,
-      textScopedBookIds,
-    ]
+    [dict.searchPage.minCharsError, matchHarakat, matchMode, selectedDisciplineId, textScopedBookIds]
   );
-
-  // Second tap on the Search tab (while already on Search) returns to the first-stage state
-  useEffect(() => {
-    const handleReset = () => {
-      searchRunIdRef.current += 1;
-      setMode(defaultMode);
-      setTextQuery('');
-      setAiQuery('');
-      setHasSearched(false);
-      setTextHits([]);
-      setCatalogHits([]);
-      setNextPageOffset(null);
-      setActiveSearchQuery('');
-      setScanProgress(null);
-      setSelectedDisciplineId(null);
-      setTextScopedBookIds([]);
-      setShowFilters(false);
-      setShowRecent(false);
-      setError(null);
-      setLoading(false);
-      setLoadingMore(false);
-    };
-    window.addEventListener('funun:reset-search', handleReset);
-    return () => window.removeEventListener('funun:reset-search', handleReset);
-  }, [defaultMode]);
 
   const loadMoreMatchesForBook = useCallback(
     async (bookId: string, perBookOffset: number) => {
@@ -1019,18 +957,6 @@ interface DisciplineOption {
                 />
                 <button
                   type="button"
-                  onClick={() => setShowRecent((v) => !v)}
-                  aria-label={locale === 'ar' ? 'عمليات البحث الأخيرة' : 'Recent searches'}
-                  className={`p-2 rounded-xl transition-colors ${
-                    showRecent
-                      ? 'bg-primary-soft text-primary-strong'
-                      : 'text-muted-foreground hover:bg-muted'
-                  }`}
-                >
-                  <HistoryIcon className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
                   onClick={() => setShowFilters((v) => !v)}
                   aria-label={dict.searchPage.toggleFilters}
                   className={`p-2 rounded-xl transition-colors ${
@@ -1054,55 +980,6 @@ interface DisciplineOption {
                   )}
                 </button>
               </form>
-
-              {showRecent && (
-                <div className="rounded-2xl gold-glass-surface animate-gold-glass-in p-3 space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between px-1">
-                    <span className="font-semibold opacity-80">
-                      {locale === 'ar' ? 'الأخيرة' : 'Recent'}
-                    </span>
-                    {recentSearches.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRecentSearches([]);
-                          try {
-                            localStorage.removeItem(RECENT_TEXT_SEARCHES_KEY);
-                          } catch {
-                            // ignore
-                          }
-                        }}
-                        className="font-semibold underline hover:opacity-80"
-                      >
-                        {locale === 'ar' ? 'مسح' : 'Clear'}
-                      </button>
-                    )}
-                  </div>
-                  {recentSearches.length === 0 ? (
-                    <p className="px-1 py-2 text-muted-foreground">
-                      {locale === 'ar' ? 'لا توجد عمليات بحث سابقة.' : 'No recent searches yet.'}
-                    </p>
-                  ) : (
-                    recentSearches.map((q) => (
-                      <button
-                        key={q}
-                        type="button"
-                        onClick={() => {
-                          setTextQuery(q);
-                          setShowRecent(false);
-                          void executeTextSearch(q);
-                        }}
-                        className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-start hover:bg-[#C49A3A]/15 transition-colors"
-                      >
-                        <HistoryIcon className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                        <span dir="auto" className="font-arabic text-sm truncate">
-                          {q}
-                        </span>
-                      </button>
-                    ))
-                  )}
-                </div>
-              )}
 
               {/* Horizontal Scrollable Discipline Filter Chips */}
               <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1">
