@@ -8,8 +8,8 @@ echo   FUNUN AI - Local Shamela Book Importer (0 AI Credits)
 echo ========================================================
 echo.
 
-set "SHAMELA_DIR=D:\Shamela"
-set /p "INPUT_DIR=Enter Shamela folder path [Press Enter for D:\Shamela]: "
+set "SHAMELA_DIR=D:\shamela5"
+set /p "INPUT_DIR=Enter Shamela folder path [Press Enter for D:\shamela5]: "
 if not "%INPUT_DIR%"=="" set "SHAMELA_DIR=%INPUT_DIR%"
 
 echo.
