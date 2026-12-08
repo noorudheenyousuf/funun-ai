@@ -9,7 +9,12 @@ import {
   Copy,
   Check,
   Flag,
+  Heart,
 } from 'lucide-react';
+import {
+  getFavoriteBooksAction,
+  toggleFavoriteBookAction,
+} from '@/lib/library/actions';
 import type { BookDetailData, BookDetailProgress } from '@/components/book/types';
 import type { RecentBookEntry } from '@/components/home/RecentBooksSection';
 import { BookHero } from '@/components/book/BookHero';
@@ -27,6 +32,35 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [showStickyBar, setShowStickyBar] = useState(false);
   const [progress, setProgress] = useState<BookDetailProgress | null>(book.progress);
+  const [isFavorited, setIsFavorited] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void getFavoriteBooksAction().then((list) => {
+      if (active) setIsFavorited(list.some((f) => f.bookId === book.id));
+    });
+    return () => {
+      active = false;
+    };
+  }, [book.id]);
+
+  const handleToggleFavorite = async () => {
+    const prev = isFavorited;
+    setIsFavorited(!prev);
+    const res = await toggleFavoriteBookAction({
+      bookId: book.id,
+      slug: book.slug,
+      titleAr: book.title_ar,
+      authorAr: book.author?.name_ar || null,
+    });
+    if (res.ok) {
+      setIsFavorited(res.favorited);
+      showToast(res.favorited ? 'Added to Favorites' : 'Removed from Favorites');
+    } else {
+      setIsFavorited(prev);
+      showToast(res.error || 'Sign in to save Favorites');
+    }
+  };
 
   const heroEndRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -144,6 +178,18 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
           </Link>
 
           <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => void handleToggleFavorite()}
+              aria-label={isFavorited ? 'Remove from Favorites' : 'Add to Favorites'}
+              className="w-11 h-11 rounded-xl flex items-center justify-center text-foreground hover:bg-[#C49A3A]/15 transition-colors"
+            >
+              <Heart
+                className={`w-4 h-4 transition-colors ${
+                  isFavorited ? 'text-red-500 fill-red-500' : 'text-foreground'
+                }`}
+              />
+            </button>
             <button
               type="button"
               onClick={() => void handleShare()}

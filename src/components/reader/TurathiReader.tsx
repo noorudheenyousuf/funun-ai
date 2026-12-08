@@ -13,13 +13,10 @@ import {
   List,
   Search,
   Sparkles,
-  StickyNote,
   X,
   Loader2,
   ArrowUpRight,
   BookOpen,
-  Highlighter,
-  PenTool,
   ZoomIn,
   ZoomOut,
   Info,
@@ -27,6 +24,7 @@ import {
   SlidersHorizontal,
   ScrollText,
   FileText,
+  Heart,
 } from 'lucide-react';
 import { stripHarakatForDisplay } from '@/lib/arabic/normalize';
 import {
@@ -36,14 +34,14 @@ import {
 } from '@/lib/arabic/shamelaMarkup';
 import {
   saveBookmarkAction,
-  savePersonalNoteAction,
   saveAnnotationAction,
   getBookAnnotationsAction,
+  getFavoriteBooksAction,
+  toggleFavoriteBookAction,
 } from '@/lib/library/actions';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
 import { recordRecentBook } from '@/components/home/RecentBooksSection';
-import { SPenNotebook } from '@/components/reader/SPenNotebook';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
 
@@ -90,24 +88,7 @@ interface InBookHit {
   readerUrl: string;
 }
 
-type ReaderMode = 'read' | 'annotate' | 'notebook';
 type PageDisplayMode = 'single' | 'scrollable';
-type HighlightColor = 'gold' | 'amber' | 'rose' | 'sky';
-
-const HIGHLIGHT_STYLES: Record<HighlightColor, string> = {
-  gold: 'bg-[#F2E8D3] dark:bg-[#4A3E24]',
-  amber: 'bg-amber-100 dark:bg-amber-900/45',
-  rose: 'bg-rose-100 dark:bg-rose-900/45',
-  sky: 'bg-sky-100 dark:bg-sky-900/45',
-};
-
-const HIGHLIGHT_SWATCHES: Array<{ id: HighlightColor; hex: string }> = [
-  { id: 'gold', hex: '#C49A3A' },
-  { id: 'amber', hex: '#F59E0B' },
-  { id: 'rose', hex: '#F43F5E' },
-  { id: 'sky', hex: '#0EA5E9' },
-];
-
 interface TurathiReaderProps {
   book: {
     id: string;
@@ -178,7 +159,6 @@ export function TurathiReader({
   const { setTabRoute } = useTabState();
 
   // Core Reader State
-  const [readerMode, setReaderMode] = useState<ReaderMode>('read');
   const [pageMode, setPageMode] = useState<PageDisplayMode>(
     initialPrefs.pageMode ?? 'scrollable'
   );
@@ -201,13 +181,13 @@ export function TurathiReader({
   >('none');
 
   // Action feedback
+  const searchParams = useSearchParams();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [bookmarked, setBookmarked] = useState(false);
+  const [isFavorited, setIsFavorited] = useState(false);
+  const shouldScrollIndexOnceRef = useRef(Boolean(searchParams.get('q')));
 
-  // Annotate mode state (block highlights + text selection highlights)
-  const searchParams = useSearchParams();
-  const [highlightColor, setHighlightColor] = useState<HighlightColor>('gold');
-  const [highlights, setHighlights] = useState<Record<string, HighlightColor>>({});
+  // Selection highlights & jump highlight state
   const [phraseHighlights, setPhraseHighlights] = useState<PhraseHighlight[]>([]);
   const [selectionPopover, setSelectionPopover] = useState<{
     text: string;
@@ -219,8 +199,6 @@ export function TurathiReader({
   );
   const jumpHighlightMode: 'keyword' | 'phrase' =
     searchParams.get('m') === 'phrase' ? 'phrase' : 'keyword';
-  const [selectedQuote, setSelectedQuote] = useState('');
-  const [annotatingBlockId, setAnnotatingBlockId] = useState<string | null>(null);
   const [annotateToast, setAnnotateToast] = useState<string | null>(null);
 
   // In-book Search state
@@ -231,12 +209,6 @@ export function TurathiReader({
 
   // AI Search state (scoped to this book)
   const [aiQuery, setAiQuery] = useState('');
-
-  // Quick personal note / annotation state
-  const [noteTitle, setNoteTitle] = useState('');
-  const [noteContent, setNoteContent] = useState('');
-  const [noteSaving, setNoteSaving] = useState(false);
-  const [noteMessage, setNoteMessage] = useState<string | null>(null);
 
   // Scrollable Mode lazy-loaded pages (pre-hydrated with initialExtraPages from SSR)
   const [loadedPages, setLoadedPages] = useState<
@@ -387,7 +359,6 @@ function renderReaderHighlightedText(
 
   const volDisplay = page.volume_label || String(page.volume_number);
   const pageDisplay = page.printed_page_number ?? page.page_number;
-  const highlightsKey = `funun_highlights_v1_${book.slug}_${page.page_number}`;
   const prefsStorageKey = `funun_reader_prefs_v1_${userId ?? 'guest'}`;
 
   // Hydrate guest/local preferences on mount
@@ -496,7 +467,7 @@ function renderReaderHighlightedText(
 
   // Preload 6 pages ahead and 2 pages behind in Horizontal RTL Swipe mode
   useEffect(() => {
-    if (pageMode !== 'single' || readerMode === 'notebook') return;
+    if (pageMode !== 'single') return;
     if (horizontalPages.length === 0) return;
 
     const currentIdx = horizontalPages.findIndex(
@@ -515,7 +486,7 @@ function renderReaderHighlightedText(
       const prevStart = Math.max(1, firstNum - 3);
       void fetchHorizontalBatch(prevStart, firstNum - prevStart);
     }
-  }, [pageMode, readerMode, activeHorizPageNum, horizontalPages, fetchHorizontalBatch]);
+  }, [pageMode, activeHorizPageNum, horizontalPages, fetchHorizontalBatch]);
 
   const scrollToHorizSlide = useCallback(
     (targetPageNum: number, instant = false) => {
@@ -605,17 +576,6 @@ function renderReaderHighlightedText(
     }).catch(() => {});
   }, [book.slug, book.title_ar, book.author_name_ar, volDisplay, page.page_number, userId]);
 
-  // Load saved highlights for this page
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(highlightsKey);
-      if (raw) setHighlights(JSON.parse(raw));
-      else setHighlights({});
-    } catch {
-      setHighlights({});
-    }
-  }, [highlightsKey]);
-
   const loadMorePages = useCallback(async () => {
     if (loadingMoreScroll || !hasMoreScroll) return;
     const lastLoaded = loadedPages[loadedPages.length - 1];
@@ -655,7 +615,7 @@ function renderReaderHighlightedText(
 
   // IntersectionObserver for smooth Scrollable Mode lazy loading
   useEffect(() => {
-    if (pageMode !== 'scrollable' || !hasMoreScroll || readerMode === 'notebook') return;
+    if (pageMode !== 'scrollable' || !hasMoreScroll) return;
     const el = scrollSentinelRef.current;
     if (!el) return;
 
@@ -669,24 +629,7 @@ function renderReaderHighlightedText(
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [pageMode, hasMoreScroll, readerMode, loadMorePages]);
-
-  const toggleBlockHighlight = (itemKey: string) => {
-    setHighlights((prev) => {
-      const next = { ...prev };
-      if (next[itemKey] === highlightColor) {
-        delete next[itemKey];
-      } else {
-        next[itemKey] = highlightColor;
-      }
-      try {
-        localStorage.setItem(highlightsKey, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  };
+  }, [pageMode, hasMoreScroll, loadMorePages]);
 
   const phraseHighlightsKey = `funun_phrase_highlights_v1_${book.slug}_${page.page_number}`;
 
@@ -746,15 +689,55 @@ function renderReaderHighlightedText(
   }, [rightIndexOpen, pageMode, activeHorizPageNum, page.page_number, page.volume_number, volumes]);
 
   useEffect(() => {
-    if (!rightIndexOpen) return;
+    if (!rightIndexOpen || !shouldScrollIndexOnceRef.current) return;
     const timer = window.setTimeout(() => {
       const activeEl = document.querySelector<HTMLElement>('[data-active-section="true"]');
       if (activeEl) {
         activeEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        shouldScrollIndexOnceRef.current = false;
       }
     }, 120);
     return () => window.clearTimeout(timer);
   }, [rightIndexOpen, selectedIndexVol]);
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    void getFavoriteBooksAction().then((list) => {
+      if (active) setIsFavorited(list.some((f) => f.bookId === book.id));
+    });
+    return () => {
+      active = false;
+    };
+  }, [book.id, userId]);
+
+  const handleToggleFavorite = async () => {
+    const prev = isFavorited;
+    setIsFavorited(!prev);
+    const res = await toggleFavoriteBookAction({
+      bookId: book.id,
+      slug: book.slug,
+      titleAr: book.title_ar,
+      authorAr: book.author_name_ar || null,
+    });
+    if (res.ok) {
+      setIsFavorited(res.favorited);
+      setAnnotateToast(
+        res.favorited
+          ? locale === 'ar'
+            ? 'تمت الإضافة إلى المفضلة'
+            : 'Added to Favorites'
+          : locale === 'ar'
+            ? 'تمت الإزالة من المفضلة'
+            : 'Removed from Favorites'
+      );
+      setTimeout(() => setAnnotateToast(null), 2000);
+    } else {
+      setIsFavorited(prev);
+      setAnnotateToast(res.error || 'Sign in to save Favorites');
+      setTimeout(() => setAnnotateToast(null), 2000);
+    }
+  };
 
   // Clear temporary jump highlight if user flips to another page
   useEffect(() => {
@@ -781,7 +764,6 @@ function renderReaderHighlightedText(
     );
     const clampedTop = Math.min(rect.bottom + 10, window.innerHeight - 135);
     setSelectionPopover({ text: sel, top: clampedTop, left: clampedLeft });
-    setSelectedQuote(sel);
   }, []);
 
   useEffect(() => {
@@ -805,7 +787,7 @@ function renderReaderHighlightedText(
   }, [handleTextSelectionCapture]);
 
   const handleApplyPhraseColor = async (hex: string) => {
-    const textToHighlight = selectionPopover?.text || selectedQuote;
+    const textToHighlight = selectionPopover?.text;
     if (!textToHighlight) return;
 
     const tempId = `tmp-${Date.now()}`;
@@ -827,7 +809,6 @@ function renderReaderHighlightedText(
     });
 
     setSelectionPopover(null);
-    setSelectedQuote('');
     window.getSelection()?.removeAllRanges();
 
     if (!userId) {
@@ -863,27 +844,6 @@ function renderReaderHighlightedText(
     } else {
       setPhraseHighlights((prev) => prev.filter((item) => item.id !== tempId));
       setAnnotateToast(res.error || 'Could not save highlight.');
-      setTimeout(() => setAnnotateToast(null), 2500);
-    }
-  };
-
-  const handleSaveSelectedHighlight = async () => {
-    if (!selectedQuote) return;
-    const res = await saveBookmarkAction({
-      bookId: book.id,
-      editionId: book.edition_id,
-      volumeId: page.volume_id,
-      pageId: page.id,
-      bookmarkType: 'quotation',
-      quotedOriginalText: selectedQuote,
-      label: `${book.title_ar} — ج ${volDisplay} / ص ${pageDisplay}`,
-    });
-    if (res.ok) {
-      setAnnotateToast(
-        locale === 'ar' ? 'تم حفظ الاقتباس والتظليل في مساحتك' : 'Highlight saved to your Workspace'
-      );
-      setSelectedQuote('');
-      window.getSelection()?.removeAllRanges();
       setTimeout(() => setAnnotateToast(null), 2500);
     }
   };
@@ -950,30 +910,6 @@ function renderReaderHighlightedText(
       setBookHits([]);
     } finally {
       setBookSearchLoading(false);
-    }
-  };
-
-  const handleSaveNote = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!noteTitle.trim() || !noteContent.trim()) return;
-    setNoteSaving(true);
-    setNoteMessage(null);
-    const res = await savePersonalNoteAction({
-      bookId: book.id,
-      pageId: page.id,
-      textBlockId: annotatingBlockId,
-      title: noteTitle,
-      content: noteContent,
-      tags: ['annotation', book.title_ar],
-    });
-    setNoteSaving(false);
-    if (res.ok) {
-      setNoteTitle('');
-      setNoteContent('');
-      setAnnotatingBlockId(null);
-      setNoteMessage(dict.reader.noteSaved);
-    } else {
-      setNoteMessage(res.error || 'Unable to save note.');
     }
   };
 
@@ -1062,7 +998,7 @@ function renderReaderHighlightedText(
 
   const scaledFontPx = Math.round((baseFontSize * zoom) / 100);
 
-  const isSingleReadingMode = pageMode === 'single' && readerMode !== 'notebook';
+  const isSingleReadingMode = pageMode === 'single';
 
   return (
     <div className={isSingleReadingMode ? 'w-full' : 'w-full pb-24'}>
@@ -1106,7 +1042,9 @@ function renderReaderHighlightedText(
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setActiveModal('ai')}
+              onClick={() =>
+                router.push(`/?mode=ai&books=${encodeURIComponent(book.id)}`)
+              }
               aria-label="AI Search"
               title="AI Search"
               className="w-9 h-9 rounded-xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors"
@@ -1116,7 +1054,11 @@ function renderReaderHighlightedText(
 
             <button
               type="button"
-              onClick={() => setActiveModal('search')}
+              onClick={() =>
+                router.push(
+                  `/?mode=text&books=${encodeURIComponent(book.id)}&bookTitle=${encodeURIComponent(book.title_ar)}`
+                )
+              }
               aria-label={dict.reader.inBookSearch}
               title={dict.reader.inBookSearch}
               className="w-9 h-9 rounded-xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors"
@@ -1202,82 +1144,6 @@ function renderReaderHighlightedText(
         }`}
       >
 
-        {/* MODE 3: S PEN DIGITAL NOTEBOOK (Linked per Book + Page) */}
-        {readerMode === 'notebook' ? (
-          <SPenNotebook
-            bookId={book.id}
-            bookSlug={book.slug}
-            bookTitleAr={book.title_ar}
-            pageId={page.id}
-            pageNumber={page.page_number}
-            pageLabel={`ج ${volDisplay} / ص ${pageDisplay}`}
-          />
-        ) : (
-          <>
-            {/* Annotate Mode Active Toolbar (Color Swatches + Selected Quote Actions) */}
-            {readerMode === 'annotate' && (
-              <div className="rounded-2xl border border-[#C49A3A]/45 bg-[#F5EEDB]/80 dark:bg-[#2E2616]/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2">
-                  <Highlighter className="w-4 h-4 text-primary-strong shrink-0" />
-                  <span className="font-semibold text-foreground">
-                    {locale === 'ar' ? 'اختر لون التظليل أو حدد نصاً' : 'Tap a paragraph or select text'}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  {HIGHLIGHT_SWATCHES.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setHighlightColor(c.id)}
-                      style={{ backgroundColor: c.hex }}
-                      aria-label={`Highlight ${c.id}`}
-                      className={`w-5 h-5 rounded-full border-2 transition-transform ${
-                        highlightColor === c.id
-                          ? 'border-foreground scale-115'
-                          : 'border-transparent'
-                      }`}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Floating Selection Bar when text is selected in Annotate mode */}
-            {readerMode === 'annotate' && selectedQuote && (
-              <div className="rounded-2xl gold-glass-surface animate-gold-glass-in p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <p dir="rtl" lang="ar" className="font-arabic truncate max-w-xs sm:max-w-md font-medium">
-                  «{selectedQuote}»
-                </p>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleSaveSelectedHighlight}
-                    className="px-3 py-1.5 rounded-xl bg-primary text-primary-foreground font-semibold"
-                  >
-                    {locale === 'ar' ? 'حفظ التظليل' : 'Save Highlight'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNoteTitle(`${book.title_ar} — ص ${pageDisplay}`);
-                      setNoteContent(`«${selectedQuote}»\n\n`);
-                      setActiveModal('note');
-                    }}
-                    className="px-3 py-1.5 rounded-xl border border-[#C49A3A]/40 bg-surface font-semibold"
-                  >
-                    {dict.reader.addNote}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedQuote('')}
-                    className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            )}
 
             {annotateToast && (
               <div className="rounded-xl border border-primary/50 bg-primary-soft px-3.5 py-2 text-xs font-semibold text-foreground">
@@ -1325,7 +1191,6 @@ function renderReaderHighlightedText(
                   type="button"
                   onClick={() => {
                     setSelectionPopover(null);
-                    setSelectedQuote('');
                   }}
                   aria-label="Close highlight bar"
                   className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
@@ -1415,20 +1280,10 @@ function renderReaderHighlightedText(
                             className="space-y-3"
                           >
                             {matnItems.map(({ block, layer, itemKey }) => {
-                              const hl = highlights[itemKey];
                               return (
                                 <div
                                   key={itemKey}
-                                  onClick={() => {
-                                    if (readerMode === 'annotate') toggleBlockHighlight(itemKey);
-                                  }}
-                                  className={`group relative rounded-xl px-1.5 py-1 transition-colors ${
-                                    hl ? HIGHLIGHT_STYLES[hl] : ''
-                                  } ${
-                                    readerMode === 'annotate'
-                                      ? 'cursor-pointer hover:ring-1 hover:ring-primary/60'
-                                      : ''
-                                  }`}
+                                  className="group relative rounded-xl px-1.5 py-1"
                                 >
                                   <div className="space-y-2.5">
                                     {layer.segments.map((seg, sIdx) => {
@@ -1468,21 +1323,7 @@ function renderReaderHighlightedText(
                                   </div>
 
                                   <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity absolute -top-2 -left-1 flex items-center gap-1">
-                                    {readerMode === 'annotate' && (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setAnnotatingBlockId(block.id);
-                                          setNoteTitle(`${layer.labelAr} — ص ${entryPageNum}`);
-                                          setActiveModal('note');
-                                        }}
-                                        title={dict.reader.addNote}
-                                        className="p-1.5 rounded-lg bg-surface border border-border text-muted-foreground hover:text-primary-strong shadow-xs"
-                                      >
-                                        <StickyNote className="w-3.5 h-3.5" />
-                                      </button>
-                                    )}
+                                    
                                     <button
                                       type="button"
                                       onClick={(e) => {
@@ -1516,7 +1357,6 @@ function renderReaderHighlightedText(
                             className={matnItems.length > 0 ? 'pt-3 space-y-3' : 'space-y-3'}
                           >
                             {hashiyahItems.map(({ block, layer, itemKey }, hIdx) => {
-                              const hl = highlights[itemKey];
                               const prevLayerKey =
                                 hIdx > 0 ? hashiyahItems[hIdx - 1].layer.key : null;
                               const showLayerHeading =
@@ -1526,16 +1366,7 @@ function renderReaderHighlightedText(
                               return (
                                 <div
                                   key={itemKey}
-                                  onClick={() => {
-                                    if (readerMode === 'annotate') toggleBlockHighlight(itemKey);
-                                  }}
-                                  className={`group relative rounded-xl px-1.5 py-1 transition-colors ${
-                                    hl ? HIGHLIGHT_STYLES[hl] : ''
-                                  } ${
-                                    readerMode === 'annotate'
-                                      ? 'cursor-pointer hover:ring-1 hover:ring-primary/60'
-                                      : ''
-                                  }`}
+                                  className="group relative rounded-xl px-1.5 py-1"
                                 >
                                   {showLayerHeading && (
                                     <div className="flex items-center gap-3 my-3">
@@ -1585,21 +1416,7 @@ function renderReaderHighlightedText(
                                   </div>
 
                                   <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity absolute -top-2 -left-1 flex items-center gap-1">
-                                    {readerMode === 'annotate' && (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setAnnotatingBlockId(block.id);
-                                          setNoteTitle(`${layer.labelAr} — ص ${entryPageNum}`);
-                                          setActiveModal('note');
-                                        }}
-                                        title={dict.reader.addNote}
-                                        className="p-1.5 rounded-lg bg-surface border border-border text-muted-foreground hover:text-primary-strong shadow-xs"
-                                      >
-                                        <StickyNote className="w-3.5 h-3.5" />
-                                      </button>
-                                    )}
+                                    
                                     <button
                                       type="button"
                                       data-haptic="success"
@@ -1712,8 +1529,6 @@ function renderReaderHighlightedText(
                 );
               })()
             )}
-          </>
-        )}
       </div>
 
       {/* ================================================================== */}
@@ -1740,38 +1555,6 @@ function renderReaderHighlightedText(
                 >
                   <X className="w-4 h-4" />
                 </button>
-              </div>
-
-              {/* 1. Top 3-Mode Switcher: Read | Annotate | Notebook */}
-              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/5 dark:bg-white/5">
-                {(
-                  [
-                    { id: 'read', label: locale === 'ar' ? 'قراءة' : 'Read', icon: BookOpen },
-                    { id: 'annotate', label: locale === 'ar' ? 'تظليل' : 'Annotate', icon: Highlighter },
-                    { id: 'notebook', label: locale === 'ar' ? 'الدفتر' : 'Notebook', icon: PenTool },
-                  ] as const
-                ).map((m) => {
-                  const Icon = m.icon;
-                  const active = readerMode === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => {
-                        setReaderMode(m.id);
-                        setLeftDrawerOpen(false);
-                      }}
-                      className={`flex flex-col items-center justify-center gap-1 py-2 rounded-lg text-[11px] font-semibold transition-colors ${
-                        active
-                          ? 'bg-primary text-primary-foreground shadow-xs'
-                          : 'text-foreground/80 hover:bg-white/40 dark:hover:bg-white/10'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                      <span>{m.label}</span>
-                    </button>
-                  );
-                })}
               </div>
 
               {/* 2. Zoom In & Zoom Out (Lens + / -) */}
@@ -1843,6 +1626,30 @@ function renderReaderHighlightedText(
                   {bookmarked ? dict.reader.bookmarked : dict.reader.bookmarkPage}
                 </span>
                 <Bookmark className={`w-4 h-4 ${bookmarked ? 'fill-current text-primary-strong' : ''}`} />
+              </button>
+
+              {/* 6b. Add to Favorites */}
+              <button
+                type="button"
+                onClick={() => void handleToggleFavorite()}
+                className={`w-full rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold ${
+                  isFavorited ? 'gold-glass-item-active' : 'gold-glass-item'
+                }`}
+              >
+                <span>
+                  {isFavorited
+                    ? locale === 'ar'
+                      ? 'في المفضلة'
+                      : 'Favorited'
+                    : locale === 'ar'
+                      ? 'أضف للمفضلة'
+                      : 'Add to Favorites'}
+                </span>
+                <Heart
+                  className={`w-4 h-4 transition-colors ${
+                    isFavorited ? 'text-red-500 fill-red-500' : ''
+                  }`}
+                />
               </button>
 
               {/* 7. Page Mode: Single Page vs Scrollable */}
@@ -2126,47 +1933,6 @@ function renderReaderHighlightedText(
           >
             {locale === 'ar' ? 'إرسال إلى البحث الذكي' : 'Continue to AI Search'}
           </button>
-        </form>
-      </GoldGlassModal>
-
-      <GoldGlassModal
-        open={activeModal === 'note'}
-        onClose={() => setActiveModal('none')}
-        title={dict.reader.addNote}
-        icon={<StickyNote className="w-4 h-4 text-primary-strong" />}
-        maxWidthClass="max-w-md"
-      >
-        <form onSubmit={handleSaveNote} className="space-y-3">
-          <input
-            type="text"
-            value={noteTitle}
-            onChange={(e) => setNoteTitle(e.target.value)}
-            placeholder={dict.reader.noteTitlePlaceholder}
-            required
-            className="w-full rounded-xl border border-[#C49A3A]/35 bg-surface px-3.5 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
-          />
-          <textarea
-            rows={4}
-            value={noteContent}
-            onChange={(e) => setNoteContent(e.target.value)}
-            placeholder={dict.reader.noteBodyPlaceholder}
-            required
-            className="w-full rounded-xl border border-[#C49A3A]/35 bg-surface px-3.5 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
-          />
-          <div className="flex items-center justify-between gap-3">
-            {noteMessage ? (
-              <span className="text-xs font-semibold text-primary-strong">{noteMessage}</span>
-            ) : (
-              <span />
-            )}
-            <button
-              type="submit"
-              disabled={noteSaving}
-              className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
-            >
-              {noteSaving ? '...' : dict.reader.saveNote}
-            </button>
-          </div>
         </form>
       </GoldGlassModal>
 

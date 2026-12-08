@@ -45,6 +45,7 @@ export interface BookDetailProgress {
 }
 
 export interface BookDetailData {
+  id: string;
   slug: string;
   title_ar: string;
   title_en?: string | null;

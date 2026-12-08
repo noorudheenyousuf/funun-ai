@@ -4,8 +4,10 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowUpRight,
+  BookOpen,
   Bookmark,
   Check,
+  Heart,
   Highlighter,
   Loader2,
   Pencil,
@@ -17,6 +19,7 @@ import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 import {
   deleteAnnotationAction,
   deleteBookmarkAction,
+  removeFavoriteBookAction,
   updateAnnotationAction,
 } from '@/lib/library/actions';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
@@ -25,6 +28,7 @@ import type { BookmarkRecord, PersonalNoteRecord } from '@/types/database';
 interface WorkspaceHubProps {
   bookmarks: BookmarkRecord[];
   annotationNotes: PersonalNoteRecord[];
+  favoriteNotes: PersonalNoteRecord[];
   isAuthenticated: boolean;
 }
 
@@ -53,18 +57,44 @@ function toAnnotationView(n: PersonalNoteRecord): AnnotationView {
   };
 }
 
+interface FavoriteView {
+  id: string;
+  bookId: string;
+  slug: string;
+  titleAr: string;
+  authorAr: string;
+  createdAt: string;
+}
+
+function toFavoriteView(n: PersonalNoteRecord): FavoriteView {
+  const tags = n.tags || [];
+  return {
+    id: n.id,
+    bookId: n.book_id || '',
+    slug: tags.find((t) => t.startsWith('slug:'))?.slice(5) || '',
+    titleAr: n.title,
+    authorAr: tags.find((t) => t.startsWith('author:'))?.slice(7) || '',
+    createdAt: n.created_at,
+  };
+}
+
 export function WorkspaceHub({
   bookmarks: initialBookmarks,
   annotationNotes,
+  favoriteNotes,
   isAuthenticated,
 }: WorkspaceHubProps) {
   const { locale, dict } = useUI();
   const { workspaceTab, setWorkspaceTab } = useTabState();
-  const tab = workspaceTab === 'annotations' ? 'annotations' : 'bookmarks';
+  const tab =
+    workspaceTab === 'annotations' || workspaceTab === 'favorites' ? workspaceTab : 'bookmarks';
 
   const [bookmarks, setBookmarks] = useState<BookmarkRecord[]>(initialBookmarks);
   const [annotations, setAnnotations] = useState<AnnotationView[]>(() =>
     annotationNotes.map(toAnnotationView)
+  );
+  const [favorites, setFavorites] = useState<FavoriteView[]>(() =>
+    favoriteNotes.map(toFavoriteView)
   );
 
   // Active custom GoldGlassModal state for Annotation card
@@ -76,6 +106,9 @@ export function WorkspaceHub({
   // Active custom GoldGlassModal state for Bookmark card
   const [activeBm, setActiveBm] = useState<BookmarkRecord | null>(null);
   const [bmConfirmDelete, setBmConfirmDelete] = useState(false);
+
+  // Active custom GoldGlassModal state for Favorite card
+  const [activeFav, setActiveFav] = useState<FavoriteView | null>(null);
 
   const [busy, setBusy] = useState(false);
 
@@ -129,6 +162,17 @@ export function WorkspaceHub({
     setBusy(false);
   };
 
+  const handleRemoveFavorite = async () => {
+    if (!activeFav) return;
+    setBusy(true);
+    const res = await removeFavoriteBookAction(activeFav.id);
+    if (res.ok) {
+      setFavorites((prev) => prev.filter((f) => f.id !== activeFav.id));
+      setActiveFav(null);
+    }
+    setBusy(false);
+  };
+
   return (
     <div className="max-w-5xl mx-auto space-y-5">
       <h1 className="text-2xl font-bold tracking-tight text-foreground">
@@ -151,8 +195,8 @@ export function WorkspaceHub({
         </div>
       )}
 
-      {/* ONLY 2 CARDS: Bookmarks & Annotations */}
-      <div role="tablist" aria-label="Workspace Sections" className="grid grid-cols-2 gap-3">
+      {/* 3 CARDS: Bookmarks, Annotations & Favorites */}
+      <div role="tablist" aria-label="Workspace Sections" className="grid grid-cols-3 gap-3">
         {(
           [
             {
@@ -166,6 +210,12 @@ export function WorkspaceHub({
               label: locale === 'ar' ? 'التظليلات' : 'Annotations',
               count: annotations.length,
               icon: Highlighter,
+            },
+            {
+              id: 'favorites' as const,
+              label: locale === 'ar' ? 'المفضلة' : 'Favorites',
+              count: favorites.length,
+              icon: Heart,
             },
           ] as const
         ).map((item) => {
@@ -293,6 +343,53 @@ export function WorkspaceHub({
                 {locale === 'ar'
                   ? 'حدّد أي نص أثناء القراءة واختر لوناً لحفظه هنا.'
                   : 'Select any text while reading and pick a color to save it here.'}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: FAVORITE BOOKS */}
+      {tab === 'favorites' && (
+        <div className="space-y-3">
+          {favorites.length > 0 ? (
+            favorites.map((fav) => (
+              <div
+                key={fav.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => setActiveFav(fav)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setActiveFav(fav);
+                  }
+                }}
+                className="rounded-2xl border border-border bg-surface hover:border-primary/70 p-4 flex items-center justify-between gap-3 cursor-pointer transition-colors"
+              >
+                <Heart className="w-5 h-5 text-red-500 fill-red-500 shrink-0" />
+                <div className="flex-1 min-w-0 text-right space-y-0.5">
+                  <h3 dir="rtl" lang="ar" className="font-arabic text-base font-bold text-foreground truncate">
+                    {fav.titleAr}
+                  </h3>
+                  {fav.authorAr && (
+                    <p dir="rtl" lang="ar" className="font-arabic text-xs text-muted-foreground truncate">
+                      {fav.authorAr}
+                    </p>
+                  )}
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-2">
+              <Heart className="w-8 h-8 text-red-500 mx-auto" />
+              <p className="text-sm font-bold text-foreground">
+                {locale === 'ar' ? 'لا توجد كتب مفضلة بعد' : 'No Favorite Books Yet'}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {locale === 'ar'
+                  ? 'اضغط على أيقونة القلب في أي كتاب لإضافته إلى المفضلة.'
+                  : 'Tap the heart icon on any book to add it to your Favorites.'}
               </p>
             </div>
           )}
@@ -512,6 +609,48 @@ export function WorkspaceHub({
               >
                 {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>{locale === 'ar' ? 'تأكيد الحذف' : 'Delete'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </GoldGlassModal>
+
+      {/* Custom GoldGlassModal for Favorite Book Card */}
+      <GoldGlassModal
+        open={Boolean(activeFav)}
+        onClose={() => {
+          if (!busy) setActiveFav(null);
+        }}
+        title={activeFav?.titleAr || (locale === 'ar' ? 'المفضلة' : 'Favorite Book')}
+        icon={<Heart className="w-4 h-4 text-red-500 fill-red-500" />}
+        maxWidthClass="max-w-md"
+      >
+        {activeFav && (
+          <div className="space-y-4">
+            {activeFav.authorAr && (
+              <p dir="rtl" lang="ar" className="font-arabic text-sm text-muted-foreground text-right">
+                {activeFav.authorAr}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {activeFav.slug && (
+                <Link
+                  href={`/library/books/${activeFav.slug}`}
+                  onClick={() => setActiveFav(null)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>{locale === 'ar' ? 'فتح الكتاب' : 'Open Book'}</span>
+                </Link>
+              )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleRemoveFavorite()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-xs font-semibold"
+              >
+                {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                <span>{locale === 'ar' ? 'إزالة من المفضلة' : 'Remove'}</span>
               </button>
             </div>
           </div>

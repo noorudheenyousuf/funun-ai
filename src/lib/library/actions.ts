@@ -294,3 +294,115 @@ export async function getBookAnnotationsAction(
     return { id: row.id as string, text: row.content as string, hex, pageNumber: page };
   });
 }
+
+// ---------------------------------------------------------------------------
+// Favorite Books — stored as `personal_notes` tagged `favorite_book`
+// ---------------------------------------------------------------------------
+
+export interface FavoriteBookItem {
+  id: string;
+  bookId: string;
+  slug: string;
+  titleAr: string;
+  authorAr: string;
+  createdAt: string;
+}
+
+export async function getFavoriteBooksAction(): Promise<FavoriteBookItem[]> {
+  const ctx = await requireAuthenticatedUser();
+  if (!ctx.isConfigured || !ctx.user) return [];
+
+  const supabase = await createServerSupabaseClient();
+  const { data } = await supabase
+    .from('personal_notes')
+    .select('id, book_id, title, content, tags, created_at')
+    .eq('user_id', ctx.user.id)
+    .contains('tags', ['favorite_book'])
+    .order('created_at', { ascending: false })
+    .limit(200);
+
+  return (data || []).map((row) => {
+    const tags = (row.tags as string[] | null) || [];
+    const slug = tags.find((t) => t.startsWith('slug:'))?.slice(5) || '';
+    const authorAr = tags.find((t) => t.startsWith('author:'))?.slice(7) || '';
+    return {
+      id: row.id as string,
+      bookId: (row.book_id as string) || '',
+      slug,
+      titleAr: (row.title as string) || '',
+      authorAr,
+      createdAt: row.created_at as string,
+    };
+  });
+}
+
+export async function toggleFavoriteBookAction(params: {
+  bookId: string;
+  slug: string;
+  titleAr: string;
+  authorAr?: string | null;
+}): Promise<{ ok: boolean; favorited: boolean; error?: string }> {
+  const ctx = await requireAuthenticatedUser();
+  if (!ctx.isConfigured || !ctx.user) {
+    return { ok: false, favorited: false, error: 'Sign in required.' };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { data: existing } = await supabase
+    .from('personal_notes')
+    .select('id')
+    .eq('user_id', ctx.user.id)
+    .eq('book_id', params.bookId)
+    .contains('tags', ['favorite_book'])
+    .maybeSingle();
+
+  if (existing?.id) {
+    const { error } = await supabase
+      .from('personal_notes')
+      .delete()
+      .eq('id', existing.id)
+      .eq('user_id', ctx.user.id);
+    if (error) return { ok: false, favorited: true, error: error.message };
+    revalidatePath('/workspace');
+    revalidatePath('/library');
+    return { ok: true, favorited: false };
+  }
+
+  const tags = [
+    'favorite_book',
+    `slug:${params.slug}`,
+    `book:${params.bookId}`,
+    ...(params.authorAr ? [`author:${params.authorAr}`] : []),
+  ];
+  const { error } = await supabase.from('personal_notes').insert({
+    user_id: ctx.user.id,
+    book_id: params.bookId,
+    title: params.titleAr,
+    content: params.authorAr || params.titleAr,
+    tags,
+  });
+  if (error) return { ok: false, favorited: false, error: error.message };
+
+  revalidatePath('/workspace');
+  revalidatePath('/library');
+  return { ok: true, favorited: true };
+}
+
+export async function removeFavoriteBookAction(
+  id: string
+): Promise<{ ok: boolean; error?: string }> {
+  const ctx = await requireAuthenticatedUser();
+  if (!ctx.isConfigured || !ctx.user) {
+    return { ok: false, error: 'Sign in required.' };
+  }
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase
+    .from('personal_notes')
+    .delete()
+    .eq('id', id)
+    .eq('user_id', ctx.user.id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath('/workspace');
+  revalidatePath('/library');
+  return { ok: true };
+}

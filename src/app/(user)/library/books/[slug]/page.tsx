@@ -226,6 +226,7 @@ export default async function BookDetailsPage({
     }));
 
   const detailData: BookDetailData = {
+    id: book.id,
     slug: book.slug,
     title_ar: book.title_ar,
     title_en: book.title_en,

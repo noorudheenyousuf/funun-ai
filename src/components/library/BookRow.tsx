@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Heart } from 'lucide-react';
 
 export interface BookRowProps {
   href: string;
@@ -18,6 +18,8 @@ export interface BookRowProps {
   progressPercent?: number | null;
   variant?: 'default' | 'compact';
   actionSlot?: React.ReactNode;
+  isFavorited?: boolean;
+  onToggleFavorite?: () => void;
 }
 
 const TILE_PALETTES = [
@@ -57,6 +59,8 @@ export function BookRow({
   progressPercent,
   variant = 'default',
   actionSlot,
+  isFavorited = false,
+  onToggleFavorite,
 }: BookRowProps) {
   const tileClass = pickTilePalette(disciplineKey || titleAr);
   const initial = getArabicInitial(titleAr);
@@ -174,6 +178,24 @@ export function BookRow({
           )}
 
           <div className="flex items-center justify-end gap-2 flex-wrap pt-0.5">
+            {onToggleFavorite && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onToggleFavorite();
+                }}
+                aria-label={isFavorited ? 'Remove from Favorites' : 'Add to Favorites'}
+                className="p-1 rounded-lg hover:bg-[#C49A3A]/15 transition-colors"
+              >
+                <Heart
+                  className={`w-4 h-4 transition-colors ${
+                    isFavorited ? 'text-red-500 fill-red-500' : 'text-muted-foreground hover:text-red-500'
+                  }`}
+                />
+              </button>
+            )}
             {hasPosition && (
               <span
                 dir="rtl"

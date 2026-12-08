@@ -22,6 +22,7 @@ import {
   LibraryFilterSheet,
   type LibraryFilters,
 } from '@/components/library/LibraryFilterSheet';
+import { getFavoriteBooksAction, toggleFavoriteBookAction } from '@/lib/library/actions';
 import type { AuthorRecord, BookRecord, CategoryRecord } from '@/types/database';
 
 type BrowseTab = 'books' | 'authors' | 'disciplines';
@@ -71,6 +72,41 @@ export function LibraryBrowser({
   const [searchQuery, setSearchQuery] = useState('');
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [recentBooks, setRecentBooks] = useState<RecentBookEntry[]>(initialRecentBooks);
+  const [favoriteBookIds, setFavoriteBookIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    let active = true;
+    void getFavoriteBooksAction().then((list) => {
+      if (active) setFavoriteBookIds(new Set(list.map((f) => f.bookId)));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleToggleBookFavorite = async (book: LibraryBookWithMeta) => {
+    const wasFav = favoriteBookIds.has(book.id);
+    setFavoriteBookIds((prev) => {
+      const next = new Set(prev);
+      if (wasFav) next.delete(book.id);
+      else next.add(book.id);
+      return next;
+    });
+    const res = await toggleFavoriteBookAction({
+      bookId: book.id,
+      slug: book.slug,
+      titleAr: book.title_ar,
+      authorAr: book.authorNameAr || book.authorNameEn || null,
+    });
+    if (!res.ok) {
+      setFavoriteBookIds((prev) => {
+        const next = new Set(prev);
+        if (wasFav) next.add(book.id);
+        else next.delete(book.id);
+        return next;
+      });
+    }
+  };
   const [filters, setFilters] = useState<LibraryFilters>({
     sort: 'recent',
     categorySlug: initialCategorySlug,
@@ -447,6 +483,8 @@ export function LibraryBrowser({
                       disciplineLabel={book.categoryNameEn || book.madhhab}
                       volumeCount={book.total_volumes}
                       deathYearHijri={book.authorDeathHijri}
+                      isFavorited={favoriteBookIds.has(book.id)}
+                      onToggleFavorite={() => void handleToggleBookFavorite(book)}
                     />
                   ))}
                 </div>

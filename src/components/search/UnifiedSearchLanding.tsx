@@ -319,6 +319,7 @@ function UnifiedSearchInner({
   const urlQuery = searchParams.get('q') || '';
   const urlMode = searchParams.get('mode');
   const urlBooksParam = searchParams.get('books') || '';
+  const urlBookTitle = searchParams.get('bookTitle') || '';
   const urlBookIds = useMemo(
     () =>
       urlBooksParam
@@ -353,9 +354,11 @@ function UnifiedSearchInner({
   const [filterBooks, setFilterBooks] = useState<FilterBookOption[]>([]);
   const [filterAuthors, setFilterAuthors] = useState<FilterAuthorOption[]>([]);
   const [filterLoaded, setFilterLoaded] = useState(false);
-  const [selectedBookIds, setSelectedBookIds] = useState<string[]>(savedSearch?.selectedBookIds || []);
+  const [selectedBookIds, setSelectedBookIds] = useState<string[]>(
+    urlMode === 'ai' && urlBookIds.length > 0 ? urlBookIds : savedSearch?.selectedBookIds || []
+  );
   const [selectedAuthorIds, setSelectedAuthorIds] = useState<string[]>(
-    savedSearch?.selectedAuthorIds || []
+    urlMode === 'ai' && urlBookIds.length > 0 ? [] : savedSearch?.selectedAuthorIds || []
   );
   const [booksOpen, setBooksOpen] = useState(true);
   const [authorsOpen, setAuthorsOpen] = useState(false);
@@ -455,6 +458,7 @@ interface DisciplineOption {
     initialMode === 'text' ? urlQuery || savedSearch?.textQuery || '' : savedSearch?.textQuery || ''
   );
   const [textScopedBookIds, setTextScopedBookIds] = useState<string[]>(urlBookIds);
+  const [textScopedBookTitle, setTextScopedBookTitle] = useState<string>(urlBookTitle);
   const lastAutoUrlSearchRef = React.useRef<string | null>(null);
   const [disciplines, setDisciplines] = useState<DisciplineOption[]>([]);
   const [selectedDisciplineId, setSelectedDisciplineId] = useState<string | null>(null);
@@ -632,6 +636,19 @@ interface DisciplineOption {
     },
     [dict.searchPage.minCharsError, matchHarakat, matchMode, selectedDisciplineId, textScopedBookIds]
   );
+
+  // Sync book-scoped arrival from Reader (AI Search or Text Search)
+  useEffect(() => {
+    if (urlMode === 'ai' && urlBookIds.length > 0) {
+      setMode('ai');
+      setSelectedBookIds(urlBookIds);
+      setSelectedAuthorIds([]);
+    } else if (urlMode === 'text' && urlBookIds.length > 0) {
+      setMode('text');
+      setTextScopedBookIds(urlBookIds);
+      if (urlBookTitle) setTextScopedBookTitle(urlBookTitle);
+    }
+  }, [urlMode, urlBookIds, urlBookTitle]);
 
   // Second tap on Search tab resets in-place (no reload) back to initial AI Search screen
   useEffect(() => {
@@ -1007,67 +1024,73 @@ interface DisciplineOption {
                 </button>
               </form>
 
-              {/* Horizontal Scrollable Discipline Filter Chips */}
+              {/* Horizontal Scrollable Discipline Filter Chips (hidden when scoped to a specific book from Reader) */}
               <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedDisciplineId(null);
-                    if (textQuery.trim().length >= 2) {
-                      void executeTextSearch(textQuery, null, undefined, null);
-                    }
-                  }}
-                  className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                    selectedDisciplineId === null
-                      ? 'border-[#292929] bg-[#292929] text-[#FFFDF7] dark:border-primary dark:bg-primary dark:text-[#171717]'
-                      : 'border-[#292929]/20 bg-[#FFFDF7]/85 text-[#292929] hover:bg-[#FFFDF7] dark:border-border dark:bg-surface dark:text-muted-foreground dark:hover:text-foreground'
-                  }`}
-                >
-                  {locale === 'ar' ? 'الكل' : 'All Disciplines'}
-                </button>
-                {disciplines.map((disc) => {
-                  const isActive = selectedDisciplineId === disc.id;
-                  const shortEn = disc.name_en.replace(/\s*\(.*?\)\s*/g, '').trim();
-                  return (
+                {textScopedBookIds.length === 0 ? (
+                  <>
                     <button
-                      key={disc.id}
                       type="button"
                       onClick={() => {
-                        setSelectedDisciplineId(disc.id);
+                        setSelectedDisciplineId(null);
                         if (textQuery.trim().length >= 2) {
-                          void executeTextSearch(textQuery, null, undefined, disc.id);
+                          void executeTextSearch(textQuery, null, undefined, null);
                         }
                       }}
                       className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                        isActive
+                        selectedDisciplineId === null
                           ? 'border-[#292929] bg-[#292929] text-[#FFFDF7] dark:border-primary dark:bg-primary dark:text-[#171717]'
                           : 'border-[#292929]/20 bg-[#FFFDF7]/85 text-[#292929] hover:bg-[#FFFDF7] dark:border-border dark:bg-surface dark:text-muted-foreground dark:hover:text-foreground'
                       }`}
                     >
-                      <span className={locale === 'ar' ? 'font-arabic' : ''}>
-                        {locale === 'ar' ? disc.name_ar : shortEn}
-                      </span>
-                      <span className="ms-1 opacity-70">({disc.book_count})</span>
+                      {locale === 'ar' ? 'الكل' : 'All Disciplines'}
                     </button>
-                  );
-                })}
-                {textScopedBookIds.length > 0 && (
+                    {disciplines.map((disc) => {
+                      const isActive = selectedDisciplineId === disc.id;
+                      const shortEn = disc.name_en.replace(/\s*\(.*?\)\s*/g, '').trim();
+                      return (
+                        <button
+                          key={disc.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedDisciplineId(disc.id);
+                            if (textQuery.trim().length >= 2) {
+                              void executeTextSearch(textQuery, null, undefined, disc.id);
+                            }
+                          }}
+                          className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                            isActive
+                              ? 'border-[#292929] bg-[#292929] text-[#FFFDF7] dark:border-primary dark:bg-primary dark:text-[#171717]'
+                              : 'border-[#292929]/20 bg-[#FFFDF7]/85 text-[#292929] hover:bg-[#FFFDF7] dark:border-border dark:bg-surface dark:text-muted-foreground dark:hover:text-foreground'
+                          }`}
+                        >
+                          <span className={locale === 'ar' ? 'font-arabic' : ''}>
+                            {locale === 'ar' ? disc.name_ar : shortEn}
+                          </span>
+                          <span className="ms-1 opacity-70">({disc.book_count})</span>
+                        </button>
+                      );
+                    })}
+                  </>
+                ) : (
                   <button
                     type="button"
                     onClick={() => {
                       setTextScopedBookIds([]);
+                      setTextScopedBookTitle('');
                       if (textQuery.trim().length >= 2) {
                         void executeTextSearch(textQuery, null, []);
                       }
                     }}
-                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-primary/50 bg-primary/15 text-primary-strong hover:bg-primary/25 transition-colors"
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border border-[#292929] bg-[#292929] text-[#FFFDF7] dark:border-primary dark:bg-primary dark:text-[#171717] transition-colors"
                   >
-                    <BookOpen className="w-3.5 h-3.5" />
-                    <span>
-                      {locale === 'ar'
-                        ? `ضمن كتاب محدد (${textScopedBookIds.length}) ×`
-                        : `Scoped to ${textScopedBookIds.length} book ×`}
+                    <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                    <span dir="rtl" lang="ar" className="font-arabic truncate max-w-[260px]">
+                      {textScopedBookTitle ||
+                        (locale === 'ar'
+                          ? `ضمن كتاب محدد (${textScopedBookIds.length})`
+                          : `Scoped to ${textScopedBookIds.length} book`)}
                     </span>
+                    <span className="ms-1 opacity-80">×</span>
                   </button>
                 )}
               </div>
