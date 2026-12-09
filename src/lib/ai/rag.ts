@@ -360,6 +360,18 @@ async function expandScholarlyQuery(
     ? stripArabicQuestionNoise(trimmed) || trimmed
     : trimmed;
 
+  // Fast path: standalone Arabic questions need zero extra LLM roundtrip before Qdrant search
+  if (history.length === 0 && responseLanguage === 'ar') {
+    return {
+      primaryQuery: fallbackPrimary,
+      synonymTerms: [],
+      standaloneQuery: trimmed,
+      correctedIntent: null,
+      wasCorrectedOrAmbiguous: false,
+      responseLanguage: 'ar',
+    };
+  }
+
   const recentContextBlock =
     history.length > 0
       ? history
@@ -897,6 +909,8 @@ async function queryLibraryPassages(
     .filter((s) => s.length >= 2 && s !== normalizedQuery)
     .slice(0, 2);
 
+  let qdrantHitCount = 0;
+
   // Optional Qdrant Cloud Semantic Meaning Search (runs in parallel with Wave 1, 0 MB in Supabase!)
   const runQdrantSemanticSearch = async (): Promise<void> => {
     if (!isQdrantConfigured()) return;
@@ -910,6 +924,7 @@ async function queryLibraryPassages(
         limit: options.limit,
         scoreThreshold: DEFAULT_QDRANT_SCORE_THRESHOLD,
       });
+      qdrantHitCount = hits.length;
       if (hits.length === 0) return;
 
       const scoreMap = new Map<string, number>();
@@ -970,9 +985,8 @@ async function queryLibraryPassages(
     addCandidates(hits, false);
   }
 
-  // WAVE 2 (Fallback ONLY if Wave 1 returned fewer than 4 candidates):
-  // Try remaining prefix variant + classical Fiqh synonyms without overloading DB concurrency
-  if (candidateMap.size < 4) {
+  // WAVE 2 (Fallback ONLY if Wave 1 returned fewer than 4 candidates and Qdrant had 0 hits):
+  if (candidateMap.size < 4 && qdrantHitCount === 0) {
     const wave2Terms = [...prefixVariants.slice(2), ...extraSynonyms].slice(0, 2);
     if (wave2Terms.length > 0) {
       const wave2Hits = await Promise.all(
@@ -989,7 +1003,7 @@ async function queryLibraryPassages(
   // WAVE 3 (Zero-DB-Bloat HuggingFace Compressed Volume Search):
   // When Supabase text_blocks is empty (0 rows) or the selected books live purely on HuggingFace (.json.gz),
   // search directly inside the compressed volumes in RAM with a 6.5s safety time budget!
-  if (candidateMap.size < 4) {
+  if (candidateMap.size < 4 && qdrantHitCount === 0) {
     try {
       let volQuery = supabase
         .from('volumes')
@@ -1065,7 +1079,7 @@ async function queryLibraryPassages(
           combinedTokens,
           {
             maxResults: Math.max(options.limit * 2, 24),
-            timeBudgetMs: 6500,
+            timeBudgetMs: 2500,
             concurrency: 6,
           }
         );
@@ -1095,7 +1109,7 @@ async function queryLibraryPassages(
   }
 
   // Only invoke slower embedding + hybrid_search RPC if fast GIN FTS & compressed search returned fewer than 4 candidates
-  if (candidateMap.size < 4) {
+  if (candidateMap.size < 4 && qdrantHitCount === 0) {
     let queryVector: string | null = null;
     let embeddingModel = 'gemini-embedding-001';
     try {
@@ -1264,8 +1278,8 @@ export async function prepareScholarlyRagPrompt(
     }
   }
 
-  const passageLimit = DEFAULT_QDRANT_LIMIT; // Top 18 most relevant chunks
-  const maxCharsPerPassage = 20000;
+  const passageLimit = DEFAULT_QDRANT_LIMIT; // Top 12 most relevant chunks
+  const maxCharsPerPassage = 12000;
   const maxOutputTokens = 4096;
 
   const rawRows = await queryLibraryPassages(options.supabase, expanded.primaryQuery, {

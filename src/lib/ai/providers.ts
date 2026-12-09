@@ -45,11 +45,11 @@ export interface GenerateCompletionResult {
 }
 
 export function getDefaultGeminiModel(): string {
-  return (process.env.GEMINI_MODEL || '').trim() || 'gemini-4-hydrogen';
+  return (process.env.GEMINI_MODEL || '').trim() || 'gemini-2.5-pro';
 }
 
 export function getFlashGeminiModel(): string {
-  return (process.env.GEMINI_FLASH_MODEL || '').trim() || 'gemini-3.8-flash';
+  return (process.env.GEMINI_FLASH_MODEL || '').trim() || 'gemini-2.5-flash';
 }
 
 export function getGeminiModelOptions(): ProviderModelOption[] {
@@ -81,6 +81,8 @@ export function isProviderConfigured(_provider: AIProviderKey = 'gemini'): boole
 export function resolveModel(_provider: AIProviderKey = 'gemini', requested?: string): string {
   const models = getGeminiModelOptions();
   const trimmed = (requested || '').trim();
+  if (trimmed === 'gemini-3.8-flash') return getFlashGeminiModel();
+  if (trimmed === 'gemini-4-hydrogen') return getDefaultGeminiModel();
   if (trimmed && models.some((m) => m.id === trimmed)) {
     return trimmed;
   }
