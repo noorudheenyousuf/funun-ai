@@ -12,15 +12,16 @@ import {
   DEFAULT_QDRANT_LIMIT,
   DEFAULT_QDRANT_SCORE_THRESHOLD,
   isQdrantConfigured,
-  retrieveAllocatedQdrantRagChunks,
   searchQdrantVectors,
 } from '@/lib/search/qdrant';
+import { getCachedLibraryCatalog } from '@/lib/library/catalogCache';
 import {
   searchCompressedVolumes,
   type CompressedVolumeDescriptor,
 } from '@/lib/library/compressedStorage';
 import {
   generateCompletion,
+  generateCompletionStream,
   getFlashGeminiModel,
   resolveModel,
   type ChatTurn,
@@ -903,22 +904,12 @@ async function queryLibraryPassages(
       const emb = await embedSearchQuery(options.semanticQuery || options.originalQuestion);
       if (!emb.vector || emb.vector.length === 0) return;
 
-      const hits =
-        options.bookIds && options.bookIds.length > 0
-          ? await retrieveAllocatedQdrantRagChunks({
-              vector: emb.vector,
-              arabicKeywords: [searchQuery, ...extraSynonyms],
-              bookIds: options.bookIds,
-              categoryIds: options.categoryIds,
-              totalBudget: options.limit,
-              scoreThreshold: DEFAULT_QDRANT_SCORE_THRESHOLD,
-            })
-          : await searchQdrantVectors(emb.vector, {
-              bookIds: options.bookIds,
-              categoryIds: options.categoryIds,
-              limit: options.limit,
-              scoreThreshold: DEFAULT_QDRANT_SCORE_THRESHOLD,
-            });
+      const hits = await searchQdrantVectors(emb.vector, {
+        bookIds: options.bookIds,
+        categoryIds: options.categoryIds,
+        limit: options.limit,
+        scoreThreshold: DEFAULT_QDRANT_SCORE_THRESHOLD,
+      });
       if (hits.length === 0) return;
 
       const scoreMap = new Map<string, number>();
@@ -1164,11 +1155,82 @@ async function queryLibraryPassages(
 }
 
 /**
- * Executes the shared Funun AI Scholarly RAG Pipeline powered by Google Gemini (`gemini-4-hydrogen`).
+ * Automatically detects explicit Book Name, Author (Musannif), or Discipline/Category
+ * mentions in a global query to apply targeted Qdrant/DB filters (`must`).
  */
-export async function runScholarlyRag(
+async function detectQueryIntentFilters(question: string): Promise<{
+  detectedBookIds: string[];
+  detectedCategoryIds: string[];
+}> {
+  const catalog = await getCachedLibraryCatalog();
+  const normQ = normalizeArabicForSearch(question);
+  const lowerQ = question.toLowerCase();
+
+  const bookIdSet = new Set<string>();
+  const categoryIdSet = new Set<string>();
+
+  // 1. Match explicit book titles (or short canonical title before '-' / '=')
+  for (const b of catalog.books) {
+    const shortTitle = b.title_ar.split(/[-=]/)[0].trim();
+    const normTitle = normalizeArabicForSearch(shortTitle);
+    if (normTitle.length >= 6 && normQ.includes(normTitle)) {
+      bookIdSet.add(b.id);
+    } else if (b.title_en && b.title_en.length >= 6 && lowerQ.includes(b.title_en.toLowerCase())) {
+      bookIdSet.add(b.id);
+    }
+  }
+
+  // 2. Match explicit author (Musannif) names if no specific book was matched
+  if (bookIdSet.size === 0) {
+    for (const a of catalog.authors) {
+      const normAuthor = normalizeArabicForSearch(a.name_ar);
+      if (normAuthor.length >= 5 && normQ.includes(normAuthor)) {
+        for (const b of a.books) bookIdSet.add(b.id);
+      } else if (a.name_en && a.name_en.length >= 5 && lowerQ.includes(a.name_en.toLowerCase())) {
+        for (const b of a.books) bookIdSet.add(b.id);
+      }
+    }
+  }
+
+  // 3. Match discipline/category keywords (Fiqh, Hadith, Nahw, Tafsir, Aqeedah, Usul)
+  const DISCIPLINE_ALIASES: Array<{ slug: string; terms: string[] }> = [
+    { slug: 'fiqh', terms: ['fiqh', 'فقه', 'الفقه'] },
+    { slug: 'hadith', terms: ['hadith', 'حديث', 'الحديث'] },
+    { slug: 'arabic-grammar', terms: ['nahw', 'sarf', 'grammar', 'نحو', 'النحو', 'صرف', 'الصرف'] },
+    { slug: 'tafsir', terms: ['tafsir', 'tafseer', 'تفسير', 'التفسير'] },
+    { slug: 'aqeedah', terms: ['aqeedah', 'aqidah', 'kalam', 'عقيدة', 'العقيدة'] },
+    { slug: 'usul-al-fiqh', terms: ['usul', 'اصول', 'أصول'] },
+    { slug: 'tasawwuf', terms: ['tasawwuf', 'sufism', 'تصوف', 'التصوف'] },
+  ];
+  for (const cat of catalog.categories) {
+    const normCat = normalizeArabicForSearch(cat.name_ar);
+    const alias = DISCIPLINE_ALIASES.find((d) => d.slug === cat.slug);
+    const matched =
+      (normCat.length >= 4 && normQ.includes(normCat)) ||
+      (alias ? alias.terms.some((t) => lowerQ.includes(t) || normQ.includes(normalizeArabicForSearch(t))) : false);
+    if (matched) {
+      categoryIdSet.add(cat.id);
+    }
+  }
+
+  return {
+    detectedBookIds: Array.from(bookIdSet),
+    detectedCategoryIds: Array.from(categoryIdSet),
+  };
+}
+
+export interface PreparedScholarlyRag {
+  targetModel: string;
+  citations: RagCitation[];
+  searchTermsUsed: string;
+  systemPrompt: string;
+  messages: ChatTurn[];
+  maxOutputTokens: number;
+}
+
+export async function prepareScholarlyRagPrompt(
   options: RunScholarlyRagOptions
-): Promise<RunScholarlyRagResult> {
+): Promise<PreparedScholarlyRag> {
   const targetModel = resolveModel('gemini', options.model);
   const recentHistory = (options.history || []).slice(-8);
   const responseLength: ResponseLengthMode =
@@ -1176,7 +1238,7 @@ export async function runScholarlyRag(
       ? options.responseLength
       : 'medium';
 
-  // 1. History-aware multilingual query expansion (resolves follow-ups + Arabic Fiqh synonyms)
+  // 1. History-aware multilingual query expansion
   const expanded = await expandScholarlyQuery(
     options.question,
     recentHistory,
@@ -1185,19 +1247,26 @@ export async function runScholarlyRag(
   );
   const searchTermsUsed = [expanded.primaryQuery, ...expanded.synonymTerms].join(' • ');
 
-  // 2. Retrieve verified passages from published books under caller's RLS
-  // Dynamic Full-Page Budget: 1 book = 30 full pages; 2-10 books = 50 full pages equally divided (never > 50)
-  const categoryIds = options.scope === 'category' ? options.categoryIds : undefined;
-  const bookIds =
+  // 2. Global search by default; honor explicit scope OR auto-detect Book/Author/Discipline from query
+  let categoryIds = options.scope === 'category' ? options.categoryIds : undefined;
+  let bookIds =
     options.scope === 'selected_books' || options.scope === 'book'
-      ? (options.bookIds || []).filter(Boolean).slice(0, 10)
+      ? (options.bookIds || []).filter(Boolean)
       : undefined;
 
-  const passageLimit = bookIds && bookIds.length === 1 ? 30 : DEFAULT_QDRANT_LIMIT;
-  // 100% complete page reading (0% truncation of Matn + all Hashiyahs)
+  if ((!bookIds || bookIds.length === 0) && (!categoryIds || categoryIds.length === 0)) {
+    const intent = await detectQueryIntentFilters(options.question);
+    if (intent.detectedBookIds.length > 0) {
+      bookIds = intent.detectedBookIds;
+    }
+    if (intent.detectedCategoryIds.length > 0) {
+      categoryIds = intent.detectedCategoryIds;
+    }
+  }
+
+  const passageLimit = DEFAULT_QDRANT_LIMIT; // Top 18 most relevant chunks
   const maxCharsPerPassage = 20000;
-  const maxOutputTokens =
-    responseLength === 'short' ? 4096 : responseLength === 'medium' ? 8192 : 16384;
+  const maxOutputTokens = 4096;
 
   const rawRows = await queryLibraryPassages(options.supabase, expanded.primaryQuery, {
     originalQuestion: options.question,
@@ -1261,22 +1330,60 @@ export async function runScholarlyRag(
     { role: 'user', content: userPromptWithSources },
   ];
 
-  // 4. Generate grounded scholarly Fiqh response using the selected responseLength mode
+  // 4. Return prepared prompt or run completion / stream
   const systemPrompt = buildScholarlySystemPrompt(responseLength);
-  const completion = await generateCompletion({
-    provider: 'gemini',
-    model: targetModel,
+  return {
+    targetModel,
+    citations,
+    searchTermsUsed,
     systemPrompt,
     messages,
+    maxOutputTokens,
+  };
+}
+
+export async function runScholarlyRag(
+  options: RunScholarlyRagOptions
+): Promise<RunScholarlyRagResult> {
+  const prepared = await prepareScholarlyRagPrompt(options);
+  const completion = await generateCompletion({
+    provider: 'gemini',
+    model: prepared.targetModel,
+    systemPrompt: prepared.systemPrompt,
+    messages: prepared.messages,
     temperature: 0.2,
-    maxTokens: maxOutputTokens,
+    maxTokens: prepared.maxOutputTokens,
   });
 
   return {
     answer: completion.text,
-    citations,
-    searchTermsUsed,
+    citations: prepared.citations,
+    searchTermsUsed: prepared.searchTermsUsed,
     provider: completion.provider,
     model: completion.model,
+  };
+}
+
+export async function runScholarlyRagStream(options: RunScholarlyRagOptions): Promise<{
+  citations: RagCitation[];
+  searchTermsUsed: string;
+  targetModel: string;
+  stream: AsyncGenerator<{ delta: string; model: string }>;
+}> {
+  const prepared = await prepareScholarlyRagPrompt(options);
+  const stream = generateCompletionStream({
+    provider: 'gemini',
+    model: prepared.targetModel,
+    systemPrompt: prepared.systemPrompt,
+    messages: prepared.messages,
+    temperature: 0.2,
+    maxTokens: prepared.maxOutputTokens,
+  });
+
+  return {
+    citations: prepared.citations,
+    searchTermsUsed: prepared.searchTermsUsed,
+    targetModel: prepared.targetModel,
+    stream,
   };
 }

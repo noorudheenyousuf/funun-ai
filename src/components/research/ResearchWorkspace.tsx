@@ -364,25 +364,22 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
     [urlBooksParam]
   );
 
-  const MAX_SELECTED_BOOKS = 10;
   const [provider, setProvider] = useState<AIProviderKey>('gemini');
-  const [selectedModel, setSelectedModel] = useState<string>(urlModel || 'gemini-4-hydrogen');
-  const [selectedBookIds, setSelectedBookIds] = useState<string[]>(
-    initialBookIdsFromUrl.slice(0, MAX_SELECTED_BOOKS)
-  );
+  const [selectedModel, setSelectedModel] = useState<string>(urlModel || 'gemini-3.8-flash');
+  const [selectedBookIds, setSelectedBookIds] = useState<string[]>(initialBookIdsFromUrl);
   const [selectedAuthorIds, setSelectedAuthorIds] = useState<string[]>([]);
 
   const [providerList, setProviderList] = useState<ProviderStatus[]>([
     {
       key: 'gemini',
-      label: 'Gemini 4 Hydrogen',
+      label: 'Gemini Flash',
       vendor: 'Google',
       configured: true,
       requiresPremium: false,
-      defaultModel: 'gemini-4-hydrogen',
+      defaultModel: 'gemini-3.8-flash',
       models: [
-        { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', tier: 'deep' },
         { id: 'gemini-3.8-flash', label: 'Gemini Flash', tier: 'fast' },
+        { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', tier: 'deep' },
       ],
     },
   ]);
@@ -475,7 +472,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         for (const bid of author.bookIds) idSet.add(bid);
       }
     }
-    return Array.from(idSet).slice(0, MAX_SELECTED_BOOKS);
+    return Array.from(idSet);
   }, [selectedBookIds, selectedAuthorIds, authors]);
 
   const activeFilterCount = selectedBookIds.length + selectedAuthorIds.length;
@@ -560,7 +557,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
 
         const convScope = data.conversation?.search_scope;
         const convBookIds = Array.isArray(data.conversation?.scope_filter_ids)
-          ? data.conversation.scope_filter_ids.filter(Boolean).slice(0, MAX_SELECTED_BOOKS)
+          ? data.conversation.scope_filter_ids.filter(Boolean)
           : [];
         if ((convScope === 'selected_books' || convScope === 'book') && convBookIds.length > 0) {
           setSelectedBookIds(convBookIds);
@@ -620,7 +617,10 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       try {
         const res = await fetch('/api/v1/research/chat', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'text/event-stream',
+          },
           signal: controller.signal,
           body: JSON.stringify({
             question: trimmed,
@@ -631,14 +631,120 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
             scope: resolvedScope,
             categoryIds: [],
             bookIds: effectiveBookIds,
+            stream: true,
           }),
         });
 
-        const data = await res.json();
+        const contentType = res.headers.get('content-type') || '';
         if (!res.ok) {
-          throw new Error(data.error || 'AI research request failed.');
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || 'AI research request failed.');
         }
 
+        if (contentType.includes('text/event-stream') && res.body) {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          const streamingId = `stream-${Date.now()}`;
+          let streamCitations: ScholarlyCitation[] = [];
+          let streamSearchTerms: string | undefined;
+
+          const handleEvent = (eventName: string, payload: Record<string, unknown>) => {
+            if (eventName === 'meta') {
+              const newConvId = payload.conversationId as string;
+              setActiveConversationId(newConvId);
+              if (typeof window !== 'undefined' && newConvId) {
+                const nextUrl = `/research?id=${encodeURIComponent(newConvId)}`;
+                window.history.replaceState(null, '', nextUrl);
+                setTabRoute('search', nextUrl);
+              }
+              streamCitations = Array.isArray(payload.citations)
+                ? (payload.citations as ScholarlyCitation[])
+                : [];
+              streamSearchTerms = payload.searchTermsUsed as string | undefined;
+
+              const streamingAssistant: ChatMessageItem = {
+                id: streamingId,
+                role: 'assistant',
+                content: '',
+                provider: (payload.provider as AIProviderKey) || provider,
+                model: (payload.model as string) || selectedModel,
+                citations: streamCitations,
+                searchTermsUsed: streamSearchTerms,
+                created_at: new Date().toISOString(),
+              };
+
+              setMessages((prev) => [
+                ...prev.filter((m) => m.id !== optimisticId),
+                payload.userMessage as ChatMessageItem,
+                streamingAssistant,
+              ]);
+
+              setConversations((prev) => {
+                const updatedEntry: ConversationRecord = {
+                  id: newConvId,
+                  user_id: '',
+                  title: (payload.title as string) || trimmed.slice(0, 90),
+                  selected_provider: (payload.provider as AIProviderKey) || provider,
+                  selected_model: (payload.model as string) || selectedModel,
+                  search_scope: resolvedScope,
+                  scope_filter_ids: effectiveBookIds,
+                  created_at: new Date().toISOString(),
+                  updated_at: new Date().toISOString(),
+                };
+                const filtered = prev.filter((c) => c.id !== newConvId);
+                return [updatedEntry, ...filtered].slice(0, 20);
+              });
+            } else if (eventName === 'chunk') {
+              const delta = String(payload.delta || '');
+              if (!delta) return;
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === streamingId ? { ...m, content: `${m.content}${delta}` } : m
+                )
+              );
+            } else if (eventName === 'done') {
+              const finalMsg = payload.assistantMessage as ChatMessageItem;
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === streamingId
+                    ? {
+                        ...finalMsg,
+                        citations: streamCitations,
+                        searchTermsUsed: streamSearchTerms,
+                      }
+                    : m
+                )
+              );
+            } else if (eventName === 'error') {
+              throw new Error(String(payload.error || 'AI streaming failed.'));
+            }
+          };
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const blocks = buffer.split('\n\n');
+            buffer = blocks.pop() || '';
+            for (const block of blocks) {
+              const lines = block.split('\n');
+              let ev = 'message';
+              let dataStr = '';
+              for (const line of lines) {
+                if (line.startsWith('event:')) ev = line.slice(6).trim();
+                else if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+              }
+              if (dataStr) {
+                const parsed = JSON.parse(dataStr) as Record<string, unknown>;
+                handleEvent(ev, parsed);
+              }
+            }
+          }
+          return;
+        }
+
+        const data = await res.json();
         const newConvId = data.conversationId as string;
         setActiveConversationId(newConvId);
         if (typeof window !== 'undefined' && newConvId) {
@@ -765,9 +871,6 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       if (prev.includes(bookId)) {
         return prev.filter((id) => id !== bookId);
       }
-      if (prev.length >= MAX_SELECTED_BOOKS) {
-        return prev;
-      }
       return [...prev, bookId];
     });
   };
@@ -780,8 +883,8 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
 
   const activeProviderMeta = providerList.find((p) => p.key === provider);
   const geminiModels = activeProviderMeta?.models || [
-    { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', tier: 'deep' as const },
     { id: 'gemini-3.8-flash', label: 'Gemini Flash', tier: 'fast' as const },
+    { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', tier: 'deep' as const },
   ];
   const activeModelMeta = geminiModels.find((m) => m.id === selectedModel) || geminiModels[0];
 
@@ -1275,7 +1378,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                   <span>{locale === 'ar' ? 'تصفية الكتب' : 'Filter Books'}</span>
                   {selectedBookIds.length > 0 && (
                     <span className="px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground text-[10px] font-bold">
-                      {selectedBookIds.length}/{MAX_SELECTED_BOOKS}
+                      {selectedBookIds.length}
                     </span>
                   )}
                 </span>

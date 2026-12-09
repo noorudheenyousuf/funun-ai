@@ -2,8 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { resolveModel, type ChatTurn } from '@/lib/ai/providers';
-import { runScholarlyRag } from '@/lib/ai/rag';
-import { MAX_QDRANT_BOOKS } from '@/lib/search/qdrant';
+import { runScholarlyRag, runScholarlyRagStream } from '@/lib/ai/rag';
 import type { AIProviderKey } from '@/types/database';
 
 interface ResearchChatBody {
@@ -15,6 +14,7 @@ interface ResearchChatBody {
   scope?: 'all' | 'category' | 'book' | 'selected_books';
   categoryIds?: string[];
   bookIds?: string[];
+  stream?: boolean;
 }
 
 function normalizeProvider(_raw?: string): AIProviderKey {
@@ -59,9 +59,7 @@ export async function POST(request: Request) {
   const model = resolveModel(provider, body.model);
   const scope = normalizeScope(body.scope);
   const categoryIds = Array.isArray(body.categoryIds) ? body.categoryIds.filter(Boolean) : [];
-  const bookIds = Array.isArray(body.bookIds)
-    ? body.bookIds.filter(Boolean).slice(0, MAX_QDRANT_BOOKS)
-    : [];
+  const bookIds = Array.isArray(body.bookIds) ? body.bookIds.filter(Boolean) : [];
   const scopeFilterIds =
     scope === 'category' ? categoryIds : scope === 'selected_books' || scope === 'book' ? bookIds : [];
 
@@ -165,6 +163,111 @@ export async function POST(request: Request) {
     body.responseLength === 'short' || body.responseLength === 'long'
       ? body.responseLength
       : 'medium';
+
+  const wantsStream =
+    body.stream !== false &&
+    (body.stream === true || request.headers.get('accept')?.includes('text/event-stream'));
+
+  if (wantsStream) {
+    const userId = ctx.user.id;
+    const encoder = new TextEncoder();
+    const sse = (event: string, data: unknown) =>
+      encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+
+    const streamBody = new ReadableStream({
+      async start(controller) {
+        try {
+          const ragStream = await runScholarlyRagStream({
+            supabase,
+            question,
+            provider,
+            model,
+            responseLength,
+            scope,
+            categoryIds,
+            bookIds,
+            history,
+            isAdmin: ctx.isAdmin,
+          });
+
+          controller.enqueue(
+            sse('meta', {
+              conversationId,
+              title: conversationTitle,
+              userMessage: userMsgRow,
+              citations: ragStream.citations,
+              searchTermsUsed: ragStream.searchTermsUsed,
+              provider: 'gemini',
+              model: ragStream.targetModel,
+            })
+          );
+
+          let fullText = '';
+          let finalModel = ragStream.targetModel;
+          for await (const part of ragStream.stream) {
+            fullText += part.delta;
+            finalModel = part.model;
+            controller.enqueue(sse('chunk', { delta: part.delta }));
+          }
+
+          const trimmedAnswer = fullText.trim();
+          const { data: assistantMsgRow, error: assistantErr } = await supabase
+            .from('messages')
+            .insert({
+              conversation_id: conversationId,
+              role: 'assistant',
+              content: trimmedAnswer,
+              provider: 'gemini',
+              model: finalModel,
+              citations: ragStream.citations,
+            })
+            .select('*')
+            .single();
+
+          if (assistantErr) {
+            controller.enqueue(
+              sse('error', { error: assistantErr.message || 'Failed to save AI response.' })
+            );
+            controller.close();
+            return;
+          }
+
+          await supabase
+            .from('conversations')
+            .update({
+              selected_provider: 'gemini',
+              selected_model: finalModel,
+              search_scope: scope,
+              scope_filter_ids: scopeFilterIds,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', conversationId)
+            .eq('user_id', userId);
+
+          controller.enqueue(
+            sse('done', {
+              assistantMessage: assistantMsgRow,
+              provider: 'gemini',
+              model: finalModel,
+            })
+          );
+          controller.close();
+        } catch (err) {
+          const message = err instanceof Error ? err.message : 'AI streaming failed.';
+          controller.enqueue(sse('error', { error: message, conversationId, userMessage: userMsgRow }));
+          controller.close();
+        }
+      },
+    });
+
+    return new Response(streamBody, {
+      headers: {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+      },
+    });
+  }
 
   try {
     const rag = await runScholarlyRag({

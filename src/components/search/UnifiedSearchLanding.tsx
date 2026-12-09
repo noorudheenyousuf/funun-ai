@@ -346,7 +346,7 @@ function UnifiedSearchInner({
     initialMode === 'ai' ? urlQuery || savedSearch?.aiQuery || '' : savedSearch?.aiQuery || ''
   );
   const [provider, setProvider] = useState<AIProviderKey>('gemini');
-  const [selectedModel, setSelectedModel] = useState<string>('gemini-4-hydrogen');
+  const [selectedModel, setSelectedModel] = useState<string>('gemini-3.8-flash');
   const [aiStatusMsg, setAiStatusMsg] = useState<string | null>(null);
   const [openModal, setOpenModal] = useState<'model' | 'filter' | null>(null);
 
@@ -429,21 +429,21 @@ function UnifiedSearchInner({
 
   const modelOptions: Array<{ id: string; provider: AIProviderKey; label: string; desc: string }> = [
     {
-      id: 'gemini-4-hydrogen',
-      provider: 'gemini',
-      label: 'Gemini 4 Hydrogen',
-      desc: locale === 'ar' ? 'تحليل فقهي معمق (الافتراضي)' : 'Deep Fiqh Research (Default)',
-    },
-    {
       id: 'gemini-3.8-flash',
       provider: 'gemini',
       label: 'Gemini Flash',
-      desc: locale === 'ar' ? 'سريع ومناسب لمتابعة المحادثة' : 'Fast & Follow-Up Chat Analysis',
+      desc: locale === 'ar' ? 'سريع ومناسب للبحث اليومي (الافتراضي)' : 'Fast Everyday Search (Default)',
+    },
+    {
+      id: 'gemini-4-hydrogen',
+      provider: 'gemini',
+      label: 'Gemini 4 Hydrogen',
+      desc: locale === 'ar' ? 'تحليل فقهي معمق' : 'Deep Fiqh Research',
     },
   ];
 
   const activeModelLabel =
-    modelOptions.find((m) => m.id === selectedModel)?.label || 'Gemini 4 Hydrogen';
+    modelOptions.find((m) => m.id === selectedModel)?.label || 'Gemini Flash';
 
 interface DisciplineOption {
   id: string;
@@ -775,20 +775,14 @@ interface DisciplineOption {
     e.preventDefault();
     const trimmed = aiQuery.trim();
     if (!trimmed) return;
-    if (effectiveFilterBookIds.length === 0) {
-      setAiStatusMsg(
-        locale === 'ar'
-          ? 'يرجى اختيار كتاب واحد على الأقل للبحث الذكي'
-          : 'Please select at least 1 book for AI Search'
-      );
-      return;
-    }
     const params = new URLSearchParams({
       q: trimmed,
       provider,
       model: selectedModel,
-      books: effectiveFilterBookIds.join(','),
     });
+    if (effectiveFilterBookIds.length > 0) {
+      params.set('books', effectiveFilterBookIds.join(','));
+    }
     router.push(`/research?${params.toString()}`);
   };
 

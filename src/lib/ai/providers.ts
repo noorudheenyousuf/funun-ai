@@ -56,10 +56,10 @@ export function getGeminiModelOptions(): ProviderModelOption[] {
   const hydrogen = getDefaultGeminiModel();
   const flash = getFlashGeminiModel();
   const options: ProviderModelOption[] = [
-    { id: hydrogen, label: 'Gemini 4 Hydrogen', tier: 'deep' },
+    { id: flash, label: 'Gemini Flash', tier: 'fast' },
   ];
-  if (flash !== hydrogen) {
-    options.push({ id: flash, label: 'Gemini Flash', tier: 'fast' });
+  if (hydrogen !== flash) {
+    options.push({ id: hydrogen, label: 'Gemini 4 Hydrogen', tier: 'deep' });
   }
   return options;
 }
@@ -92,7 +92,7 @@ export function getProviderAvailability(): ProviderInfo[] {
   return [
     {
       key: 'gemini',
-      label: 'Gemini 4 Hydrogen',
+      label: 'Gemini Flash',
       vendor: 'Google',
       configured: isProviderConfigured('gemini'),
       requiresPremium: false,
@@ -130,13 +130,25 @@ export async function generateCompletion(
     new Set([
       requestedModel,
       getFlashGeminiModel(),
-      'gemini-3.5-flash-lite',
+      'gemini-2.5-flash',
       'gemini-2.5-pro',
       getDefaultGeminiModel(),
     ])
   );
 
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const buildConfig = (modelName: string) => {
+    const base: Record<string, unknown> = {
+      systemInstruction: options.systemPrompt,
+      temperature,
+      maxOutputTokens,
+    };
+    if (modelName.toLowerCase().includes('flash')) {
+      base.thinkingConfig = { thinkingBudget: 0 };
+    }
+    return base;
+  };
 
   let lastErr: unknown;
   for (let i = 0; i < candidates.length; i++) {
@@ -148,11 +160,7 @@ export async function generateCompletion(
         const response = await ai.models.generateContent({
           model: candidateModel,
           contents,
-          config: {
-            systemInstruction: options.systemPrompt,
-            temperature,
-            maxOutputTokens,
-          },
+          config: buildConfig(candidateModel),
         });
 
         const text = (response.text || '').trim();
@@ -197,4 +205,86 @@ export async function generateCompletion(
   throw lastErr instanceof Error
     ? lastErr
     : new Error('Gemini failed to generate a response.');
+}
+
+/**
+ * Streams a completion in real time using Google Gemini (`generateContentStream`).
+ */
+export async function* generateCompletionStream(
+  options: GenerateCompletionOptions
+): AsyncGenerator<{ delta: string; model: string }> {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    throw new Error(
+      'GEMINI is not configured yet. Add GEMINI_API_KEY in your server environment variables.'
+    );
+  }
+
+  const requestedModel = resolveModel('gemini', options.model);
+  const temperature = options.temperature ?? 0.2;
+  const maxOutputTokens = options.maxTokens ?? 4096;
+
+  const ai = new GoogleGenAI({ apiKey });
+  const contents = options.messages.map((m) => ({
+    role: m.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: m.content }],
+  }));
+
+  const candidates = Array.from(
+    new Set([
+      requestedModel,
+      getFlashGeminiModel(),
+      'gemini-2.5-flash',
+      'gemini-2.5-pro',
+      getDefaultGeminiModel(),
+    ])
+  );
+
+  let lastErr: unknown;
+  for (const candidateModel of candidates) {
+    try {
+      const config: Record<string, unknown> = {
+        systemInstruction: options.systemPrompt,
+        temperature,
+        maxOutputTokens,
+      };
+      if (candidateModel.toLowerCase().includes('flash')) {
+        config.thinkingConfig = { thinkingBudget: 0 };
+      }
+
+      const stream = await ai.models.generateContentStream({
+        model: candidateModel,
+        contents,
+        config,
+      });
+
+      let emitted = false;
+      for await (const chunk of stream) {
+        const delta = chunk.text || '';
+        if (delta) {
+          emitted = true;
+          yield { delta, model: candidateModel };
+        }
+      }
+      if (emitted) return;
+      throw new Error('Gemini returned an empty stream.');
+    } catch (err) {
+      lastErr = err;
+      const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+      const retryable =
+        msg.includes('high demand') ||
+        msg.includes('503') ||
+        msg.includes('unavailable') ||
+        msg.includes('429') ||
+        msg.includes('404') ||
+        msg.includes('not_found') ||
+        msg.includes('thinking') ||
+        msg.includes('no longer available');
+      if (!retryable) throw err;
+    }
+  }
+
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error('Gemini failed to stream a response.');
 }

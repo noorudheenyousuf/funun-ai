@@ -4,8 +4,8 @@
 // SECURITY: Never import this module in client components.
 // ============================================================================
 
-export const MAX_QDRANT_BOOKS = 10;
-export const DEFAULT_QDRANT_LIMIT = 50;
+export const MAX_QDRANT_BOOKS = 1000;
+export const DEFAULT_QDRANT_LIMIT = 18;
 export const DEFAULT_QDRANT_SCORE_THRESHOLD = 0.45;
 
 export interface QdrantSearchFilter {
@@ -52,7 +52,7 @@ export async function searchQdrantVectors(
   }
 
   const must: Array<Record<string, unknown>> = [];
-  const selectedBookIds = (options.bookIds || []).filter(Boolean).slice(0, MAX_QDRANT_BOOKS);
+  const selectedBookIds = (options.bookIds || []).filter(Boolean);
   if (selectedBookIds.length > 0) {
     must.push({ key: 'book_id', match: { any: selectedBookIds } });
   }
