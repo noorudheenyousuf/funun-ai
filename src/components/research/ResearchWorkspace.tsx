@@ -586,10 +586,6 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       const trimmed = rawQuestion.trim();
       if (trimmed.length < 2 || loading) return;
 
-      if (effectiveBookIds.length === 0) {
-        setBookSelectionWarning(true);
-        return;
-      }
       setBookSelectionWarning(false);
 
       const convIdToUse = overrideConvId !== undefined ? overrideConvId : activeConversationId;

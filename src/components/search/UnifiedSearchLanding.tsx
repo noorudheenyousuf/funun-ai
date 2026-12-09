@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -109,12 +109,12 @@ function GroupedBookSearchCard({
           className="font-arabic font-bold text-primary-strong truncate"
         >
           {group.book_title_ar}
-          {group.author_name_ar ? ` â€” ${group.author_name_ar}` : ''}
+          {group.author_name_ar ? ` — ${group.author_name_ar}` : ''}
         </div>
         <span className="font-mono text-[11px] px-2 py-0.5 rounded-full bg-muted text-foreground shrink-0">
           {locale === 'ar'
-            ? `Ø¬ ${hit.volume_label || hit.volume_number} / Øµ ${hit.printed_page_number ?? hit.page_number}`
-            : `Vol. ${hit.volume_label || hit.volume_number} Â· p. ${hit.printed_page_number ?? hit.page_number}`}
+            ? `ج ${hit.volume_label || hit.volume_number} / ص ${hit.printed_page_number ?? hit.page_number}`
+            : `Vol. ${hit.volume_label || hit.volume_number} · p. ${hit.printed_page_number ?? hit.page_number}`}
         </span>
       </div>
 
@@ -184,11 +184,11 @@ interface CatalogHit {
 const DIACRITIC_CLASS = '[\\u064B-\\u065F\\u0670\\u06D6-\\u06ED\\u0640]*';
 
 function arabicCharToPattern(ch: string): string {
-  if ('Ø§Ø£Ø¥Ø¢Ù±'.includes(ch)) return `[Ø§Ø£Ø¥Ø¢Ù±]${DIACRITIC_CLASS}`;
-  if ('Ø©Ù‡'.includes(ch)) return `[Ø©Ù‡]${DIACRITIC_CLASS}`;
-  if ('Ù‰ÙŠ'.includes(ch)) return `[Ù‰ÙŠ]${DIACRITIC_CLASS}`;
-  if ('Ø¤Ùˆ'.includes(ch)) return `[Ø¤Ùˆ]${DIACRITIC_CLASS}`;
-  if ('Ø¦'.includes(ch)) return `[Ø¦Ù‰ÙŠ]${DIACRITIC_CLASS}`;
+  if ('اأإآٱ'.includes(ch)) return `[اأإآٱ]${DIACRITIC_CLASS}`;
+  if ('ةه'.includes(ch)) return `[ةه]${DIACRITIC_CLASS}`;
+  if ('ىي'.includes(ch)) return `[ىي]${DIACRITIC_CLASS}`;
+  if ('ؤو'.includes(ch)) return `[ؤو]${DIACRITIC_CLASS}`;
+  if ('ئ'.includes(ch)) return `[ئىي]${DIACRITIC_CLASS}`;
   const escaped = ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return `${escaped}${DIACRITIC_CLASS}`;
 }
@@ -203,9 +203,9 @@ function buildArabicHighlightRegex(term: string, matchMode: 'keyword' | 'phrase'
   if (words.length === 0) return null;
 
   const wordPatterns = words.map((w) => {
-    const cleanW = w.replace(/^[Ø§Ø£Ø¥Ø¢Ù±]Ù„/, '');
-    if (matchMode === 'keyword' && w.startsWith('Ø§Ù„') && cleanW.length >= 2) {
-      const alPattern = Array.from('Ø§Ù„').map(arabicCharToPattern).join('');
+    const cleanW = w.replace(/^[اأإآٱ]ل/, '');
+    if (matchMode === 'keyword' && w.startsWith('ال') && cleanW.length >= 2) {
+      const alPattern = Array.from('ال').map(arabicCharToPattern).join('');
       const stemPattern = Array.from(cleanW).map(arabicCharToPattern).join('');
       return `(?:${alPattern})?${stemPattern}`;
     }
@@ -229,7 +229,7 @@ function extractSnippet(
   matchMode: 'keyword' | 'phrase',
   maxLen = 180
 ): string {
-  const compact = text.replace(/â”€+/g, ' ').replace(/\s+/g, ' ').trim();
+  const compact = text.replace(/─+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!compact || compact.length <= maxLen) return compact;
   const regex = buildArabicHighlightRegex(term, matchMode);
   let matchIdx = -1;
@@ -238,7 +238,7 @@ function extractSnippet(
     if (m) matchIdx = m.index;
   }
   if (matchIdx === -1) {
-    return `${compact.slice(0, maxLen).trimEnd()}â€¦`;
+    return `${compact.slice(0, maxLen).trimEnd()}…`;
   }
   const half = Math.floor(maxLen / 2);
   let start = Math.max(0, matchIdx - half);
@@ -254,8 +254,8 @@ function extractSnippet(
     const prevSpace = compact.lastIndexOf(' ', end);
     if (prevSpace !== -1 && end - prevSpace < 25) end = prevSpace;
   }
-  const prefix = start > 0 ? 'â€¦' : '';
-  const suffix = end < compact.length ? 'â€¦' : '';
+  const prefix = start > 0 ? '…' : '';
+  const suffix = end < compact.length ? '…' : '';
   return `${prefix}${compact.slice(start, end).trim()}${suffix}`;
 }
 
@@ -413,13 +413,13 @@ function UnifiedSearchInner({
       id: 'gemini-2.5-flash',
       provider: 'gemini',
       label: 'Gemini Flash',
-      desc: locale === 'ar' ? 'Ø³Ø±ÙŠØ¹ ÙˆÙ…Ù†Ø§Ø³Ø¨ Ù„Ù„Ø¨Ø­Ø« Ø§Ù„ÙŠÙˆÙ…ÙŠ (Ø§Ù„Ø§ÙØªØ±Ø§Ø¶ÙŠ)' : 'Fast Everyday Search (Default)',
+      desc: locale === 'ar' ? 'سريع ومناسب للبحث اليومي (الافتراضي)' : 'Fast Everyday Search (Default)',
     },
     {
       id: 'gemini-2.5-pro',
       provider: 'gemini',
       label: 'Gemini 4 Hydrogen',
-      desc: locale === 'ar' ? 'ØªØ­Ù„ÙŠÙ„ ÙÙ‚Ù‡ÙŠ Ù…Ø¹Ù…Ù‚' : 'Deep Fiqh Research',
+      desc: locale === 'ar' ? 'تحليل فقهي معمق' : 'Deep Fiqh Research',
     },
   ];
 
@@ -790,11 +790,11 @@ interface DisciplineOption {
             {mode === 'ai' && (
               <>
                 <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5]">
-                  {locale === 'ar' ? 'Ø§Ø³ØªÙƒØ´Ù Ø§Ù„Ù…Ø¹Ø±ÙØ© Ø§Ù„Ø¥Ø³Ù„Ø§Ù…ÙŠØ©' : 'Explore Islamic Knowledge'}
+                  {locale === 'ar' ? 'استكشف المعرفة الإسلامية' : 'Explore Islamic Knowledge'}
                 </h1>
                 <p className="text-sm sm:text-base text-[#292929]/85 dark:text-[#A3A3A3] max-w-xl mx-auto">
                   {locale === 'ar'
-                    ? 'Ø§ÙƒØªØ´Ù Ø§Ù„ØªØ±Ø§Ø« Ø§Ù„Ø¥Ø³Ù„Ø§Ù…ÙŠ Ø§Ù„ÙƒÙ„Ø§Ø³ÙŠÙƒÙŠ Ø¹Ø¨Ø± Ø§Ù„Ø¨Ø­Ø« Ø§Ù„Ø°ÙƒÙŠ ÙˆØ§Ù„Ø¨Ø­Ø« Ø§Ù„Ù†ØµÙŠ.'
+                    ? 'اكتشف التراث الإسلامي الكلاسيكي عبر البحث الذكي والبحث النصي.'
                     : 'Discover classical Islamic knowledge through intelligent search.'}
                 </p>
               </>
@@ -870,7 +870,7 @@ interface DisciplineOption {
                   }}
                   placeholder={
                     locale === 'ar'
-                      ? 'Ø§Ø·Ø±Ø­ Ø³Ø¤Ø§Ù„Ùƒ Ø§Ù„Ø¹Ù„Ù…ÙŠ Ø¨Ø§Ù„Ø¹Ø±Ø¨ÙŠØ© Ø£Ùˆ Ø§Ù„Ù…Ø§Ù„Ø§ÙŠØ§Ù„Ø§Ù…ÙŠØ© Ø£Ùˆ Ø§Ù„Ø¥Ù†Ø¬Ù„ÙŠØ²ÙŠØ©...'
+                      ? 'اطرح سؤالك العلمي بالعربية أو المالايالامية أو الإنجليزية...'
                       : 'Ask a scholarly question in Arabic, Malayalam, or English...'
                   }
                   className="w-full resize-none bg-transparent text-sm sm:text-base text-foreground placeholder:text-muted-foreground focus:outline-none leading-relaxed font-arabic"
@@ -894,12 +894,12 @@ interface DisciplineOption {
                       type="button"
                       data-haptic="selection"
                       onClick={() => router.push('/research?drawer=recents')}
-                      aria-label={locale === 'ar' ? 'Ø§Ù„Ø£Ø¨Ø­Ø§Ø« Ø§Ù„Ø³Ø§Ø¨Ù‚Ø©' : 'Recent Chats'}
+                      aria-label={locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background hover:border-primary px-2.5 py-2 text-xs font-medium text-foreground transition-colors min-w-0 truncate"
                     >
                       <MessageSquare className="w-3.5 h-3.5 text-primary shrink-0" />
                       <span className="truncate">
-                        {locale === 'ar' ? 'Ø§Ù„Ø£Ø¨Ø­Ø§Ø« Ø§Ù„Ø³Ø§Ø¨Ù‚Ø©' : 'Recent Chats'}
+                        {locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
                       </span>
                     </button>
                   </div>
@@ -981,7 +981,7 @@ interface DisciplineOption {
                           : 'border-[#292929]/20 bg-[#FFFDF7]/85 text-[#292929] hover:bg-[#FFFDF7] dark:border-border dark:bg-surface dark:text-muted-foreground dark:hover:text-foreground'
                       }`}
                     >
-                      {locale === 'ar' ? 'Ø§Ù„ÙƒÙ„' : 'All Disciplines'}
+                      {locale === 'ar' ? 'الكل' : 'All Disciplines'}
                     </button>
                     {disciplines.map((disc) => {
                       const isActive = selectedDisciplineId === disc.id;
@@ -1026,10 +1026,10 @@ interface DisciplineOption {
                     <span dir="rtl" lang="ar" className="font-arabic truncate max-w-[260px]">
                       {textScopedBookTitle ||
                         (locale === 'ar'
-                          ? `Ø¶Ù…Ù† ÙƒØªØ§Ø¨ Ù…Ø­Ø¯Ø¯ (${textScopedBookIds.length})`
+                          ? `ضمن كتاب محدد (${textScopedBookIds.length})`
                           : `Scoped to ${textScopedBookIds.length} book`)}
                     </span>
-                    <span className="ms-1 opacity-80">Ã—</span>
+                    <span className="ms-1 opacity-80">×</span>
                   </button>
                 )}
               </div>
@@ -1082,7 +1082,7 @@ interface DisciplineOption {
                         {groupedBookResults.length > 0 && (
                           <span className="ms-1.5 opacity-80">
                             ({groupedBookResults.length}{' '}
-                            {locale === 'ar' ? 'ÙƒØªØ§Ø¨' : groupedBookResults.length === 1 ? 'book' : 'books'})
+                            {locale === 'ar' ? 'كتاب' : groupedBookResults.length === 1 ? 'book' : 'books'})
                           </span>
                         )}
                       </span>
@@ -1091,7 +1091,7 @@ interface DisciplineOption {
                           <Loader2 className="w-3 h-3 animate-spin text-primary" />
                           <span>
                             {locale === 'ar'
-                              ? `Ø¬Ø§Ø±ÙŠ Ø§Ù„Ø¨Ø­Ø« (${scanProgress.scannedBooks}/${scanProgress.totalBooks})`
+                              ? `جاري البحث (${scanProgress.scannedBooks}/${scanProgress.totalBooks})`
                               : `Scanning (${scanProgress.scannedBooks}/${scanProgress.totalBooks})`}
                           </span>
                         </span>
@@ -1180,10 +1180,10 @@ interface DisciplineOption {
                         <span>
                           {loadingMore
                             ? locale === 'ar'
-                              ? 'Ø¬Ø§Ø±Ù Ø§Ù„ØªØ­Ù…ÙŠÙ„...'
+                              ? 'جارٍ التحميل...'
                               : 'Loading...'
                             : locale === 'ar'
-                              ? 'ØªØ­Ù…ÙŠÙ„ Ø§Ù„Ù…Ø²ÙŠØ¯'
+                              ? 'تحميل المزيد'
                               : 'Load More'}
                         </span>
                       </button>
@@ -1231,22 +1231,22 @@ interface DisciplineOption {
 
             <div className="pt-3 mt-2 border-t border-border/70 space-y-2">
               <div className="text-[11px] font-bold uppercase tracking-wide opacity-75 px-0.5">
-                {locale === 'ar' ? 'Ø·ÙˆÙ„ Ø§Ù„Ø¥Ø¬Ø§Ø¨Ø©' : 'Response Length'}
+                {locale === 'ar' ? 'طول الإجابة' : 'Response Length'}
               </div>
               <div className="grid grid-cols-3 gap-1.5">
                 {(
                   [
                     {
                       id: 'short' as const,
-                      label: locale === 'ar' ? 'Ù…Ø®ØªØµØ±' : 'Short',
+                      label: locale === 'ar' ? 'مختصر' : 'Short',
                     },
                     {
                       id: 'medium' as const,
-                      label: locale === 'ar' ? 'Ù…ØªÙˆØ³Ø·' : 'Medium',
+                      label: locale === 'ar' ? 'متوسط' : 'Medium',
                     },
                     {
                       id: 'long' as const,
-                      label: locale === 'ar' ? 'Ù…ÙØµÙ‘Ù„' : 'Long',
+                      label: locale === 'ar' ? 'مفصّل' : 'Long',
                     },
                   ] as const
                 ).map((lenOpt) => {
