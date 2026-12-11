@@ -314,6 +314,7 @@ function UnifiedSearchInner({
     setSearchState: setSavedSearch,
     responseLength,
     setResponseLength,
+    setTabRoute,
   } = useTabState();
 
   const urlQuery = searchParams.get('q') || '';
@@ -646,14 +647,18 @@ interface DisciplineOption {
       setScanProgress(null);
       setSelectedDisciplineId(null);
       setTextScopedBookIds([]);
+      setTextScopedBookTitle('');
+      setSelectedBookIds([]);
+      setSelectedAuthorIds([]);
       setShowFilters(false);
       setError(null);
       setLoading(false);
       setLoadingMore(false);
+      setTabRoute('search', '/');
     };
     window.addEventListener('funun:reset-search', handleReset);
     return () => window.removeEventListener('funun:reset-search', handleReset);
-  }, []);
+  }, [setTabRoute]);
 
   const loadMoreMatchesForBook = useCallback(
     async (bookId: string, perBookOffset: number) => {

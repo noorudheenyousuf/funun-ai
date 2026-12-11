@@ -815,22 +815,20 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
 
   const handleNewSession = () => {
     newSessionRequestedRef.current = true;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    setLoading(false);
     setActiveConversationId(null);
     setMessages([]);
     setError(null);
     setPrompt('');
     setDrawerOpen(false);
-    setSavedResearch({
-      conversationId: null,
-      messages: [],
-      prompt: '',
-      selectedBookIds,
-      selectedAuthorIds,
-      selectedModel,
-    });
+    setSavedResearch(null);
     if (typeof window !== 'undefined') {
-      setTabRoute('search', '/research');
-      router.replace('/research');
+      setTabRoute('search', '/');
+      router.replace('/');
     }
   };
 

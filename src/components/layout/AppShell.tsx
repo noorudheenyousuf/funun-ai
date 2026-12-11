@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Search,
   BookOpen,
@@ -42,6 +42,7 @@ export function AppShell({
   isConfigured = true,
 }: AppShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
 
@@ -56,7 +57,7 @@ export function AppShell({
     sidebarExpanded,
     toggleSidebar,
   } = useUI();
-  const { lastRouteByTab, setSearchState } = useTabState();
+  const { lastRouteByTab, setSearchState, setResearchState, setTabRoute } = useTabState();
 
   const navItems: Array<{
     key: MainTabKey;
@@ -165,7 +166,12 @@ export function AppShell({
                   if (active && item.key === 'search') {
                     e.preventDefault();
                     setSearchState(null);
+                    setResearchState(null);
+                    setTabRoute('search', '/');
                     window.dispatchEvent(new Event('funun:reset-search'));
+                    if (pathname !== '/') {
+                      router.push('/');
+                    }
                     return;
                   }
                   setPendingHref(item.key);

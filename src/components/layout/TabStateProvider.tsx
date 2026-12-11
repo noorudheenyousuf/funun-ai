@@ -217,13 +217,17 @@ export function TabStateProvider({ children }: { children: React.ReactNode }) {
   }));
 
   useEffect(() => {
-    if (searchState !== null) {
+    if (searchState === null) {
+      if (typeof window !== 'undefined') window.sessionStorage.removeItem(SEARCH_STORAGE_KEY);
+    } else {
       writeSessionJson(SEARCH_STORAGE_KEY, searchState);
     }
   }, [searchState]);
 
   useEffect(() => {
-    if (researchState !== null) {
+    if (researchState === null) {
+      if (typeof window !== 'undefined') window.sessionStorage.removeItem(RESEARCH_STORAGE_KEY);
+    } else {
       writeSessionJson(RESEARCH_STORAGE_KEY, researchState);
     }
   }, [researchState]);

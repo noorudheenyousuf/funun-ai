@@ -2,15 +2,16 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Search, BookOpen, FolderKanban, User } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState, type MainTabKey } from '@/components/layout/TabStateProvider';
 
 export function MobileBottomNav() {
   const pathname = usePathname();
+  const router = useRouter();
   const { dict } = useUI();
-  const { lastRouteByTab, setSearchState } = useTabState();
+  const { lastRouteByTab, setSearchState, setResearchState, setTabRoute } = useTabState();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
 
   useEffect(() => {
@@ -80,7 +81,12 @@ export function MobileBottomNav() {
                 if (active && item.key === 'search') {
                   e.preventDefault();
                   setSearchState(null);
+                  setResearchState(null);
+                  setTabRoute('search', '/');
                   window.dispatchEvent(new Event('funun:reset-search'));
+                  if (pathname !== '/') {
+                    router.push('/');
+                  }
                   return;
                 }
                 setPendingHref(item.key);
