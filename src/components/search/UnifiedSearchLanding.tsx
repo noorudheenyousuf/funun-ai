@@ -346,7 +346,7 @@ function UnifiedSearchInner({
     initialMode === 'ai' ? urlQuery || savedSearch?.aiQuery || '' : savedSearch?.aiQuery || ''
   );
   const [provider, setProvider] = useState<AIProviderKey>('gemini');
-  const [selectedModel, setSelectedModel] = useState<string>('gemini-2.5-flash');
+  const [selectedModel, setSelectedModel] = useState<string>('gemini-3.8-flash');
   const [aiStatusMsg, setAiStatusMsg] = useState<string | null>(null);
   const [openModal, setOpenModal] = useState<'model' | null>(null);
 
@@ -410,13 +410,13 @@ function UnifiedSearchInner({
 
   const modelOptions: Array<{ id: string; provider: AIProviderKey; label: string; desc: string }> = [
     {
-      id: 'gemini-2.5-flash',
+      id: 'gemini-3.8-flash',
       provider: 'gemini',
       label: 'Gemini Flash',
       desc: locale === 'ar' ? 'سريع ومناسب للبحث اليومي (الافتراضي)' : 'Fast Everyday Search (Default)',
     },
     {
-      id: 'gemini-2.5-pro',
+      id: 'gemini-4-hydrogen',
       provider: 'gemini',
       label: 'Gemini 4 Hydrogen',
       desc: locale === 'ar' ? 'تحليل فقهي معمق' : 'Deep Fiqh Research',

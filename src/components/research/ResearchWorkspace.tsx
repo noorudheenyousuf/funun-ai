@@ -365,7 +365,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   );
 
   const [provider, setProvider] = useState<AIProviderKey>('gemini');
-  const [selectedModel, setSelectedModel] = useState<string>(urlModel || 'gemini-2.5-flash');
+  const [selectedModel, setSelectedModel] = useState<string>(urlModel || 'gemini-3.8-flash');
   const [selectedBookIds, setSelectedBookIds] = useState<string[]>(initialBookIdsFromUrl);
   const [selectedAuthorIds, setSelectedAuthorIds] = useState<string[]>([]);
 
@@ -376,10 +376,10 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       vendor: 'Google',
       configured: true,
       requiresPremium: false,
-      defaultModel: 'gemini-2.5-flash',
+      defaultModel: 'gemini-3.8-flash',
       models: [
-        { id: 'gemini-2.5-flash', label: 'Gemini Flash', tier: 'fast' },
-        { id: 'gemini-2.5-pro', label: 'Gemini 4 Hydrogen', tier: 'deep' },
+        { id: 'gemini-3.8-flash', label: 'Gemini Flash', tier: 'fast' },
+        { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', tier: 'deep' },
       ],
     },
   ]);
