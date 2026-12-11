@@ -909,7 +909,7 @@ async function queryLibraryPassages(
     .filter((s) => s.length >= 2 && s !== normalizedQuery)
     .slice(0, 2);
 
-  let qdrantHitCount = 0;
+  let qdrantResolvedCount = 0;
 
   // Optional Qdrant Cloud Semantic Meaning Search (runs in parallel with Wave 1, 0 MB in Supabase!)
   const runQdrantSemanticSearch = async (): Promise<void> => {
@@ -924,7 +924,6 @@ async function queryLibraryPassages(
         limit: options.limit,
         scoreThreshold: DEFAULT_QDRANT_SCORE_THRESHOLD,
       });
-      qdrantHitCount = hits.length;
       if (hits.length === 0) return;
 
       const scoreMap = new Map<string, number>();
@@ -962,15 +961,16 @@ async function queryLibraryPassages(
         };
       });
 
+      qdrantResolvedCount = mapped.length;
       addCandidates(mapped, false, scoreMap);
     } catch {
       // Non-blocking semantic boost
     }
   };
 
-  // WAVE 1 (Low-concurrency, max 3-4 Supabase queries + parallel Qdrant vector search):
-  // TOC lookup + Qdrant semantic search + primary query + top 2 prefix variants
-  const wave1Variants = prefixVariants.slice(0, 2);
+  // WAVE 1 (Low-concurrency, max 4 Supabase queries + parallel Qdrant vector search):
+  // TOC lookup + Qdrant semantic search + primary query + top 3 prefix variants
+  const wave1Variants = prefixVariants.slice(0, 3);
   const [, , keywordHits, ...wave1VariantHits] = await Promise.all([
     runTocLookup(),
     runQdrantSemanticSearch(),
@@ -986,7 +986,7 @@ async function queryLibraryPassages(
   }
 
   // WAVE 2 (Fallback ONLY if Wave 1 returned fewer than 4 candidates and Qdrant had 0 hits):
-  if (candidateMap.size < 4 && qdrantHitCount === 0) {
+  if (candidateMap.size < 4 && qdrantResolvedCount < 4) {
     const wave2Terms = [...prefixVariants.slice(2), ...extraSynonyms].slice(0, 2);
     if (wave2Terms.length > 0) {
       const wave2Hits = await Promise.all(
@@ -1003,7 +1003,7 @@ async function queryLibraryPassages(
   // WAVE 3 (Zero-DB-Bloat HuggingFace Compressed Volume Search):
   // When Supabase text_blocks is empty (0 rows) or the selected books live purely on HuggingFace (.json.gz),
   // search directly inside the compressed volumes in RAM with a 6.5s safety time budget!
-  if (candidateMap.size < 4 && qdrantHitCount === 0) {
+  if (candidateMap.size < 4 && qdrantResolvedCount < 4) {
     try {
       let volQuery = supabase
         .from('volumes')
@@ -1079,7 +1079,7 @@ async function queryLibraryPassages(
           combinedTokens,
           {
             maxResults: Math.max(options.limit * 2, 24),
-            timeBudgetMs: 2500,
+            timeBudgetMs: 4500,
             concurrency: 6,
           }
         );
@@ -1109,7 +1109,7 @@ async function queryLibraryPassages(
   }
 
   // Only invoke slower embedding + hybrid_search RPC if fast GIN FTS & compressed search returned fewer than 4 candidates
-  if (candidateMap.size < 4 && qdrantHitCount === 0) {
+  if (candidateMap.size < 4 && qdrantResolvedCount < 4) {
     let queryVector: string | null = null;
     let embeddingModel = 'gemini-embedding-001';
     try {

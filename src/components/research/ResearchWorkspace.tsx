@@ -1104,6 +1104,8 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                 );
               }
 
+              if (!msg.content.trim()) return null;
+
               return (
                 <div key={msg.id} className="space-y-3">
                   {/* Direct Scholarly Answer: Strict RTL Right-Aligned for Arabic, Strict LTR Left-Aligned for Malayalam/English */}
