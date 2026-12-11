@@ -118,7 +118,7 @@ export async function generateCompletion(
   }
 
   const requestedModel = resolveModel('gemini', options.model);
-  const temperature = options.temperature ?? 0.2;
+  const temperature = options.temperature ?? 0.0;
   const maxOutputTokens = options.maxTokens ?? 4096;
 
   const ai = new GoogleGenAI({ apiKey });
@@ -223,7 +223,7 @@ export async function* generateCompletionStream(
   }
 
   const requestedModel = resolveModel('gemini', options.model);
-  const temperature = options.temperature ?? 0.2;
+  const temperature = options.temperature ?? 0.0;
   const maxOutputTokens = options.maxTokens ?? 4096;
 
   const ai = new GoogleGenAI({ apiKey });
