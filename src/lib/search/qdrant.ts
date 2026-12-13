@@ -6,7 +6,7 @@
 
 export const MAX_QDRANT_BOOKS = 1000;
 export const DEFAULT_QDRANT_LIMIT = 12;
-export const DEFAULT_QDRANT_SCORE_THRESHOLD = 0.45;
+export const DEFAULT_QDRANT_SCORE_THRESHOLD = 0.38;
 
 export interface QdrantSearchFilter {
   bookIds?: string[];

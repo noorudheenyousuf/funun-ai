@@ -87,25 +87,26 @@ export async function POST(request: Request) {
   let history: ChatTurn[] = [];
 
   if (conversationId) {
-    const { data: existingConv, error: convErr } = await supabase
-      .from('conversations')
-      .select('id, title')
-      .eq('id', conversationId)
-      .eq('user_id', ctx.user.id)
-      .maybeSingle();
+    const [{ data: existingConv, error: convErr }, { data: pastMessages }] = await Promise.all([
+      supabase
+        .from('conversations')
+        .select('id, title')
+        .eq('id', conversationId)
+        .eq('user_id', ctx.user.id)
+        .maybeSingle(),
+      supabase
+        .from('messages')
+        .select('role, content')
+        .eq('conversation_id', conversationId)
+        .in('role', ['user', 'assistant'])
+        .order('created_at', { ascending: false })
+        .limit(12),
+    ]);
 
     if (convErr || !existingConv) {
       return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
     }
     conversationTitle = existingConv.title;
-
-    const { data: pastMessages } = await supabase
-      .from('messages')
-      .select('role, content')
-      .eq('conversation_id', conversationId)
-      .in('role', ['user', 'assistant'])
-      .order('created_at', { ascending: false })
-      .limit(12);
 
     if (Array.isArray(pastMessages)) {
       history = [...pastMessages].reverse().map((m) => ({

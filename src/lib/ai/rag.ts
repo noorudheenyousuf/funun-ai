@@ -16,6 +16,7 @@ import {
 } from '@/lib/search/qdrant';
 import { getCachedLibraryCatalog } from '@/lib/library/catalogCache';
 import {
+  loadCompressedVolume,
   searchCompressedVolumes,
   type CompressedVolumeDescriptor,
 } from '@/lib/library/compressedStorage';
@@ -393,7 +394,7 @@ async function expandScholarlyQuery(
       model: model || getFlashGeminiModel(),
       temperature: 0,
       maxTokens: 220,
-      timeoutMs: 10_000,
+      timeoutMs: 2_500,
       systemPrompt: `You are a classical Arabic Islamic jurisprudence (Fiqh) search query planner.
 Given a user question in Malayalam, English, or Arabic (and optionally recent conversation history):
 If the new question is a follow-up (e.g., "what did Nawawi say about that?", "അതിൽ...", "മുമ്പത്തെ ഉത്തരം...", "وما دليل ذلك؟"), resolve all pronouns/references using the conversation history so "standaloneQuery" is a complete, self-contained Arabic Fiqh search query.
@@ -940,9 +941,7 @@ async function queryLibraryPassages(
         .eq('books.publication_status', 'published')
         .in('id', ids);
 
-      if (!Array.isArray(tbRows)) return;
-
-      const mapped: RawHybridRow[] = tbRows.map((row) => {
+      const mapped: RawHybridRow[] = (Array.isArray(tbRows) ? tbRows : []).map((row) => {
         const bookObj = (Array.isArray(row.books) ? row.books[0] : row.books) as Record<string, unknown> | undefined;
         return {
           text_block_id: row.id as string,
@@ -961,8 +960,97 @@ async function queryLibraryPassages(
         };
       });
 
+      // Hydrate any Qdrant hits whose text_blocks were moved to HuggingFace compressed volumes (.json.gz)
+      const resolvedIds = new Set(mapped.map((m) => m.text_block_id));
+      const missingHits = hits.filter(
+        (h) => !resolvedIds.has(h.textBlockId) && h.bookId && typeof h.pageNumber === 'number'
+      );
+
+      if (missingHits.length > 0) {
+        const missingBookIds = Array.from(new Set(missingHits.map((h) => h.bookId)));
+        const { data: volRows } = await supabase
+          .from('volumes')
+          .select(
+            'book_id, volume_number, volume_label, storage_path, books!inner(id, slug, title_ar, publication_status, source_metadata)'
+          )
+          .eq('books.publication_status', 'published')
+          .in('book_id', missingBookIds)
+          .not('storage_path', 'is', null);
+
+        if (Array.isArray(volRows) && volRows.length > 0) {
+          const volMap = new Map<
+            string,
+            {
+              storagePath: string;
+              volumeLabel: string | null;
+              bookSlug: string;
+              bookTitleAr: string;
+              bookShorts: Record<string, string> | null;
+            }
+          >();
+
+          for (const v of volRows) {
+            const sp = v.storage_path as string | null;
+            if (!sp) continue;
+            const bookObj = (Array.isArray(v.books) ? v.books[0] : v.books) as
+              | Record<string, unknown>
+              | undefined;
+            const key = `${v.book_id}:${Number(v.volume_number) || 1}`;
+            volMap.set(key, {
+              storagePath: sp,
+              volumeLabel: (v.volume_label as string | null) ?? null,
+              bookSlug: (bookObj?.slug as string) || '',
+              bookTitleAr: (bookObj?.title_ar as string) || '',
+              bookShorts: extractBookShorts(bookObj),
+            });
+          }
+
+          const neededPaths = Array.from(
+            new Set(
+              missingHits
+                .map((h) => volMap.get(`${h.bookId}:${h.volumeNumber || 1}`)?.storagePath)
+                .filter((p): p is string => Boolean(p))
+            )
+          );
+
+          const loadedVolumes = new Map<string, Awaited<ReturnType<typeof loadCompressedVolume>>>();
+          await Promise.all(
+            neededPaths.map(async (sp) => {
+              loadedVolumes.set(sp, await loadCompressedVolume(sp));
+            })
+          );
+
+          for (const h of missingHits) {
+            const volNum = h.volumeNumber || 1;
+            const meta = volMap.get(`${h.bookId}:${volNum}`);
+            if (!meta) continue;
+            const volPayload = loadedVolumes.get(meta.storagePath);
+            const pageText = volPayload?.pages?.[String(h.pageNumber)];
+            if (!pageText) continue;
+
+            mapped.push({
+              text_block_id: h.textBlockId,
+              book_id: h.bookId,
+              book_slug: meta.bookSlug || h.bookSlug || '',
+              book_title_ar: meta.bookTitleAr,
+              author_name_ar: null,
+              edition_name_ar: null,
+              volume_number: volNum,
+              volume_label: meta.volumeLabel,
+              page_number: h.pageNumber || 1,
+              printed_page_number: h.pageNumber || 1,
+              section_title_ar: null,
+              original_text: pageText,
+              book_shorts: meta.bookShorts,
+            });
+          }
+        }
+      }
+
       qdrantResolvedCount = mapped.length;
-      addCandidates(mapped, false, scoreMap);
+      if (mapped.length > 0) {
+        addCandidates(mapped, false, scoreMap);
+      }
     } catch {
       // Non-blocking semantic boost
     }
@@ -1252,24 +1340,26 @@ export async function prepareScholarlyRagPrompt(
       ? options.responseLength
       : 'medium';
 
-  // 1. History-aware multilingual query expansion
-  const expanded = await expandScholarlyQuery(
-    options.question,
-    recentHistory,
-    'gemini',
-    getFlashGeminiModel()
-  );
-  const searchTermsUsed = [expanded.primaryQuery, ...expanded.synonymTerms].join(' • ');
-
-  // 2. Global search by default; honor explicit scope OR auto-detect Book/Author/Discipline from query
+  // 1 & 2. Run query expansion and intent detection in parallel
   let categoryIds = options.scope === 'category' ? options.categoryIds : undefined;
   let bookIds =
     options.scope === 'selected_books' || options.scope === 'book'
       ? (options.bookIds || []).filter(Boolean)
       : undefined;
 
-  if ((!bookIds || bookIds.length === 0) && (!categoryIds || categoryIds.length === 0)) {
-    const intent = await detectQueryIntentFilters(options.question);
+  const needsIntentDetection =
+    (!bookIds || bookIds.length === 0) && (!categoryIds || categoryIds.length === 0);
+
+  const [expanded, intent] = await Promise.all([
+    expandScholarlyQuery(options.question, recentHistory, 'gemini', getFlashGeminiModel()),
+    needsIntentDetection
+      ? detectQueryIntentFilters(options.question)
+      : Promise.resolve({ detectedBookIds: [] as string[], detectedCategoryIds: [] as string[] }),
+  ]);
+
+  const searchTermsUsed = [expanded.primaryQuery, ...expanded.synonymTerms].join(' • ');
+
+  if (needsIntentDetection) {
     if (intent.detectedBookIds.length > 0) {
       bookIds = intent.detectedBookIds;
     }
