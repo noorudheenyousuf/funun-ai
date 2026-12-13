@@ -12,14 +12,12 @@ import {
   DEFAULT_QDRANT_LIMIT,
   DEFAULT_QDRANT_SCORE_THRESHOLD,
   isQdrantConfigured,
+  searchQdrantByArabicTerm,
   searchQdrantVectors,
+  type QdrantVectorHit,
 } from '@/lib/search/qdrant';
 import { getCachedLibraryCatalog } from '@/lib/library/catalogCache';
-import {
-  loadCompressedVolume,
-  searchCompressedVolumes,
-  type CompressedVolumeDescriptor,
-} from '@/lib/library/compressedStorage';
+import { loadCompressedVolume } from '@/lib/library/compressedStorage';
 import {
   generateCompletion,
   generateCompletionStream,
@@ -535,18 +533,51 @@ function detectMentionedBookHint(question: string): string | null {
   return null;
 }
 
+interface FiqhChapterHint {
+  chapterTerms: string[];
+  isEatingQuery: boolean;
+}
+
+function detectTargetFiqhChapter(question: string): FiqhChapterHint {
+  const norm = normalizeArabicForSearch(question);
+  const lower = question.toLowerCase();
+
+  const isEatingQuery =
+    /(اكل|ياكل|يوكل|ماكول|لحم|طعام|اطعمه|ذبح|صيد|حلال|حرام)/.test(norm) ||
+    /(eat|eating|food|meat|halal|haram|തിന്ന|ഭക്ഷി|കഴിക്ക)/.test(lower);
+
+  const chapterTerms: string[] = [];
+  if (isEatingQuery) chapterTerms.push('الاطعمه', 'الصيد والذبايح');
+  if (/(صلاه|صلوه|ركوع|سجود|فاتحه|prayer|namaz|നമസ്ക|നിസ്ക)/.test(norm + ' ' + lower)) {
+    chapterTerms.push('الصلاه');
+  }
+  if (/(وضوء|غسل|تيمم|مسح|wudu|വുളൂ)/.test(norm + ' ' + lower)) {
+    chapterTerms.push('الوضوء');
+  }
+  if (/(نكاح|زواج|طلاق|مهر|nikah|marriage|divorce|വിവാഹ|ത്വലാഖ്)/.test(norm + ' ' + lower)) {
+    chapterTerms.push('النكاح', 'الطلاق');
+  }
+  if (/(بيع|شراء|ربا|قرض|اجاره|sale|riba|വില്പന|പലിശ)/.test(norm + ' ' + lower)) {
+    chapterTerms.push('البيوع');
+  }
+
+  return { chapterTerms, isEatingQuery };
+}
+
 /**
  * Scores a retrieved passage for scholarly relevance (phrase match, TOC chapter match,
- * mentioned book boost, term proximity, and keyword density).
+ * Fiqh chapter alignment, mentioned book boost, term proximity, and keyword density).
  */
 function scorePassageRelevance(
   row: RawHybridRow,
   normalizedQuery: string,
   queryTokens: string[],
   mentionedBookTitle: string | null,
-  fromTocMatch: boolean
+  fromTocMatch: boolean,
+  chapterHint: FiqhChapterHint
 ): number {
   const normText = normalizeArabicForSearch(cleanShamelaPlainText(row.original_text));
+  const normSection = row.section_title_ar ? normalizeArabicForSearch(row.section_title_ar) : '';
   let score = 0;
 
   // 1. Exact phrase match in passage
@@ -554,9 +585,27 @@ function scorePassageRelevance(
     score += 120;
   }
 
-  // 2. Came directly from a matching TOC chapter (e.g., [باب الوضوء] or [فرائض الوضوء])
+  // 2. Came directly from a matching TOC chapter (e.g., [باب الوضوء] or [كتاب الأطعمة])
   if (fromTocMatch) {
     score += 90;
+  }
+
+  // 2b. Chapter-aware Fiqh alignment (e.g., boost كتاب الأطعمة for eating rulings; down-rank incidental طهارة mentions)
+  if (chapterHint.chapterTerms.length > 0) {
+    const matchesTargetChapter = chapterHint.chapterTerms.some(
+      (term) => normSection.includes(term) || normText.includes(term)
+    );
+    if (matchesTargetChapter) {
+      score += 130;
+    }
+  }
+  if (
+    chapterHint.isEatingQuery &&
+    !normText.includes('الاطعمه') &&
+    !normSection.includes('الاطعمه') &&
+    /(دم سايل|الطهاره|النجاسه|المياه|ميته السمك)/.test(normText)
+  ) {
+    score -= 70;
   }
 
   // 3. Explicit book mentioned in the user's question
@@ -735,6 +784,7 @@ async function queryLibraryPassages(
     .map((t) => t.trim())
     .filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t));
   const mentionedBookTitle = detectMentionedBookHint(options.originalQuestion);
+  const chapterHint = detectTargetFiqhChapter(options.originalQuestion);
   const candidateLimit = Math.max(options.limit * 6, 80);
 
   // Track candidates + whether they came from TOC chapter match or Qdrant semantic vector match
@@ -905,14 +955,135 @@ async function queryLibraryPassages(
   };
 
   const prefixVariants = topicToken ? buildArabicPrefixVariants(topicToken) : [];
-  const extraSynonyms = (options.synonymTerms || [])
-    .map((s) => normalizeArabicForSearch(s).trim())
-    .filter((s) => s.length >= 2 && s !== normalizedQuery)
-    .slice(0, 2);
 
-  let qdrantResolvedCount = 0;
+  // Shared O(1) Hydration: resolves Qdrant hits from Supabase text_blocks OR exact HuggingFace .json.gz pages
+  const hydrateQdrantHits = async (
+    hits: QdrantVectorHit[],
+    scoreMap?: Map<string, number>
+  ): Promise<void> => {
+    if (hits.length === 0) return;
 
-  // Optional Qdrant Cloud Semantic Meaning Search (runs in parallel with Wave 1, 0 MB in Supabase!)
+    const ids = Array.from(new Set(hits.map((h) => h.textBlockId).filter(Boolean)));
+    const { data: tbRows } = await supabase
+      .from('text_blocks')
+      .select(
+        'id, book_id, volume_number, page_number, original_text, books!inner(id, slug, title_ar, category_id, publication_status, source_metadata)'
+      )
+      .eq('books.publication_status', 'published')
+      .in('id', ids);
+
+    const mapped: RawHybridRow[] = (Array.isArray(tbRows) ? tbRows : []).map((row) => {
+      const bookObj = (Array.isArray(row.books) ? row.books[0] : row.books) as
+        | Record<string, unknown>
+        | undefined;
+      return {
+        text_block_id: row.id as string,
+        book_id: row.book_id as string,
+        book_slug: (bookObj?.slug as string) || '',
+        book_title_ar: (bookObj?.title_ar as string) || '',
+        author_name_ar: null,
+        edition_name_ar: null,
+        volume_number: (row.volume_number as number) || 1,
+        volume_label: null,
+        page_number: (row.page_number as number) || 1,
+        printed_page_number: null,
+        section_title_ar: null,
+        original_text: (row.original_text as string) || '',
+        book_shorts: extractBookShorts(bookObj),
+      };
+    });
+
+    const resolvedIds = new Set(mapped.map((m) => m.text_block_id));
+    const missingHits = hits.filter(
+      (h) => !resolvedIds.has(h.textBlockId) && h.bookId && typeof h.pageNumber === 'number'
+    );
+
+    if (missingHits.length > 0) {
+      const missingBookIds = Array.from(new Set(missingHits.map((h) => h.bookId)));
+      const { data: volRows } = await supabase
+        .from('volumes')
+        .select(
+          'book_id, volume_number, volume_label, storage_path, books!inner(id, slug, title_ar, publication_status, source_metadata)'
+        )
+        .eq('books.publication_status', 'published')
+        .in('book_id', missingBookIds)
+        .not('storage_path', 'is', null);
+
+      if (Array.isArray(volRows) && volRows.length > 0) {
+        const volMap = new Map<
+          string,
+          {
+            storagePath: string;
+            volumeLabel: string | null;
+            bookSlug: string;
+            bookTitleAr: string;
+            bookShorts: Record<string, string> | null;
+          }
+        >();
+
+        for (const v of volRows) {
+          const sp = v.storage_path as string | null;
+          if (!sp) continue;
+          const bookObj = (Array.isArray(v.books) ? v.books[0] : v.books) as
+            | Record<string, unknown>
+            | undefined;
+          volMap.set(`${v.book_id}:${Number(v.volume_number) || 1}`, {
+            storagePath: sp,
+            volumeLabel: (v.volume_label as string | null) ?? null,
+            bookSlug: (bookObj?.slug as string) || '',
+            bookTitleAr: (bookObj?.title_ar as string) || '',
+            bookShorts: extractBookShorts(bookObj),
+          });
+        }
+
+        const neededPaths = Array.from(
+          new Set(
+            missingHits
+              .map((h) => volMap.get(`${h.bookId}:${h.volumeNumber || 1}`)?.storagePath)
+              .filter((p): p is string => Boolean(p))
+          )
+        );
+
+        const loadedVolumes = new Map<string, Awaited<ReturnType<typeof loadCompressedVolume>>>();
+        await Promise.all(
+          neededPaths.map(async (sp) => {
+            loadedVolumes.set(sp, await loadCompressedVolume(sp));
+          })
+        );
+
+        for (const h of missingHits) {
+          const volNum = h.volumeNumber || 1;
+          const meta = volMap.get(`${h.bookId}:${volNum}`);
+          if (!meta) continue;
+          const volPayload = loadedVolumes.get(meta.storagePath);
+          const pageText = volPayload?.pages?.[String(h.pageNumber)];
+          if (!pageText) continue;
+
+          mapped.push({
+            text_block_id: h.textBlockId,
+            book_id: h.bookId,
+            book_slug: meta.bookSlug || h.bookSlug || '',
+            book_title_ar: meta.bookTitleAr,
+            author_name_ar: null,
+            edition_name_ar: null,
+            volume_number: volNum,
+            volume_label: meta.volumeLabel,
+            page_number: h.pageNumber || 1,
+            printed_page_number: h.pageNumber || 1,
+            section_title_ar: null,
+            original_text: pageText,
+            book_shorts: meta.bookShorts,
+          });
+        }
+      }
+    }
+
+    if (mapped.length > 0) {
+      addCandidates(mapped, false, scoreMap);
+    }
+  };
+
+  // Single Unified Parallel Retrieval Wave (Qdrant Semantic + Qdrant Arabic Keyword + TOC + Supabase FTS)
   const runQdrantSemanticSearch = async (): Promise<void> => {
     if (!isQdrantConfigured()) return;
     try {
@@ -922,149 +1093,44 @@ async function queryLibraryPassages(
       const hits = await searchQdrantVectors(emb.vector, {
         bookIds: options.bookIds,
         categoryIds: options.categoryIds,
-        limit: options.limit,
+        limit: 24,
         scoreThreshold: DEFAULT_QDRANT_SCORE_THRESHOLD,
       });
       if (hits.length === 0) return;
 
       const scoreMap = new Map<string, number>();
-      const ids = hits.map((h) => {
-        scoreMap.set(h.textBlockId, h.score);
-        return h.textBlockId;
-      });
-
-      const { data: tbRows } = await supabase
-        .from('text_blocks')
-        .select(
-          'id, book_id, volume_number, page_number, original_text, books!inner(id, slug, title_ar, category_id, publication_status, source_metadata)'
-        )
-        .eq('books.publication_status', 'published')
-        .in('id', ids);
-
-      const mapped: RawHybridRow[] = (Array.isArray(tbRows) ? tbRows : []).map((row) => {
-        const bookObj = (Array.isArray(row.books) ? row.books[0] : row.books) as Record<string, unknown> | undefined;
-        return {
-          text_block_id: row.id as string,
-          book_id: row.book_id as string,
-          book_slug: (bookObj?.slug as string) || '',
-          book_title_ar: (bookObj?.title_ar as string) || '',
-          author_name_ar: null,
-          edition_name_ar: null,
-          volume_number: (row.volume_number as number) || 1,
-          volume_label: null,
-          page_number: (row.page_number as number) || 1,
-          printed_page_number: null,
-          section_title_ar: null,
-          original_text: (row.original_text as string) || '',
-          book_shorts: extractBookShorts(bookObj),
-        };
-      });
-
-      // Hydrate any Qdrant hits whose text_blocks were moved to HuggingFace compressed volumes (.json.gz)
-      const resolvedIds = new Set(mapped.map((m) => m.text_block_id));
-      const missingHits = hits.filter(
-        (h) => !resolvedIds.has(h.textBlockId) && h.bookId && typeof h.pageNumber === 'number'
-      );
-
-      if (missingHits.length > 0) {
-        const missingBookIds = Array.from(new Set(missingHits.map((h) => h.bookId)));
-        const { data: volRows } = await supabase
-          .from('volumes')
-          .select(
-            'book_id, volume_number, volume_label, storage_path, books!inner(id, slug, title_ar, publication_status, source_metadata)'
-          )
-          .eq('books.publication_status', 'published')
-          .in('book_id', missingBookIds)
-          .not('storage_path', 'is', null);
-
-        if (Array.isArray(volRows) && volRows.length > 0) {
-          const volMap = new Map<
-            string,
-            {
-              storagePath: string;
-              volumeLabel: string | null;
-              bookSlug: string;
-              bookTitleAr: string;
-              bookShorts: Record<string, string> | null;
-            }
-          >();
-
-          for (const v of volRows) {
-            const sp = v.storage_path as string | null;
-            if (!sp) continue;
-            const bookObj = (Array.isArray(v.books) ? v.books[0] : v.books) as
-              | Record<string, unknown>
-              | undefined;
-            const key = `${v.book_id}:${Number(v.volume_number) || 1}`;
-            volMap.set(key, {
-              storagePath: sp,
-              volumeLabel: (v.volume_label as string | null) ?? null,
-              bookSlug: (bookObj?.slug as string) || '',
-              bookTitleAr: (bookObj?.title_ar as string) || '',
-              bookShorts: extractBookShorts(bookObj),
-            });
-          }
-
-          const neededPaths = Array.from(
-            new Set(
-              missingHits
-                .map((h) => volMap.get(`${h.bookId}:${h.volumeNumber || 1}`)?.storagePath)
-                .filter((p): p is string => Boolean(p))
-            )
-          );
-
-          const loadedVolumes = new Map<string, Awaited<ReturnType<typeof loadCompressedVolume>>>();
-          await Promise.all(
-            neededPaths.map(async (sp) => {
-              loadedVolumes.set(sp, await loadCompressedVolume(sp));
-            })
-          );
-
-          for (const h of missingHits) {
-            const volNum = h.volumeNumber || 1;
-            const meta = volMap.get(`${h.bookId}:${volNum}`);
-            if (!meta) continue;
-            const volPayload = loadedVolumes.get(meta.storagePath);
-            const pageText = volPayload?.pages?.[String(h.pageNumber)];
-            if (!pageText) continue;
-
-            mapped.push({
-              text_block_id: h.textBlockId,
-              book_id: h.bookId,
-              book_slug: meta.bookSlug || h.bookSlug || '',
-              book_title_ar: meta.bookTitleAr,
-              author_name_ar: null,
-              edition_name_ar: null,
-              volume_number: volNum,
-              volume_label: meta.volumeLabel,
-              page_number: h.pageNumber || 1,
-              printed_page_number: h.pageNumber || 1,
-              section_title_ar: null,
-              original_text: pageText,
-              book_shorts: meta.bookShorts,
-            });
-          }
-        }
-      }
-
-      qdrantResolvedCount = mapped.length;
-      if (mapped.length > 0) {
-        addCandidates(mapped, false, scoreMap);
-      }
+      for (const h of hits) scoreMap.set(h.textBlockId, h.score);
+      await hydrateQdrantHits(hits, scoreMap);
     } catch {
-      // Non-blocking semantic boost
+      // Non-blocking semantic retrieval
     }
   };
 
-  // WAVE 1 (Low-concurrency, max 4 Supabase queries + parallel Qdrant vector search):
-  // TOC lookup + Qdrant semantic search + primary query + top 3 prefix variants
-  const wave1Variants = prefixVariants.slice(0, 3);
-  const [, , keywordHits, ...wave1VariantHits] = await Promise.all([
+  const runQdrantKeywordSearch = async (): Promise<void> => {
+    if (!isQdrantConfigured()) return;
+    const stem = topicToken ? stripArabicPrefix(topicToken) : '';
+    const kw = stem.length >= 3 ? stem : normalizedQuery;
+    if (kw.length < 2) return;
+    try {
+      const hits = await searchQdrantByArabicTerm(kw, {
+        bookIds: options.bookIds,
+        categoryIds: options.categoryIds,
+        limit: 16,
+      });
+      await hydrateQdrantHits(hits);
+    } catch {
+      // Non-blocking keyword scroll
+    }
+  };
+
+  const wave1Variants = prefixVariants.slice(0, 2);
+  const [, , , keywordHits, ...wave1VariantHits] = await Promise.all([
     runTocLookup(),
     runQdrantSemanticSearch(),
-    runDirectTableSearch(searchQuery, 'websearch', Math.min(30, candidateLimit)),
+    runQdrantKeywordSearch(),
+    runDirectTableSearch(searchQuery, 'websearch', 40),
     ...wave1Variants.map((variant) =>
-      runDirectTableSearch(variant, 'websearch', Math.min(25, candidateLimit), true)
+      runDirectTableSearch(variant, 'websearch', 45, true)
     ),
   ]);
 
@@ -1073,166 +1139,7 @@ async function queryLibraryPassages(
     addCandidates(hits, false);
   }
 
-  // WAVE 2 (Fallback ONLY if Wave 1 returned fewer than 4 candidates and Qdrant had 0 hits):
-  if (candidateMap.size < 4 && qdrantResolvedCount < 4) {
-    const wave2Terms = [...prefixVariants.slice(2), ...extraSynonyms].slice(0, 2);
-    if (wave2Terms.length > 0) {
-      const wave2Hits = await Promise.all(
-        wave2Terms.map((term) =>
-          runDirectTableSearch(term, 'websearch', Math.min(20, candidateLimit), true)
-        )
-      );
-      for (const hits of wave2Hits) {
-        addCandidates(hits, false);
-      }
-    }
-  }
-
-  // WAVE 3 (Zero-DB-Bloat HuggingFace Compressed Volume Search):
-  // When Supabase text_blocks is empty (0 rows) or the selected books live purely on HuggingFace (.json.gz),
-  // search directly inside the compressed volumes in RAM with a 6.5s safety time budget!
-  if (candidateMap.size < 4 && qdrantResolvedCount < 4) {
-    try {
-      let volQuery = supabase
-        .from('volumes')
-        .select(
-          'book_id, volume_number, volume_label, storage_path, books!inner(id, slug, title_ar, category_id, publication_status, source_metadata)'
-        )
-        .eq('books.publication_status', 'published')
-        .not('storage_path', 'is', null)
-        .order('volume_number', { ascending: true });
-
-      if (options.bookIds?.length) {
-        volQuery = volQuery.in('book_id', options.bookIds.slice(0, 10)).limit(60);
-      } else if (options.categoryIds?.length) {
-        volQuery = volQuery.in('books.category_id', options.categoryIds).limit(45);
-      } else {
-        // Default "All Books" scope: prioritize core Shafi'i classics so search stays ultra-fast
-        volQuery = volQuery
-          .in('books.slug', [
-            'shamela-9059',
-            'shamela-11444',
-            'shamela-3565',
-            'shamela-2186',
-            'shamela-21603',
-            'shamela-11327',
-          ])
-          .limit(40);
-      }
-
-      const { data: volRows } = await volQuery;
-      if (Array.isArray(volRows) && volRows.length > 0) {
-        const shortsByBook = new Map<string, Record<string, string> | null>();
-        const descriptors: CompressedVolumeDescriptor[] = [];
-
-        for (const v of volRows) {
-          const sp = v.storage_path as string | null;
-          if (!sp) continue;
-          const bookObj = Array.isArray(v.books) ? v.books[0] : v.books;
-          const slug = (bookObj?.slug as string) || '';
-          const titleAr = (bookObj?.title_ar as string) || '';
-          if (!slug) continue;
-
-          const meta = bookObj?.source_metadata as { shorts?: Record<string, string> } | null | undefined;
-          shortsByBook.set(v.book_id as string, meta?.shorts ?? null);
-
-          descriptors.push({
-            book_id: v.book_id as string,
-            book_slug: slug,
-            book_title_ar: titleAr,
-            volume_number: Number(v.volume_number) || 1,
-            volume_label: (v.volume_label as string | null) ?? null,
-            storage_path: sp,
-          });
-        }
-
-        // Prioritize any explicitly mentioned book first
-        if (mentionedBookTitle) {
-          descriptors.sort((a, b) => {
-            const aHit = a.book_title_ar.includes(mentionedBookTitle) ? 1 : 0;
-            const bHit = b.book_title_ar.includes(mentionedBookTitle) ? 1 : 0;
-            return bHit - aHit;
-          });
-        }
-
-        // Combine primary query tokens + synonym tokens for high recall (e.g. الحمار + الحمر)
-        const synTokens = extraSynonyms.flatMap((s) =>
-          s.split(/\s+/).filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t))
-        );
-        const combinedTokens = Array.from(new Set([...queryTokens, ...synTokens])).slice(0, 6);
-
-        const gzHits = await searchCompressedVolumes(
-          descriptors,
-          normalizedQuery,
-          combinedTokens,
-          {
-            maxResults: Math.max(options.limit * 2, 24),
-            timeBudgetMs: 4500,
-            concurrency: 6,
-          }
-        );
-
-        addCandidates(
-          gzHits.map((h) => ({
-            text_block_id: h.text_block_id,
-            book_id: h.book_id,
-            book_slug: h.book_slug,
-            book_title_ar: h.book_title_ar,
-            author_name_ar: null,
-            edition_name_ar: null,
-            volume_number: h.volume_number,
-            volume_label: h.volume_label,
-            page_number: h.page_number,
-            printed_page_number: h.page_number,
-            section_title_ar: null,
-            original_text: h.original_text,
-            book_shorts: shortsByBook.get(h.book_id) ?? null,
-          })),
-          false
-        );
-      }
-    } catch {
-      // Non-blocking fallback
-    }
-  }
-
-  // Only invoke slower embedding + hybrid_search RPC if fast GIN FTS & compressed search returned fewer than 4 candidates
-  if (candidateMap.size < 4 && qdrantResolvedCount < 4) {
-    let queryVector: string | null = null;
-    let embeddingModel = 'gemini-embedding-001';
-    try {
-      const emb = await embedSearchQuery(searchQuery);
-      embeddingModel = emb.model;
-      if (emb.vector) {
-        queryVector = `[${emb.vector.join(',')}]`;
-      }
-    } catch {
-      queryVector = null;
-    }
-
-    const { data: rpcData, error: rpcError } = await supabase.rpc('hybrid_search', {
-      p_query: searchQuery,
-      p_query_embedding: queryVector,
-      p_mode: queryVector ? 'hybrid' : 'keyword',
-      p_match_diacritics: false,
-      p_category_ids: options.categoryIds?.length ? options.categoryIds : null,
-      p_author_ids: null,
-      p_madhhabs: null,
-      p_book_ids: options.bookIds?.length ? options.bookIds : null,
-      p_volume_number: null,
-      p_printed_page_from: null,
-      p_printed_page_to: null,
-      p_embedding_model: embeddingModel,
-      p_limit: candidateLimit,
-      p_offset: 0,
-    });
-
-    if (!rpcError && Array.isArray(rpcData) && rpcData.length > 0) {
-      addCandidates(rpcData as RawHybridRow[], false);
-    }
-  }
-
-  // STEP C: Re-rank deterministically (Keyword + TOC + Qdrant Semantic Meaning boost)
+  // STEP C: Re-rank deterministically (Keyword + TOC + Chapter Alignment + Qdrant Semantic Meaning boost)
   const ranked = Array.from(candidateMap.values())
     .map((entry) => ({
       row: entry.row,
@@ -1242,7 +1149,8 @@ async function queryLibraryPassages(
           normalizedQuery,
           queryTokens,
           mentionedBookTitle,
-          entry.fromToc
+          entry.fromToc,
+          chapterHint
         ) + (entry.semanticScore > 0 ? Math.round(entry.semanticScore * 140) : 0),
     }))
     .sort((a, b) => {

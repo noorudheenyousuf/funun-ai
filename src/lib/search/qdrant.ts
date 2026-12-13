@@ -6,7 +6,7 @@
 
 export const MAX_QDRANT_BOOKS = 1000;
 export const DEFAULT_QDRANT_LIMIT = 12;
-export const DEFAULT_QDRANT_SCORE_THRESHOLD = 0.38;
+export const DEFAULT_QDRANT_SCORE_THRESHOLD = 0.35;
 
 export interface QdrantSearchFilter {
   bookIds?: string[];
@@ -60,7 +60,7 @@ export async function searchQdrantVectors(
     must.push({ key: 'category_id', match: { any: options.categoryIds } });
   }
 
-  const limit = Math.min(Math.max(1, options.limit ?? DEFAULT_QDRANT_LIMIT), DEFAULT_QDRANT_LIMIT);
+  const limit = Math.min(Math.max(1, options.limit ?? DEFAULT_QDRANT_LIMIT), 24);
   const scoreThreshold =
     typeof options.scoreThreshold === 'number'
       ? options.scoreThreshold
@@ -123,6 +123,91 @@ export async function searchQdrantVectors(
         volumeNumber: item.payload?.volume_number,
         pageNumber: item.payload?.page_number,
         score: typeof item.score === 'number' ? item.score : 0,
+      });
+    }
+    return hits;
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Searches Qdrant Cloud by exact normalized Arabic keyword (`points/scroll` on `text` payload)
+ * across all indexed books (including HuggingFace compressed volumes) in ~200ms.
+ */
+export async function searchQdrantByArabicTerm(
+  term: string,
+  options: QdrantSearchFilter = {}
+): Promise<QdrantVectorHit[]> {
+  const { url, apiKey, collection } = getQdrantConfig();
+  const normalized = normalizeArabicForQdrantText(term);
+  if (!url || !apiKey || normalized.length < 2) {
+    return [];
+  }
+
+  const must: Array<Record<string, unknown>> = [
+    { key: 'text', match: { text: normalized } },
+  ];
+  const selectedBookIds = (options.bookIds || []).filter(Boolean);
+  if (selectedBookIds.length > 0) {
+    must.push({ key: 'book_id', match: { any: selectedBookIds } });
+  }
+  if (options.categoryIds && options.categoryIds.length > 0) {
+    must.push({ key: 'category_id', match: { any: options.categoryIds } });
+  }
+
+  const limit = Math.min(Math.max(1, options.limit ?? 16), 24);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6_000);
+
+  try {
+    const res = await fetch(
+      `${url}/collections/${encodeURIComponent(collection)}/points/scroll`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'api-key': apiKey,
+        },
+        body: JSON.stringify({
+          filter: { must },
+          limit,
+          with_payload: ['text_block_id', 'book_id', 'book_slug', 'volume_number', 'page_number'],
+          with_vector: false,
+        }),
+        signal: controller.signal,
+      }
+    );
+
+    if (!res.ok) return [];
+    const data = (await res.json().catch(() => ({}))) as {
+      result?: {
+        points?: Array<{
+          id?: string | number;
+          payload?: {
+            text_block_id?: string;
+            book_id?: string;
+            book_slug?: string;
+            volume_number?: number;
+            page_number?: number;
+          };
+        }>;
+      };
+    };
+
+    const hits: QdrantVectorHit[] = [];
+    for (const item of data.result?.points || []) {
+      const textBlockId = item.payload?.text_block_id || String(item.id || '');
+      if (!textBlockId) continue;
+      hits.push({
+        textBlockId,
+        bookId: item.payload?.book_id || '',
+        bookSlug: item.payload?.book_slug,
+        volumeNumber: item.payload?.volume_number,
+        pageNumber: item.payload?.page_number,
+        score: 0.45,
       });
     }
     return hits;
