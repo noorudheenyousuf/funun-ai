@@ -20,6 +20,10 @@ import {
   ChevronDown,
   Search,
   Loader2,
+  ThumbsUp,
+  ThumbsDown,
+  Share2,
+  RotateCcw,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
@@ -421,6 +425,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const [error, setError] = useState<string | null>(null);
   const [bookSelectionWarning, setBookSelectionWarning] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [feedbackByMsgId, setFeedbackByMsgId] = useState<Record<string, 'up' | 'down'>>({});
   const [activeCitationModal, setActiveCitationModal] = useState<ActiveCitationModalState | null>(
     null
   );
@@ -701,6 +706,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
               );
             } else if (eventName === 'done') {
               const finalMsg = payload.assistantMessage as ChatMessageItem;
+              setLoading(false);
               setMessages((prev) =>
                 prev.map((m) =>
                   m.id === streamingId
@@ -858,6 +864,42 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
     } catch {
       // Ignore clipboard failure
     }
+  };
+
+  const handleShare = async (id: string, text: string) => {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ text });
+        haptic('success');
+        return;
+      } catch {
+        // User cancelled or share unsupported; fall back to copy
+      }
+    }
+    await handleCopy(id, text);
+  };
+
+  const handleRetry = (assistantIndex: number) => {
+    if (loading) return;
+    for (let i = assistantIndex - 1; i >= 0; i--) {
+      if (messages[i]?.role === 'user' && messages[i].content.trim()) {
+        haptic('medium');
+        void sendQuestion(messages[i].content);
+        return;
+      }
+    }
+  };
+
+  const toggleFeedback = (id: string, vote: 'up' | 'down') => {
+    haptic('selection');
+    setFeedbackByMsgId((prev) => {
+      if (prev[id] === vote) {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      }
+      return { ...prev, [id]: vote };
+    });
   };
 
   const toggleBookSelection = (bookId: string) => {
@@ -1082,7 +1124,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
           </div>
         ) : (
           <div className="space-y-6">
-            {messages.map((msg) => {
+            {messages.map((msg, msgIdx) => {
               const isUser = msg.role === 'user';
               const citations = Array.isArray(msg.citations) ? msg.citations : [];
               const isArabicMsg = isPredominantlyArabic(msg.content);
@@ -1118,33 +1160,87 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                     )}
                   </div>
 
-                  {/* Subtle Copy Action */}
-                  <div className="flex items-center justify-end pt-1">
-                    <button
-                      type="button"
-                      data-haptic="success"
-                      onClick={() => handleCopy(msg.id, msg.content)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
-                    >
-                      {copiedId === msg.id ? (
-                        <>
+                  {/* Compact Left-Aligned Action Bar (shown once reply finishes streaming) */}
+                  {!(loading && msg.id.startsWith('stream-')) && (
+                    <div dir="ltr" className="flex items-center justify-start gap-1 pt-0.5">
+                      <button
+                        type="button"
+                        data-haptic="selection"
+                        onClick={() => toggleFeedback(msg.id, 'up')}
+                        title="Helpful"
+                        aria-label="Thumbs up"
+                        className={`p-1.5 rounded-lg transition-colors ${
+                          feedbackByMsgId[msg.id] === 'up'
+                            ? 'text-emerald-600 bg-emerald-50'
+                            : 'text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6]'
+                        }`}
+                      >
+                        <ThumbsUp className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        data-haptic="selection"
+                        onClick={() => toggleFeedback(msg.id, 'down')}
+                        title="Not helpful"
+                        aria-label="Thumbs down"
+                        className={`p-1.5 rounded-lg transition-colors ${
+                          feedbackByMsgId[msg.id] === 'down'
+                            ? 'text-red-600 bg-red-50'
+                            : 'text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6]'
+                        }`}
+                      >
+                        <ThumbsDown className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        data-haptic="success"
+                        onClick={() => handleCopy(msg.id, msg.content)}
+                        title={locale === 'ar' ? 'نسخ' : 'Copy'}
+                        aria-label="Copy"
+                        className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
+                      >
+                        {copiedId === msg.id ? (
                           <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>{locale === 'ar' ? 'تم النسخ' : 'Copied'}</span>
-                        </>
-                      ) : (
-                        <>
+                        ) : (
                           <Copy className="w-3.5 h-3.5" />
-                          <span>{locale === 'ar' ? 'نسخ' : 'Copy'}</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        data-haptic="light"
+                        onClick={() => void handleShare(msg.id, msg.content)}
+                        title={locale === 'ar' ? 'مشاركة' : 'Share'}
+                        aria-label="Share"
+                        className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        data-haptic="medium"
+                        onClick={() => handleRetry(msgIdx)}
+                        disabled={loading}
+                        title={locale === 'ar' ? 'إعادة المحاولة' : 'Retry'}
+                        aria-label="Retry"
+                        className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors disabled:opacity-40"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })}
 
-            {/* 3 Theme-Colored Square Dots Loading Animation (No Text) */}
-            {loading && <ThreeSquareDotsLoader />}
+            {/* 3 Theme-Colored Square Dots Loading Animation (hidden once text starts streaming) */}
+            {loading &&
+              !messages.some((m) => m.id.startsWith('stream-') && m.content.trim().length > 0) && (
+                <ThreeSquareDotsLoader />
+              )}
 
             {error && (
               <div className="rounded-xl border border-red-500/30 bg-red-50 px-4 py-3 text-xs text-red-700 flex items-start gap-2">
