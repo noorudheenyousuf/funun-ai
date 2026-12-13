@@ -17,7 +17,11 @@ import {
   type QdrantVectorHit,
 } from '@/lib/search/qdrant';
 import { getCachedLibraryCatalog } from '@/lib/library/catalogCache';
-import { loadCompressedVolume } from '@/lib/library/compressedStorage';
+import {
+  loadCompressedVolume,
+  searchCompressedVolumes,
+  type CompressedVolumeDescriptor,
+} from '@/lib/library/compressedStorage';
 import {
   generateCompletion,
   generateCompletionStream,
@@ -535,6 +539,7 @@ function detectMentionedBookHint(question: string): string | null {
 
 interface FiqhChapterHint {
   chapterTerms: string[];
+  tocIlikeTerms: string[];
   isEatingQuery: boolean;
 }
 
@@ -547,21 +552,29 @@ function detectTargetFiqhChapter(question: string): FiqhChapterHint {
     /(eat|eating|food|meat|halal|haram|തിന്ന|ഭക്ഷി|കഴിക്ക)/.test(lower);
 
   const chapterTerms: string[] = [];
-  if (isEatingQuery) chapterTerms.push('الاطعمه', 'الصيد والذبايح');
+  const tocIlikeTerms: string[] = [];
+  if (isEatingQuery) {
+    chapterTerms.push('الاطعمه', 'الصيد والذبايح');
+    tocIlikeTerms.push('أطعمة', 'الذبائح');
+  }
   if (/(صلاه|صلوه|ركوع|سجود|فاتحه|prayer|namaz|നമസ്ക|നിസ്ക)/.test(norm + ' ' + lower)) {
     chapterTerms.push('الصلاه');
+    tocIlikeTerms.push('الصلاة');
   }
   if (/(وضوء|غسل|تيمم|مسح|wudu|വുളൂ)/.test(norm + ' ' + lower)) {
     chapterTerms.push('الوضوء');
+    tocIlikeTerms.push('الوضوء');
   }
   if (/(نكاح|زواج|طلاق|مهر|nikah|marriage|divorce|വിവാഹ|ത്വലാഖ്)/.test(norm + ' ' + lower)) {
     chapterTerms.push('النكاح', 'الطلاق');
+    tocIlikeTerms.push('النكاح', 'الطلاق');
   }
   if (/(بيع|شراء|ربا|قرض|اجاره|sale|riba|വില്പന|പലിശ)/.test(norm + ' ' + lower)) {
     chapterTerms.push('البيوع');
+    tocIlikeTerms.push('البيوع');
   }
 
-  return { chapterTerms, isEatingQuery };
+  return { chapterTerms, tocIlikeTerms, isEatingQuery };
 }
 
 /**
@@ -1137,6 +1150,230 @@ async function queryLibraryPassages(
   addCandidates(keywordHits, false);
   for (const hits of wave1VariantHits) {
     addCandidates(hits, false);
+  }
+
+  // Stage 2b: TOC-Guided HuggingFace Compressed Volume Search (.json.gz)
+  // Because Qdrant/Supabase text_blocks do not hold all compressed volumes (e.g. Tuhfah Vol 2-10),
+  // use book_sections (start_page_number) + volumes (start_page/end_page) to pinpoint ONLY the exact
+  // volumes containing the target Fiqh chapter (e.g. كتاب الأطعمة in Vol 9), then scan those in RAM.
+  if (candidateMap.size < 4 || chapterHint.tocIlikeTerms.length > 0) {
+    try {
+      const CORE_CLASSICS = [
+        'shamela-9059',
+        'shamela-11444',
+        'shamela-3565',
+        'shamela-2186',
+        'shamela-21603',
+        'shamela-11327',
+      ];
+      const extraSynonyms = (options.synonymTerms || [])
+        .map((s) => normalizeArabicForSearch(s).trim())
+        .filter((s) => s.length >= 2 && s !== normalizedQuery)
+        .slice(0, 2);
+      const synTokens = extraSynonyms.flatMap((s) =>
+        s.split(/\s+/).filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t))
+      );
+      const combinedTokens = Array.from(new Set([...queryTokens, ...synTokens])).slice(0, 6);
+
+      const shortsByBook = new Map<string, Record<string, string> | null>();
+      const sectionByBook = new Map<string, string>();
+      const targetedDescriptors: CompressedVolumeDescriptor[] = [];
+
+      // 1. TOC-targeted volume selection when a Fiqh chapter is detected
+      if (chapterHint.tocIlikeTerms.length > 0) {
+        const orFilter = chapterHint.tocIlikeTerms
+          .map((t) => `title_ar.ilike.%${t}%`)
+          .join(',');
+        let secQuery = supabase
+          .from('book_sections')
+          .select('book_id, title_ar, start_page_number, books!inner(slug, category_id, publication_status)')
+          .eq('books.publication_status', 'published')
+          .or(orFilter)
+          .limit(30);
+
+        if (options.bookIds?.length) {
+          secQuery = secQuery.in('book_id', options.bookIds);
+        } else if (options.categoryIds?.length) {
+          secQuery = secQuery.in('books.category_id', options.categoryIds);
+        } else {
+          secQuery = secQuery.in('books.slug', CORE_CLASSICS);
+        }
+
+        const { data: secRows } = await secQuery;
+        if (Array.isArray(secRows) && secRows.length > 0) {
+          const pagesByBook = new Map<string, number[]>();
+          for (const s of secRows) {
+            const bid = s.book_id as string;
+            const p = Number(s.start_page_number) || 0;
+            if (!bid || p <= 0) continue;
+            const arr = pagesByBook.get(bid) || [];
+            arr.push(p);
+            pagesByBook.set(bid, arr);
+            if (!sectionByBook.has(bid) && typeof s.title_ar === 'string') {
+              sectionByBook.set(bid, s.title_ar);
+            }
+          }
+
+          const targetBookIds = Array.from(pagesByBook.keys());
+          if (targetBookIds.length > 0) {
+            const { data: volRows } = await supabase
+              .from('volumes')
+              .select(
+                'book_id, volume_number, volume_label, start_page, end_page, storage_path, books!inner(id, slug, title_ar, source_metadata)'
+              )
+              .in('book_id', targetBookIds)
+              .not('storage_path', 'is', null)
+              .order('volume_number', { ascending: true });
+
+            if (Array.isArray(volRows)) {
+              for (const v of volRows) {
+                const sp = v.storage_path as string | null;
+                if (!sp) continue;
+                const bid = v.book_id as string;
+                const sPage = Number(v.start_page) || 0;
+                const ePage = Number(v.end_page) || 0;
+                const targetPages = pagesByBook.get(bid) || [];
+                const matchesRange =
+                  sPage > 0 && ePage >= sPage
+                    ? targetPages.some((tp) => ePage >= tp - 20 && sPage <= tp + 250)
+                    : true;
+                if (!matchesRange) continue;
+
+                const bookObj = Array.isArray(v.books) ? v.books[0] : v.books;
+                const slug = (bookObj?.slug as string) || '';
+                const titleAr = (bookObj?.title_ar as string) || '';
+                if (!slug) continue;
+                const meta = bookObj?.source_metadata as
+                  | { shorts?: Record<string, string> }
+                  | null
+                  | undefined;
+                shortsByBook.set(bid, meta?.shorts ?? null);
+
+                targetedDescriptors.push({
+                  book_id: bid,
+                  book_slug: slug,
+                  book_title_ar: titleAr,
+                  volume_number: Number(v.volume_number) || 1,
+                  volume_label: (v.volume_label as string | null) ?? null,
+                  storage_path: sp,
+                });
+              }
+            }
+          }
+        }
+      }
+
+      let compressedHitsCount = 0;
+      if (targetedDescriptors.length > 0) {
+        const gzHits = await searchCompressedVolumes(
+          targetedDescriptors.slice(0, 12),
+          normalizedQuery,
+          combinedTokens,
+          {
+            maxResults: Math.max(options.limit * 2, 24),
+            timeBudgetMs: 8500,
+            concurrency: 6,
+          }
+        );
+        compressedHitsCount = gzHits.length;
+        addCandidates(
+          gzHits.map((h) => ({
+            text_block_id: h.text_block_id,
+            book_id: h.book_id,
+            book_slug: h.book_slug,
+            book_title_ar: h.book_title_ar,
+            author_name_ar: null,
+            edition_name_ar: null,
+            volume_number: h.volume_number,
+            volume_label: h.volume_label,
+            page_number: h.page_number,
+            printed_page_number: h.page_number,
+            section_title_ar: sectionByBook.get(h.book_id) ?? null,
+            original_text: h.original_text,
+            book_shorts: shortsByBook.get(h.book_id) ?? null,
+          })),
+          true
+        );
+      }
+
+      // 2. Fallback scan if TOC-targeted search didn't yield enough hits
+      if (compressedHitsCount < 3 && candidateMap.size < 4) {
+        let volQuery = supabase
+          .from('volumes')
+          .select(
+            'book_id, volume_number, volume_label, storage_path, books!inner(id, slug, title_ar, category_id, publication_status, source_metadata)'
+          )
+          .eq('books.publication_status', 'published')
+          .not('storage_path', 'is', null)
+          .order('volume_number', { ascending: true });
+
+        if (options.bookIds?.length) {
+          volQuery = volQuery.in('book_id', options.bookIds.slice(0, 10)).limit(60);
+        } else if (options.categoryIds?.length) {
+          volQuery = volQuery.in('books.category_id', options.categoryIds).limit(45);
+        } else {
+          volQuery = volQuery.in('books.slug', CORE_CLASSICS).limit(40);
+        }
+
+        const { data: volRows } = await volQuery;
+        if (Array.isArray(volRows) && volRows.length > 0) {
+          const fallbackDescriptors: CompressedVolumeDescriptor[] = [];
+          for (const v of volRows) {
+            const sp = v.storage_path as string | null;
+            if (!sp) continue;
+            const bookObj = Array.isArray(v.books) ? v.books[0] : v.books;
+            const slug = (bookObj?.slug as string) || '';
+            const titleAr = (bookObj?.title_ar as string) || '';
+            if (!slug) continue;
+            const meta = bookObj?.source_metadata as
+              | { shorts?: Record<string, string> }
+              | null
+              | undefined;
+            shortsByBook.set(v.book_id as string, meta?.shorts ?? null);
+            fallbackDescriptors.push({
+              book_id: v.book_id as string,
+              book_slug: slug,
+              book_title_ar: titleAr,
+              volume_number: Number(v.volume_number) || 1,
+              volume_label: (v.volume_label as string | null) ?? null,
+              storage_path: sp,
+            });
+          }
+
+          const gzHits = await searchCompressedVolumes(
+            fallbackDescriptors,
+            normalizedQuery,
+            combinedTokens,
+            {
+              maxResults: Math.max(options.limit * 2, 24),
+              timeBudgetMs: 4500,
+              concurrency: 6,
+            }
+          );
+
+          addCandidates(
+            gzHits.map((h) => ({
+              text_block_id: h.text_block_id,
+              book_id: h.book_id,
+              book_slug: h.book_slug,
+              book_title_ar: h.book_title_ar,
+              author_name_ar: null,
+              edition_name_ar: null,
+              volume_number: h.volume_number,
+              volume_label: h.volume_label,
+              page_number: h.page_number,
+              printed_page_number: h.page_number,
+              section_title_ar: null,
+              original_text: h.original_text,
+              book_shorts: shortsByBook.get(h.book_id) ?? null,
+            })),
+            false
+          );
+        }
+      }
+    } catch {
+      // Non-blocking compressed volume retrieval
+    }
   }
 
   // STEP C: Re-rank deterministically (Keyword + TOC + Chapter Alignment + Qdrant Semantic Meaning boost)
