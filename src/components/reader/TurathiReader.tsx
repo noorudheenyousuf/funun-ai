@@ -17,8 +17,6 @@ import {
   Loader2,
   ArrowUpRight,
   BookOpen,
-  ZoomIn,
-  ZoomOut,
   Info,
   User,
   SlidersHorizontal,
@@ -43,7 +41,6 @@ import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
 import { recordRecentBook } from '@/components/home/RecentBooksSection';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
-import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
 
 export interface ReaderBlock {
   id: string;
@@ -158,17 +155,17 @@ export function TurathiReader({
   const { dict, locale, sidebarExpanded } = useUI();
   const { setTabRoute } = useTabState();
 
-  // Core Reader State
+  // Core Reader State (locked to original classical defaults for clean alignment)
   const [pageMode, setPageMode] = useState<PageDisplayMode>(
     initialPrefs.pageMode ?? 'scrollable'
   );
   const [layerFilter, setLayerFilter] = useState<string>('all');
-  const [showHarakat, setShowHarakat] = useState(initialPrefs.showHarakat);
-  const [fontFamily, setFontFamily] = useState(initialPrefs.fontFamily);
-  const baseFontSize = initialPrefs.fontSize || 22;
-  const [lineHeight] = useState(initialPrefs.lineHeight);
-  const [readerTheme] = useState(initialPrefs.readerTheme);
-  const [zoom, setZoom] = useState(initialPrefs.zoom ?? 100);
+  const showHarakat = true;
+  const fontFamily: 'amiri' | 'scheherazade' | 'naskh' = 'amiri';
+  const baseFontSize = 22;
+  const lineHeight = 2.1;
+  const [readerTheme] = useState(initialPrefs.readerTheme || 'parchment');
+  const zoom = 100;
   const prefsHydratedRef = useRef(false);
 
   // Drawers & Modals
@@ -367,23 +364,9 @@ function renderReaderHighlightedText(
       const raw = localStorage.getItem(prefsStorageKey);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<{
-          zoom: number;
-          fontFamily: 'amiri' | 'scheherazade' | 'naskh';
-          showHarakat: boolean;
           pageMode: PageDisplayMode;
         }>;
         if (!userId) {
-          if (typeof parsed.zoom === 'number') setZoom(parsed.zoom);
-          if (
-            parsed.fontFamily === 'amiri' ||
-            parsed.fontFamily === 'scheherazade' ||
-            parsed.fontFamily === 'naskh'
-          ) {
-            setFontFamily(parsed.fontFamily);
-          }
-          if (typeof parsed.showHarakat === 'boolean') {
-            setShowHarakat(parsed.showHarakat);
-          }
           if (parsed.pageMode === 'single' || parsed.pageMode === 'scrollable') {
             setPageMode(parsed.pageMode);
           }
@@ -396,11 +379,11 @@ function renderReaderHighlightedText(
     }
   }, [prefsStorageKey, userId]);
 
-  // Auto-save reader settings for this user (localStorage + Supabase profile)
+  // Auto-save reader settings (persists pageMode while resetting font/zoom/harakat to defaults)
   useEffect(() => {
     if (!prefsHydratedRef.current) return;
 
-    const payload = { zoom, fontFamily, showHarakat, pageMode };
+    const payload = { zoom: 100, fontFamily: 'amiri', fontSize: 22, lineHeight: 2.1, showHarakat: true, pageMode };
     try {
       localStorage.setItem(prefsStorageKey, JSON.stringify(payload));
     } catch {
@@ -417,7 +400,7 @@ function renderReaderHighlightedText(
     }, 400);
 
     return () => window.clearTimeout(timer);
-  }, [zoom, fontFamily, showHarakat, pageMode, prefsStorageKey, userId]);
+  }, [pageMode, prefsStorageKey, userId]);
 
   // Sync loadedPages, horizontalPages & selectedIndexVol when route page changes
   useEffect(() => {
@@ -848,12 +831,7 @@ function renderReaderHighlightedText(
     }
   };
 
-  const fontClass =
-    fontFamily === 'scheherazade'
-      ? 'font-[family-name:var(--font-scheherazade)]'
-      : fontFamily === 'naskh'
-      ? 'font-arabic'
-      : 'font-classical';
+  const fontClass = 'font-classical';
 
   const surfaceClass =
     readerTheme === 'dark'
@@ -1557,64 +1535,7 @@ function renderReaderHighlightedText(
                 </button>
               </div>
 
-              {/* 2. Zoom In & Zoom Out (Lens + / -) */}
-              <div className="space-y-1.5">
-                <span className="text-xs font-semibold opacity-80">
-                  {locale === 'ar' ? 'التكبير والتصغير' : 'Zoom'}
-                </span>
-                <div className="flex items-center justify-between gap-2 rounded-xl gold-glass-item px-3 py-2">
-                  <button
-                    type="button"
-                    onClick={() => setZoom((z) => Math.max(70, z - 10))}
-                    aria-label="Zoom Out"
-                    className="p-1.5 rounded-lg hover:bg-[#C49A3A]/20"
-                  >
-                    <ZoomOut className="w-4 h-4 text-primary-strong" />
-                  </button>
-                  <span className="font-mono text-xs font-bold">{zoom}%</span>
-                  <button
-                    type="button"
-                    onClick={() => setZoom((z) => Math.min(160, z + 10))}
-                    aria-label="Zoom In"
-                    className="p-1.5 rounded-lg hover:bg-[#C49A3A]/20"
-                  >
-                    <ZoomIn className="w-4 h-4 text-primary-strong" />
-                  </button>
-                </div>
-              </div>
-
-              {/* 3. Font Text Selector */}
-              <div className="space-y-1.5">
-                <span className="text-xs font-semibold opacity-80">
-                  {dict.reader.fontFamily}
-                </span>
-                <GoldGlassDropdown
-                  ariaLabel={dict.reader.fontFamily}
-                  value={fontFamily}
-                  onChange={(val) =>
-                    setFontFamily(val as 'amiri' | 'scheherazade' | 'naskh')
-                  }
-                  options={[
-                    { value: 'amiri', label: 'Amiri Classical' },
-                    { value: 'scheherazade', label: 'Scheherazade New' },
-                    { value: 'naskh', label: 'IBM Plex Naskh' },
-                  ]}
-                />
-              </div>
-
-              {/* 5. Harakat Shown Toggle */}
-              <button
-                type="button"
-                onClick={() => setShowHarakat((v) => !v)}
-                className={`w-full rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold ${
-                  showHarakat ? 'gold-glass-item-active' : 'gold-glass-item'
-                }`}
-              >
-                <span>{locale === 'ar' ? 'إظهار التشكيل' : 'Harakat Shown'}</span>
-                <span>{showHarakat ? 'ON' : 'OFF'}</span>
-              </button>
-
-              {/* 6. Bookmark Page */}
+              {/* Bookmark Page */}
               <button
                 type="button"
                 onClick={handleBookmarkPage}

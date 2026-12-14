@@ -1,10 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { BookOpen, Type, Sparkles } from 'lucide-react';
+import { BookOpen, Sparkles } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { updateReadingPreferencesAction } from '@/lib/auth/actions';
-import { stripHarakatForDisplay } from '@/lib/arabic/normalize';
 
 const SAMPLE_CLASSICAL_TEXT =
   'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ — الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ، قَالَ الْإِمَامُ النَّوَوِيُّ رَحِمَهُ اللَّهُ تَعَالَى فِي مَنْهَجِ الطَّالِبِينَ: وَلَا يَصِحُّ الْوُضُوءُ وَالْغُسْلُ إِلَّا بِمَاءٍ مُطْلَقٍ.';
@@ -32,18 +31,15 @@ export function ReadingPreferencesForm({
   initialPrefs,
   redirectTo = '/profile',
 }: ReadingPreferencesFormProps) {
-  const { dict, haptic } = useUI();
+  const { dict } = useUI();
 
-  const [fontFamily, setFontFamily] = useState(initialPrefs.fontFamily || 'amiri');
+  const fontFamily = 'amiri';
   const [readerTheme, setReaderTheme] = useState(initialPrefs.readerTheme || 'parchment');
-  const [fontSize, setFontSize] = useState(initialPrefs.fontSize || 22);
-  const [lineHeight, setLineHeight] = useState(initialPrefs.lineHeight || 2.1);
-  const [showHarakat, setShowHarakat] = useState(initialPrefs.showHarakat ?? true);
+  const fontSize = 22;
+  const lineHeight = 2.1;
+  const showHarakat = true;
 
-  const previewText = showHarakat
-    ? SAMPLE_CLASSICAL_TEXT
-    : stripHarakatForDisplay(SAMPLE_CLASSICAL_TEXT);
-
+  const previewText = SAMPLE_CLASSICAL_TEXT;
   const fontClass = FONT_CLASS_MAP[fontFamily] || 'font-classical';
 
   const surfaceClass =
@@ -102,6 +98,9 @@ export function ReadingPreferencesForm({
       <form action={updateReadingPreferencesAction} className="space-y-5">
         <input type="hidden" name="redirectTo" value={redirectTo} />
         <input type="hidden" name="readerTheme" value={readerTheme} />
+        <input type="hidden" name="fontFamily" value={fontFamily} />
+        <input type="hidden" name="fontSize" value={String(fontSize)} />
+        <input type="hidden" name="lineHeight" value={String(lineHeight)} />
         <input type="hidden" name="showHarakat" value={showHarakat ? 'true' : 'false'} />
 
         {/* Reader Surface Pill Selector */}
@@ -132,123 +131,6 @@ export function ReadingPreferencesForm({
                 </button>
               );
             })}
-          </div>
-        </div>
-
-        {/* Font Family & Harakat Toggle */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <label
-              htmlFor="fontFamily"
-              className="flex items-center gap-1.5 text-xs font-semibold text-foreground"
-            >
-              <Type className="w-3.5 h-3.5 text-primary" />
-              <span>{dict.settingsPage.fontFamily}</span>
-            </label>
-            <select
-              id="fontFamily"
-              name="fontFamily"
-              value={fontFamily}
-              onChange={(e) => setFontFamily(e.target.value)}
-              className="w-full rounded-xl gold-glass-select px-3.5 py-2.5 text-sm"
-            >
-              <option value="amiri">Amiri Classical Naskh</option>
-              <option value="scheherazade">Scheherazade New</option>
-              <option value="naskh">IBM Plex Arabic Naskh</option>
-            </select>
-          </div>
-
-          <div className="space-y-1.5">
-            <span className="block text-xs font-semibold text-foreground">
-              {dict.settingsPage.harakatDisplay}
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                data-haptic="selection"
-                onClick={() => setShowHarakat(true)}
-                className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all truncate ${
-                  showHarakat
-                    ? 'border-primary bg-primary-soft text-foreground'
-                    : 'border-border bg-background text-muted-foreground hover:border-primary/50'
-                }`}
-              >
-                {dict.settingsPage.harakatShow}
-              </button>
-              <button
-                type="button"
-                data-haptic="selection"
-                onClick={() => setShowHarakat(false)}
-                className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all truncate ${
-                  !showHarakat
-                    ? 'border-primary bg-primary-soft text-foreground'
-                    : 'border-border bg-background text-muted-foreground hover:border-primary/50'
-                }`}
-              >
-                {dict.settingsPage.harakatHide}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Font Size & Line Spacing Sliders */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="rounded-xl border border-border bg-background p-3.5 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <label htmlFor="fontSize" className="font-semibold text-foreground">
-                {dict.settingsPage.fontSize}
-              </label>
-              <span className="font-mono font-bold text-primary-strong">{fontSize}px</span>
-            </div>
-            <input
-              id="fontSize"
-              name="fontSize"
-              type="range"
-              min={16}
-              max={36}
-              step={1}
-              value={fontSize}
-              onChange={(e) => {
-                setFontSize(Number(e.target.value));
-                haptic('selection');
-              }}
-              className="w-full accent-[#C49A3A] cursor-pointer"
-            />
-            <div className="flex justify-between text-[10px] text-muted-foreground font-mono">
-              <span>16px</span>
-              <span>26px</span>
-              <span>36px</span>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-border bg-background p-3.5 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <label htmlFor="lineHeight" className="font-semibold text-foreground">
-                {dict.settingsPage.lineSpacing}
-              </label>
-              <span className="font-mono font-bold text-primary-strong">
-                {lineHeight.toFixed(1)}×
-              </span>
-            </div>
-            <input
-              id="lineHeight"
-              name="lineHeight"
-              type="range"
-              min={1.6}
-              max={2.8}
-              step={0.1}
-              value={lineHeight}
-              onChange={(e) => {
-                setLineHeight(Number(e.target.value));
-                haptic('selection');
-              }}
-              className="w-full accent-[#C49A3A] cursor-pointer"
-            />
-            <div className="flex justify-between text-[10px] text-muted-foreground font-mono">
-              <span>1.6×</span>
-              <span>2.2×</span>
-              <span>2.8×</span>
-            </div>
           </div>
         </div>
 
