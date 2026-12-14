@@ -523,7 +523,7 @@ export function LibraryBrowser({
                     <h3
                       dir="rtl"
                       lang="ar"
-                      className="w-full text-right font-arabic text-base font-bold text-primary-strong leading-loose tracking-normal line-clamp-2"
+                      className="w-full text-right font-arabic text-base font-bold text-foreground leading-loose tracking-normal line-clamp-2"
                     >
                       {cat.name_ar}
                     </h3>
