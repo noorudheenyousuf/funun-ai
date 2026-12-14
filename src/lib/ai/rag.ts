@@ -344,6 +344,26 @@ function detectQuestionLanguage(input: string): 'ar' | 'en' | 'ml' {
   return 'en';
 }
 
+const IN_MEMORY_ARABIC_FIQH_SYNONYMS: Array<{ match: RegExp; synonyms: string[] }> = [
+  { match: /(سلحفاه|سلحفات|ضفدع|سرطان)/, synonyms: ['حيوان البحر', 'السلحفاة'] },
+  { match: /(اكل|طعام|لحم|ماكول)/, synonyms: ['الأطعمة', 'ما يحل ويحرم'] },
+  { match: /(فروض الوضوء|اركان الوضوء)/, synonyms: ['فرائض الوضوء', 'فروض الوضوء'] },
+  { match: /(نواقض الوضوء|مبطلات الوضوء)/, synonyms: ['أسباب الحدث', 'نواقض الوضوء'] },
+  { match: /(اركان الصلاه|فروض الصلاه)/, synonyms: ['أركان الصلاة', 'شروط الصلاة'] },
+  { match: /(زكاه الفطر|صدقه الفطر)/, synonyms: ['زكاة الفطر', 'زكاة البدن'] },
+];
+
+function expandArabicFiqhSynonymsInMemory(arabicQuery: string): string[] {
+  const norm = normalizeArabicForSearch(arabicQuery);
+  const out = new Set<string>();
+  for (const entry of IN_MEMORY_ARABIC_FIQH_SYNONYMS) {
+    if (entry.match.test(norm)) {
+      for (const s of entry.synonyms) out.add(s);
+    }
+  }
+  return Array.from(out).slice(0, 3);
+}
+
 /**
  * Smart multilingual query expander for Malayalam, English, and Arabic questions:
  * - Resolves follow-up pronouns/references using recent conversation history
@@ -367,7 +387,7 @@ async function expandScholarlyQuery(
   if (history.length === 0 && responseLanguage === 'ar') {
     return {
       primaryQuery: fallbackPrimary,
-      synonymTerms: [],
+      synonymTerms: expandArabicFiqhSynonymsInMemory(trimmed),
       standaloneQuery: trimmed,
       correctedIntent: null,
       wasCorrectedOrAmbiguous: false,

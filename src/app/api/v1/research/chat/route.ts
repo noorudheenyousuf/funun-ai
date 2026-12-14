@@ -26,6 +26,20 @@ function normalizeScope(raw?: string): 'all' | 'category' | 'book' | 'selected_b
   return 'all';
 }
 
+const MAX_SAVED_CONVERSATIONS_PER_USER = 30;
+
+function compactCitationsForStorage<
+  T extends { raw_original_text?: string; original_arabic_passage?: string }
+>(citations: T[]): Array<Omit<T, 'raw_original_text'>> {
+  return (citations || []).map((c) => {
+    const { raw_original_text: _omitted, ...rest } = c;
+    return {
+      ...rest,
+      original_arabic_passage: (rest.original_arabic_passage || '').slice(0, 1200),
+    };
+  });
+}
+
 /**
  * POST /api/v1/research/chat
  * Runs the shared Zero-Hallucination Scholarly RAG pipeline across Gemini, ChatGPT, or Claude.
@@ -136,6 +150,22 @@ export async function POST(request: Request) {
     }
     conversationId = createdConv.id;
     conversationTitle = createdConv.title;
+
+    // Auto-prune oldest conversations beyond the latest 30 per user to keep Supabase under 500 MB
+    void supabase
+      .from('conversations')
+      .select('id')
+      .eq('user_id', ctx.user.id)
+      .order('updated_at', { ascending: false })
+      .range(MAX_SAVED_CONVERSATIONS_PER_USER, MAX_SAVED_CONVERSATIONS_PER_USER + 50)
+      .then(({ data: staleConvs }) => {
+        if (Array.isArray(staleConvs) && staleConvs.length > 0) {
+          const staleIds = staleConvs.map((c) => c.id).filter(Boolean);
+          if (staleIds.length > 0) {
+            void supabase.from('conversations').delete().in('id', staleIds);
+          }
+        }
+      });
   }
 
   // Persist user's question
@@ -191,12 +221,14 @@ export async function POST(request: Request) {
             isAdmin: ctx.isAdmin,
           });
 
+          const compactCitations = compactCitationsForStorage(ragStream.citations);
+
           controller.enqueue(
             sse('meta', {
               conversationId,
               title: conversationTitle,
               userMessage: userMsgRow,
-              citations: ragStream.citations,
+              citations: compactCitations,
               searchTermsUsed: ragStream.searchTermsUsed,
               provider: 'gemini',
               model: ragStream.targetModel,
@@ -220,7 +252,7 @@ export async function POST(request: Request) {
               content: trimmedAnswer,
               provider: 'gemini',
               model: finalModel,
-              citations: ragStream.citations,
+              citations: compactCitations,
             })
             .select('*')
             .single();
@@ -284,7 +316,9 @@ export async function POST(request: Request) {
       isAdmin: ctx.isAdmin,
     });
 
-    // Persist grounded assistant response + verbatim citations
+    const compactCitations = compactCitationsForStorage(rag.citations);
+
+    // Persist grounded assistant response + compact citations (0 DB bloat)
     const { data: assistantMsgRow, error: assistantErr } = await supabase
       .from('messages')
       .insert({
@@ -293,7 +327,7 @@ export async function POST(request: Request) {
         content: rag.answer,
         provider: rag.provider,
         model: rag.model,
-        citations: rag.citations,
+        citations: compactCitations,
       })
       .select('*')
       .single();
@@ -323,7 +357,7 @@ export async function POST(request: Request) {
       title: conversationTitle,
       userMessage: userMsgRow,
       assistantMessage: assistantMsgRow,
-      citations: rag.citations,
+      citations: compactCitations,
       searchTermsUsed: rag.searchTermsUsed,
       provider: rag.provider,
       model: rag.model,

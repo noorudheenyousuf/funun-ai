@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """
-FUNUN AI (فنون AI) — Qdrant Cloud Semantic Vector Indexer
-Embeds published Arabic book pages from Supabase using Google Gemini's free
-`gemini-embedding-001` (768 dims) and upserts them into Qdrant Cloud (1 GB Free).
+FUNUN AI (فنون AI) — Qdrant Cloud 1 GB Sub-Page Semantic Vector Indexer
+Reads compressed classical Arabic book volumes (.json.gz) directly from local
+`workers/importer/hf_staging/` (or HuggingFace CDN fallback), splits pages into
+layer-aware ~1,800-char sub-page chunks (Matn + Hawashi, 200-char overlap),
+embeds with Google Gemini `gemini-embedding-001` (768 dims), and upserts into
+Qdrant Cloud with `int8` scalar quantization so 95+ Fiqh/Usul books fit easily
+inside the 1 GB Free tier.
 
-Zero pip dependencies (stdlib only), IPv4-first, 5x retry, resumable checkpointing.
+Zero pip dependencies (Python stdlib only), IPv4-first, 5x retry, resumable.
 
-Usage:
-  python workers/importer/index_qdrant_vectors.py --book shamela-9059 --resume
+Usage examples:
+  python workers/importer/index_qdrant_vectors.py --category fiqh usul-al-fiqh --resume
+  python workers/importer/index_qdrant_vectors.py --book shamela-9059 11444 --resume
   python workers/importer/index_qdrant_vectors.py --all --resume
 """
 
 import argparse
+import gzip
 import json
 import os
 import re
@@ -21,6 +27,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 
 # Force IPv4 on Windows to prevent 45s IPv6 DNS stalls
@@ -36,40 +43,73 @@ def _ipv4_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
 
 socket.getaddrinfo = _ipv4_getaddrinfo
 
+DEFAULT_HF_CDN = "https://huggingface.co/datasets/noorudheenmuzammil09/funun-library/resolve/main"
+CHUNK_SIZE = 1800
+CHUNK_OVERLAP = 200
+
 HTML_TAG_RE = re.compile(r"<[^>]+>")
+LAYER_SPLIT_RE = re.compile(r"<hr\s*/?>\s*(?:<s\d+>)?|<s\d+>", flags=re.IGNORECASE)
 WHITESPACE_RE = re.compile(r"\s+")
-HARAKAT_RE = re.compile(r"[\u064B-\u065F\u0670\u06D6-\u06ED]")
+HARAKAT_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]")
 TATWEEL_RE = re.compile(r"\u0640")
 
 
-def clean_shamela_text(raw: str, max_chars: int = 1200) -> str:
+def clean_plain_text(raw: str) -> str:
     if not raw:
         return ""
     text = HTML_TAG_RE.sub(" ", raw)
-    text = WHITESPACE_RE.sub(" ", text).strip()
-    return text[:max_chars] if max_chars > 0 else text
-
-
-def build_layered_embedding_text(raw: str, max_chars: int = 4000) -> str:
-    """Samples main text and Hashiyahs (<hr><s0>, <s1>) so embeddings cover all layers."""
-    if not raw:
-        return ""
-    parts = re.split(r"<hr\s*/?>\s*(?:<s\d+>)?|<s\d+>", raw, flags=re.IGNORECASE)
-    cleaned_parts = [clean_shamela_text(p, max_chars=0) for p in parts if p and p.strip()]
-    if len(cleaned_parts) <= 1:
-        return (cleaned_parts[0] if cleaned_parts else "")[:max_chars]
-    per_part = max(500, max_chars // len(cleaned_parts))
-    return " | ".join(p[:per_part] for p in cleaned_parts if p)[:max_chars]
+    return WHITESPACE_RE.sub(" ", text).strip()
 
 
 def normalize_arabic_for_qdrant(raw: str) -> str:
     if not raw:
         return ""
-    text = clean_shamela_text(raw, max_chars=0)
+    text = clean_plain_text(raw)
     text = HARAKAT_RE.sub("", text)
     text = TATWEEL_RE.sub("", text)
     text = re.sub(r"[أإآٱ]", "ا", text)
+    text = text.replace("ة", "ه").replace("ى", "ي")
     return WHITESPACE_RE.sub(" ", text).strip()
+
+
+def split_page_into_layered_chunks(
+    raw_page: str,
+    chunk_size: int = CHUNK_SIZE,
+    overlap: int = CHUNK_OVERLAP,
+) -> list[tuple[str, str]]:
+    """
+    Splits a Shamela page into (layer, chunk_text) pairs so both Matn and deep
+    bottom-of-page Hawashi (<hr><s0>, <s1>) receive sharp, undiluted embeddings.
+    """
+    if not raw_page:
+        return []
+
+    raw_layers = LAYER_SPLIT_RE.split(raw_page)
+    results: list[tuple[str, str]] = []
+    step = max(400, chunk_size - overlap)
+
+    for layer_idx, raw_layer in enumerate(raw_layers):
+        cleaned = clean_plain_text(raw_layer)
+        if len(cleaned) < 15:
+            continue
+        layer_name = "matn" if layer_idx == 0 else f"hashiyah_{layer_idx}"
+        if len(cleaned) <= chunk_size:
+            results.append((layer_name, cleaned))
+        else:
+            start = 0
+            while start < len(cleaned):
+                piece = cleaned[start : start + chunk_size].strip()
+                if len(piece) >= 25:
+                    results.append((layer_name, piece))
+                if start + chunk_size >= len(cleaned):
+                    break
+                start += step
+
+    if not results:
+        fallback = clean_plain_text(raw_page)
+        if fallback:
+            results.append(("matn", fallback[:chunk_size]))
+    return results
 
 
 def load_env_local(repo_root: Path) -> dict:
@@ -88,9 +128,9 @@ def load_env_local(repo_root: Path) -> dict:
     return env
 
 
-def http_json(url: str, method: str = "GET", headers: dict = None, payload=None, timeout: int = 45):
+def http_json(url: str, method: str = "GET", headers: dict = None, payload=None, timeout: int = 60):
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    req_headers = {"User-Agent": "FununAI-QdrantIndexer/1.0"}
+    req_headers = {"User-Agent": "FununAI-QdrantIndexer/2.0"}
     if headers:
         req_headers.update(headers)
     if data is not None and "Content-Type" not in req_headers:
@@ -106,13 +146,13 @@ def http_json(url: str, method: str = "GET", headers: dict = None, payload=None,
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", errors="ignore")
             if e.code == 429:
-                wait = min(70, 20 + 15 * (attempt - 1))
+                wait = min(75, 15 + 15 * (attempt - 1))
                 print(f"  [Rate limit 429] Waiting {wait}s before retry {attempt}/5...")
                 time.sleep(wait)
                 last_err = RuntimeError(f"HTTP 429: {body[:200]}")
                 continue
             if e.code in (500, 502, 503, 504):
-                wait = 2 * attempt
+                wait = 3 * attempt
                 print(f"  [HTTP {e.code}] Waiting {wait}s before retry {attempt}/5...")
                 time.sleep(wait)
                 last_err = RuntimeError(f"HTTP {e.code}: {body[:200]}")
@@ -120,10 +160,26 @@ def http_json(url: str, method: str = "GET", headers: dict = None, payload=None,
             raise RuntimeError(f"HTTP {e.code} for {url}: {body[:300]}")
         except Exception as e:
             last_err = e
-            wait = 2 * attempt
+            wait = 3 * attempt
             print(f"  [Network retry {attempt}/5] {e} — sleeping {wait}s")
             time.sleep(wait)
     raise last_err or RuntimeError(f"Request failed for {url}")
+
+
+def http_bytes(url: str, headers: dict = None, timeout: int = 90) -> bytes:
+    req_headers = {"User-Agent": "FununAI-QdrantIndexer/2.0"}
+    if headers:
+        req_headers.update(headers)
+    last_err = None
+    for attempt in range(1, 5):
+        try:
+            req = urllib.request.Request(url, headers=req_headers, method="GET")
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except Exception as e:
+            last_err = e
+            time.sleep(2 * attempt)
+    raise last_err or RuntimeError(f"Failed to download {url}")
 
 
 def sb_headers(service_key: str) -> dict:
@@ -136,20 +192,39 @@ def sb_headers(service_key: str) -> dict:
 def ensure_qdrant_collection(qdrant_url: str, qdrant_key: str, collection: str):
     headers = {"api-key": qdrant_key}
     base = qdrant_url.rstrip("/")
+    quant_cfg = {
+        "scalar": {
+            "type": "int8",
+            "quantile": 0.99,
+            "always_ram": True,
+        }
+    }
     try:
         http_json(f"{base}/collections/{collection}", "GET", headers=headers)
-        print(f"[Qdrant] Collection '{collection}' already exists.")
+        print(f"[Qdrant] Collection '{collection}' exists — ensuring int8 scalar quantization...")
+        try:
+            http_json(
+                f"{base}/collections/{collection}",
+                "PATCH",
+                headers=headers,
+                payload={"quantization_config": quant_cfg},
+            )
+        except Exception as qe:
+            print(f"  [Note] Quantization patch notice: {qe}")
     except RuntimeError:
-        print(f"[Qdrant] Creating collection '{collection}' (768 dims, Cosine)...")
+        print(f"[Qdrant] Creating collection '{collection}' (768 dims, Cosine, int8 quantized)...")
         http_json(
             f"{base}/collections/{collection}",
             "PUT",
             headers=headers,
-            payload={"vectors": {"size": 768, "distance": "Cosine"}},
+            payload={
+                "vectors": {"size": 768, "distance": "Cosine", "on_disk": True},
+                "on_disk_payload": True,
+                "quantization_config": quant_cfg,
+            },
         )
 
-    # Create payload indexes for fast book/category/madhhab filtering and multilingual text search
-    for field in ("book_id", "category_id", "madhhab"):
+    for field in ("book_id", "category_id", "book_slug", "madhhab"):
         try:
             http_json(
                 f"{base}/collections/{collection}/index",
@@ -192,7 +267,7 @@ def embed_batch_gemini(gemini_key: str, texts: list[str]) -> list[list[float]]:
         }
         for t in texts
     ]
-    _, data = http_json(url, "POST", payload={"requests": requests_body}, timeout=60)
+    _, data = http_json(url, "POST", payload={"requests": requests_body}, timeout=75)
     embeddings = data.get("embeddings") or []
     if len(embeddings) != len(texts):
         raise RuntimeError(f"Gemini returned {len(embeddings)} embeddings for {len(texts)} inputs")
@@ -206,42 +281,176 @@ def upsert_qdrant_points(qdrant_url: str, qdrant_key: str, collection: str, poin
         "PUT",
         headers={"api-key": qdrant_key},
         payload={"points": points},
-        timeout=60,
+        timeout=75,
     )
 
 
-def fetch_published_books(sb_url: str, sb_key: str, slug_filter: str | None) -> list[dict]:
+def resolve_category_ids(sb_url: str, sb_key: str, category_inputs: list[str]) -> list[str]:
+    if not category_inputs:
+        return []
     base = sb_url.rstrip("/")
-    params = "select=id,slug,title_ar,category_id&publication_status=eq.published&order=created_at.asc"
-    if slug_filter:
-        params += f"&slug=eq.{urllib.parse.quote(slug_filter)}"
-    _, rows = http_json(f"{base}/rest/v1/books?{params}", "GET", headers=sb_headers(sb_key))
-    return rows if isinstance(rows, list) else []
-
-
-def fetch_book_blocks(sb_url: str, sb_key: str, book_id: str, offset: int, limit: int) -> list[dict]:
-    base = sb_url.rstrip("/")
-    url = (
-        f"{base}/rest/v1/text_blocks"
-        f"?select=id,book_id,volume_number,page_number,original_text"
-        f"&book_id=eq.{book_id}&order=page_number.asc&offset={offset}&limit={limit}"
+    _, cats = http_json(
+        f"{base}/rest/v1/categories?select=id,slug,name_en,name_ar",
+        "GET",
+        headers=sb_headers(sb_key),
     )
-    _, rows = http_json(url, "GET", headers=sb_headers(sb_key))
+    if not isinstance(cats, list):
+        return []
+    wanted = {c.strip().lower() for c in category_inputs if c.strip()}
+    matched_ids = []
+    for c in cats:
+        cid = str(c.get("id", ""))
+        cslug = str(c.get("slug", "")).lower()
+        if cid.lower() in wanted or cslug in wanted:
+            matched_ids.append(cid)
+            print(f"[Category] Matched '{cslug}' ({c.get('name_ar')}) -> {cid}")
+    return matched_ids
+
+
+def fetch_target_books(
+    sb_url: str,
+    sb_key: str,
+    book_inputs: list[str] | None,
+    category_ids: list[str] | None,
+) -> list[dict]:
+    base = sb_url.rstrip("/")
+    _, all_books = http_json(
+        f"{base}/rest/v1/books?select=id,slug,title_ar,category_id&publication_status=eq.published&order=created_at.asc",
+        "GET",
+        headers=sb_headers(sb_key),
+    )
+    if not isinstance(all_books, list):
+        return []
+
+    if book_inputs:
+        normalized_tokens = set()
+        for raw in book_inputs:
+            tok = raw.strip().lower()
+            if not tok:
+                continue
+            normalized_tokens.add(tok)
+            if tok.isdigit():
+                normalized_tokens.add(f"shamela-{tok}")
+        return [
+            b
+            for b in all_books
+            if str(b.get("id", "")).lower() in normalized_tokens
+            or str(b.get("slug", "")).lower() in normalized_tokens
+        ]
+
+    if category_ids:
+        cat_set = set(category_ids)
+        return [b for b in all_books if b.get("category_id") in cat_set]
+
+    return all_books
+
+
+def fetch_book_volumes(sb_url: str, sb_key: str, book_id: str) -> list[dict]:
+    base = sb_url.rstrip("/")
+    _, rows = http_json(
+        f"{base}/rest/v1/volumes?select=volume_number,storage_path&book_id=eq.{book_id}&order=volume_number.asc",
+        "GET",
+        headers=sb_headers(sb_key),
+    )
     return rows if isinstance(rows, list) else []
+
+
+def load_volume_pages(
+    repo_root: Path,
+    storage_path: str,
+    cdn_base: str,
+    hf_token: str,
+) -> dict[str, str]:
+    clean_rel = storage_path.lstrip("/")
+    local_candidates = [
+        repo_root / "workers" / "importer" / "hf_staging" / clean_rel,
+        repo_root / "hf_staging" / clean_rel,
+    ]
+    raw_gz: bytes | None = None
+    for candidate in local_candidates:
+        if candidate.exists():
+            raw_gz = candidate.read_bytes()
+            break
+
+    if raw_gz is None:
+        headers = {}
+        if hf_token and "huggingface.co" in cdn_base:
+            headers["Authorization"] = f"Bearer {hf_token}"
+        raw_gz = http_bytes(f"{cdn_base.rstrip('/')}/{clean_rel}", headers=headers)
+
+    payload = json.loads(gzip.decompress(raw_gz).decode("utf-8"))
+    pages = payload.get("pages")
+    return pages if isinstance(pages, dict) else {}
+
+
+def fetch_fallback_text_blocks(sb_url: str, sb_key: str, book_id: str) -> list[dict]:
+    base = sb_url.rstrip("/")
+    out: list[dict] = []
+    offset = 0
+    while True:
+        _, rows = http_json(
+            f"{base}/rest/v1/text_blocks?select=id,volume_number,page_number,original_text"
+            f"&book_id=eq.{book_id}&order=page_number.asc&offset={offset}&limit=250",
+            "GET",
+            headers=sb_headers(sb_key),
+        )
+        if not isinstance(rows, list) or not rows:
+            break
+        out.extend(rows)
+        offset += len(rows)
+    return out
+
+
+def make_point_uuid(slug: str, vol_num: int, page_num: int, chunk_idx: int) -> str:
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"funun:{slug}:v{vol_num}:p{page_num}:c{chunk_idx}"))
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Index Funun AI book pages into Qdrant Cloud")
-    parser.add_argument("--book", type=str, default=None, help="Single book slug (e.g. shamela-9059)")
+    parser = argparse.ArgumentParser(
+        description="Index Funun AI compressed (.json.gz) books into Qdrant Cloud (int8 sub-page chunks)"
+    )
+    parser.add_argument(
+        "--category",
+        nargs="+",
+        default=None,
+        help="One or more category slugs/IDs (e.g. --category fiqh usul-al-fiqh)",
+    )
+    parser.add_argument(
+        "--book",
+        nargs="+",
+        default=None,
+        help="One or more book slugs, Shamela IDs, or UUIDs (e.g. --book shamela-9059 11444)",
+    )
     parser.add_argument("--all", action="store_true", help="Index all published books")
-    parser.add_argument("--batch-size", type=int, default=10, help="Pages per Gemini batch (default 10)")
-    parser.add_argument("--delay", type=float, default=3.5, help="Seconds between batches (default 3.5)")
-    parser.add_argument("--resume", action="store_true", help="Skip pages already in checkpoint file")
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=32,
+        help="Sub-page chunks per Gemini batchEmbedContents call (default: 32, max: 100)",
+    )
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=1.2,
+        help="Seconds between embedding batches (default: 1.2)",
+    )
+    parser.add_argument(
+        "--max-volumes",
+        type=int,
+        default=0,
+        help="Optional cap on number of volumes to index in this run (0 = no limit)",
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Skip volumes already recorded in .qdrant_indexed_volumes.json",
+    )
     args = parser.parse_args()
 
-    if not args.book and not args.all:
-        parser.error("Specify either --book <slug> or --all")
+    if not args.book and not args.category and not args.all:
+        parser.error("Specify --category <slug...>, --book <slug_or_id...>, or --all")
 
+    batch_size = max(1, min(args.batch_size, 100))
     repo_root = Path(__file__).resolve().parents[2]
     env = load_env_local(repo_root)
 
@@ -251,6 +460,8 @@ def main():
     qdrant_url = env.get("QDRANT_URL", "").strip()
     qdrant_key = env.get("QDRANT_API_KEY", "").strip()
     collection = env.get("QDRANT_COLLECTION", "funun_pages").strip()
+    cdn_base = env.get("BOOK_STORAGE_CDN_URL", DEFAULT_HF_CDN).strip() or DEFAULT_HF_CDN
+    hf_token = env.get("HF_TOKEN", "").strip()
 
     missing = [
         name
@@ -267,83 +478,197 @@ def main():
         print(f"ERROR: Missing required env vars in .env.local: {', '.join(missing)}")
         sys.exit(1)
 
-    checkpoint_path = repo_root / "workers" / "importer" / ".qdrant_indexed_ids.json"
-    indexed_ids: set[str] = set()
-    if args.resume and checkpoint_path.exists():
+    vol_checkpoint_path = repo_root / "workers" / "importer" / ".qdrant_indexed_volumes.json"
+    done_volumes: set[str] = set()
+    if args.resume and vol_checkpoint_path.exists():
         try:
-            indexed_ids = set(json.loads(checkpoint_path.read_text(encoding="utf-8")))
-            print(f"[Resume] Loaded {len(indexed_ids)} already-indexed page IDs.")
+            done_volumes = set(json.loads(vol_checkpoint_path.read_text(encoding="utf-8")))
+            print(f"[Resume] Loaded {len(done_volumes)} already-indexed volumes.")
         except Exception:
-            indexed_ids = set()
+            done_volumes = set()
 
     ensure_qdrant_collection(qdrant_url, qdrant_key, collection)
-    books = fetch_published_books(sb_url, sb_key, args.book)
+
+    cat_ids = resolve_category_ids(sb_url, sb_key, args.category) if args.category else None
+    if args.category and not cat_ids:
+        print(f"No matching categories found for: {args.category}")
+        sys.exit(1)
+
+    books = fetch_target_books(sb_url, sb_key, args.book, cat_ids)
     if not books:
         print("No matching published books found.")
         sys.exit(0)
 
-    total_upserted = 0
-    for book in books:
+    print(f"[Target] Selected {len(books)} book(s) for Qdrant sub-page indexing.")
+
+    total_chunks_upserted = 0
+    volumes_processed = 0
+
+    for b_idx, book in enumerate(books, start=1):
         book_id = book["id"]
         slug = book["slug"]
         title_ar = book["title_ar"]
         category_id = book.get("category_id") or ""
-        print(f"\n=== Indexing {slug} ({title_ar}) ===")
+        print(f"\n[{b_idx}/{len(books)}] === {slug} ({title_ar}) ===")
 
-        offset = 0
-        page_fetch_size = 200
-        while True:
-            blocks = fetch_book_blocks(sb_url, sb_key, book_id, offset, page_fetch_size)
-            if not blocks:
-                break
-            offset += len(blocks)
+        volumes = fetch_book_volumes(sb_url, sb_key, book_id)
+        gz_volumes = [v for v in volumes if v.get("storage_path")]
 
-            pending = [b for b in blocks if b["id"] not in indexed_ids]
-            if not pending:
-                continue
+        if gz_volumes:
+            for v in gz_volumes:
+                vol_num = int(v.get("volume_number") or 1)
+                storage_path = str(v["storage_path"])
+                vol_key = f"{slug}:v{vol_num}"
 
-            for i in range(0, len(pending), args.batch_size):
-                batch = pending[i : i + args.batch_size]
-                texts = [
-                    f"{title_ar} — {build_layered_embedding_text(b.get('original_text', ''))}"
-                    for b in batch
-                ]
-                vectors = embed_batch_gemini(gemini_key, texts)
-                points = []
-                for b, vec in zip(batch, vectors):
-                    points.append(
+                if args.resume and vol_key in done_volumes:
+                    print(f"  [Skip] {vol_key} already indexed.")
+                    continue
+
+                try:
+                    pages_map = load_volume_pages(repo_root, storage_path, cdn_base, hf_token)
+                except Exception as e:
+                    print(f"  [WARN] Could not load {storage_path}: {e}")
+                    continue
+
+                if not pages_map:
+                    continue
+
+                # Build sub-page chunks across all pages in this volume
+                chunk_records: list[dict] = []
+                sorted_pages = sorted(
+                    pages_map.items(),
+                    key=lambda kv: int(kv[0]) if str(kv[0]).isdigit() else 0,
+                )
+                for page_str, raw_page in sorted_pages:
+                    if not raw_page:
+                        continue
+                    page_num = int(page_str) if str(page_str).isdigit() else 1
+                    sub_chunks = split_page_into_layered_chunks(str(raw_page))
+                    for c_idx, (layer_name, c_text) in enumerate(sub_chunks):
+                        norm_text = normalize_arabic_for_qdrant(c_text)
+                        if len(norm_text) < 10:
+                            continue
+                        chunk_records.append(
+                            {
+                                "point_id": make_point_uuid(slug, vol_num, page_num, c_idx),
+                                "text_block_id": f"gz-{slug}-v{vol_num}-p{page_num}",
+                                "volume_number": vol_num,
+                                "page_number": page_num,
+                                "chunk_index": c_idx,
+                                "layer": layer_name,
+                                "embed_input": f"{title_ar} — {c_text}",
+                                "norm_text": norm_text,
+                            }
+                        )
+
+                print(f"  [{vol_key}] {len(pages_map)} pages -> {len(chunk_records)} sub-page chunks")
+
+                for i in range(0, len(chunk_records), batch_size):
+                    batch = chunk_records[i : i + batch_size]
+                    vectors = embed_batch_gemini(gemini_key, [r["embed_input"] for r in batch])
+                    points = [
                         {
-                            "id": b["id"],
+                            "id": r["point_id"],
                             "vector": vec,
                             "payload": {
-                                "text_block_id": b["id"],
+                                "text_block_id": r["text_block_id"],
                                 "book_id": book_id,
                                 "book_slug": slug,
                                 "book_title_ar": title_ar,
                                 "category_id": category_id,
-                                "volume_number": b.get("volume_number", 1),
-                                "page_number": b.get("page_number", 1),
-                                "original_text": clean_shamela_text(b.get("original_text", ""), max_chars=0),
-                                "text": normalize_arabic_for_qdrant(b.get("original_text", "")),
+                                "volume_number": r["volume_number"],
+                                "page_number": r["page_number"],
+                                "chunk_index": r["chunk_index"],
+                                "layer": r["layer"],
+                                "text": r["norm_text"],
                             },
+                        }
+                        for r, vec in zip(batch, vectors)
+                    ]
+                    upsert_qdrant_points(qdrant_url, qdrant_key, collection, points)
+                    total_chunks_upserted += len(points)
+                    if (i // batch_size) % 5 == 0 or (i + batch_size) >= len(chunk_records):
+                        print(
+                            f"    Upserted {min(i + batch_size, len(chunk_records))}/{len(chunk_records)} chunks "
+                            f"(total run: {total_chunks_upserted})"
+                        )
+                    time.sleep(args.delay)
+
+                done_volumes.add(vol_key)
+                vol_checkpoint_path.write_text(
+                    json.dumps(sorted(done_volumes), indent=2), encoding="utf-8"
+                )
+                volumes_processed += 1
+                if args.max_volumes > 0 and volumes_processed >= args.max_volumes:
+                    print(f"\nReached --max-volumes={args.max_volumes}. Stopping cleanly (resumable).")
+                    print(f"Total sub-page chunks indexed in this run: {total_chunks_upserted}")
+                    return
+        else:
+            # Fallback for legacy books stored only in public.text_blocks
+            vol_key = f"{slug}:text_blocks"
+            if args.resume and vol_key in done_volumes:
+                print(f"  [Skip] {vol_key} already indexed.")
+                continue
+            blocks = fetch_fallback_text_blocks(sb_url, sb_key, book_id)
+            if not blocks:
+                print(f"  [Skip] No .json.gz volumes or text_blocks found for {slug}.")
+                continue
+
+            chunk_records = []
+            for b in blocks:
+                vol_num = int(b.get("volume_number") or 1)
+                page_num = int(b.get("page_number") or 1)
+                tb_id = str(b["id"])
+                sub_chunks = split_page_into_layered_chunks(str(b.get("original_text") or ""))
+                for c_idx, (layer_name, c_text) in enumerate(sub_chunks):
+                    norm_text = normalize_arabic_for_qdrant(c_text)
+                    if len(norm_text) < 10:
+                        continue
+                    chunk_records.append(
+                        {
+                            "point_id": make_point_uuid(slug, vol_num, page_num, c_idx),
+                            "text_block_id": tb_id,
+                            "volume_number": vol_num,
+                            "page_number": page_num,
+                            "chunk_index": c_idx,
+                            "layer": layer_name,
+                            "embed_input": f"{title_ar} — {c_text}",
+                            "norm_text": norm_text,
                         }
                     )
 
+            for i in range(0, len(chunk_records), batch_size):
+                batch = chunk_records[i : i + batch_size]
+                vectors = embed_batch_gemini(gemini_key, [r["embed_input"] for r in batch])
+                points = [
+                    {
+                        "id": r["point_id"],
+                        "vector": vec,
+                        "payload": {
+                            "text_block_id": r["text_block_id"],
+                            "book_id": book_id,
+                            "book_slug": slug,
+                            "book_title_ar": title_ar,
+                            "category_id": category_id,
+                            "volume_number": r["volume_number"],
+                            "page_number": r["page_number"],
+                            "chunk_index": r["chunk_index"],
+                            "layer": r["layer"],
+                            "text": r["norm_text"],
+                        },
+                    }
+                    for r, vec in zip(batch, vectors)
+                ]
                 upsert_qdrant_points(qdrant_url, qdrant_key, collection, points)
-                for b in batch:
-                    indexed_ids.add(b["id"])
-                total_upserted += len(batch)
+                total_chunks_upserted += len(points)
+                time.sleep(args.delay)
 
-                # Save checkpoint incrementally
-                checkpoint_path.write_text(
-                    json.dumps(list(indexed_ids)), encoding="utf-8"
-                )
-                print(
-                    f"  [{slug}] Indexed {total_upserted} new pages (last page #{batch[-1].get('page_number')})"
-                )
-                time.sleep(args.delay)  # Stay smoothly under Gemini Free Tier TPM limit
+            done_volumes.add(vol_key)
+            vol_checkpoint_path.write_text(
+                json.dumps(sorted(done_volumes), indent=2), encoding="utf-8"
+            )
 
-    print(f"\nDONE! Total newly indexed semantic pages in Qdrant '{collection}': {total_upserted}")
+    print(f"\nDONE! Total newly indexed sub-page chunks in Qdrant '{collection}': {total_chunks_upserted}")
 
 
 if __name__ == "__main__":

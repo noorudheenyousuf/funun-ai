@@ -1281,20 +1281,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
             className="w-full resize-none bg-transparent text-sm sm:text-[15px] text-[#171717] placeholder:text-[#737373] focus:outline-none leading-relaxed font-arabic"
           />
 
-          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E8DFC8]">
-            {/* Left: AI Model Selector Dropdown Trigger */}
-            <button
-              type="button"
-              data-haptic="selection"
-              onClick={() => setOpenInputModal('model')}
-              aria-label={dict.researchPage.modelLabel}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8DFC8] bg-[#FFFDF7] hover:border-[#C49A3A] px-2.5 py-1.5 text-xs font-semibold text-[#171717] transition-colors shrink-0"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[#C49A3A] shrink-0" />
-              <span>{activeModelMeta?.label || 'Gemini Flash'}</span>
-              <ChevronDown className="w-3 h-3 text-[#737373] shrink-0" />
-            </button>
-
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E8DFC8]">
             {/* Right: Send / Stop Arrow */}
             <div className="flex items-center gap-1.5 shrink-0">
               {loading ? (
@@ -1324,88 +1311,6 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         </form>
         </div>
       </div>
-
-      {/* Custom Gold Glass Modal for AI Model Picker */}
-      <GoldGlassModal
-        open={Boolean(openInputModal)}
-        onClose={() => setOpenInputModal(null)}
-        title={dict.researchPage.modelLabel}
-        icon={<Sparkles className="w-4 h-4 text-primary" />}
-      >
-          <div className="space-y-1.5">
-            {geminiModels.map((m) => {
-              const selected = selectedModel === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  data-haptic="selection"
-                  onClick={() => {
-                    setProvider('gemini');
-                    setSelectedModel(m.id);
-                    setOpenInputModal(null);
-                  }}
-                  className={`w-full text-start rounded-xl px-3.5 py-3 flex items-center justify-between gap-3 ${
-                    selected ? 'gold-glass-item-active' : 'gold-glass-item'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold">{m.label}</div>
-                    <div className="text-[11px] opacity-75">
-                      {m.tier === 'fast'
-                        ? locale === 'ar'
-                          ? 'سريع ومناسب للبحث اليومي (الافتراضي)'
-                          : 'Fast Everyday Search (Default)'
-                        : locale === 'ar'
-                          ? 'تحليل فقهي معمق'
-                          : 'Deep Fiqh Research'}
-                    </div>
-                  </div>
-                  {selected && <Check className="w-4 h-4 text-primary-strong shrink-0" />}
-                </button>
-              );
-            })}
-
-            <div className="pt-3 mt-2 border-t border-border/70 space-y-2">
-              <div className="text-[11px] font-bold uppercase tracking-wide opacity-75 px-0.5">
-                {locale === 'ar' ? 'طول الإجابة' : 'Response Length'}
-              </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                {(
-                  [
-                    {
-                      id: 'short' as const,
-                      label: locale === 'ar' ? 'مختصر' : 'Short',
-                    },
-                    {
-                      id: 'medium' as const,
-                      label: locale === 'ar' ? 'متوسط' : 'Medium',
-                    },
-                    {
-                      id: 'long' as const,
-                      label: locale === 'ar' ? 'مفصّل' : 'Long',
-                    },
-                  ] as const
-                ).map((lenOpt) => {
-                  const isLenActive = responseLength === lenOpt.id;
-                  return (
-                    <button
-                      key={lenOpt.id}
-                      type="button"
-                      data-haptic="selection"
-                      onClick={() => setResponseLength(lenOpt.id)}
-                      className={`px-2.5 py-2 rounded-xl text-xs font-bold transition-colors ${
-                        isLenActive ? 'gold-glass-item-active' : 'gold-glass-item'
-                      }`}
-                    >
-                      {lenOpt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-      </GoldGlassModal>
 
       {/* Reference Preview Modal (Truncated Arabic Title + Always-Visible Close Button on Right) */}
       <GoldGlassModal

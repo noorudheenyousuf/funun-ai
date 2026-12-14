@@ -61,6 +61,7 @@ export async function searchQdrantVectors(
   }
 
   const limit = Math.min(Math.max(1, options.limit ?? DEFAULT_QDRANT_LIMIT), 24);
+  const rawLimit = Math.min(limit * 2, 36);
   const scoreThreshold =
     typeof options.scoreThreshold === 'number'
       ? options.scoreThreshold
@@ -68,7 +69,7 @@ export async function searchQdrantVectors(
 
   const body: Record<string, unknown> = {
     vector,
-    limit,
+    limit: rawLimit,
     score_threshold: scoreThreshold,
     with_payload: ['text_block_id', 'book_id', 'book_slug', 'volume_number', 'page_number'],
     with_vector: false,
@@ -112,20 +113,26 @@ export async function searchQdrantVectors(
       }>;
     };
 
-    const hits: QdrantVectorHit[] = [];
+    const deduped = new Map<string, QdrantVectorHit>();
     for (const item of data.result || []) {
       const textBlockId = item.payload?.text_block_id || String(item.id || '');
       if (!textBlockId) continue;
-      hits.push({
-        textBlockId,
-        bookId: item.payload?.book_id || '',
-        bookSlug: item.payload?.book_slug,
-        volumeNumber: item.payload?.volume_number,
-        pageNumber: item.payload?.page_number,
-        score: typeof item.score === 'number' ? item.score : 0,
-      });
+      const score = typeof item.score === 'number' ? item.score : 0;
+      const existing = deduped.get(textBlockId);
+      if (!existing || score > existing.score) {
+        deduped.set(textBlockId, {
+          textBlockId,
+          bookId: item.payload?.book_id || '',
+          bookSlug: item.payload?.book_slug,
+          volumeNumber: item.payload?.volume_number,
+          pageNumber: item.payload?.page_number,
+          score,
+        });
+      }
     }
-    return hits;
+    return Array.from(deduped.values())
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit);
   } catch {
     return [];
   } finally {
@@ -159,6 +166,7 @@ export async function searchQdrantByArabicTerm(
   }
 
   const limit = Math.min(Math.max(1, options.limit ?? 16), 24);
+  const rawLimit = Math.min(limit * 2, 36);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6_000);
 
@@ -173,7 +181,7 @@ export async function searchQdrantByArabicTerm(
         },
         body: JSON.stringify({
           filter: { must },
-          limit,
+          limit: rawLimit,
           with_payload: ['text_block_id', 'book_id', 'book_slug', 'volume_number', 'page_number'],
           with_vector: false,
         }),
@@ -197,11 +205,11 @@ export async function searchQdrantByArabicTerm(
       };
     };
 
-    const hits: QdrantVectorHit[] = [];
+    const deduped = new Map<string, QdrantVectorHit>();
     for (const item of data.result?.points || []) {
       const textBlockId = item.payload?.text_block_id || String(item.id || '');
-      if (!textBlockId) continue;
-      hits.push({
+      if (!textBlockId || deduped.has(textBlockId)) continue;
+      deduped.set(textBlockId, {
         textBlockId,
         bookId: item.payload?.book_id || '',
         bookSlug: item.payload?.book_slug,
@@ -210,7 +218,7 @@ export async function searchQdrantByArabicTerm(
         score: 0.45,
       });
     }
-    return hits;
+    return Array.from(deduped.values()).slice(0, limit);
   } catch {
     return [];
   } finally {

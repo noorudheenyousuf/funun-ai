@@ -52,6 +52,15 @@ export function getFlashGeminiModel(): string {
   return (process.env.GEMINI_FLASH_MODEL || '').trim() || 'gemini-3.8-flash';
 }
 
+export function getFallbackGeminiModels(): string[] {
+  const raw = (process.env.GEMINI_FALLBACK_MODELS || '').trim();
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
+}
+
 export function getGeminiModelOptions(): ProviderModelOption[] {
   const hydrogen = getDefaultGeminiModel();
   const flash = getFlashGeminiModel();
@@ -132,6 +141,7 @@ export async function generateCompletion(
     new Set([
       requestedModel,
       getFlashGeminiModel(),
+      ...getFallbackGeminiModels(),
       getDefaultGeminiModel(),
       'gemini-3.8-flash',
       'gemini-4-hydrogen',
@@ -236,6 +246,7 @@ export async function* generateCompletionStream(
     new Set([
       requestedModel,
       getFlashGeminiModel(),
+      ...getFallbackGeminiModels(),
       getDefaultGeminiModel(),
       'gemini-3.8-flash',
       'gemini-4-hydrogen',
