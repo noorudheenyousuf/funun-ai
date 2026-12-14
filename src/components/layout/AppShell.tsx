@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   Search,
   BookOpen,
-  FolderKanban,
+  Bookmark,
   User,
   ShieldCheck,
   PanelLeftOpen,
@@ -111,8 +111,8 @@ export function AppShell({
     {
       key: 'workspace',
       href: '/workspace',
-      label: dict.nav.workspace,
-      icon: FolderKanban,
+      label: dict.nav.saved,
+      icon: Bookmark,
       match: (p: string) =>
         p.startsWith('/workspace') ||
         p.startsWith('/dashboard') ||

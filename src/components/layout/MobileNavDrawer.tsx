@@ -200,7 +200,7 @@ export function MobileNavDrawer({ open, onClose, user }: MobileNavDrawerProps) {
             onClick={() => setWorkspaceOpen((v) => !v)}
             className="w-full flex items-center justify-between py-1 text-sm font-bold text-foreground"
           >
-            <span>My Workspace • مساحتي الخاصة</span>
+            <span>My Saved • محفوظاتي</span>
             {workspaceOpen ? (
               <ChevronUp className="w-4 h-4 text-muted-foreground" />
             ) : (

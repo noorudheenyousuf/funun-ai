@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Search, BookOpen, FolderKanban, User } from 'lucide-react';
+import { Search, BookOpen, Bookmark, User } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState, type MainTabKey } from '@/components/layout/TabStateProvider';
 
@@ -43,8 +43,8 @@ export function MobileBottomNav() {
     {
       key: 'workspace',
       href: '/workspace',
-      label: dict.nav.workspace,
-      icon: FolderKanban,
+      label: dict.nav.saved,
+      icon: Bookmark,
       match: (p: string) =>
         p.startsWith('/workspace') ||
         p.startsWith('/dashboard') ||

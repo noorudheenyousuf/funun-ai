@@ -24,10 +24,13 @@ import {
   ThumbsDown,
   Share2,
   RotateCcw,
+  Bookmark,
+  BookmarkCheck,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
+import { deleteAiNoteAction, saveAiNoteAction } from '@/lib/library/actions';
 import {
   SearchScopeSheet,
   SelectedScopeBadges,
@@ -449,6 +452,8 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const [bookSelectionWarning, setBookSelectionWarning] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedbackByMsgId, setFeedbackByMsgId] = useState<Record<string, 'up' | 'down'>>({});
+  const [savedNoteIdByMsgId, setSavedNoteIdByMsgId] = useState<Record<string, string>>({});
+  const [savingNoteMsgId, setSavingNoteMsgId] = useState<string | null>(null);
   const [activeCitationModal, setActiveCitationModal] = useState<ActiveCitationModalState | null>(
     null
   );
@@ -938,6 +943,53 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
     });
   };
 
+  const handleToggleSaveNote = async (msg: ChatMessageItem, assistantIndex: number) => {
+    if (savingNoteMsgId === msg.id) return;
+    setSavingNoteMsgId(msg.id);
+    const existingNoteId = savedNoteIdByMsgId[msg.id];
+    if (existingNoteId) {
+      const res = await deleteAiNoteAction(existingNoteId);
+      if (res.ok) {
+        haptic('selection');
+        setSavedNoteIdByMsgId((prev) => {
+          const next = { ...prev };
+          delete next[msg.id];
+          return next;
+        });
+      }
+      setSavingNoteMsgId(null);
+      return;
+    }
+
+    let question = '';
+    for (let i = assistantIndex - 1; i >= 0; i--) {
+      if (messages[i]?.role === 'user' && messages[i].content.trim()) {
+        question = messages[i].content.trim();
+        break;
+      }
+    }
+
+    const res = await saveAiNoteAction({
+      question,
+      answer: msg.content,
+      model: msg.model || provider,
+      msgId: msg.id,
+    });
+    if (res.ok && res.id) {
+      haptic('success');
+      setSavedNoteIdByMsgId((prev) => ({ ...prev, [msg.id]: res.id as string }));
+    } else if (res.error) {
+      setError(
+        res.error === 'Sign in required.'
+          ? locale === 'ar'
+            ? 'سجّل الدخول لحفظ الملاحظات في المحفوظات.'
+            : 'Please sign in to save AI Notes to Saved.'
+          : res.error
+      );
+    }
+    setSavingNoteMsgId(null);
+  };
+
   const toggleBookSelection = (bookId: string) => {
     setSelectedBookIds((prev) => {
       if (prev.includes(bookId)) {
@@ -1265,6 +1317,45 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                         className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors disabled:opacity-40"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        data-haptic="success"
+                        onClick={() => void handleToggleSaveNote(msg, msgIdx)}
+                        disabled={savingNoteMsgId === msg.id}
+                        title={
+                          savedNoteIdByMsgId[msg.id]
+                            ? locale === 'ar'
+                              ? 'محفوظ في ملاحظات AI'
+                              : 'Saved to AI Notes'
+                            : locale === 'ar'
+                              ? 'حفظ في ملاحظات AI'
+                              : 'Save to AI Notes'
+                        }
+                        aria-label="Save to AI Notes"
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                          savedNoteIdByMsgId[msg.id]
+                            ? 'text-[#A67C2E] bg-[#FAF3E0]'
+                            : 'text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6]'
+                        }`}
+                      >
+                        {savingNoteMsgId === msg.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : savedNoteIdByMsgId[msg.id] ? (
+                          <BookmarkCheck className="w-3.5 h-3.5" />
+                        ) : (
+                          <Bookmark className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {savedNoteIdByMsgId[msg.id]
+                            ? locale === 'ar'
+                              ? 'تم الحفظ'
+                              : 'Saved'
+                            : locale === 'ar'
+                              ? 'حفظ'
+                              : 'Save'}
+                        </span>
                       </button>
                     </div>
                   )}
