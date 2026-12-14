@@ -843,7 +843,7 @@ interface DisciplineOption {
         {/* Top / Upper-Middle Scholarly Heading (AI Search pre-search) or spacer for bottom-anchored Text Search */}
         {!showingResults && (
           <div className="text-center space-y-2.5 my-auto lg:my-0">
-            {mode === 'ai' && (
+            {mode === 'ai' ? (
               <>
                 <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5]">
                   {locale === 'ar' ? 'استكشف المعرفة الإسلامية' : 'Explore Islamic Knowledge'}
@@ -852,6 +852,17 @@ interface DisciplineOption {
                   {locale === 'ar'
                     ? 'اكتشف التراث الإسلامي الكلاسيكي عبر البحث الذكي والبحث النصي.'
                     : 'Discover classical Islamic knowledge through intelligent search.'}
+                </p>
+              </>
+            ) : (
+              <>
+                <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5]">
+                  {locale === 'ar' ? 'انتقل مباشرةً إلى المصدر' : 'Go Straight to the Source'}
+                </h1>
+                <p className="text-sm sm:text-base text-[#292929]/85 dark:text-[#A3A3A3] max-w-xl mx-auto">
+                  {locale === 'ar'
+                    ? 'مطابقات دقيقة في كل الكتب، مع رقم الصفحة والجزء واسم المؤلف.'
+                    : 'Exact matches across every book, with the page, the volume, and the author.'}
                 </p>
               </>
             )}
