@@ -113,19 +113,42 @@ def split_page_into_layered_chunks(
 
 
 def load_env_local(repo_root: Path) -> dict:
+    """Loads environment variables from OS env, .env.local, and .env (in priority order)."""
     env = dict(os.environ)
-    env_file = repo_root / ".env.local"
-    if env_file.exists():
-        for line in env_file.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            k, v = line.split("=", 1)
-            k = k.strip()
-            v = v.strip().strip('"').strip("'")
-            if k and k not in env:
-                env[k] = v
+    for filename in (".env.local", ".env"):
+        env_file = repo_root / filename
+        if env_file.exists():
+            for line in env_file.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip()
+                v = v.strip().strip('"').strip("'")
+                if k and k not in env:
+                    env[k] = v
     return env
+
+
+def mask_api_key(key: str) -> str:
+    clean = (key or "").strip()
+    if len(clean) <= 10:
+        return "***"
+    return f"{clean[:6]}...{clean[-4:]}"
+
+
+def resolve_indexing_gemini_key(env: dict) -> tuple[str, str]:
+    """
+    Strictly isolates background indexing quota from live web search:
+      1. INDEX (primary dedicated indexing key)
+      2. INDEXING_GEMINI_API_KEY (secondary fallback)
+      3. GEMINI_API_KEY (last resort only if neither indexing key is set)
+    """
+    for var_name in ("INDEX", "INDEXING_GEMINI_API_KEY", "GEMINI_API_KEY"):
+        val = (env.get(var_name) or "").strip()
+        if val and not val.startswith("your-"):
+            return val, var_name
+    return "", ""
 
 
 def http_json(url: str, method: str = "GET", headers: dict = None, payload=None, timeout: int = 60):
@@ -146,7 +169,11 @@ def http_json(url: str, method: str = "GET", headers: dict = None, payload=None,
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", errors="ignore")
             if e.code == 429:
-                wait = min(75, 15 + 15 * (attempt - 1))
+                retry_after = e.headers.get("Retry-After") if e.headers else None
+                if retry_after and str(retry_after).strip().isdigit():
+                    wait = min(120, max(5, int(str(retry_after).strip())))
+                else:
+                    wait = min(120, 15 * (2 ** (attempt - 1)))
                 print(f"  [Rate limit 429] Waiting {wait}s before retry {attempt}/5...")
                 time.sleep(wait)
                 last_err = RuntimeError(f"HTTP 429: {body[:200]}")
@@ -187,6 +214,100 @@ def sb_headers(service_key: str) -> dict:
     if not service_key.startswith("sb_secret_"):
         h["Authorization"] = f"Bearer {service_key}"
     return h
+
+
+def mark_book_qdrant_status(sb_url: str, sb_key: str, book_id: str, is_indexed: bool) -> bool:
+    """Updates public.books.is_indexed_in_qdrant in Supabase for a single book."""
+    base = sb_url.rstrip("/")
+    try:
+        http_json(
+            f"{base}/rest/v1/books?id=eq.{urllib.parse.quote(book_id)}",
+            "PATCH",
+            headers={**sb_headers(sb_key), "Prefer": "return=minimal"},
+            payload={"is_indexed_in_qdrant": bool(is_indexed)},
+        )
+        return True
+    except Exception as e:
+        print(f"  [WARN] Could not update is_indexed_in_qdrant={is_indexed} for {book_id}: {e}")
+        return False
+
+
+def sync_qdrant_status_to_supabase(
+    sb_url: str,
+    sb_key: str,
+    qdrant_url: str,
+    qdrant_key: str,
+    collection: str,
+):
+    """
+    Scans all book_id payloads currently stored in Qdrant and syncs
+    books.is_indexed_in_qdrant in Supabase (true if present, false otherwise).
+    """
+    base_q = qdrant_url.rstrip("/")
+    headers_q = {"api-key": qdrant_key}
+    indexed_book_ids: set[str] = set()
+    next_offset = None
+    total_scanned = 0
+
+    print(f"[Sync] Scanning Qdrant collection '{collection}' for indexed book_ids...")
+    while True:
+        body: dict = {
+            "limit": 500,
+            "with_payload": ["book_id"],
+            "with_vector": False,
+        }
+        if next_offset is not None:
+            body["offset"] = next_offset
+
+        _, data = http_json(
+            f"{base_q}/collections/{collection}/points/scroll",
+            "POST",
+            headers=headers_q,
+            payload=body,
+            timeout=60,
+        )
+        result = data.get("result") or {}
+        points = result.get("points") or []
+        for pt in points:
+            bid = (pt.get("payload") or {}).get("book_id")
+            if bid:
+                indexed_book_ids.add(str(bid))
+        total_scanned += len(points)
+        next_offset = result.get("next_page_offset")
+        if next_offset is None or not points:
+            break
+
+    print(f"[Sync] Scanned {total_scanned:,} Qdrant chunks -> found {len(indexed_book_ids)} unique indexed book(s).")
+
+    base_sb = sb_url.rstrip("/")
+    _, all_books = http_json(
+        f"{base_sb}/rest/v1/books?select=id,slug,title_ar,is_indexed_in_qdrant&publication_status=eq.published",
+        "GET",
+        headers=sb_headers(sb_key),
+    )
+    if not isinstance(all_books, list):
+        print("[Sync] Could not fetch books from Supabase.")
+        return
+
+    updated_true = 0
+    updated_false = 0
+    for bk in all_books:
+        bid = str(bk["id"])
+        should_be = bid in indexed_book_ids
+        current = bool(bk.get("is_indexed_in_qdrant", False))
+        if current != should_be:
+            if mark_book_qdrant_status(sb_url, sb_key, bid, should_be):
+                if should_be:
+                    updated_true += 1
+                    print(f"  [Marked TRUE ] {bk.get('slug')} ({bk.get('title_ar')})")
+                else:
+                    updated_false += 1
+                    print(f"  [Marked FALSE] {bk.get('slug')} ({bk.get('title_ar')})")
+
+    print(
+        f"[Sync Complete] Total indexed in Qdrant: {len(indexed_book_ids)} | "
+        f"Updated true: {updated_true}, false: {updated_false}."
+    )
 
 
 def ensure_qdrant_collection(qdrant_url: str, qdrant_key: str, collection: str):
@@ -513,6 +634,7 @@ def run_indexing(
         gz_volumes = [v for v in volumes if v.get("storage_path")]
 
         if gz_volumes:
+            book_indexed_ok = True
             for v in gz_volumes:
                 vol_num = int(v.get("volume_number") or 1)
                 storage_path = str(v["storage_path"])
@@ -526,6 +648,7 @@ def run_indexing(
                     pages_map = load_volume_pages(repo_root, storage_path, cdn_base, hf_token)
                 except Exception as e:
                     print(f"  [WARN] Could not load {storage_path}: {e}")
+                    book_indexed_ok = False
                     continue
 
                 if not pages_map:
@@ -600,6 +723,10 @@ def run_indexing(
                     print(f"\nReached --max-volumes={max_volumes}. Stopping cleanly (resumable).")
                     print(f"Total sub-page chunks indexed in this run: {total_chunks_upserted}")
                     return
+
+            if book_indexed_ok:
+                if mark_book_qdrant_status(sb_url, sb_key, book_id, True):
+                    print(f"  [Supabase] Marked {slug} is_indexed_in_qdrant = true")
         else:
             vol_key = f"{slug}:text_blocks"
             if resume and vol_key in done_volumes:
@@ -663,6 +790,8 @@ def run_indexing(
             vol_checkpoint_path.write_text(
                 json.dumps(sorted(done_volumes), indent=2), encoding="utf-8"
             )
+            if mark_book_qdrant_status(sb_url, sb_key, book_id, True):
+                print(f"  [Supabase] Marked {slug} is_indexed_in_qdrant = true")
 
     print(f"\nDONE! Total newly indexed sub-page chunks in Qdrant '{collection}': {total_chunks_upserted}")
 
@@ -710,12 +839,17 @@ def run_interactive_menu(
         print("  [3] Index ALL Published Books")
         print("  [4] Remove / Delete Books or Discipline from Qdrant")
         print("  [5] Show Qdrant Status (Total Chunks & Space)")
+        print("  [6] Sync Qdrant Book Status -> Supabase (mark indexed books)")
         print("  [0] Exit")
-        choice = input("\nEnter choice (0-5): ").strip()
+        choice = input("\nEnter choice (0-6): ").strip()
 
         if choice == "0":
             print("Goodbye!")
             return
+
+        if choice == "6":
+            sync_qdrant_status_to_supabase(sb_url, sb_key, qdrant_url, qdrant_key, collection)
+            continue
 
         if choice == "5":
             show_qdrant_stats(qdrant_url, qdrant_key, collection)
@@ -821,6 +955,8 @@ def run_interactive_menu(
                 delete_qdrant_points_by_filter(
                     qdrant_url, qdrant_key, collection, [{"key": "category_id", "match": {"any": cat_ids}}]
                 )
+                for b in books:
+                    mark_book_qdrant_status(sb_url, sb_key, b["id"], False)
                 prune_checkpoint_for_books(vol_checkpoint_path, {b["slug"] for b in books})
                 print(f"[Deleted] Removed Qdrant vectors for discipline(s): {names}")
                 show_qdrant_stats(qdrant_url, qdrant_key, collection)
@@ -841,6 +977,8 @@ def run_interactive_menu(
                 delete_qdrant_points_by_filter(
                     qdrant_url, qdrant_key, collection, [{"key": "book_id", "match": {"any": book_ids}}]
                 )
+                for bid in book_ids:
+                    mark_book_qdrant_status(sb_url, sb_key, bid, False)
                 prune_checkpoint_for_books(vol_checkpoint_path, {b["slug"] for b in books})
                 print(f"[Deleted] Removed Qdrant vectors for {len(books)} book(s).")
                 show_qdrant_stats(qdrant_url, qdrant_key, collection)
@@ -853,6 +991,11 @@ def main():
     )
     parser.add_argument("--interactive", action="store_true", help="Launch interactive numbered menu")
     parser.add_argument("--stats", action="store_true", help="Show Qdrant collection status & exit")
+    parser.add_argument(
+        "--sync-status",
+        action="store_true",
+        help="Scan Qdrant book_ids and sync books.is_indexed_in_qdrant in Supabase",
+    )
     parser.add_argument(
         "--category",
         nargs="+",
@@ -887,8 +1030,8 @@ def main():
     parser.add_argument(
         "--delay",
         type=float,
-        default=1.2,
-        help="Seconds between embedding batches (default: 1.2)",
+        default=3.5,
+        help="Seconds between embedding batches (default: 3.5)",
     )
     parser.add_argument(
         "--max-volumes",
@@ -909,32 +1052,39 @@ def main():
 
     sb_url = env.get("NEXT_PUBLIC_SUPABASE_URL", "").strip()
     sb_key = env.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
-    gemini_key = env.get("GEMINI_API_KEY", "").strip()
+    gemini_key, gemini_key_source = resolve_indexing_gemini_key(env)
     qdrant_url = env.get("QDRANT_URL", "").strip()
     qdrant_key = env.get("QDRANT_API_KEY", "").strip()
     collection = env.get("QDRANT_COLLECTION", "funun_pages").strip()
     cdn_base = env.get("BOOK_STORAGE_CDN_URL", DEFAULT_HF_CDN).strip() or DEFAULT_HF_CDN
     hf_token = env.get("HF_TOKEN", "").strip()
 
+    if gemini_key:
+        print(f"Using indexing key from ENV: {gemini_key_source} ({mask_api_key(gemini_key)})")
+
     missing = [
         name
         for name, val in [
             ("NEXT_PUBLIC_SUPABASE_URL", sb_url),
             ("SUPABASE_SERVICE_ROLE_KEY", sb_key),
-            ("GEMINI_API_KEY", gemini_key),
+            ("INDEX / INDEXING_GEMINI_API_KEY / GEMINI_API_KEY", gemini_key),
             ("QDRANT_URL", qdrant_url),
             ("QDRANT_API_KEY", qdrant_key),
         ]
         if not val
     ]
     if missing:
-        print(f"ERROR: Missing required env vars in .env.local: {', '.join(missing)}")
+        print(f"ERROR: Missing required env vars in .env.local / .env: {', '.join(missing)}")
         sys.exit(1)
 
     vol_checkpoint_path = repo_root / "workers" / "importer" / ".qdrant_indexed_volumes.json"
 
     if args.stats:
         show_qdrant_stats(qdrant_url, qdrant_key, collection)
+        return
+
+    if args.sync_status:
+        sync_qdrant_status_to_supabase(sb_url, sb_key, qdrant_url, qdrant_key, collection)
         return
 
     if args.delete_category:
@@ -946,6 +1096,8 @@ def main():
         delete_qdrant_points_by_filter(
             qdrant_url, qdrant_key, collection, [{"key": "category_id", "match": {"any": cat_ids}}]
         )
+        for b in books:
+            mark_book_qdrant_status(sb_url, sb_key, b["id"], False)
         prune_checkpoint_for_books(vol_checkpoint_path, {b["slug"] for b in books})
         print(f"[Deleted] Removed Qdrant vectors for categories: {args.delete_category}")
         show_qdrant_stats(qdrant_url, qdrant_key, collection)
@@ -960,6 +1112,8 @@ def main():
         delete_qdrant_points_by_filter(
             qdrant_url, qdrant_key, collection, [{"key": "book_id", "match": {"any": book_ids}}]
         )
+        for bid in book_ids:
+            mark_book_qdrant_status(sb_url, sb_key, bid, False)
         prune_checkpoint_for_books(vol_checkpoint_path, {b["slug"] for b in books})
         print(f"[Deleted] Removed Qdrant vectors for {len(books)} book(s).")
         show_qdrant_stats(qdrant_url, qdrant_key, collection)

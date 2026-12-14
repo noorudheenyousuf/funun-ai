@@ -99,6 +99,7 @@ export async function POST(request: Request) {
   let conversationId = (body.conversationId || '').trim() || null;
   let conversationTitle = question.slice(0, 90);
   let history: ChatTurn[] = [];
+  const previouslyCitedKeys = new Set<string>();
 
   if (conversationId) {
     const [{ data: existingConv, error: convErr }, { data: pastMessages }] = await Promise.all([
@@ -110,7 +111,7 @@ export async function POST(request: Request) {
         .maybeSingle(),
       supabase
         .from('messages')
-        .select('role, content')
+        .select('role, content, citations')
         .eq('conversation_id', conversationId)
         .in('role', ['user', 'assistant'])
         .order('created_at', { ascending: false })
@@ -123,10 +124,27 @@ export async function POST(request: Request) {
     conversationTitle = existingConv.title;
 
     if (Array.isArray(pastMessages)) {
-      history = [...pastMessages].reverse().map((m) => ({
+      const ordered = [...pastMessages].reverse();
+      history = ordered.map((m) => ({
         role: m.role as 'user' | 'assistant',
         content: m.content,
       }));
+      for (const m of ordered) {
+        if (m.role !== 'assistant' || !Array.isArray(m.citations)) continue;
+        for (const c of m.citations as Array<{
+          text_block_id?: string;
+          book_id?: string;
+          volume_number?: number;
+          page_number?: number;
+        }>) {
+          if (c?.text_block_id) previouslyCitedKeys.add(c.text_block_id);
+          if (c?.book_id && typeof c.page_number === 'number') {
+            previouslyCitedKeys.add(
+              `${c.book_id}:${Number(c.volume_number) || 1}:${c.page_number}`
+            );
+          }
+        }
+      }
     }
   } else {
     const { data: createdConv, error: createErr } = await supabase
@@ -218,6 +236,7 @@ export async function POST(request: Request) {
             categoryIds,
             bookIds,
             history,
+            previouslyCitedKeys: Array.from(previouslyCitedKeys),
             isAdmin: ctx.isAdmin,
           });
 
@@ -313,6 +332,7 @@ export async function POST(request: Request) {
       categoryIds,
       bookIds,
       history,
+      previouslyCitedKeys: Array.from(previouslyCitedKeys),
       isAdmin: ctx.isAdmin,
     });
 

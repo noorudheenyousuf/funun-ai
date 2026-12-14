@@ -37,7 +37,7 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
     supabase
       .from('books')
       .select(
-        'id, slug, title_ar, title_en, category_id, madhhab, subject, language, original_source, publication_status, total_volumes, cover_image_url, created_at'
+        'id, slug, title_ar, title_en, category_id, madhhab, subject, language, original_source, publication_status, total_volumes, is_indexed_in_qdrant, cover_image_url, created_at'
       )
       .eq('publication_status', 'published')
       .order('created_at', { ascending: false }),

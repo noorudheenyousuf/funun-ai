@@ -102,6 +102,7 @@ export interface BookRecord {
   copyright_status: CopyrightStatus;
   publication_status: PublicationStatus;
   total_volumes: number;
+  is_indexed_in_qdrant?: boolean;
   description_ar: string;
   description_en: string;
   cover_image_url: string | null;

@@ -55,6 +55,7 @@ export interface RunScholarlyRagOptions {
   categoryIds?: string[];
   bookIds?: string[];
   history?: ChatTurn[];
+  previouslyCitedKeys?: string[];
   isAdmin?: boolean;
 }
 
@@ -327,7 +328,22 @@ interface ExpandedScholarlyQuery {
   standaloneQuery: string;
   correctedIntent: string | null;
   wasCorrectedOrAmbiguous: boolean;
+  isFollowUpSameTopic: boolean;
   responseLanguage: 'ar' | 'en' | 'ml';
+}
+
+const FOLLOW_UP_ESCALATION_RE =
+  /(مറ്റ്\s*കിതാബ|വേറെ\s*കിതാബ|ബാക്കിയുള്ള|ഇനിയും\s*വേണം|കൂടുതൽ\s*(?:വിവര|തെളിവ|ഉദ്ധരണ|കിതാബ)|മറ്റ്\s*ഗ്രന്ഥ|കൂടുതൽ\s*പറയ|أخرى|بقية\s*الكتب|المزيد|مصادر\s*أخرى|أقوال\s*أخرى|كتب\s*أخرى|توسع|فصّل|more\s*sources|other\s*books|more\s*details|remaining\s*books|deeper|another\s*book)/i;
+
+function detectAutoEscalation(
+  question: string,
+  history: ChatTurn[],
+  isFollowUpSameTopic: boolean
+): boolean {
+  if (history.length === 0) return false;
+  if (FOLLOW_UP_ESCALATION_RE.test(question)) return true;
+  if (isFollowUpSameTopic) return true;
+  return false;
 }
 
 function detectQuestionLanguage(input: string): 'ar' | 'en' | 'ml' {
@@ -391,6 +407,7 @@ async function expandScholarlyQuery(
       standaloneQuery: trimmed,
       correctedIntent: null,
       wasCorrectedOrAmbiguous: false,
+      isFollowUpSameTopic: false,
       responseLanguage: 'ar',
     };
   }
@@ -425,6 +442,7 @@ Return ONLY valid JSON (no markdown fences) with this exact shape:
   "standaloneQuery": "complete self-contained topic in Arabic",
   "correctedIntent": "concise corrected scholarly topic in Arabic",
   "wasCorrectedOrAmbiguous": true or false,
+  "isFollowUpSameTopic": true or false,
   "searchTerms": ["term1", "term2", "term3"]
 }
 Rules for searchTerms:
@@ -443,6 +461,7 @@ Rules for searchTerms:
         standaloneQuery?: string;
         correctedIntent?: string;
         wasCorrectedOrAmbiguous?: boolean;
+        isFollowUpSameTopic?: boolean;
         searchTerms?: unknown[];
       };
 
@@ -473,6 +492,9 @@ Rules for searchTerms:
               ? parsed.correctedIntent.trim()
               : null,
           wasCorrectedOrAmbiguous: Boolean(parsed.wasCorrectedOrAmbiguous),
+          isFollowUpSameTopic:
+            history.length > 0 &&
+            (typeof parsed.isFollowUpSameTopic === 'boolean' ? parsed.isFollowUpSameTopic : true),
           responseLanguage,
         };
       }
@@ -487,6 +509,7 @@ Rules for searchTerms:
     standaloneQuery: fallbackPrimary,
     correctedIntent: null,
     wasCorrectedOrAmbiguous: false,
+    isFollowUpSameTopic: history.length > 0,
     responseLanguage,
   };
 }
@@ -799,6 +822,70 @@ function selectBalancedBookPassages(
   return selected;
 }
 
+interface DynamicBookRoutingEntry {
+  id: string;
+  slug: string;
+  title_ar: string;
+  category_id: string | null;
+  is_indexed_in_qdrant: boolean;
+  shorts: Record<string, string> | null;
+}
+
+interface DynamicBookRoutingState {
+  allBooks: DynamicBookRoutingEntry[];
+  byId: Map<string, DynamicBookRoutingEntry>;
+  indexedBookIds: string[];
+  unindexedBookIds: string[];
+}
+
+async function loadDynamicBookRoutingState(
+  supabase: SupabaseClient
+): Promise<DynamicBookRoutingState> {
+  let rows: Array<Record<string, unknown>> = [];
+  const { data, error } = await supabase
+    .from('books')
+    .select('id, slug, title_ar, category_id, source_metadata, is_indexed_in_qdrant')
+    .eq('publication_status', 'published');
+
+  if (!error && Array.isArray(data)) {
+    rows = data as Array<Record<string, unknown>>;
+  } else {
+    // Graceful fallback if migration 0010 has not been applied yet
+    const { data: fallbackData } = await supabase
+      .from('books')
+      .select('id, slug, title_ar, category_id, source_metadata')
+      .eq('publication_status', 'published');
+    if (Array.isArray(fallbackData)) {
+      rows = fallbackData as Array<Record<string, unknown>>;
+    }
+  }
+
+  const allBooks: DynamicBookRoutingEntry[] = [];
+  const byId = new Map<string, DynamicBookRoutingEntry>();
+  const indexedBookIds: string[] = [];
+  const unindexedBookIds: string[] = [];
+
+  for (const r of rows) {
+    const id = String(r.id || '');
+    if (!id) continue;
+    const isIndexed = Boolean(r.is_indexed_in_qdrant);
+    const entry: DynamicBookRoutingEntry = {
+      id,
+      slug: String(r.slug || ''),
+      title_ar: String(r.title_ar || ''),
+      category_id: (r.category_id as string | null) ?? null,
+      is_indexed_in_qdrant: isIndexed,
+      shorts: extractBookShorts(r),
+    };
+    allBooks.push(entry);
+    byId.set(id, entry);
+    if (isIndexed) indexedBookIds.push(id);
+    else unindexedBookIds.push(id);
+  }
+
+  return { allBooks, byId, indexedBookIds, unindexedBookIds };
+}
+
 async function queryLibraryPassages(
   supabase: SupabaseClient,
   searchQuery: string,
@@ -808,6 +895,8 @@ async function queryLibraryPassages(
     synonymTerms?: string[];
     categoryIds?: string[];
     bookIds?: string[];
+    includeExtendedLibrary?: boolean;
+    previouslyCitedKeys?: Set<string>;
     limit: number;
   }
 ): Promise<RawHybridRow[]> {
@@ -819,6 +908,25 @@ async function queryLibraryPassages(
   const mentionedBookTitle = detectMentionedBookHint(options.originalQuestion);
   const chapterHint = detectTargetFiqhChapter(options.originalQuestion);
   const candidateLimit = Math.max(options.limit * 6, 80);
+  const previouslyCited = options.previouslyCitedKeys ?? new Set<string>();
+  const includeExtendedLibrary = Boolean(options.includeExtendedLibrary);
+
+  const isPreviouslyCited = (row: Pick<RawHybridRow, 'text_block_id' | 'book_id' | 'volume_number' | 'page_number'>) =>
+    previouslyCited.has(row.text_block_id) ||
+    previouslyCited.has(`${row.book_id}:${row.volume_number || 1}:${row.page_number}`);
+
+  // Load live books.is_indexed_in_qdrant state from Supabase (never hardcoded)
+  const routingState = await loadDynamicBookRoutingState(supabase);
+  const explicitBookIds = (options.bookIds || []).filter(Boolean);
+  const hasExplicitBooks = explicitBookIds.length > 0;
+
+  // Partition explicit book selection by live is_indexed_in_qdrant flag
+  const explicitIndexedBookIds = hasExplicitBooks
+    ? explicitBookIds.filter((id) => routingState.byId.get(id)?.is_indexed_in_qdrant)
+    : [];
+  const explicitUnindexedBookIds = hasExplicitBooks
+    ? explicitBookIds.filter((id) => !routingState.byId.get(id)?.is_indexed_in_qdrant)
+    : [];
 
   // Track candidates + whether they came from TOC chapter match or Qdrant semantic vector match
   const candidateMap = new Map<
@@ -833,6 +941,7 @@ async function queryLibraryPassages(
   ) => {
     for (const r of rows) {
       if (!r.text_block_id) continue;
+      if (includeExtendedLibrary && isPreviouslyCited(r)) continue;
       const semScore = semanticScores?.get(r.text_block_id) ?? 0;
       const existing = candidateMap.get(r.text_block_id);
       if (!existing) {
@@ -1116,20 +1225,40 @@ async function queryLibraryPassages(
     }
   };
 
-  // Single Unified Parallel Retrieval Wave (Qdrant Semantic + Qdrant Arabic Keyword + TOC + Supabase FTS)
+  // Conditional Hybrid Routing:
+  // - If explicit book(s) are selected: query Qdrant ONLY for indexed books; skip Qdrant for unindexed books.
+  // - If global/category search: query Qdrant (scoped to live is_indexed_in_qdrant = true books) first.
+  const qdrantTargetBookIds = hasExplicitBooks
+    ? explicitIndexedBookIds
+    : routingState.indexedBookIds.length > 0
+      ? routingState.indexedBookIds
+      : undefined;
+  const shouldRunQdrant = hasExplicitBooks ? explicitIndexedBookIds.length > 0 : true;
+
+  let strongQdrantMatchCount = 0;
+
   const runQdrantSemanticSearch = async (): Promise<void> => {
-    if (!isQdrantConfigured()) return;
+    if (!shouldRunQdrant || !isQdrantConfigured()) return;
     try {
       const emb = await embedSearchQuery(options.semanticQuery || options.originalQuestion);
       if (!emb.vector || emb.vector.length === 0) return;
 
       const hits = await searchQdrantVectors(emb.vector, {
-        bookIds: options.bookIds,
+        bookIds: qdrantTargetBookIds,
         categoryIds: options.categoryIds,
         limit: 24,
         scoreThreshold: DEFAULT_QDRANT_SCORE_THRESHOLD,
       });
       if (hits.length === 0) return;
+
+      strongQdrantMatchCount = hits.filter((h) => {
+        if (h.score < 0.65) return false;
+        if (!includeExtendedLibrary) return true;
+        return (
+          !previouslyCited.has(h.textBlockId) &&
+          !previouslyCited.has(`${h.bookId}:${Number(h.volumeNumber) || 1}:${Number(h.pageNumber) || 1}`)
+        );
+      }).length;
 
       const scoreMap = new Map<string, number>();
       for (const h of hits) scoreMap.set(h.textBlockId, h.score);
@@ -1140,13 +1269,13 @@ async function queryLibraryPassages(
   };
 
   const runQdrantKeywordSearch = async (): Promise<void> => {
-    if (!isQdrantConfigured()) return;
+    if (!shouldRunQdrant || !isQdrantConfigured()) return;
     const stem = topicToken ? stripArabicPrefix(topicToken) : '';
     const kw = stem.length >= 3 ? stem : normalizedQuery;
     if (kw.length < 2) return;
     try {
       const hits = await searchQdrantByArabicTerm(kw, {
-        bookIds: options.bookIds,
+        bookIds: qdrantTargetBookIds,
         categoryIds: options.categoryIds,
         limit: 16,
       });
@@ -1172,20 +1301,24 @@ async function queryLibraryPassages(
     addCandidates(hits, false);
   }
 
+  // Decide whether to scan HuggingFace compressed (.json.gz) books:
+  // 1. Specific book(s) selected with is_indexed_in_qdrant = false -> ALWAYS scan those HF books directly.
+  // 2. Specific book(s) selected with is_indexed_in_qdrant = true only -> NEVER scan HF (Qdrant ONLY).
+  // 3. Global/Category first turn -> scan HF ONLY if Qdrant had NO strong matches (< 3 chunks >= 0.65).
+  // 4. Follow-up escalation (includeExtendedLibrary = true) -> ALWAYS expand to remaining HF books.
+  const hfTargetBookIds = hasExplicitBooks
+    ? explicitUnindexedBookIds
+    : routingState.unindexedBookIds.length > 0
+      ? routingState.unindexedBookIds
+      : undefined;
+
+  const shouldScanExtendedHF = hasExplicitBooks
+    ? explicitUnindexedBookIds.length > 0
+    : includeExtendedLibrary || strongQdrantMatchCount < 3;
+
   // Stage 2b: TOC-Guided HuggingFace Compressed Volume Search (.json.gz)
-  // Because Qdrant/Supabase text_blocks do not hold all compressed volumes (e.g. Tuhfah Vol 2-10),
-  // use book_sections (start_page_number) + volumes (start_page/end_page) to pinpoint ONLY the exact
-  // volumes containing the target Fiqh chapter (e.g. كتاب الأطعمة in Vol 9), then scan those in RAM.
-  if (candidateMap.size < 4 || chapterHint.tocIlikeTerms.length > 0) {
+  if (shouldScanExtendedHF && (!hfTargetBookIds || hfTargetBookIds.length > 0)) {
     try {
-      const CORE_CLASSICS = [
-        'shamela-9059',
-        'shamela-11444',
-        'shamela-3565',
-        'shamela-2186',
-        'shamela-21603',
-        'shamela-11327',
-      ];
       const extraSynonyms = (options.synonymTerms || [])
         .map((s) => normalizeArabicForSearch(s).trim())
         .filter((s) => s.length >= 2 && s !== normalizedQuery)
@@ -1199,27 +1332,46 @@ async function queryLibraryPassages(
       const sectionByBook = new Map<string, string>();
       const targetedDescriptors: CompressedVolumeDescriptor[] = [];
 
-      // 1. TOC-targeted volume selection when a Fiqh chapter is detected
-      if (chapterHint.tocIlikeTerms.length > 0) {
-        const orFilter = chapterHint.tocIlikeTerms
-          .map((t) => `title_ar.ilike.%${t}%`)
-          .join(',');
-        let secQuery = supabase
+      // Prioritize remaining unindexed books by discipline filter + authority rank (never hardcoded!)
+      const candidateBooksPool = (
+        hfTargetBookIds
+          ? hfTargetBookIds
+              .map((id) => routingState.byId.get(id))
+              .filter((b): b is DynamicBookRoutingEntry => Boolean(b))
+          : routingState.allBooks
+      ).filter((b) =>
+        options.categoryIds?.length ? Boolean(b.category_id && options.categoryIds.includes(b.category_id)) : true
+      );
+
+      candidateBooksPool.sort((a, b) => {
+        if (mentionedBookTitle) {
+          const aHit = a.title_ar.includes(mentionedBookTitle) ? 1 : 0;
+          const bHit = b.title_ar.includes(mentionedBookTitle) ? 1 : 0;
+          if (bHit !== aHit) return bHit - aHit;
+        }
+        return getBookAuthorityRank(a.title_ar) - getBookAuthorityRank(b.title_ar);
+      });
+
+      const priorityBookIds = candidateBooksPool.slice(0, hasExplicitBooks ? 10 : 14).map((b) => b.id);
+
+      // 1. TOC-targeted volume selection when a Fiqh chapter or topic stem is available
+      const tocSearchTerms =
+        chapterHint.tocIlikeTerms.length > 0
+          ? chapterHint.tocIlikeTerms
+          : topicToken && stripArabicPrefix(topicToken).length >= 3
+            ? [stripArabicPrefix(topicToken)]
+            : [];
+
+      if (tocSearchTerms.length > 0 && priorityBookIds.length > 0) {
+        const orFilter = tocSearchTerms.map((t) => `title_ar.ilike.%${t}%`).join(',');
+        const { data: secRows } = await supabase
           .from('book_sections')
           .select('book_id, title_ar, start_page_number, books!inner(slug, category_id, publication_status)')
           .eq('books.publication_status', 'published')
+          .in('book_id', priorityBookIds)
           .or(orFilter)
           .limit(30);
 
-        if (options.bookIds?.length) {
-          secQuery = secQuery.in('book_id', options.bookIds);
-        } else if (options.categoryIds?.length) {
-          secQuery = secQuery.in('books.category_id', options.categoryIds);
-        } else {
-          secQuery = secQuery.in('books.slug', CORE_CLASSICS);
-        }
-
-        const { data: secRows } = await secQuery;
         if (Array.isArray(secRows) && secRows.length > 0) {
           const pagesByBook = new Map<string, number[]>();
           for (const s of secRows) {
@@ -1317,25 +1469,18 @@ async function queryLibraryPassages(
       }
 
       // 2. Fallback scan if TOC-targeted search didn't yield enough hits
-      if (compressedHitsCount < 3 && candidateMap.size < 4) {
-        let volQuery = supabase
+      if (compressedHitsCount < 3 && candidateMap.size < 4 && priorityBookIds.length > 0) {
+        const { data: volRows } = await supabase
           .from('volumes')
           .select(
             'book_id, volume_number, volume_label, storage_path, books!inner(id, slug, title_ar, category_id, publication_status, source_metadata)'
           )
           .eq('books.publication_status', 'published')
+          .in('book_id', priorityBookIds.slice(0, 10))
           .not('storage_path', 'is', null)
-          .order('volume_number', { ascending: true });
+          .order('volume_number', { ascending: true })
+          .limit(45);
 
-        if (options.bookIds?.length) {
-          volQuery = volQuery.in('book_id', options.bookIds.slice(0, 10)).limit(60);
-        } else if (options.categoryIds?.length) {
-          volQuery = volQuery.in('books.category_id', options.categoryIds).limit(45);
-        } else {
-          volQuery = volQuery.in('books.slug', CORE_CLASSICS).limit(40);
-        }
-
-        const { data: volRows } = await volQuery;
         if (Array.isArray(volRows) && volRows.length > 0) {
           const fallbackDescriptors: CompressedVolumeDescriptor[] = [];
           for (const v of volRows) {
@@ -1537,12 +1682,23 @@ export async function prepareScholarlyRagPrompt(
   const maxCharsPerPassage = 12000;
   const maxOutputTokens = 4096;
 
+  // Automatic conversation-driven escalation (zero UI buttons):
+  // Expands to remaining HuggingFace .json.gz books on follow-up / deeper-source queries
+  const includeExtendedLibrary = detectAutoEscalation(
+    options.question,
+    recentHistory,
+    expanded.isFollowUpSameTopic
+  );
+  const previouslyCitedKeys = new Set(options.previouslyCitedKeys || []);
+
   const rawRows = await queryLibraryPassages(options.supabase, expanded.primaryQuery, {
     originalQuestion: options.question,
     semanticQuery: expanded.standaloneQuery,
     synonymTerms: expanded.synonymTerms,
     categoryIds,
     bookIds,
+    includeExtendedLibrary,
+    previouslyCitedKeys,
     limit: passageLimit,
   });
 
