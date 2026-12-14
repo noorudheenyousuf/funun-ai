@@ -97,14 +97,16 @@ export function FununLogo({
         <div className="flex flex-col leading-tight min-w-0">
           {locale === 'ar' ? (
             <span
-              className={`font-classical font-bold ${
-                onGold ? 'text-[#292929] dark:text-[#F5F5F5]' : 'text-foreground'
+              className={`font-classical font-bold inline-flex items-center gap-1.5 ${
+                onGold ? 'text-[#1A140B]' : 'text-foreground'
               } ${dimensions.titleAr}`}
             >
-              فُنُون{' '}
+              فُنُون
               <span
-                className={`font-sans text-sm font-extrabold ${
-                  onGold ? 'text-[#292929]/80 dark:text-[#E8D5A5]' : 'text-primary-strong'
+                className={`font-sans ${
+                  onGold
+                    ? 'px-1.5 py-0.5 rounded-md bg-[#1F1A11] text-[#F3E2B3] text-[10px] font-extrabold tracking-wide leading-none'
+                    : 'text-sm font-extrabold text-primary-strong'
                 }`}
               >
                 AI
@@ -112,15 +114,17 @@ export function FununLogo({
             </span>
           ) : (
             <span
-              className={`font-bold tracking-tight ${
-                onGold ? 'text-[#292929] dark:text-[#F5F5F5]' : 'text-foreground'
+              className={`font-extrabold tracking-tight inline-flex items-center gap-1.5 ${
+                onGold ? 'text-[#1A140B]' : 'text-foreground'
               } ${dimensions.titleEn}`}
             >
-              FUNUN{' '}
+              <span>FUNUN</span>
               <span
-                className={`font-extrabold ${
-                  onGold ? 'text-[#292929]/80 dark:text-[#E8D5A5]' : 'text-primary-strong'
-                }`}
+                className={
+                  onGold
+                    ? 'px-1.5 py-0.5 rounded-md bg-[#1F1A11] text-[#F3E2B3] text-[10px] font-extrabold tracking-wider leading-none'
+                    : 'font-extrabold text-primary-strong'
+                }
               >
                 AI
               </span>

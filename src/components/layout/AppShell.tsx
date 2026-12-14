@@ -268,16 +268,16 @@ export function AppShell({
           className="fixed top-0 inset-x-0 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30"
         >
           <div className="h-14 sm:h-16 w-full px-4 sm:px-6 lg:px-6 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <Link href="/" className="shrink-0">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <Link href="/" className="shrink-0 flex items-center">
                 <FununLogo size="sm" onGold />
               </Link>
-              <div className="hidden lg:flex items-center gap-3 min-w-0">
+              <div className="hidden lg:flex items-center gap-3.5 min-w-0">
                 <span
-                  className="w-px h-5 bg-[#292929]/25 shrink-0"
+                  className="w-px h-5 bg-[#1F1A11]/25 shrink-0"
                   aria-hidden="true"
                 />
-                <span className="text-base xl:text-[17px] font-bold tracking-tight text-[#1F1A11] drop-shadow-[0_1px_0_rgba(255,253,247,0.35)] truncate">
+                <span className="font-[family-name:var(--font-playfair)] text-[15px] xl:text-[17px] font-semibold tracking-[0.015em] text-[#2B1F0A] drop-shadow-[0_1px_0_rgba(255,253,247,0.3)] whitespace-nowrap truncate leading-none">
                   {dict.brand.tagline}
                 </span>
               </div>

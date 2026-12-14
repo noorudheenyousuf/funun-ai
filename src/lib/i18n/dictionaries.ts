@@ -4,7 +4,7 @@ export const en = {
   brand: {
     name: 'FUNUN AI',
     nameAr: 'فُنُون',
-    tagline: 'Islamic Scholarly Research & Digital Library',
+    tagline: 'Islamic Research & Digital Library',
     shortDesc: 'Classical Islamic digital library and intelligent scholarly research platform.',
   },
   nav: {
