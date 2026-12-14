@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 
-export type WorkspaceTabKey = 'favorites' | 'bookmarks' | 'ai_notes' | 'annotations';
+export type WorkspaceTabKey = 'favorites' | 'recent' | 'bookmarks' | 'ai_notes';
 export type MainTabKey = 'search' | 'library' | 'workspace' | 'profile';
 export type ResponseLengthPref = 'short' | 'medium' | 'long';
 

@@ -35,7 +35,7 @@ export default async function UserWorkspacePage() {
     const [bmRes, annRes, favRes, aiRes] = await Promise.all([
       supabase
         .from('bookmarks')
-        .select('*')
+        .select('*, pages(page_number, volume_number)')
         .eq('user_id', ctx.user.id)
         .order('created_at', { ascending: false })
         .limit(50),

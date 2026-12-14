@@ -116,6 +116,41 @@ export async function deleteBookmarkAction(
 }
 
 /**
+ * Update a user bookmark's label or quoted text from Workspace.
+ */
+export async function updateBookmarkAction(params: {
+  id: string;
+  label?: string;
+  quotedOriginalText?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const ctx = await requireAuthenticatedUser();
+  if (!ctx.isConfigured || !ctx.user) {
+    return { ok: false, error: 'Database not configured.' };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const updates: Record<string, string> = {};
+  if (params.label !== undefined) {
+    updates.label = params.label.trim();
+  }
+  if (params.quotedOriginalText !== undefined) {
+    updates.quoted_original_text = params.quotedOriginalText.trim();
+  }
+
+  const { error } = await supabase
+    .from('bookmarks')
+    .update(updates)
+    .eq('id', params.id)
+    .eq('user_id', ctx.user.id);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath('/bookmarks');
+  revalidatePath('/workspace');
+  return { ok: true };
+}
+
+/**
  * User Action: Save a private scholarly note attached to a book/page.
  */
 export async function savePersonalNoteAction(params: {

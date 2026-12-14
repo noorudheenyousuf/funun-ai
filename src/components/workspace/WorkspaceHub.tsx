@@ -8,6 +8,7 @@ import {
   BookOpen,
   Bookmark,
   Check,
+  Clock,
   Copy,
   Heart,
   Highlighter,
@@ -15,6 +16,7 @@ import {
   Pencil,
   StickyNote,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
@@ -25,9 +27,9 @@ import {
   deleteBookmarkAction,
   removeFavoriteBookAction,
   updateAnnotationAction,
+  updateBookmarkAction,
 } from '@/lib/library/actions';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
-import { ContinueReadingSection } from '@/components/library/ContinueReadingSection';
 import { BookRow } from '@/components/library/BookRow';
 import type { LibraryBookWithMeta } from '@/components/library/LibraryBrowser';
 import {
@@ -36,8 +38,15 @@ import {
 } from '@/components/home/RecentBooksSection';
 import type { BookmarkRecord, PersonalNoteRecord } from '@/types/database';
 
+interface BookmarkWithPage extends BookmarkRecord {
+  pages?:
+    | { page_number?: number | null; volume_number?: number | null }
+    | Array<{ page_number?: number | null; volume_number?: number | null }>
+    | null;
+}
+
 interface WorkspaceHubProps {
-  bookmarks: BookmarkRecord[];
+  bookmarks: BookmarkWithPage[];
   annotationNotes: PersonalNoteRecord[];
   favoriteNotes: PersonalNoteRecord[];
   aiNotes: PersonalNoteRecord[];
@@ -126,12 +135,14 @@ export function WorkspaceHub({
   const { locale, dict } = useUI();
   const { workspaceTab, setWorkspaceTab } = useTabState();
   const tab =
+    workspaceTab === 'favorites' ||
+    workspaceTab === 'recent' ||
     workspaceTab === 'bookmarks' ||
-    workspaceTab === 'ai_notes' ||
-    workspaceTab === 'annotations' ||
-    workspaceTab === 'favorites'
+    workspaceTab === 'ai_notes'
       ? workspaceTab
       : 'favorites';
+
+  const [savedFilter, setSavedFilter] = useState<'all' | 'bookmarks' | 'highlights'>('all');
 
   const catalogByBookId = useMemo(() => {
     const map = new Map<string, LibraryBookWithMeta>();
@@ -188,7 +199,7 @@ export function WorkspaceHub({
     }).catch(() => {});
   };
 
-  const [bookmarks, setBookmarks] = useState<BookmarkRecord[]>(initialBookmarks);
+  const [bookmarks, setBookmarks] = useState<BookmarkWithPage[]>(initialBookmarks);
   const [annotations, setAnnotations] = useState<AnnotationView[]>(() =>
     annotationNotes.map(toAnnotationView)
   );
@@ -206,8 +217,10 @@ export function WorkspaceHub({
   const [editDraftHex, setEditDraftHex] = useState('#FDE047');
 
   // Active custom GoldGlassModal state for Bookmark card
-  const [activeBm, setActiveBm] = useState<BookmarkRecord | null>(null);
-  const [bmConfirmDelete, setBmConfirmDelete] = useState(false);
+  const [activeBm, setActiveBm] = useState<BookmarkWithPage | null>(null);
+  const [bmMode, setBmMode] = useState<'actions' | 'edit' | 'confirm_delete'>('actions');
+  const [bmDraftLabel, setBmDraftLabel] = useState('');
+  const [bmDraftText, setBmDraftText] = useState('');
 
   // Active custom GoldGlassModal state for Favorite card
   const [activeFav, setActiveFav] = useState<FavoriteView | null>(null);
@@ -256,6 +269,47 @@ export function WorkspaceHub({
     setBusy(false);
   };
 
+  const openBookmarkModal = (bm: BookmarkWithPage) => {
+    setActiveBm(bm);
+    setBmMode('actions');
+    setBmDraftLabel(bm.label || '');
+    setBmDraftText(bm.quoted_original_text || '');
+  };
+
+  const resolveBookmarkHref = (bm: BookmarkWithPage): string | null => {
+    const book = catalogByBookId.get(bm.book_id);
+    if (!book?.slug) return null;
+    const pageObj = Array.isArray(bm.pages) ? bm.pages[0] : bm.pages;
+    const labelMatch = bm.label?.match(/(?:p\.?|ص)\s*(\d+)/i);
+    const pageNum = pageObj?.page_number || (labelMatch ? Number(labelMatch[1]) : 1);
+    return `/read/${book.slug}/${Math.max(1, pageNum)}`;
+  };
+
+  const handleSaveBookmarkEdit = async () => {
+    if (!activeBm) return;
+    setBusy(true);
+    const res = await updateBookmarkAction({
+      id: activeBm.id,
+      label: bmDraftLabel,
+      quotedOriginalText: bmDraftText,
+    });
+    if (res.ok) {
+      setBookmarks((prev) =>
+        prev.map((b) =>
+          b.id === activeBm.id
+            ? {
+                ...b,
+                label: bmDraftLabel.trim(),
+                quoted_original_text: bmDraftText.trim() || b.quoted_original_text,
+              }
+            : b
+        )
+      );
+      setActiveBm(null);
+    }
+    setBusy(false);
+  };
+
   const handleDeleteBookmark = async () => {
     if (!activeBm) return;
     setBusy(true);
@@ -263,7 +317,7 @@ export function WorkspaceHub({
     if (res.ok) {
       setBookmarks((prev) => prev.filter((b) => b.id !== activeBm.id));
       setActiveBm(null);
-      setBmConfirmDelete(false);
+      setBmMode('actions');
     }
     setBusy(false);
   };
@@ -313,14 +367,6 @@ export function WorkspaceHub({
         </p>
       </div>
 
-      {/* Continue Reading (Moved from Library to Study Desk) */}
-      <ContinueReadingSection
-        recentBooks={recentBooks}
-        onRemoveBook={handleRemoveRecent}
-        onBrowseBooks={() => router.push('/library')}
-        coverBySlug={coverBySlug}
-      />
-
       {!isAuthenticated && (
         <div className="rounded-2xl border border-[#E8D5A5] dark:border-primary/40 bg-[#FAF3E0]/70 dark:bg-primary-soft/60 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
           <span className="text-foreground font-medium">
@@ -337,7 +383,7 @@ export function WorkspaceHub({
         </div>
       )}
 
-      {/* COMPACT SINGLE-ROW 4 TABS: Favorites | Bookmarks | AI Notes | Annotations */}
+      {/* COMPACT SINGLE-ROW 4 TABS: Favorites | Recent | Bookmarks | AI Notes */}
       <div
         role="tablist"
         aria-label="Saved Sections"
@@ -352,9 +398,15 @@ export function WorkspaceHub({
               icon: Heart,
             },
             {
+              id: 'recent' as const,
+              label: locale === 'ar' ? 'الأخيرة' : 'Recent',
+              count: recentBooks.length,
+              icon: Clock,
+            },
+            {
               id: 'bookmarks' as const,
               label: locale === 'ar' ? 'الإشارات' : 'Bookmarks',
-              count: bookmarks.length,
+              count: bookmarks.length + annotations.length,
               icon: Bookmark,
             },
             {
@@ -362,12 +414,6 @@ export function WorkspaceHub({
               label: locale === 'ar' ? 'ملاحظات AI' : 'AI Notes',
               count: aiNotes.length,
               icon: StickyNote,
-            },
-            {
-              id: 'annotations' as const,
-              label: locale === 'ar' ? 'التظليلات' : 'Annotations',
-              count: annotations.length,
-              icon: Highlighter,
             },
           ] as const
         ).map((item) => {
@@ -406,116 +452,247 @@ export function WorkspaceHub({
         })}
       </div>
 
-      {/* TAB 1: BOOKMARKS (Tap card to open custom modal for Delete) */}
-      {tab === 'bookmarks' && (
-        <div className="space-y-3">
-          {bookmarks.length > 0 ? (
-            bookmarks.map((bm) => (
-              <div
-                key={bm.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => {
-                  setActiveBm(bm);
-                  setBmConfirmDelete(false);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveBm(bm);
-                    setBmConfirmDelete(false);
+      {/* TAB: RECENTLY OPENED BOOKS (Full-width BookRow Cards) */}
+      {tab === 'recent' && (
+        <div className="space-y-2.5">
+          {recentBooks.length > 0 ? (
+            recentBooks.map((item) => {
+              const matched = catalogBySlug.get(item.slug);
+              const cover = coverBySlug[item.slug];
+              return (
+                <BookRow
+                  key={item.slug}
+                  href={`/read/${item.slug}/${item.page_number || 1}`}
+                  titleAr={matched?.title_ar || item.title_ar}
+                  authorAr={
+                    matched?.authorNameAr ||
+                    matched?.authorNameEn ||
+                    item.author_name_ar ||
+                    null
                   }
-                }}
-                className="rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-primary/70 p-3.5 space-y-1.5 cursor-pointer transition-colors"
-              >
-                <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="px-1.5 py-0.5 rounded-md bg-[#C49A3A]/12 text-[10px] font-bold text-primary-strong uppercase shrink-0">
-                      {bm.bookmark_type}
-                    </span>
-                    {bm.label && (
-                      <span className="font-medium text-foreground truncate">{bm.label}</span>
-                    )}
-                  </div>
-                  <span className="shrink-0">{new Date(bm.created_at).toLocaleDateString()}</span>
-                </div>
-                {bm.quoted_original_text && (
-                  <blockquote
-                    dir="rtl"
-                    lang="ar"
-                    className="arabic-classical text-base leading-relaxed text-foreground border-r-2 border-primary pr-2.5 line-clamp-2"
-                  >
-                    {cleanShamelaPlainText(bm.quoted_original_text)}
-                  </blockquote>
-                )}
-              </div>
-            ))
+                  coverImageUrl={matched?.cover_image_url || cover?.coverUrl}
+                  disciplineKey={matched?.categorySlug || matched?.madhhab || cover?.disciplineKey}
+                  disciplineLabel={matched?.categoryNameEn || matched?.madhhab}
+                  volumeLabel={item.volume_label}
+                  pageNumber={item.page_number}
+                  actionSlot={
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveRecent(item.slug)}
+                      aria-label={locale === 'ar' ? 'إزالة من الأخيرة' : 'Remove from Recent'}
+                      title={locale === 'ar' ? 'إزالة' : 'Remove'}
+                      className="p-2 rounded-xl text-muted-foreground hover:text-red-600 hover:bg-red-500/10 transition-colors"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  }
+                />
+              );
+            })
           ) : (
-            <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-2">
-              <Bookmark className="w-8 h-8 text-primary mx-auto" />
-              <p className="text-sm font-bold text-foreground">{dict.bookmarksPage.emptyTitle}</p>
-              <p className="text-xs text-muted-foreground">{dict.bookmarksPage.emptyDesc}</p>
+            <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-3">
+              <Clock className="w-8 h-8 text-primary mx-auto" />
+              <p className="text-sm font-bold text-foreground">
+                {locale === 'ar' ? 'لا توجد كتب مفتوحة مؤخراً' : 'No Recent Books Yet'}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {locale === 'ar'
+                  ? 'افتح أي كتاب من المكتبة ليظهر هنا لمتابعة القراءة سريعاً.'
+                  : 'Open any book from the Library to resume reading quickly here.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => router.push('/library')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>{locale === 'ar' ? 'تصفح المكتبة' : 'Browse Library'}</span>
+              </button>
             </div>
           )}
         </div>
       )}
 
-      {/* TAB 2: ANNOTATIONS (Tap card to open custom modal for Edit / Delete) */}
-      {tab === 'annotations' && (
+      {/* TAB: UNIFIED BOOKMARKS & ANNOTATIONS (with Toggle Pill: All | Bookmarks | Highlights) */}
+      {tab === 'bookmarks' && (
         <div className="space-y-3">
-          {annotations.length > 0 ? (
-            annotations.map((ann) => (
-              <div
-                key={ann.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => openAnnotationModal(ann)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    openAnnotationModal(ann);
-                  }
-                }}
-                className="rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-primary/70 p-3 space-y-1.5 cursor-pointer transition-colors"
+          {/* Toggle Pill */}
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-[#E8D5A5] dark:border-border bg-surface text-xs font-semibold">
+            {(
+              [
+                {
+                  id: 'all' as const,
+                  label: locale === 'ar' ? 'الكل' : 'All',
+                  count: bookmarks.length + annotations.length,
+                },
+                {
+                  id: 'bookmarks' as const,
+                  label: locale === 'ar' ? 'الإشارات' : 'Bookmarks',
+                  count: bookmarks.length,
+                },
+                {
+                  id: 'highlights' as const,
+                  label: locale === 'ar' ? 'التظليلات' : 'Highlights',
+                  count: annotations.length,
+                },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setSavedFilter(opt.id)}
+                className={`px-3 py-1.5 rounded-lg transition-colors inline-flex items-center gap-1.5 ${
+                  savedFilter === opt.id
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
               >
-                <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10"
-                      style={{ backgroundColor: ann.hex }}
-                    />
-                    <span className="font-semibold text-primary-strong truncate">{ann.title}</span>
-                  </div>
-                  <span className="shrink-0">{new Date(ann.updatedAt).toLocaleDateString()}</span>
-                </div>
-                <blockquote
-                  dir="rtl"
-                  lang="ar"
-                  style={{ borderRightColor: ann.hex }}
-                  className="arabic-classical text-sm sm:text-base leading-relaxed text-foreground border-r-3 pr-2.5 line-clamp-2"
+                <span>{opt.label}</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                    savedFilter === opt.id
+                      ? 'bg-white/20 text-white'
+                      : 'bg-primary/15 text-primary-strong'
+                  }`}
                 >
-                  <mark
-                    style={{ backgroundColor: `${ann.hex}55`, color: 'inherit' }}
-                    className="rounded px-0.5"
+                  {opt.count}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {(() => {
+            type UnifiedEntry =
+              | { kind: 'bookmark'; sortAt: number; item: BookmarkWithPage }
+              | { kind: 'highlight'; sortAt: number; item: AnnotationView };
+
+            const combined: UnifiedEntry[] = [
+              ...(savedFilter === 'highlights'
+                ? []
+                : bookmarks.map((b) => ({
+                    kind: 'bookmark' as const,
+                    sortAt: new Date(b.created_at).getTime(),
+                    item: b,
+                  }))),
+              ...(savedFilter === 'bookmarks'
+                ? []
+                : annotations.map((a) => ({
+                    kind: 'highlight' as const,
+                    sortAt: new Date(a.updatedAt).getTime(),
+                    item: a,
+                  }))),
+            ].sort((a, b) => b.sortAt - a.sortAt);
+
+            if (combined.length === 0) {
+              return (
+                <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-2">
+                  <Bookmark className="w-8 h-8 text-primary mx-auto" />
+                  <p className="text-sm font-bold text-foreground">{dict.bookmarksPage.emptyTitle}</p>
+                  <p className="text-xs text-muted-foreground">{dict.bookmarksPage.emptyDesc}</p>
+                </div>
+              );
+            }
+
+            return combined.map((entry) => {
+              if (entry.kind === 'bookmark') {
+                const bm = entry.item;
+                const matchedBook = catalogByBookId.get(bm.book_id);
+                const pageObj = Array.isArray(bm.pages) ? bm.pages[0] : bm.pages;
+                return (
+                  <div
+                    key={`bm-${bm.id}`}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => openBookmarkModal(bm)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openBookmarkModal(bm);
+                      }
+                    }}
+                    className="rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-primary/70 p-3.5 space-y-1.5 cursor-pointer transition-colors"
                   >
-                    {cleanShamelaPlainText(ann.text)}
-                  </mark>
-                </blockquote>
-              </div>
-            ))
-          ) : (
-            <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-2">
-              <Highlighter className="w-8 h-8 text-primary mx-auto" />
-              <p className="text-sm font-bold text-foreground">
-                {locale === 'ar' ? 'لا توجد تظليلات بعد' : 'No Highlights Yet'}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {locale === 'ar'
-                  ? 'حدّد أي نص أثناء القراءة واختر لوناً لحفظه هنا.'
-                  : 'Select any text while reading and pick a color to save it here.'}
-              </p>
-            </div>
-          )}
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <Bookmark className="w-3.5 h-3.5 text-primary shrink-0" />
+                        <span className="font-semibold text-primary-strong truncate">
+                          {matchedBook?.title_ar || bm.label || 'Bookmark'}
+                        </span>
+                        {pageObj?.page_number && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-primary/12 text-[10px] font-bold text-primary-strong shrink-0">
+                            ص {pageObj.page_number}
+                          </span>
+                        )}
+                      </div>
+                      <span className="shrink-0">
+                        {new Date(bm.created_at).toLocaleDateString()}
+                      </span>
+                    </div>
+                    {bm.label && matchedBook?.title_ar && (
+                      <p className="text-xs font-semibold text-foreground truncate">{bm.label}</p>
+                    )}
+                    {bm.quoted_original_text && (
+                      <blockquote
+                        dir="rtl"
+                        lang="ar"
+                        className="arabic-classical text-base leading-relaxed text-foreground border-r-2 border-primary pr-2.5 line-clamp-2"
+                      >
+                        {cleanShamelaPlainText(bm.quoted_original_text)}
+                      </blockquote>
+                    )}
+                  </div>
+                );
+              }
+
+              const ann = entry.item;
+              return (
+                <div
+                  key={`ann-${ann.id}`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openAnnotationModal(ann)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      openAnnotationModal(ann);
+                    }
+                  }}
+                  className="rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-primary/70 p-3.5 space-y-1.5 cursor-pointer transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10"
+                        style={{ backgroundColor: ann.hex }}
+                      />
+                      <span className="font-semibold text-primary-strong truncate">{ann.title}</span>
+                      {ann.page > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-primary/12 text-[10px] font-bold text-primary-strong shrink-0">
+                          ص {ann.page}
+                        </span>
+                      )}
+                    </div>
+                    <span className="shrink-0">
+                      {new Date(ann.updatedAt).toLocaleDateString()}
+                    </span>
+                  </div>
+                  <blockquote
+                    dir="rtl"
+                    lang="ar"
+                    style={{ borderRightColor: ann.hex }}
+                    className="arabic-classical text-sm sm:text-base leading-relaxed text-foreground border-r-3 pr-2.5 line-clamp-2"
+                  >
+                    <mark
+                      style={{ backgroundColor: `${ann.hex}55`, color: 'inherit' }}
+                      className="rounded px-0.5"
+                    >
+                      {cleanShamelaPlainText(ann.text)}
+                    </mark>
+                  </blockquote>
+                </div>
+              );
+            });
+          })()}
         </div>
       )}
 
@@ -762,26 +939,30 @@ export function WorkspaceHub({
         )}
       </GoldGlassModal>
 
-      {/* Custom GoldGlassModal for Bookmark Card (Delete confirmation) */}
+      {/* Custom GoldGlassModal for Bookmark Card (Open Page / Edit / Delete) */}
       <GoldGlassModal
         open={Boolean(activeBm)}
         onClose={() => {
           if (!busy) {
             setActiveBm(null);
-            setBmConfirmDelete(false);
+            setBmMode('actions');
           }
         }}
         title={
-          bmConfirmDelete
+          bmMode === 'edit'
             ? locale === 'ar'
-              ? 'حذف الإشارة المرجعية؟'
-              : 'Delete Bookmark?'
-            : activeBm?.label || (locale === 'ar' ? 'الإشارة المرجعية' : 'Bookmark')
+              ? 'تعديل الإشارة المرجعية'
+              : 'Edit Bookmark'
+            : bmMode === 'confirm_delete'
+              ? locale === 'ar'
+                ? 'حذف الإشارة المرجعية؟'
+                : 'Delete Bookmark?'
+              : activeBm?.label || (locale === 'ar' ? 'الإشارة المرجعية' : 'Bookmark')
         }
         icon={<Bookmark className="w-4 h-4 text-primary-strong" />}
         maxWidthClass="max-w-md"
       >
-        {activeBm && !bmConfirmDelete && (
+        {activeBm && bmMode === 'actions' && (
           <div className="space-y-4">
             {activeBm.quoted_original_text && (
               <blockquote
@@ -792,10 +973,31 @@ export function WorkspaceHub({
                 {cleanShamelaPlainText(activeBm.quoted_original_text)}
               </blockquote>
             )}
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {(() => {
+                const href = resolveBookmarkHref(activeBm);
+                return href ? (
+                  <Link
+                    href={href}
+                    onClick={() => setActiveBm(null)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-surface hover:border-primary text-xs font-semibold text-foreground"
+                  >
+                    <span>{locale === 'ar' ? 'فتح الصفحة' : 'Open Page'}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </Link>
+                ) : null;
+              })()}
               <button
                 type="button"
-                onClick={() => setBmConfirmDelete(true)}
+                onClick={() => setBmMode('edit')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>{locale === 'ar' ? 'تعديل' : 'Edit'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setBmMode('confirm_delete')}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-xs font-semibold"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -805,7 +1007,54 @@ export function WorkspaceHub({
           </div>
         )}
 
-        {activeBm && bmConfirmDelete && (
+        {activeBm && bmMode === 'edit' && (
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-muted-foreground block">
+                {locale === 'ar' ? 'العنوان / الملاحظة' : 'Label / Note'}
+              </label>
+              <input
+                type="text"
+                dir="auto"
+                value={bmDraftLabel}
+                onChange={(e) => setBmDraftLabel(e.target.value)}
+                className="w-full rounded-xl border border-[#C49A3A]/40 bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-muted-foreground block">
+                {locale === 'ar' ? 'النص المحفوظ' : 'Saved Text'}
+              </label>
+              <textarea
+                rows={3}
+                dir="rtl"
+                value={bmDraftText}
+                onChange={(e) => setBmDraftText(e.target.value)}
+                className="w-full rounded-xl border border-[#C49A3A]/40 bg-surface px-3 py-2 text-sm font-arabic text-foreground focus:outline-none focus:border-primary"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setBmMode('actions')}
+                className="px-3 py-1.5 rounded-xl border border-border text-xs font-semibold text-foreground"
+              >
+                {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleSaveBookmarkEdit()}
+                className="px-4 py-1.5 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
+              >
+                {busy ? '...' : locale === 'ar' ? 'حفظ' : 'Save'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeBm && bmMode === 'confirm_delete' && (
           <div className="space-y-4">
             <p className="text-xs text-muted-foreground">
               {locale === 'ar'
@@ -816,7 +1065,7 @@ export function WorkspaceHub({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => setBmConfirmDelete(false)}
+                onClick={() => setBmMode('actions')}
                 className="px-3.5 py-2 rounded-xl border border-border text-xs font-semibold text-foreground"
               >
                 {locale === 'ar' ? 'إلغاء' : 'Cancel'}
