@@ -290,8 +290,8 @@ export default async function BookReaderPage({
       initialPrefs={
         ctx.profile?.reading_preferences || {
           fontFamily: 'amiri',
-          fontSize: 22,
-          lineHeight: 2.1,
+          fontSize: 18,
+          lineHeight: 1.85,
           showHarakat: true,
           readerTheme: 'parchment',
           zoom: 100,
