@@ -3,6 +3,7 @@
 import React from 'react';
 import { X, RotateCcw } from 'lucide-react';
 import type { CategoryRecord } from '@/types/database';
+import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
 
 export type LibrarySortOption = 'recent' | 'title' | 'author' | 'death_year';
 
@@ -63,8 +64,13 @@ export function LibraryFilterSheet({
         className="fixed inset-0 bg-black/45 backdrop-blur-[2px] animate-gold-backdrop-in"
       />
 
-      <div className="relative z-10 w-full max-w-lg rounded-t-3xl sm:rounded-3xl gold-glass-surface overflow-hidden max-h-[85vh] flex flex-col animate-gold-glass-in">
-        <div className="px-5 py-4 gold-glass-header flex items-center justify-between shrink-0">
+      <div className="relative z-10 w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-[#FFFDF7] dark:bg-[#1E1E1E] border border-[#E8DFC8] dark:border-[#383838] shadow-2xl overflow-hidden max-h-[85vh] flex flex-col animate-gold-sheet-in">
+        {/* Top Drag Handle */}
+        <div className="flex justify-center pt-2.5 pb-1 shrink-0 sm:hidden">
+          <span className="w-10 h-1 rounded-full bg-[#D5C9A8] dark:bg-[#4A4A4A]" />
+        </div>
+
+        <div className="px-5 py-3.5 border-b border-[#E8DFC8]/70 dark:border-[#383838] flex items-center justify-between shrink-0">
           <h2 className="text-sm font-bold text-foreground">Sort &amp; Filter</h2>
           <div className="flex items-center gap-2">
             <button
@@ -119,48 +125,44 @@ export function LibraryFilterSheet({
 
           {/* Discipline */}
           <div className="space-y-2">
-            <label
-              htmlFor="filter-discipline"
-              className="block text-xs font-bold uppercase tracking-wider text-muted-foreground"
-            >
+            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
               Discipline
-            </label>
-            <select
-              id="filter-discipline"
+            </p>
+            <GoldGlassDropdown
+              ariaLabel="Discipline"
+              modalTitle="Select Discipline"
               value={filters.categorySlug}
-              onChange={(e) => update({ categorySlug: e.target.value })}
-              className="w-full min-h-[44px] rounded-xl gold-glass-select px-3 text-sm"
-            >
-              <option value="">All Disciplines</option>
-              {categories.map((c) => (
-                <option key={c.slug} value={c.slug}>
-                  {c.name_ar} — {c.name_en}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => update({ categorySlug: val })}
+              buttonClassName="min-h-[44px] text-sm"
+              options={[
+                { value: '', label: 'All Disciplines' },
+                ...categories.map((c) => ({
+                  value: c.slug,
+                  label: `${c.name_ar} — ${c.name_en}`,
+                })),
+              ]}
+            />
           </div>
 
           {/* Author */}
           <div className="space-y-2">
-            <label
-              htmlFor="filter-author"
-              className="block text-xs font-bold uppercase tracking-wider text-muted-foreground"
-            >
+            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
               Author
-            </label>
-            <select
-              id="filter-author"
+            </p>
+            <GoldGlassDropdown
+              ariaLabel="Author"
+              modalTitle="Select Author"
               value={filters.authorId}
-              onChange={(e) => update({ authorId: e.target.value })}
-              className="w-full min-h-[44px] rounded-xl gold-glass-select px-3 text-sm"
-            >
-              <option value="">All Authors</option>
-              {authors.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name_ar}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => update({ authorId: val })}
+              buttonClassName="min-h-[44px] text-sm"
+              options={[
+                { value: '', label: 'All Authors' },
+                ...authors.map((a) => ({
+                  value: a.id,
+                  label: a.name_ar,
+                })),
+              ]}
+            />
           </div>
 
           {/* School of Thought (Madhhab) */}

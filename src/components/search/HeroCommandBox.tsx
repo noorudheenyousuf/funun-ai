@@ -10,6 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
+import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
 
 type SearchMode = 'ai' | 'text';
 type AIProvider = 'gemini';
@@ -116,15 +117,17 @@ export function HeroCommandBox() {
           </div>
 
           {mode === 'ai' && (
-            <select
-              aria-label={dict.searchBox.providerLabel}
+            <GoldGlassDropdown
+              ariaLabel={dict.searchBox.providerLabel}
+              modalTitle={dict.searchBox.providerLabel}
               value={selectedModel}
-              onChange={(e) => setSelectedModel(e.target.value)}
-              className="rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground focus:outline-none focus:border-primary"
-            >
-              <option value="gemini-4-hydrogen">Gemini 4 Hydrogen</option>
-              <option value="gemini-3.8-flash">Gemini Flash</option>
-            </select>
+              onChange={setSelectedModel}
+              buttonClassName="font-semibold"
+              options={[
+                { value: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
+                { value: 'gemini-3.8-flash', label: 'Gemini Flash' },
+              ]}
+            />
           )}
         </div>
 

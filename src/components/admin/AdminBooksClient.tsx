@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { BookOpen, Search, Filter } from 'lucide-react';
 import { AdminEmptyState, AdminStatusBadge } from '@/components/admin/AdminPrimitives';
+import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
 import type { BookRecord, CategoryRecord } from '@/types/database';
 
 export interface AdminBookRow extends BookRecord {
@@ -73,45 +74,46 @@ export function AdminBooksClient({
           />
         </div>
 
-        <select
+        <GoldGlassDropdown
+          ariaLabel="Filter by status"
+          modalTitle="Filter by Status"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          aria-label="Filter by status"
-          className="rounded-xl border border-[#E8E3D6] dark:border-border bg-[#FCFBF7] dark:bg-background px-3 py-2 text-xs text-[#292929] dark:text-foreground focus:outline-none focus:border-[#C29D3D]"
-        >
-          <option value="all">All Statuses ({books.length})</option>
-          <option value="published">Published</option>
-          <option value="draft">Draft</option>
-          <option value="archived">Archived</option>
-        </select>
+          onChange={setStatusFilter}
+          options={[
+            { value: 'all', label: `All Statuses (${books.length})` },
+            { value: 'published', label: 'Published' },
+            { value: 'draft', label: 'Draft' },
+            { value: 'archived', label: 'Archived' },
+          ]}
+        />
 
-        <select
+        <GoldGlassDropdown
+          ariaLabel="Filter by category"
+          modalTitle="Filter by Category"
           value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-          aria-label="Filter by category"
-          className="rounded-xl border border-[#E8E3D6] dark:border-border bg-[#FCFBF7] dark:bg-background px-3 py-2 text-xs text-[#292929] dark:text-foreground focus:outline-none focus:border-[#C29D3D]"
-        >
-          <option value="all">All Categories</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name_en} ({c.name_ar})
-            </option>
-          ))}
-        </select>
+          onChange={setCategoryFilter}
+          options={[
+            { value: 'all', label: 'All Categories' },
+            ...categories.map((c) => ({
+              value: c.id,
+              label: `${c.name_en} (${c.name_ar})`,
+            })),
+          ]}
+        />
 
-        <select
+        <GoldGlassDropdown
+          ariaLabel="Filter by author"
+          modalTitle="Filter by Author"
           value={authorFilter}
-          onChange={(e) => setAuthorFilter(e.target.value)}
-          aria-label="Filter by author"
-          className="rounded-xl border border-[#E8E3D6] dark:border-border bg-[#FCFBF7] dark:bg-background px-3 py-2 text-xs text-[#292929] dark:text-foreground focus:outline-none focus:border-[#C29D3D]"
-        >
-          <option value="all">All Authors</option>
-          {authors.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name_ar}
-            </option>
-          ))}
-        </select>
+          onChange={setAuthorFilter}
+          options={[
+            { value: 'all', label: 'All Authors' },
+            ...authors.map((a) => ({
+              value: a.id,
+              label: a.name_ar,
+            })),
+          ]}
+        />
       </div>
 
       {/* Results Count */}

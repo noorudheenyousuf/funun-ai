@@ -253,25 +253,6 @@ export function ProfileHub({
             </div>
             <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
           </button>
-
-          {isAuthenticated && (
-            <form action={signOutAction}>
-              <button
-                type="submit"
-                data-haptic="warning"
-                className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-red-500/5 transition-colors text-start"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="w-9 h-9 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
-                    <LogOut className="w-4 h-4" />
-                  </span>
-                  <span className="text-sm font-semibold text-red-600 dark:text-red-400">
-                    {dict.nav.signOut}
-                  </span>
-                </div>
-              </button>
-            </form>
-          )}
         </div>
       </section>
 
@@ -352,6 +333,26 @@ export function ProfileHub({
           </button>
         </div>
       </section>
+
+      {/* 4. Sign Out (Bottom of Profile Page) */}
+      {isAuthenticated && (
+        <section className="pt-2">
+          <div className="rounded-2xl border border-border bg-surface overflow-hidden shadow-xs">
+            <form action={signOutAction}>
+              <button
+                type="submit"
+                data-haptic="warning"
+                className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-center gap-2.5 hover:bg-red-500/5 transition-colors"
+              >
+                <LogOut className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
+                <span className="text-sm font-semibold text-red-600 dark:text-red-400">
+                  {dict.nav.signOut}
+                </span>
+              </button>
+            </form>
+          </div>
+        </section>
+      )}
 
       {/* Modal 1: Edit Profile */}
       <GoldGlassModal

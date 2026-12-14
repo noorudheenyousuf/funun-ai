@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
+import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 
 export interface GoldGlassOption<T extends string = string> {
   value: T;
@@ -14,8 +15,11 @@ interface GoldGlassDropdownProps<T extends string = string> {
   value: T;
   onChange: (value: T) => void;
   ariaLabel?: string;
+  modalTitle?: string;
+  name?: string;
   icon?: React.ReactNode;
   className?: string;
+  buttonClassName?: string;
   menuAlign?: 'start' | 'end';
 }
 
@@ -24,53 +28,26 @@ export function GoldGlassDropdown<T extends string = string>({
   value,
   onChange,
   ariaLabel,
+  modalTitle,
+  name,
   icon,
   className = '',
-  menuAlign = 'start',
+  buttonClassName = '',
 }: GoldGlassDropdownProps<T>) {
   const [open, setOpen] = useState(false);
-  const [closing, setClosing] = useState(false);
-  const containerRef = useRef<HTMLDivElement | null>(null);
 
   const selected = options.find((opt) => opt.value === value) || options[0];
 
-  const closeMenu = () => {
-    if (!open || closing) return;
-    setClosing(true);
-    setTimeout(() => {
-      setOpen(false);
-      setClosing(false);
-    }, 150);
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        closeMenu();
-      }
-    };
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeMenu();
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, closing]);
-
   return (
-    <div ref={containerRef} className={`relative ${className}`}>
+    <div className={`relative ${className}`}>
+      {name && <input type="hidden" name={name} value={value} />}
       <button
         type="button"
-        aria-haspopup="listbox"
+        aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={ariaLabel}
-        onClick={() => (open ? closeMenu() : setOpen(true))}
-        className="w-full inline-flex items-center justify-between gap-2 rounded-xl border border-[#C49A3A]/35 bg-background/90 hover:border-[#C49A3A] px-3 py-2 text-xs font-medium text-foreground transition-colors"
+        onClick={() => setOpen(true)}
+        className={`w-full inline-flex items-center justify-between gap-2 rounded-xl border border-[#C49A3A]/35 bg-background/90 hover:border-[#C49A3A] px-3 py-2 text-xs font-medium text-foreground transition-colors ${buttonClassName}`}
       >
         <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
           {icon}
@@ -78,19 +55,18 @@ export function GoldGlassDropdown<T extends string = string>({
         </span>
         <ChevronDown
           className={`w-3.5 h-3.5 text-primary shrink-0 transition-transform duration-150 ${
-            open && !closing ? 'rotate-180' : ''
+            open ? 'rotate-180' : ''
           }`}
         />
       </button>
 
-      {open && (
-        <div
-          role="listbox"
-          aria-label={ariaLabel}
-          className={`absolute z-50 mt-1.5 min-w-full w-max max-w-[280px] rounded-2xl gold-glass-surface p-1.5 space-y-1 ${
-            menuAlign === 'end' ? 'end-0' : 'start-0'
-          } ${closing ? 'animate-gold-glass-out' : 'animate-gold-glass-in'}`}
-        >
+      <GoldGlassModal
+        open={open}
+        onClose={() => setOpen(false)}
+        title={modalTitle || ariaLabel || 'Select'}
+        icon={icon}
+      >
+        <div role="listbox" aria-label={ariaLabel} className="space-y-2 max-h-[60dvh] overflow-y-auto">
           {options.map((opt) => {
             const isSelected = opt.value === value;
             return (
@@ -101,24 +77,24 @@ export function GoldGlassDropdown<T extends string = string>({
                 aria-selected={isSelected}
                 onClick={() => {
                   onChange(opt.value);
-                  closeMenu();
+                  setOpen(false);
                 }}
-                className={`w-full text-start rounded-xl px-3 py-2 flex items-center justify-between gap-3 text-xs ${
+                className={`w-full text-start rounded-xl px-4 py-3 min-h-[44px] flex items-center justify-between gap-3 text-sm transition-colors ${
                   isSelected ? 'gold-glass-item-active font-semibold' : 'gold-glass-item'
                 }`}
               >
                 <div className="min-w-0">
                   <div className="truncate">{opt.label}</div>
                   {opt.description && (
-                    <div className="text-[11px] opacity-75 truncate">{opt.description}</div>
+                    <div className="text-xs opacity-75 truncate">{opt.description}</div>
                   )}
                 </div>
-                {isSelected && <Check className="w-3.5 h-3.5 text-primary-strong shrink-0" />}
+                {isSelected && <Check className="w-4 h-4 text-primary-strong shrink-0" />}
               </button>
             );
           })}
         </div>
-      )}
+      </GoldGlassModal>
     </div>
   );
 }

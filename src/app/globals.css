@@ -139,6 +139,28 @@
   }
 }
 
+@keyframes goldSheetIn {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes goldSheetOut {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
 .animate-gold-backdrop-in {
   animation: goldBackdropIn 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
@@ -153,6 +175,23 @@
 
 .animate-gold-glass-out {
   animation: goldGlassOut 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-gold-sheet-in {
+  animation: goldSheetIn 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-gold-sheet-out {
+  animation: goldSheetOut 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (min-width: 640px) {
+  .animate-gold-sheet-in {
+    animation: goldGlassIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  .animate-gold-sheet-out {
+    animation: goldGlassOut 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
 }
 
 .gold-glass-surface {
