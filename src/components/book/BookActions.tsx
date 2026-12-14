@@ -120,7 +120,7 @@ export function BookActions({
 
       {/* Sticky Bottom CTA Bar above MobileBottomNav once user scrolls past Hero (Mobile/Tablet only; desktop sidebar is sticky) */}
       {showStickyBar && (
-        <div className="lg:hidden fixed bottom-16 inset-x-0 z-30 bg-surface/95 backdrop-blur-md border-t border-border px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-lg animate-fade-in">
+        <div className="lg:hidden fixed bottom-14 inset-x-0 z-30 bg-surface/95 backdrop-blur-md border-t border-border px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-lg animate-fade-in">
           <div className="max-w-3xl mx-auto">
             <Link
               href={primaryHref}
