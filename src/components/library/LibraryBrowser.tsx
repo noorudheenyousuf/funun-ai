@@ -319,7 +319,7 @@ export function LibraryBrowser({
         </div>
       )}
 
-      {/* 3. Browse Section with Two-Line Segmented Tabs: Disciplines | Authors | Books */}
+      {/* 3. Browse Section with Two-Line Segmented Tabs: Disciplines | Books | Authors */}
       <section id="browse-section" className="space-y-3.5">
         <div
           role="tablist"
@@ -334,8 +334,8 @@ export function LibraryBrowser({
                 count: filteredCategories.length,
                 icon: Layers,
               },
-              { id: 'authors', label: 'Authors', count: filteredAuthors.length, icon: Users },
               { id: 'books', label: 'Books', count: filteredBooks.length, icon: BookOpen },
+              { id: 'authors', label: 'Authors', count: filteredAuthors.length, icon: Users },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;

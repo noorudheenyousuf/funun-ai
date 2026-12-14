@@ -76,6 +76,7 @@ export default async function UserWorkspacePage() {
       aiNotes={aiNotes}
       initialRecentBooks={initialRecentBooks}
       coverBySlug={coverBySlug}
+      catalogBooks={books}
       isAuthenticated={Boolean(ctx.user)}
     />
   );

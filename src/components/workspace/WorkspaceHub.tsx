@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -28,6 +28,8 @@ import {
 } from '@/lib/library/actions';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import { ContinueReadingSection } from '@/components/library/ContinueReadingSection';
+import { BookRow } from '@/components/library/BookRow';
+import type { LibraryBookWithMeta } from '@/components/library/LibraryBrowser';
 import {
   RECENT_BOOKS_STORAGE_KEY,
   type RecentBookEntry,
@@ -41,6 +43,7 @@ interface WorkspaceHubProps {
   aiNotes: PersonalNoteRecord[];
   initialRecentBooks?: RecentBookEntry[];
   coverBySlug?: Record<string, { coverUrl?: string | null; disciplineKey?: string | null }>;
+  catalogBooks?: LibraryBookWithMeta[];
   isAuthenticated: boolean;
 }
 
@@ -116,6 +119,7 @@ export function WorkspaceHub({
   aiNotes: initialAiNotes,
   initialRecentBooks = [],
   coverBySlug = {},
+  catalogBooks = [],
   isAuthenticated,
 }: WorkspaceHubProps) {
   const router = useRouter();
@@ -128,6 +132,18 @@ export function WorkspaceHub({
     workspaceTab === 'favorites'
       ? workspaceTab
       : 'favorites';
+
+  const catalogByBookId = useMemo(() => {
+    const map = new Map<string, LibraryBookWithMeta>();
+    for (const b of catalogBooks) map.set(b.id, b);
+    return map;
+  }, [catalogBooks]);
+
+  const catalogBySlug = useMemo(() => {
+    const map = new Map<string, LibraryBookWithMeta>();
+    for (const b of catalogBooks) map.set(b.slug, b);
+    return map;
+  }, [catalogBooks]);
 
   const [recentBooks, setRecentBooks] = useState<RecentBookEntry[]>(initialRecentBooks);
 
@@ -321,8 +337,12 @@ export function WorkspaceHub({
         </div>
       )}
 
-      {/* 4 CARDS: Favorites, Bookmarks, AI Notes & Annotations */}
-      <div role="tablist" aria-label="Saved Sections" className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      {/* COMPACT SINGLE-ROW 4 TABS: Favorites | Bookmarks | AI Notes | Annotations */}
+      <div
+        role="tablist"
+        aria-label="Saved Sections"
+        className="grid grid-cols-4 gap-1 p-1 rounded-2xl border border-[#E8D5A5] dark:border-border bg-[#FAF4E4]/65 dark:bg-surface"
+      >
         {(
           [
             {
@@ -333,7 +353,7 @@ export function WorkspaceHub({
             },
             {
               id: 'bookmarks' as const,
-              label: locale === 'ar' ? 'الإشارات المرجعية' : 'Bookmarks',
+              label: locale === 'ar' ? 'الإشارات' : 'Bookmarks',
               count: bookmarks.length,
               icon: Bookmark,
             },
@@ -360,19 +380,27 @@ export function WorkspaceHub({
               role="tab"
               aria-selected={active}
               onClick={() => setWorkspaceTab(item.id)}
-              className={`text-start rounded-2xl border p-4 flex flex-col justify-between gap-3 shadow-xs transition-colors ${
+              className={`min-h-[50px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all ${
                 active
-                  ? 'border-[#C49A3A] bg-[#FAF3E0]/75 dark:bg-[#2E2616]'
-                  : 'border-[#E8D5A5] dark:border-border bg-surface hover:border-[#C49A3A]'
+                  ? 'bg-[#C49A3A] text-white shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <div className="flex items-center justify-between gap-2 w-full">
-                <Icon className="w-4 h-4 text-[#C49A3A]" />
-                <span className="text-base font-mono font-semibold text-muted-foreground">
-                  {item.count}
+              <div className="flex items-center gap-1">
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span
+                  className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded-full leading-none ${
+                    active
+                      ? 'bg-white/20 text-white'
+                      : 'bg-[#C49A3A]/15 text-primary-strong'
+                  }`}
+                >
+                  {item.count.toLocaleString()}
                 </span>
               </div>
-              <span className="text-sm font-bold text-foreground">{item.label}</span>
+              <span className="text-[10.5px] sm:text-xs font-bold leading-tight whitespace-nowrap">
+                {item.label}
+              </span>
             </button>
           );
         })}
@@ -529,37 +557,39 @@ export function WorkspaceHub({
         </div>
       )}
 
-      {/* TAB 4: FAVORITE BOOKS */}
+      {/* TAB 4: FAVORITE BOOKS (Library BookRow Cards) */}
       {tab === 'favorites' && (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {favorites.length > 0 ? (
-            favorites.map((fav) => (
-              <div
-                key={fav.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => setActiveFav(fav)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveFav(fav);
-                  }
-                }}
-                className="rounded-2xl border border-border bg-surface hover:border-primary/70 p-4 flex items-center justify-between gap-3 cursor-pointer transition-colors"
-              >
-                <Heart className="w-5 h-5 text-red-500 fill-red-500 shrink-0" />
-                <div className="flex-1 min-w-0 text-right space-y-0.5">
-                  <h3 dir="rtl" lang="ar" className="font-arabic text-base font-bold text-foreground truncate">
-                    {fav.titleAr}
-                  </h3>
-                  {fav.authorAr && (
-                    <p dir="rtl" lang="ar" className="font-arabic text-xs text-muted-foreground truncate">
-                      {fav.authorAr}
-                    </p>
-                  )}
-                </div>
-              </div>
-            ))
+            favorites.map((fav) => {
+              const matched =
+                (fav.bookId && catalogByBookId.get(fav.bookId)) ||
+                (fav.slug && catalogBySlug.get(fav.slug)) ||
+                undefined;
+              const slug = matched?.slug || fav.slug;
+              return (
+                <BookRow
+                  key={fav.id}
+                  href={slug ? `/library/books/${slug}` : '/library'}
+                  titleAr={matched?.title_ar || fav.titleAr}
+                  authorAr={matched?.authorNameAr || matched?.authorNameEn || fav.authorAr || null}
+                  coverImageUrl={matched?.cover_image_url}
+                  disciplineKey={matched?.categorySlug || matched?.madhhab}
+                  disciplineLabel={matched?.categoryNameEn || matched?.madhhab}
+                  volumeCount={matched?.total_volumes}
+                  deathYearHijri={matched?.authorDeathHijri}
+                  isFavorited={true}
+                  onToggleFavorite={() => {
+                    setFavorites((prev) => prev.filter((f) => f.id !== fav.id));
+                    void removeFavoriteBookAction(fav.id).then((res) => {
+                      if (!res.ok) {
+                        setFavorites((prev) => [fav, ...prev]);
+                      }
+                    });
+                  }}
+                />
+              );
+            })
           ) : (
             <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-2">
               <Heart className="w-8 h-8 text-red-500 mx-auto" />
