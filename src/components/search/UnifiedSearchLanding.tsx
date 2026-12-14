@@ -827,10 +827,10 @@ interface DisciplineOption {
 
   return (
     <section
-      className={`w-full min-h-[calc(100dvh-7.5rem)] lg:min-h-[calc(100dvh-4rem)] bg-gold-hero px-4 sm:px-6 lg:px-8 flex flex-col ${
+      className={`w-full bg-gold-hero px-4 sm:px-6 lg:px-8 flex flex-col ${
         showingResults
-          ? 'justify-start pt-6 pb-10'
-          : 'justify-between lg:justify-center pt-10 pb-6 lg:py-12'
+          ? 'min-h-[calc(100dvh-7.5rem)] lg:min-h-[calc(100dvh-4rem)] justify-start pt-6 pb-10'
+          : 'h-[calc(100dvh-3.5rem-4rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-4rem-4rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-4rem)] overflow-hidden overscroll-none justify-between lg:justify-center pt-8 pb-5 lg:py-12'
       }`}
     >
       <div
