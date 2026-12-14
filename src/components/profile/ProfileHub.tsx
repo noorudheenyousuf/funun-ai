@@ -5,35 +5,29 @@ import Link from 'next/link';
 import {
   BadgeCheck,
   Mail,
-  Shield,
   ShieldCheck,
   ArrowUpRight,
   CheckCircle2,
-  BookOpen,
-  Info,
   LogOut,
-  Lock,
   Copy,
   Check,
-  User,
-  SlidersHorizontal,
-  Bookmark,
-  StickyNote,
-  History,
+  UserPen,
+  Sun,
+  Moon,
+  Monitor,
+  Languages,
+  Vibrate,
+  ChevronRight,
   AlertCircle,
 } from 'lucide-react';
-import { useUI } from '@/components/layout/UIProvider';
+import { useUI, type ThemeMode } from '@/components/layout/UIProvider';
+import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import { signOutAction, updateProfileAction } from '@/lib/auth/actions';
-import { AppearanceAndLanguageSettings } from '@/components/settings/AppearanceAndLanguageSettings';
-import {
-  ReadingPreferencesForm,
-  type ReadingPreferencesValues,
-} from '@/components/settings/ReadingPreferencesForm';
+import type { Locale } from '@/lib/i18n/dictionaries';
 
 export type ProfileTabId = 'account' | 'reading' | 'preferences';
 
 interface ProfileHubProps {
-  initialTab: ProfileTabId;
   message?: string;
   error?: string;
   isAuthenticated: boolean;
@@ -43,18 +37,11 @@ interface ProfileHubProps {
   fullName: string;
   arabicName: string;
   avatarUrl: string | null;
-  authProvider: string;
-  roles: string[];
-  readingPreferences: ReadingPreferencesValues;
-  stats: {
-    bookmarks: number;
-    notes: number;
-    searches: number;
-  };
 }
 
+type ActiveModal = 'none' | 'editProfile' | 'theme' | 'language' | 'haptics';
+
 export function ProfileHub({
-  initialTab,
   message,
   error,
   isAuthenticated,
@@ -64,26 +51,25 @@ export function ProfileHub({
   fullName,
   arabicName,
   avatarUrl,
-  authProvider,
-  roles,
-  readingPreferences,
-  stats,
 }: ProfileHubProps) {
-  const { dict } = useUI();
-  const [activeTab, setActiveTab] = useState<ProfileTabId>(initialTab);
+  const {
+    dict,
+    theme,
+    setTheme,
+    locale,
+    setLocale,
+    hapticsEnabled,
+    setHapticsEnabled,
+  } = useUI();
+
   const [copied, setCopied] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [activeModal, setActiveModal] = useState<ActiveModal>('none');
 
-  const handleTabChange = (tab: ProfileTabId) => {
-    setActiveTab(tab);
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      url.searchParams.set('tab', tab);
-      url.searchParams.delete('message');
-      url.searchParams.delete('error');
-      window.history.replaceState({}, '', url.toString());
-    }
-  };
+  // Pending modal selections (applied on OK / Save)
+  const [pendingTheme, setPendingTheme] = useState<ThemeMode>(theme);
+  const [pendingLocale, setPendingLocale] = useState<Locale>(locale);
+  const [pendingHaptics, setPendingHaptics] = useState<boolean>(hapticsEnabled);
 
   const handleCopyUserCode = async () => {
     try {
@@ -95,36 +81,45 @@ export function ProfileHub({
     }
   };
 
-  const tabs: Array<{
-    id: ProfileTabId;
+  const openThemeModal = () => {
+    setPendingTheme(theme);
+    setActiveModal('theme');
+  };
+
+  const openLanguageModal = () => {
+    setPendingLocale(locale);
+    setActiveModal('language');
+  };
+
+  const openHapticsModal = () => {
+    setPendingHaptics(hapticsEnabled);
+    setActiveModal('haptics');
+  };
+
+  const themeOptions: Array<{
+    id: ThemeMode;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { id: 'account', label: dict.profilePage.tabAccount, icon: User },
-    { id: 'reading', label: dict.profilePage.tabReading, icon: BookOpen },
-    { id: 'preferences', label: dict.profilePage.tabPreferences, icon: SlidersHorizontal },
+    { id: 'light', label: dict.settingsPage.themeLight, icon: Sun },
+    { id: 'dark', label: dict.settingsPage.themeDark, icon: Moon },
+    { id: 'system', label: dict.settingsPage.themeSystem, icon: Monitor },
   ];
 
-  const statItems = [
-    {
-      href: '/bookmarks',
-      label: dict.profilePage.statBookmarks,
-      value: stats.bookmarks,
-      icon: Bookmark,
-    },
-    {
-      href: '/notes',
-      label: dict.profilePage.statNotes,
-      value: stats.notes,
-      icon: StickyNote,
-    },
-    {
-      href: '/history',
-      label: dict.profilePage.statHistory,
-      value: stats.searches,
-      icon: History,
-    },
+  const currentThemeLabel =
+    theme === 'light'
+      ? dict.settingsPage.themeLight
+      : theme === 'dark'
+        ? dict.settingsPage.themeDark
+        : dict.settingsPage.themeSystem;
+
+  const langOptions: Array<{ id: Locale; title: string; desc: string }> = [
+    { id: 'en', title: dict.settingsPage.langEnglish, desc: dict.settingsPage.langEnglishDesc },
+    { id: 'ar', title: dict.settingsPage.langArabic, desc: dict.settingsPage.langArabicDesc },
   ];
+
+  const currentLangLabel =
+    locale === 'ar' ? dict.settingsPage.langArabic : dict.settingsPage.langEnglish;
 
   return (
     <div className="max-w-5xl mx-auto space-y-5 pb-10">
@@ -136,13 +131,6 @@ export function ProfileHub({
         </div>
       )}
 
-      {message === 'preferences_saved' && (
-        <div className="rounded-xl border border-primary/50 bg-primary-soft p-3.5 text-xs text-foreground flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
-          <span>{dict.settingsPage.savedSuccess}</span>
-        </div>
-      )}
-
       {error && (
         <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3.5 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
@@ -150,9 +138,9 @@ export function ProfileHub({
         </div>
       )}
 
-      {/* 1. Compact Scholar Hero Card */}
+      {/* 1. Compact Scholar Hero Card (Books/Notes/Search strip removed) */}
       <section className="rounded-2xl border border-border bg-surface overflow-hidden shadow-xs">
-        <div className="p-5 sm:p-6 space-y-5">
+        <div className="p-5 sm:p-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
               {avatarUrl && !avatarFailed ? (
@@ -234,199 +222,380 @@ export function ProfileHub({
               </Link>
             )}
           </div>
-
-          {/* Quick Scholar Activity Strip */}
-          <div className="grid grid-cols-3 gap-2.5 pt-1">
-            {statItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="group rounded-xl border border-border bg-background hover:border-primary/50 px-3 py-2.5 flex items-center gap-2.5 transition-colors"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-primary-soft text-primary flex items-center justify-center shrink-0">
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-foreground leading-tight">
-                      {item.value.toLocaleString()}
-                    </div>
-                    <div className="text-[11px] text-muted-foreground truncate group-hover:text-foreground transition-colors">
-                      {item.label}
-                    </div>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
         </div>
       </section>
 
-      {/* 2. Segmented Tab Bar */}
-      <div
-        role="tablist"
-        aria-label={dict.profilePage.title}
-        className="grid grid-cols-3 gap-1 p-1 rounded-2xl border border-border bg-muted/70"
-      >
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => handleTabChange(tab.id)}
-              className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${
-                active
-                  ? 'bg-surface text-foreground shadow-xs ring-1 ring-primary/35'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-primary' : ''}`} />
-              <span className="truncate">{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* 2. Account Section (Always Open: Edit Profile + Sign Out) */}
+      <section className="space-y-2.5">
+        <h2 className="px-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          {dict.profilePage.tabAccount}
+        </h2>
 
-      {/* 3. Active Tab Panel */}
-      {activeTab === 'account' && (
-        <div role="tabpanel" className="space-y-5">
-          {/* Edit Scholar Identity */}
-          <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6 space-y-5">
-            <div>
-              <h2 className="text-base font-bold text-foreground">
-                {dict.profilePage.editIdentityTitle}
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {dict.profilePage.editIdentityDesc}
-              </p>
+        <div className="rounded-2xl border border-border bg-surface divide-y divide-border overflow-hidden shadow-xs">
+          <button
+            type="button"
+            data-haptic="selection"
+            onClick={() => setActiveModal('editProfile')}
+            className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-muted/50 transition-colors text-start"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-primary-soft text-primary flex items-center justify-center shrink-0">
+                <UserPen className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground">
+                  {dict.profilePage.editIdentityTitle}
+                </p>
+                <p className="text-xs text-muted-foreground truncate">
+                  {fullName} · {userCode}
+                </p>
+              </div>
             </div>
+            <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+          </button>
 
-            <form action={updateProfileAction} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label htmlFor="full_name" className="block text-xs font-semibold text-foreground">
-                    {dict.profilePage.fullNameEn}
-                  </label>
-                  <input
-                    id="full_name"
-                    name="full_name"
-                    type="text"
-                    defaultValue={fullName}
-                    required
-                    className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="arabic_name"
-                    className="block text-xs font-semibold text-foreground"
-                  >
-                    {dict.profilePage.arabicName}
-                  </label>
-                  <input
-                    id="arabic_name"
-                    name="arabic_name"
-                    type="text"
-                    dir="rtl"
-                    defaultValue={arabicName}
-                    className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm font-arabic text-foreground focus:border-primary focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
-                <div className="rounded-xl border border-border bg-background px-3.5 py-2.5 space-y-0.5">
-                  <span className="text-muted-foreground">{dict.profilePage.userIdLabel}</span>
-                  <p className="font-mono font-bold text-primary-strong">{userCode}</p>
-                </div>
-                <div className="rounded-xl border border-border bg-background px-3.5 py-2.5 space-y-0.5">
-                  <span className="text-muted-foreground">{dict.profilePage.emailLabel}</span>
-                  <p className="font-semibold text-foreground truncate">{email}</p>
-                </div>
-              </div>
-
-              <p className="text-[11px] text-muted-foreground">{dict.profilePage.loginHint}</p>
-
+          {isAuthenticated && (
+            <form action={signOutAction}>
               <button
                 type="submit"
-                data-haptic="medium"
-                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
+                data-haptic="warning"
+                className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-red-500/5 transition-colors text-start"
               >
-                {dict.profilePage.saveProfile}
+                <div className="flex items-center gap-3">
+                  <span className="w-9 h-9 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
+                    <LogOut className="w-4 h-4" />
+                  </span>
+                  <span className="text-sm font-semibold text-red-600 dark:text-red-400">
+                    {dict.nav.signOut}
+                  </span>
+                </div>
               </button>
             </form>
-          </section>
+          )}
+        </div>
+      </section>
 
-          {/* Linked Auth & Session */}
-          <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 text-sm font-bold text-foreground">
-                <Lock className="w-4 h-4 text-primary" />
-                <span>{dict.profilePage.linkedAuth}</span>
+      {/* 3. Settings Section (Attached Grouped Card: Theme, Language, Haptic Feedback) */}
+      <section className="space-y-2.5">
+        <h2 className="px-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          {dict.profilePage.tabPreferences}
+        </h2>
+
+        <div className="rounded-2xl border border-border bg-surface divide-y divide-border overflow-hidden shadow-xs">
+          {/* Theme */}
+          <button
+            type="button"
+            data-haptic="selection"
+            onClick={openThemeModal}
+            className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-muted/50 transition-colors text-start"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-primary-soft text-primary flex items-center justify-center shrink-0">
+                {theme === 'dark' ? (
+                  <Moon className="w-4 h-4" />
+                ) : theme === 'system' ? (
+                  <Monitor className="w-4 h-4" />
+                ) : (
+                  <Sun className="w-4 h-4" />
+                )}
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground">Theme</p>
+                <p className="text-xs text-muted-foreground truncate">{currentThemeLabel}</p>
               </div>
-              <p className="text-xs text-muted-foreground">
-                {dict.profilePage.provider}:{' '}
-                <strong className="uppercase text-foreground">{authProvider}</strong> •{' '}
-                {dict.profilePage.roles}:{' '}
-                <strong className="text-foreground">{roles.join(', ') || 'USER'}</strong>
-              </p>
             </div>
+            <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+          </button>
 
-            {isAuthenticated && (
-              <form action={signOutAction}>
+          {/* Language */}
+          <button
+            type="button"
+            data-haptic="selection"
+            onClick={openLanguageModal}
+            className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-muted/50 transition-colors text-start"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-primary-soft text-primary flex items-center justify-center shrink-0">
+                <Languages className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground">
+                  {dict.settingsPage.languageTitle}
+                </p>
+                <p className="text-xs text-muted-foreground truncate">{currentLangLabel}</p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+          </button>
+
+          {/* Haptic Feedback */}
+          <button
+            type="button"
+            data-haptic="selection"
+            onClick={openHapticsModal}
+            className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-muted/50 transition-colors text-start"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-primary-soft text-primary flex items-center justify-center shrink-0">
+                <Vibrate className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground">
+                  {dict.settingsPage.hapticsTitle}
+                </p>
+                <p className="text-xs text-muted-foreground truncate">
+                  {hapticsEnabled ? dict.settingsPage.hapticsOn : dict.settingsPage.hapticsOff}
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+          </button>
+        </div>
+      </section>
+
+      {/* Modal 1: Edit Profile */}
+      <GoldGlassModal
+        open={activeModal === 'editProfile'}
+        onClose={() => setActiveModal('none')}
+        title={dict.profilePage.editIdentityTitle}
+        icon={<UserPen className="w-4 h-4 text-primary" />}
+        maxWidthClass="max-w-md"
+      >
+        <form action={updateProfileAction} className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="modal_full_name" className="block text-xs font-semibold text-foreground">
+              {dict.profilePage.fullNameEn}
+            </label>
+            <input
+              id="modal_full_name"
+              name="full_name"
+              type="text"
+              defaultValue={fullName}
+              required
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="modal_arabic_name"
+              className="block text-xs font-semibold text-foreground"
+            >
+              {dict.profilePage.arabicName}
+            </label>
+            <input
+              id="modal_arabic_name"
+              name="arabic_name"
+              type="text"
+              dir="rtl"
+              defaultValue={arabicName}
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm font-arabic text-foreground focus:border-primary focus:outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs pt-1">
+            <div className="rounded-xl border border-border bg-background/80 px-3 py-2 space-y-0.5">
+              <span className="text-[11px] text-muted-foreground">
+                {dict.profilePage.userIdLabel}
+              </span>
+              <p className="font-mono font-bold text-primary-strong">{userCode}</p>
+            </div>
+            <div className="rounded-xl border border-border bg-background/80 px-3 py-2 space-y-0.5">
+              <span className="text-[11px] text-muted-foreground">
+                {dict.profilePage.emailLabel}
+              </span>
+              <p className="font-semibold text-foreground truncate">{email}</p>
+            </div>
+          </div>
+
+          <div className="pt-2 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveModal('none')}
+              className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:text-foreground"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              data-haptic="medium"
+              className="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
+            >
+              {dict.profilePage.saveProfile}
+            </button>
+          </div>
+        </form>
+      </GoldGlassModal>
+
+      {/* Modal 2: Theme Selector (Light / Dark / System + OK) */}
+      <GoldGlassModal
+        open={activeModal === 'theme'}
+        onClose={() => setActiveModal('none')}
+        title="Theme"
+        icon={<Sun className="w-4 h-4 text-primary" />}
+        maxWidthClass="max-w-sm"
+      >
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            {themeOptions.map((opt) => {
+              const Icon = opt.icon;
+              const selected = pendingTheme === opt.id;
+              return (
                 <button
-                  type="submit"
-                  data-haptic="warning"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-border bg-background hover:border-red-500/50 text-xs font-semibold text-muted-foreground hover:text-red-600 transition-colors"
+                  key={opt.id}
+                  type="button"
+                  data-haptic="selection"
+                  onClick={() => setPendingTheme(opt.id)}
+                  className={`w-full rounded-xl px-3.5 py-3 flex items-center justify-between gap-3 text-start ${
+                    selected ? 'gold-glass-item-active' : 'gold-glass-item'
+                  }`}
                 >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>{dict.nav.signOut}</span>
+                  <span className="flex items-center gap-2.5 text-sm font-semibold">
+                    <Icon className="w-4 h-4 text-primary shrink-0" />
+                    <span>{opt.label}</span>
+                  </span>
+                  {selected && <Check className="w-4 h-4 text-primary-strong shrink-0" />}
                 </button>
-              </form>
-            )}
-          </section>
-        </div>
-      )}
+              );
+            })}
+          </div>
 
-      {activeTab === 'reading' && (
-        <div role="tabpanel">
-          <ReadingPreferencesForm initialPrefs={readingPreferences} redirectTo="/profile" />
-        </div>
-      )}
-
-      {activeTab === 'preferences' && (
-        <div role="tabpanel" className="space-y-5">
-          <AppearanceAndLanguageSettings />
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <section className="rounded-2xl border border-border bg-surface p-5 space-y-2.5">
-              <div className="flex items-center gap-2 text-sm font-bold text-foreground">
-                <Shield className="w-4 h-4 text-primary" />
-                <span>{dict.profilePage.securityTitle}</span>
-              </div>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                {dict.profilePage.securityDesc}
-              </p>
-            </section>
-
-            <section className="rounded-2xl border border-border bg-surface p-5 space-y-2.5">
-              <div className="flex items-center gap-2 text-sm font-bold text-foreground">
-                <Info className="w-4 h-4 text-primary" />
-                <span>{dict.profilePage.aboutTitle}</span>
-              </div>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                {dict.profilePage.aboutDesc}
-              </p>
-            </section>
+          <div className="pt-2 border-t border-border flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveModal('none')}
+              className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:text-foreground"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              data-haptic="success"
+              onClick={() => {
+                setTheme(pendingTheme);
+                setActiveModal('none');
+              }}
+              className="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
+            >
+              OK
+            </button>
           </div>
         </div>
-      )}
+      </GoldGlassModal>
+
+      {/* Modal 3: Language Selector (English / Arabic + Save) */}
+      <GoldGlassModal
+        open={activeModal === 'language'}
+        onClose={() => setActiveModal('none')}
+        title={dict.settingsPage.languageTitle}
+        icon={<Languages className="w-4 h-4 text-primary" />}
+        maxWidthClass="max-w-sm"
+      >
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            {langOptions.map((opt) => {
+              const selected = pendingLocale === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-haptic="selection"
+                  onClick={() => setPendingLocale(opt.id)}
+                  className={`w-full rounded-xl px-3.5 py-3 flex items-center justify-between gap-3 text-start ${
+                    selected ? 'gold-glass-item-active' : 'gold-glass-item'
+                  }`}
+                >
+                  <div className="space-y-0.5">
+                    <div className={`text-sm font-bold ${opt.id === 'ar' ? 'font-arabic' : ''}`}>
+                      {opt.title}
+                    </div>
+                    <div className="text-[11px] opacity-75">{opt.desc}</div>
+                  </div>
+                  {selected && <Check className="w-4 h-4 text-primary-strong shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="pt-2 border-t border-border flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveModal('none')}
+              className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:text-foreground"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              data-haptic="success"
+              onClick={() => {
+                setLocale(pendingLocale);
+                setActiveModal('none');
+              }}
+              className="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
+            >
+              Save
+            </button>
+          </div>
+        </div>
+      </GoldGlassModal>
+
+      {/* Modal 4: Haptic Feedback (Enable / Off + OK) */}
+      <GoldGlassModal
+        open={activeModal === 'haptics'}
+        onClose={() => setActiveModal('none')}
+        title={dict.settingsPage.hapticsTitle}
+        icon={<Vibrate className="w-4 h-4 text-primary" />}
+        maxWidthClass="max-w-sm"
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            {dict.settingsPage.hapticsDesc}
+          </p>
+
+          <div className="space-y-1.5">
+            {[
+              { value: true, label: dict.settingsPage.hapticsOn },
+              { value: false, label: dict.settingsPage.hapticsOff },
+            ].map((opt) => {
+              const selected = pendingHaptics === opt.value;
+              return (
+                <button
+                  key={String(opt.value)}
+                  type="button"
+                  onClick={() => setPendingHaptics(opt.value)}
+                  className={`w-full rounded-xl px-3.5 py-3 flex items-center justify-between gap-3 text-start ${
+                    selected ? 'gold-glass-item-active' : 'gold-glass-item'
+                  }`}
+                >
+                  <span className="text-sm font-semibold">{opt.label}</span>
+                  {selected && <Check className="w-4 h-4 text-primary-strong shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="pt-2 border-t border-border flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveModal('none')}
+              className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:text-foreground"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setHapticsEnabled(pendingHaptics);
+                setActiveModal('none');
+              }}
+              className="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      </GoldGlassModal>
     </div>
   );
 }

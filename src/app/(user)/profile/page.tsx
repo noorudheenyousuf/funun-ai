@@ -1,67 +1,49 @@
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { ProfileHub, type ProfileTabId } from '@/components/profile/ProfileHub';
-
-function resolveInitialTab(tab?: string, message?: string): ProfileTabId {
-  if (tab === 'account' || tab === 'reading' || tab === 'preferences') {
-    return tab;
-  }
-  if (message === 'preferences_saved') {
-    return 'reading';
-  }
-  return 'account';
-}
+import { ProfileHub } from '@/components/profile/ProfileHub';
 
 export default async function UserProfilePage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; message?: string; error?: string }>;
+  searchParams: Promise<{ message?: string; error?: string }>;
 }) {
   const [ctx, params] = await Promise.all([getAuthContext(), searchParams]);
 
-  const stats = {
-    bookmarks: 0,
-    notes: 0,
-    searches: 0,
-  };
+  // Restore original classical reading defaults (font, size, lineHeight, Harakat, parchment theme)
+  // while preserving recentBooks and other saved keys.
+  if (ctx.isConfigured && ctx.user && ctx.profile?.reading_preferences) {
+    const cur = ctx.profile.reading_preferences;
+    const needsReset =
+      cur.fontFamily !== 'amiri' ||
+      cur.fontSize !== 22 ||
+      cur.lineHeight !== 2.1 ||
+      cur.showHarakat !== true ||
+      cur.readerTheme !== 'parchment';
 
-  if (ctx.isConfigured && ctx.user) {
-    try {
-      const supabase = await createServerSupabaseClient();
-      const [bookmarksRes, notesRes, searchesRes] = await Promise.all([
-        supabase
-          .from('bookmarks')
-          .select('*', { count: 'exact', head: true })
-          .eq('user_id', ctx.user.id),
-        supabase
-          .from('personal_notes')
-          .select('*', { count: 'exact', head: true })
-          .eq('user_id', ctx.user.id),
-        supabase
-          .from('search_history')
-          .select('*', { count: 'exact', head: true })
-          .eq('user_id', ctx.user.id),
-      ]);
-
-      stats.bookmarks = bookmarksRes.count ?? 0;
-      stats.notes = notesRes.count ?? 0;
-      stats.searches = searchesRes.count ?? 0;
-    } catch {
-      // Non-blocking fallback when counts are unavailable
+    if (needsReset) {
+      try {
+        const supabase = await createServerSupabaseClient();
+        await supabase
+          .from('profiles')
+          .update({
+            reading_preferences: {
+              ...cur,
+              fontFamily: 'amiri',
+              fontSize: 22,
+              lineHeight: 2.1,
+              showHarakat: true,
+              readerTheme: 'parchment',
+            },
+          })
+          .eq('id', ctx.user.id);
+      } catch {
+        // Non-blocking fallback
+      }
     }
   }
 
-  const prefs = ctx.profile?.reading_preferences || {
-    fontFamily: 'amiri',
-    fontSize: 22,
-    lineHeight: 2.1,
-    showHarakat: true,
-    readerTheme: 'parchment',
-  };
-
   return (
     <ProfileHub
-      initialTab={resolveInitialTab(params.tab, params.message)}
       message={params.message}
       error={params.error}
       isAuthenticated={Boolean(ctx.user)}
@@ -71,10 +53,6 @@ export default async function UserProfilePage({
       fullName={ctx.profile?.full_name || 'Scholar'}
       arabicName={ctx.profile?.arabic_name || ''}
       avatarUrl={ctx.profile?.avatar_url || null}
-      authProvider={ctx.profile?.auth_provider || 'email'}
-      roles={ctx.roles}
-      readingPreferences={prefs}
-      stats={stats}
     />
   );
 }

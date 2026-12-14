@@ -164,7 +164,7 @@ export function TurathiReader({
   const fontFamily: 'amiri' | 'scheherazade' | 'naskh' = 'amiri';
   const baseFontSize = 22;
   const lineHeight = 2.1;
-  const [readerTheme] = useState(initialPrefs.readerTheme || 'parchment');
+  const [readerTheme] = useState('parchment');
   const zoom = 100;
   const prefsHydratedRef = useRef(false);
 
