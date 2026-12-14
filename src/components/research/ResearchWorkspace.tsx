@@ -1195,7 +1195,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       {/* Main Clean Light-Theme Q&A Column (Scrollable independently on desktop) */}
       <div className="flex-1 min-w-0 flex flex-col lg:h-full lg:overflow-hidden">
         <div className="flex-1 w-full lg:overflow-y-auto">
-          <div className="w-full max-w-3xl lg:max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-52 lg:pb-8 space-y-6">
+          <div className="w-full max-w-5xl xl:max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 pt-5 pb-52 lg:pb-8 space-y-6">
         {activeProviderMeta && !activeProviderMeta.configured && (
           <div className="rounded-xl border border-amber-500/40 bg-amber-50 px-4 py-3 text-xs text-[#171717] flex items-start gap-2.5">
             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -1386,7 +1386,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         <div className="fixed bottom-[60px] inset-x-0 z-30 bg-gradient-to-t from-[#FFFDF7] via-[#FFFDF7]/95 to-transparent pt-4 pb-3 px-4 sm:px-6 lg:static lg:inset-auto lg:z-auto lg:bg-none lg:bg-[#FFFDF7] lg:border-t lg:border-[#E8DFC8]/70 lg:pt-3 lg:pb-4 lg:px-8 shrink-0">
         <form
           onSubmit={handleSubmit}
-          className="max-w-3xl lg:max-w-4xl mx-auto rounded-2xl border border-[#A77D24]/30 bg-white px-3.5 py-2.5 space-y-2.5 shadow-md focus-within:border-[#A77D24] transition-colors"
+          className="max-w-5xl xl:max-w-6xl mx-auto rounded-2xl border border-[#A77D24]/30 bg-white px-3.5 py-2.5 space-y-2.5 shadow-md focus-within:border-[#A77D24] transition-colors"
         >
           <SelectedScopeBadges
             books={books}

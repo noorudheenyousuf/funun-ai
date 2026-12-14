@@ -23,7 +23,7 @@ export function VolumeGrid({
   }
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 lg:gap-3">
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-3">
       {volumes.map((vol) => {
         const isCurrent = currentVolumeNumber === vol.volume_number;
         const targetPage = vol.start_page && vol.start_page > 0 ? vol.start_page : 1;

@@ -141,48 +141,37 @@ export function AppShell({
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
-      {/* Desktop Compact Collapsible 4-Item Rail — LEFT in LTR, RIGHT in RTL */}
+      {/* Desktop Compact Collapsible 4-Item Rail — LEFT in LTR, RIGHT in RTL, positioned BELOW the full-width header */}
       <aside
         aria-label="Primary Navigation"
-        className={`hidden lg:flex lg:flex-col fixed inset-y-0 start-0 z-30 bg-surface border-e border-border transition-[width] duration-200 ease-out ${
+        className={`hidden lg:flex lg:flex-col fixed top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] bottom-0 start-0 z-30 bg-surface border-e border-border transition-[width] duration-200 ease-out ${
           sidebarExpanded ? 'w-56' : 'w-[72px]'
         }`}
       >
         <div
-          className={`h-16 flex items-center border-b border-border shrink-0 ${
-            sidebarExpanded ? 'px-4 justify-between' : 'justify-center px-2'
+          className={`flex items-center pt-3 pb-1 shrink-0 ${
+            sidebarExpanded ? 'px-3.5 justify-between' : 'justify-center'
           }`}
         >
-          <Link href="/" aria-label={dict.brand.name} className="min-w-0">
-            <FununLogo size="sm" iconOnly={!sidebarExpanded} />
-          </Link>
-
           {sidebarExpanded && (
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              aria-label={dict.nav.collapseSidebar}
-              title={dict.nav.collapseSidebar}
-              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-            >
-              <PanelLeftClose className={`w-4 h-4 ${locale === 'ar' ? 'rotate-180' : ''}`} />
-            </button>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground px-1">
+              {dict.brand.name}
+            </span>
           )}
-        </div>
-
-        {!sidebarExpanded && (
-          <div className="flex justify-center pt-3 pb-1">
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              aria-label={dict.nav.expandSidebar}
-              title={dict.nav.expandSidebar}
-              className="w-10 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:text-primary-strong hover:bg-primary/10 transition-colors"
-            >
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-label={sidebarExpanded ? dict.nav.collapseSidebar : dict.nav.expandSidebar}
+            title={sidebarExpanded ? dict.nav.collapseSidebar : dict.nav.expandSidebar}
+            className="w-10 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:text-primary-strong hover:bg-primary/10 transition-colors"
+          >
+            {sidebarExpanded ? (
+              <PanelLeftClose className={`w-4 h-4 ${locale === 'ar' ? 'rotate-180' : ''}`} />
+            ) : (
               <PanelLeftOpen className={`w-4 h-4 ${locale === 'ar' ? 'rotate-180' : ''}`} />
-            </button>
-          </div>
-        )}
+            )}
+          </button>
+        </div>
 
         <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1.5">
           {navItems.map((item) => {
@@ -274,20 +263,18 @@ export function AppShell({
           sidebarExpanded ? 'lg:ps-56' : 'lg:ps-[72px]'
         }`}
       >
-        {/* Permanently Fixed Gold Theme Header (Locked at top: 0, extends into status bar safe-area) */}
+        {/* Permanently Fixed Gold Theme Header (Full-width edge-to-edge, locked at top: 0) */}
         <header
-          className={`fixed top-0 inset-x-0 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 ${
-            sidebarExpanded ? 'lg:start-56' : 'lg:start-[72px]'
-          }`}
+          className="fixed top-0 inset-x-0 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30"
         >
           <div className="h-14 sm:h-16 w-full px-4 sm:px-6 lg:px-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <Link href="/" className="lg:hidden">
+              <Link href="/" className="shrink-0">
                 <FununLogo size="sm" onGold />
               </Link>
               <div className="hidden lg:flex items-center gap-3 min-w-0">
                 <span
-                  className="w-1 h-5 rounded-full bg-[#292929]/80 shrink-0"
+                  className="w-px h-5 bg-[#292929]/25 shrink-0"
                   aria-hidden="true"
                 />
                 <span className="text-base xl:text-[17px] font-bold tracking-tight text-[#1F1A11] drop-shadow-[0_1px_0_rgba(255,253,247,0.35)] truncate">
@@ -357,7 +344,7 @@ export function AppShell({
           className={
             variant === 'home' || isHomePage || isFullBleedLibrary || isFullBleedResearch || isReaderPage
               ? 'flex-1 w-full'
-              : 'flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8'
+              : 'flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8'
           }
         >
           {children}

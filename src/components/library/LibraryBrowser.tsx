@@ -213,7 +213,7 @@ export function LibraryBrowser({
   const activeAuthorObj = authors.find((a) => a.id === filters.authorId);
 
   return (
-    <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 lg:pb-12 space-y-5">
+    <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-4 pb-24 lg:pb-12 space-y-5">
       {/* 1. Compact Header & Non-Autofocused Search + Filter Trigger */}
       <header className="space-y-3">
         <div className="space-y-0.5">
@@ -424,7 +424,7 @@ export function LibraryBrowser({
           <div role="tabpanel" className="space-y-4">
             {filteredBooks.length > 0 ? (
               <>
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
                   {filteredBooks.map((book) => (
                     <BookRow
                       key={book.id}
@@ -455,7 +455,7 @@ export function LibraryBrowser({
 
         {/* AUTHORS TAB */}
         {activeTab === 'authors' && (
-          <div role="tabpanel" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+          <div role="tabpanel" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
             {filteredAuthors.length > 0 ? (
               filteredAuthors.map((author) => (
                 <button
@@ -506,7 +506,7 @@ export function LibraryBrowser({
 
         {/* DISCIPLINES TAB (Responsive Multi-Column Grid, Arabic Name Only + Book Count) */}
         {activeTab === 'disciplines' && (
-          <div role="tabpanel" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          <div role="tabpanel" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-3">
             {filteredCategories.length > 0 ? (
               filteredCategories.map((cat) => {
                 const count = books.filter((b) => b.category_id === cat.id).length;

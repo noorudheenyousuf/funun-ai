@@ -21,6 +21,7 @@ import { BookHero } from '@/components/book/BookHero';
 import { BookStats } from '@/components/book/BookStats';
 import { BookActions } from '@/components/book/BookActions';
 import { BookTabs, type BookTabKey } from '@/components/book/BookTabs';
+import { AuthorSection } from '@/components/book/AuthorSection';
 
 interface BookDetailsViewProps {
   book: BookDetailData;
@@ -171,8 +172,8 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
   return (
     <div className="w-full min-h-screen bg-background pb-28 space-y-5">
       {/* Top Bar */}
-      <div className="sticky top-14 sm:top-16 z-20 bg-[#FBF4E2]/95 dark:bg-[#2C2314]/95 backdrop-blur-md border-b border-[#E8D5A5]/60 dark:border-border/60 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-3xl lg:max-w-6xl mx-auto h-12 flex items-center justify-between gap-2">
+      <div className="sticky top-14 sm:top-16 z-20 bg-[#FBF4E2]/95 dark:bg-[#2C2314]/95 backdrop-blur-md border-b border-[#E8D5A5]/60 dark:border-border/60 px-4 sm:px-6 lg:px-10">
+        <div className="max-w-[1440px] mx-auto h-12 flex items-center justify-between gap-2">
           <Link
             href="/library?view=books"
             aria-label="Back to Library"
@@ -250,8 +251,8 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
         </div>
       )}
 
-      {/* Main Responsive Container: Single-column on mobile, 2-column (sticky summary + tabs) on desktop */}
-      <div className="max-w-6xl mx-auto lg:px-8 lg:pt-2 lg:grid lg:grid-cols-[340px_1fr] lg:gap-8 lg:items-start space-y-5 lg:space-y-0">
+      {/* Main Responsive Container: Single-column on mobile, 2-column on lg, 3-column scholarly overview on xl */}
+      <div className="max-w-[1440px] mx-auto lg:px-10 lg:pt-4 lg:grid lg:grid-cols-[360px_1fr] xl:grid-cols-[360px_1fr_320px] 2xl:grid-cols-[380px_1fr_360px] lg:gap-8 xl:gap-8 lg:items-start space-y-5 lg:space-y-0">
         {/* Left Sticky Column on Desktop */}
         <div className="space-y-5 lg:sticky lg:top-[7.5rem]">
           {/* Hero Section */}
@@ -276,7 +277,7 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
           <div ref={heroEndRef} aria-hidden="true" className="h-px" />
         </div>
 
-        {/* Right Content Column: Segmented Tabs: Volumes | About | Author | My Notes */}
+        {/* Center Content Column: Segmented Tabs: Volumes | About | Author | My Notes */}
         <div className="min-w-0">
           <BookTabs
             book={book}
@@ -285,6 +286,48 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
             currentVolumeNumber={currentVolumeNum}
           />
         </div>
+
+        {/* Right Complementary Desktop Column: Author & Edition Overview (fills wide desktop space) */}
+        <aside className="hidden xl:block space-y-4 sticky top-[7.5rem]">
+          <AuthorSection
+            author={book.author}
+            moreFromAuthor={book.moreFromAuthor}
+            disciplineLabel={book.disciplineLabel || book.madhhab}
+          />
+          {(book.edition?.name_ar || book.edition?.publisher_ar || book.edition?.investigator_ar) && (
+            <div className="rounded-2xl border border-border bg-surface p-4 space-y-2.5">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-primary-strong">
+                Edition Details
+              </h3>
+              <dl className="space-y-2 text-xs">
+                {book.edition?.name_ar && (
+                  <div className="rounded-xl bg-background border border-border p-2.5 space-y-0.5">
+                    <dt className="text-[11px] text-muted-foreground">Edition</dt>
+                    <dd dir="rtl" lang="ar" className="font-arabic font-semibold text-foreground text-right">
+                      {book.edition.name_ar}
+                    </dd>
+                  </div>
+                )}
+                {book.edition?.publisher_ar && (
+                  <div className="rounded-xl bg-background border border-border p-2.5 space-y-0.5">
+                    <dt className="text-[11px] text-muted-foreground">Publisher</dt>
+                    <dd dir="rtl" lang="ar" className="font-arabic font-semibold text-foreground text-right">
+                      {book.edition.publisher_ar}
+                    </dd>
+                  </div>
+                )}
+                {book.edition?.investigator_ar && (
+                  <div className="rounded-xl bg-background border border-border p-2.5 space-y-0.5">
+                    <dt className="text-[11px] text-muted-foreground">Investigator (المحقق)</dt>
+                    <dd dir="rtl" lang="ar" className="font-arabic font-semibold text-foreground text-right">
+                      {book.edition.investigator_ar}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+          )}
+        </aside>
       </div>
     </div>
   );

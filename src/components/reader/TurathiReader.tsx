@@ -1004,7 +1004,7 @@ function renderReaderHighlightedText(
     <div className={isSingleReadingMode ? 'w-full' : 'w-full pb-24'}>
       {/* 1. Sticky Lighter Sub-Header (Solid Opaque Background + Modern SVG Icons Only) */}
       <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] z-20 border-b border-[#E8D5A5]/80 dark:border-border bg-[#FFFDF7] dark:bg-[#1E1E1E] shadow-2xs">
-        <div className="max-w-5xl mx-auto px-3 sm:px-6 h-12 flex items-center justify-between gap-2">
+        <div className="w-full px-3 sm:px-6 lg:px-8 h-12 flex items-center justify-between gap-2">
             {/* Left: Reading Settings Slide Trigger */}
           <button
             type="button"
@@ -1080,8 +1080,8 @@ function renderReaderHighlightedText(
 
         {/* Collapsible Dropdown Panel (Book Name, Author & Commentary Layer Filters) */}
         {subHeaderOpen && (
-          <div className="border-t border-[#E8D5A5]/60 dark:border-border bg-[#FFFDF7] dark:bg-[#1E1E1E] px-3 sm:px-6 py-3.5 shadow-sm">
-            <div className="max-w-5xl mx-auto space-y-3">
+          <div className="border-t border-[#E8D5A5]/60 dark:border-border bg-[#FFFDF7] dark:bg-[#1E1E1E] px-3 sm:px-6 lg:px-8 py-3.5 shadow-sm">
+            <div className="w-full space-y-3">
               <div dir="rtl" lang="ar" className="text-right space-y-0.5">
                 <h1 className="font-classical text-lg sm:text-xl font-bold text-foreground leading-snug">
                   {book.title_ar}
@@ -1137,7 +1137,7 @@ function renderReaderHighlightedText(
       </div>
 
       <div
-        className={`${hasMultipleLayers ? 'max-w-5xl' : 'max-w-4xl'} mx-auto px-3 sm:px-6 pt-3 ${
+        className={`${hasMultipleLayers ? 'max-w-7xl' : 'max-w-5xl xl:max-w-6xl'} mx-auto px-3 sm:px-6 lg:px-10 pt-3 ${
           isSingleReadingMode
             ? 'flex flex-col h-[calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-11rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-7.5rem-env(safe-area-inset-top))]'
             : 'space-y-4'

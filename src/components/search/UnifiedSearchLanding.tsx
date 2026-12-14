@@ -836,8 +836,8 @@ interface DisciplineOption {
       <div
         className={`w-full mx-auto flex flex-col flex-1 ${
           showingResults
-            ? 'max-w-5xl justify-start gap-4'
-            : 'max-w-4xl justify-between lg:justify-center gap-8'
+            ? 'max-w-6xl xl:max-w-[1360px] justify-start gap-4'
+            : 'max-w-5xl xl:max-w-6xl justify-between lg:justify-center gap-8'
         }`}
       >
         {/* Top / Upper-Middle Scholarly Heading (AI Search pre-search) or spacer for bottom-anchored Text Search */}
