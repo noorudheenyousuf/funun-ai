@@ -35,6 +35,7 @@ interface StorageMonitorProps {
   stats: DatabaseStorageStats | null;
   rpcMissing?: boolean;
   compact?: boolean;
+  heroOnly?: boolean;
 }
 
 const MB = 1024 * 1024;
@@ -51,6 +52,7 @@ export function StorageMonitor({
   stats,
   rpcMissing = false,
   compact = false,
+  heroOnly = false,
 }: StorageMonitorProps) {
   const [planQuotaMb, setPlanQuotaMb] = useState<number>(500); // 500 MB Free Tier default
   const [showTableGraph, setShowTableGraph] = useState(false);
@@ -189,37 +191,49 @@ export function StorageMonitor({
               <h2 className="text-base font-bold text-foreground">
                 Live PostgreSQL Disk Usage
               </h2>
-              <p className="text-[11px] text-muted-foreground">
-                Measured live via <code className="font-mono">pg_database_size()</code>
-              </p>
+              {!heroOnly && (
+                <p className="text-[11px] text-muted-foreground">
+                  Measured live via <code className="font-mono">pg_database_size()</code>
+                </p>
+              )}
             </div>
           </div>
 
-          {/* Plan Limit Switcher (500 MB Free vs 8 GB Pro) */}
-          <div className="inline-flex rounded-xl border border-border bg-background p-1 text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => setPlanQuotaMb(500)}
-              className={`px-3 py-1 rounded-lg transition-colors ${
-                planQuotaMb === 500
-                  ? 'bg-primary text-primary-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
+          {heroOnly ? (
+            <Link
+              href="/admin/statistics"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#967323] hover:underline"
             >
-              Free (500 MB)
-            </button>
-            <button
-              type="button"
-              onClick={() => setPlanQuotaMb(8192)}
-              className={`px-3 py-1 rounded-lg transition-colors ${
-                planQuotaMb === 8192
-                  ? 'bg-primary text-primary-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Pro (8 GB)
-            </button>
-          </div>
+              <span>Full Details</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
+          ) : (
+            /* Plan Limit Switcher (500 MB Free vs 8 GB Pro) */
+            <div className="inline-flex rounded-xl border border-border bg-background p-1 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setPlanQuotaMb(500)}
+                className={`px-3 py-1 rounded-lg transition-colors ${
+                  planQuotaMb === 500
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                Free (500 MB)
+              </button>
+              <button
+                type="button"
+                onClick={() => setPlanQuotaMb(8192)}
+                className={`px-3 py-1 rounded-lg transition-colors ${
+                  planQuotaMb === 8192
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                Pro (8 GB)
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
@@ -329,7 +343,9 @@ export function StorageMonitor({
         </div>
       </div>
 
-      {/* Collapsible Stacked Horizontal Bar Graph: Top Storage Consumers (Data vs Indexes) */}
+      {!heroOnly && (
+        <>
+          {/* Collapsible Stacked Horizontal Bar Graph: Top Storage Consumers (Data vs Indexes) */}
       <div className="rounded-2xl border border-[#E8E3D6] bg-white overflow-hidden shadow-2xs">
         <button
           type="button"
@@ -452,6 +468,8 @@ export function StorageMonitor({
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }

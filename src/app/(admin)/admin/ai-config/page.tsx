@@ -2,18 +2,25 @@ import { Cpu, Lock } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { getDefaultGeminiModel, isProviderConfigured } from '@/lib/ai/providers';
+import { getAdminTelemetry } from '@/lib/admin/telemetry';
 import { AdminPageHeader, AdminStatusBadge } from '@/components/admin/AdminPrimitives';
+import { AdminAIUsageChart } from '@/components/admin/AdminAIUsageChart';
 import type { AIProviderSettingRecord } from '@/types/database';
 
 export default async function AdminAIConfigPage() {
   const ctx = await getAuthContext();
   let dbProviders: AIProviderSettingRecord[] = [];
 
-  if (ctx.isConfigured) {
-    const supabase = await createServerSupabaseClient();
-    const { data } = await supabase.from('ai_provider_settings').select('*');
-    dbProviders = (data as AIProviderSettingRecord[]) ?? [];
-  }
+  const [telemetry] = await Promise.all([
+    getAdminTelemetry(ctx.isConfigured),
+    (async () => {
+      if (ctx.isConfigured) {
+        const supabase = await createServerSupabaseClient();
+        const { data } = await supabase.from('ai_provider_settings').select('*');
+        dbProviders = (data as AIProviderSettingRecord[]) ?? [];
+      }
+    })(),
+  ]);
 
   const defaultModel = getDefaultGeminiModel();
   const hasGeminiKey = isProviderConfigured('gemini');
@@ -57,7 +64,7 @@ export default async function AdminAIConfigPage() {
     <div className="space-y-6">
       <AdminPageHeader
         title="AI Configuration"
-        subtitle="Manage active and future AI providers (Gemini, ChatGPT, Claude). API keys stay strictly in server environment variables."
+        subtitle="Manage active and future AI providers (Gemini, ChatGPT, Claude) and monitor live AI activity."
         icon={Cpu}
       />
 
@@ -93,6 +100,9 @@ export default async function AdminAIConfigPage() {
           </div>
         ))}
       </div>
+
+      {/* Moved AI Activity Section */}
+      <AdminAIUsageChart {...telemetry.aiUsage} />
     </div>
   );
 }
