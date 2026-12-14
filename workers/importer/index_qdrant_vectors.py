@@ -285,17 +285,82 @@ def upsert_qdrant_points(qdrant_url: str, qdrant_key: str, collection: str, poin
     )
 
 
-def resolve_category_ids(sb_url: str, sb_key: str, category_inputs: list[str]) -> list[str]:
-    if not category_inputs:
-        return []
+def show_qdrant_stats(qdrant_url: str, qdrant_key: str, collection: str):
+    base = qdrant_url.rstrip("/")
+    _, data = http_json(
+        f"{base}/collections/{collection}",
+        "GET",
+        headers={"api-key": qdrant_key},
+    )
+    res = data.get("result") or {}
+    points_count = res.get("points_count", 0)
+    indexed_vectors = res.get("indexed_vectors_count", 0)
+    segments = res.get("segments_count", 0)
+    status = res.get("status", "unknown")
+    quant = ((res.get("config") or {}).get("quantization_config") or {}).get("scalar", {})
+    print("\n--- Qdrant Cloud Status ---")
+    print(f"  Collection       : {collection} (status: {status})")
+    print(f"  Total Chunks     : {points_count:,}")
+    print(f"  Indexed Vectors  : {indexed_vectors:,}")
+    print(f"  Segments         : {segments}")
+    print(f"  Quantization     : {quant.get('type', 'none')}")
+    print("---------------------------\n")
+
+
+def delete_qdrant_points_by_filter(
+    qdrant_url: str,
+    qdrant_key: str,
+    collection: str,
+    must_filters: list[dict],
+):
+    base = qdrant_url.rstrip("/")
+    http_json(
+        f"{base}/collections/{collection}/points/delete?wait=true",
+        "POST",
+        headers={"api-key": qdrant_key},
+        payload={"filter": {"must": must_filters}},
+        timeout=75,
+    )
+
+
+def prune_checkpoint_for_books(vol_checkpoint_path: Path, slugs: set[str]):
+    if not slugs or not vol_checkpoint_path.exists():
+        return
+    try:
+        existing = json.loads(vol_checkpoint_path.read_text(encoding="utf-8"))
+        if not isinstance(existing, list):
+            return
+        kept = [
+            entry
+            for entry in existing
+            if not any(str(entry).startswith(f"{s}:") for s in slugs)
+        ]
+        vol_checkpoint_path.write_text(json.dumps(sorted(kept), indent=2), encoding="utf-8")
+        removed = len(existing) - len(kept)
+        if removed > 0:
+            print(f"[Checkpoint] Cleared {removed} volume entry/entries from resume checkpoint.")
+    except Exception:
+        pass
+
+
+def fetch_all_categories(sb_url: str, sb_key: str) -> list[dict]:
     base = sb_url.rstrip("/")
     _, cats = http_json(
-        f"{base}/rest/v1/categories?select=id,slug,name_en,name_ar",
+        f"{base}/rest/v1/categories?select=id,slug,name_en,name_ar&order=name_en.asc",
         "GET",
         headers=sb_headers(sb_key),
     )
     if not isinstance(cats, list):
         return []
+    priority = {"fiqh": 0, "usul-al-fiqh": 1, "tafsir": 2, "hadith": 3, "aqeedah": 4}
+    cats.sort(key=lambda c: (priority.get(str(c.get("slug", "")).lower(), 99), str(c.get("name_en", ""))))
+    return cats
+
+
+def resolve_category_ids(sb_url: str, sb_key: str, category_inputs: list[str]) -> list[str]:
+    if not category_inputs:
+        return []
+    cats = fetch_all_categories(sb_url, sb_key)
     wanted = {c.strip().lower() for c in category_inputs if c.strip()}
     matched_ids = []
     for c in cats:
@@ -405,82 +470,26 @@ def make_point_uuid(slug: str, vol_num: int, page_num: int, chunk_idx: int) -> s
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"funun:{slug}:v{vol_num}:p{page_num}:c{chunk_idx}"))
 
 
-def main():
-    parser = argparse.ArgumentParser(
-        description="Index Funun AI compressed (.json.gz) books into Qdrant Cloud (int8 sub-page chunks)"
-    )
-    parser.add_argument(
-        "--category",
-        nargs="+",
-        default=None,
-        help="One or more category slugs/IDs (e.g. --category fiqh usul-al-fiqh)",
-    )
-    parser.add_argument(
-        "--book",
-        nargs="+",
-        default=None,
-        help="One or more book slugs, Shamela IDs, or UUIDs (e.g. --book shamela-9059 11444)",
-    )
-    parser.add_argument("--all", action="store_true", help="Index all published books")
-    parser.add_argument(
-        "--batch-size",
-        type=int,
-        default=32,
-        help="Sub-page chunks per Gemini batchEmbedContents call (default: 32, max: 100)",
-    )
-    parser.add_argument(
-        "--delay",
-        type=float,
-        default=1.2,
-        help="Seconds between embedding batches (default: 1.2)",
-    )
-    parser.add_argument(
-        "--max-volumes",
-        type=int,
-        default=0,
-        help="Optional cap on number of volumes to index in this run (0 = no limit)",
-    )
-    parser.add_argument(
-        "--resume",
-        action="store_true",
-        help="Skip volumes already recorded in .qdrant_indexed_volumes.json",
-    )
-    args = parser.parse_args()
-
-    if not args.book and not args.category and not args.all:
-        parser.error("Specify --category <slug...>, --book <slug_or_id...>, or --all")
-
-    batch_size = max(1, min(args.batch_size, 100))
-    repo_root = Path(__file__).resolve().parents[2]
-    env = load_env_local(repo_root)
-
-    sb_url = env.get("NEXT_PUBLIC_SUPABASE_URL", "").strip()
-    sb_key = env.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
-    gemini_key = env.get("GEMINI_API_KEY", "").strip()
-    qdrant_url = env.get("QDRANT_URL", "").strip()
-    qdrant_key = env.get("QDRANT_API_KEY", "").strip()
-    collection = env.get("QDRANT_COLLECTION", "funun_pages").strip()
-    cdn_base = env.get("BOOK_STORAGE_CDN_URL", DEFAULT_HF_CDN).strip() or DEFAULT_HF_CDN
-    hf_token = env.get("HF_TOKEN", "").strip()
-
-    missing = [
-        name
-        for name, val in [
-            ("NEXT_PUBLIC_SUPABASE_URL", sb_url),
-            ("SUPABASE_SERVICE_ROLE_KEY", sb_key),
-            ("GEMINI_API_KEY", gemini_key),
-            ("QDRANT_URL", qdrant_url),
-            ("QDRANT_API_KEY", qdrant_key),
-        ]
-        if not val
-    ]
-    if missing:
-        print(f"ERROR: Missing required env vars in .env.local: {', '.join(missing)}")
-        sys.exit(1)
-
-    vol_checkpoint_path = repo_root / "workers" / "importer" / ".qdrant_indexed_volumes.json"
+def run_indexing(
+    *,
+    repo_root: Path,
+    sb_url: str,
+    sb_key: str,
+    gemini_key: str,
+    qdrant_url: str,
+    qdrant_key: str,
+    collection: str,
+    cdn_base: str,
+    hf_token: str,
+    vol_checkpoint_path: Path,
+    books: list[dict],
+    resume: bool,
+    batch_size: int,
+    delay: float,
+    max_volumes: int,
+):
     done_volumes: set[str] = set()
-    if args.resume and vol_checkpoint_path.exists():
+    if resume and vol_checkpoint_path.exists():
         try:
             done_volumes = set(json.loads(vol_checkpoint_path.read_text(encoding="utf-8")))
             print(f"[Resume] Loaded {len(done_volumes)} already-indexed volumes.")
@@ -488,17 +497,6 @@ def main():
             done_volumes = set()
 
     ensure_qdrant_collection(qdrant_url, qdrant_key, collection)
-
-    cat_ids = resolve_category_ids(sb_url, sb_key, args.category) if args.category else None
-    if args.category and not cat_ids:
-        print(f"No matching categories found for: {args.category}")
-        sys.exit(1)
-
-    books = fetch_target_books(sb_url, sb_key, args.book, cat_ids)
-    if not books:
-        print("No matching published books found.")
-        sys.exit(0)
-
     print(f"[Target] Selected {len(books)} book(s) for Qdrant sub-page indexing.")
 
     total_chunks_upserted = 0
@@ -520,7 +518,7 @@ def main():
                 storage_path = str(v["storage_path"])
                 vol_key = f"{slug}:v{vol_num}"
 
-                if args.resume and vol_key in done_volumes:
+                if resume and vol_key in done_volumes:
                     print(f"  [Skip] {vol_key} already indexed.")
                     continue
 
@@ -533,7 +531,6 @@ def main():
                 if not pages_map:
                     continue
 
-                # Build sub-page chunks across all pages in this volume
                 chunk_records: list[dict] = []
                 sorted_pages = sorted(
                     pages_map.items(),
@@ -592,21 +589,20 @@ def main():
                             f"    Upserted {min(i + batch_size, len(chunk_records))}/{len(chunk_records)} chunks "
                             f"(total run: {total_chunks_upserted})"
                         )
-                    time.sleep(args.delay)
+                    time.sleep(delay)
 
                 done_volumes.add(vol_key)
                 vol_checkpoint_path.write_text(
                     json.dumps(sorted(done_volumes), indent=2), encoding="utf-8"
                 )
                 volumes_processed += 1
-                if args.max_volumes > 0 and volumes_processed >= args.max_volumes:
-                    print(f"\nReached --max-volumes={args.max_volumes}. Stopping cleanly (resumable).")
+                if max_volumes > 0 and volumes_processed >= max_volumes:
+                    print(f"\nReached --max-volumes={max_volumes}. Stopping cleanly (resumable).")
                     print(f"Total sub-page chunks indexed in this run: {total_chunks_upserted}")
                     return
         else:
-            # Fallback for legacy books stored only in public.text_blocks
             vol_key = f"{slug}:text_blocks"
-            if args.resume and vol_key in done_volumes:
+            if resume and vol_key in done_volumes:
                 print(f"  [Skip] {vol_key} already indexed.")
                 continue
             blocks = fetch_fallback_text_blocks(sb_url, sb_key, book_id)
@@ -661,7 +657,7 @@ def main():
                 ]
                 upsert_qdrant_points(qdrant_url, qdrant_key, collection, points)
                 total_chunks_upserted += len(points)
-                time.sleep(args.delay)
+                time.sleep(delay)
 
             done_volumes.add(vol_key)
             vol_checkpoint_path.write_text(
@@ -669,6 +665,350 @@ def main():
             )
 
     print(f"\nDONE! Total newly indexed sub-page chunks in Qdrant '{collection}': {total_chunks_upserted}")
+
+
+def pick_categories_interactive(cats: list[dict], action_label: str) -> list[dict]:
+    if not cats:
+        print("No categories found in Supabase.")
+        return []
+    print(f"\n--- Select Discipline(s) to {action_label} ---")
+    for idx, c in enumerate(cats, start=1):
+        print(f"  [{idx}] {c.get('name_en') or c.get('slug')} ({c.get('name_ar') or ''})  [{c.get('slug')}]")
+    raw = input("\nEnter number(s) separated by space (e.g. 1 or 1 2), or 0 to cancel: ").strip()
+    if not raw or raw == "0":
+        return []
+    selected: list[dict] = []
+    for tok in re.split(r"[\s,]+", raw):
+        if tok.isdigit():
+            i = int(tok) - 1
+            if 0 <= i < len(cats) and cats[i] not in selected:
+                selected.append(cats[i])
+    return selected
+
+
+def run_interactive_menu(
+    *,
+    repo_root: Path,
+    sb_url: str,
+    sb_key: str,
+    gemini_key: str,
+    qdrant_url: str,
+    qdrant_key: str,
+    collection: str,
+    cdn_base: str,
+    hf_token: str,
+    vol_checkpoint_path: Path,
+    batch_size: int,
+    delay: float,
+):
+    while True:
+        print("\n============================================================")
+        print("  FUNUN AI - Qdrant 1GB Sub-Page Vector Manager (int8)")
+        print("============================================================")
+        print("  [1] Index by Discipline (Fann) - Pick from numbered list")
+        print("  [2] Index Specific Books (Book IDs / Slugs)")
+        print("  [3] Index ALL Published Books")
+        print("  [4] Remove / Delete Books or Discipline from Qdrant")
+        print("  [5] Show Qdrant Status (Total Chunks & Space)")
+        print("  [0] Exit")
+        choice = input("\nEnter choice (0-5): ").strip()
+
+        if choice == "0":
+            print("Goodbye!")
+            return
+
+        if choice == "5":
+            show_qdrant_stats(qdrant_url, qdrant_key, collection)
+            continue
+
+        if choice == "1":
+            cats = fetch_all_categories(sb_url, sb_key)
+            picked = pick_categories_interactive(cats, "INDEX")
+            if not picked:
+                continue
+            cat_ids = [c["id"] for c in picked]
+            books = fetch_target_books(sb_url, sb_key, None, cat_ids)
+            if not books:
+                print("No published books found in the selected discipline(s).")
+                continue
+            run_indexing(
+                repo_root=repo_root,
+                sb_url=sb_url,
+                sb_key=sb_key,
+                gemini_key=gemini_key,
+                qdrant_url=qdrant_url,
+                qdrant_key=qdrant_key,
+                collection=collection,
+                cdn_base=cdn_base,
+                hf_token=hf_token,
+                vol_checkpoint_path=vol_checkpoint_path,
+                books=books,
+                resume=True,
+                batch_size=batch_size,
+                delay=delay,
+                max_volumes=0,
+            )
+            continue
+
+        if choice == "2":
+            raw_books = input("\nEnter Book IDs or slugs (e.g. 9059 11444 or shamela-9059): ").strip()
+            tokens = [t for t in re.split(r"[\s,]+", raw_books) if t]
+            if not tokens:
+                continue
+            books = fetch_target_books(sb_url, sb_key, tokens, None)
+            if not books:
+                print("No matching published books found.")
+                continue
+            run_indexing(
+                repo_root=repo_root,
+                sb_url=sb_url,
+                sb_key=sb_key,
+                gemini_key=gemini_key,
+                qdrant_url=qdrant_url,
+                qdrant_key=qdrant_key,
+                collection=collection,
+                cdn_base=cdn_base,
+                hf_token=hf_token,
+                vol_checkpoint_path=vol_checkpoint_path,
+                books=books,
+                resume=True,
+                batch_size=batch_size,
+                delay=delay,
+                max_volumes=0,
+            )
+            continue
+
+        if choice == "3":
+            confirm = input("\nIndex ALL published books into Qdrant? (y/N): ").strip().lower()
+            if confirm != "y":
+                continue
+            books = fetch_target_books(sb_url, sb_key, None, None)
+            run_indexing(
+                repo_root=repo_root,
+                sb_url=sb_url,
+                sb_key=sb_key,
+                gemini_key=gemini_key,
+                qdrant_url=qdrant_url,
+                qdrant_key=qdrant_key,
+                collection=collection,
+                cdn_base=cdn_base,
+                hf_token=hf_token,
+                vol_checkpoint_path=vol_checkpoint_path,
+                books=books,
+                resume=True,
+                batch_size=batch_size,
+                delay=delay,
+                max_volumes=0,
+            )
+            continue
+
+        if choice == "4":
+            print("\n--- Remove / Delete from Qdrant ---")
+            print("  [1] Remove an entire Discipline (Fann)")
+            print("  [2] Remove Specific Book IDs / Slugs")
+            sub = input("Choose (1 or 2, or 0 to cancel): ").strip()
+            if sub == "1":
+                cats = fetch_all_categories(sb_url, sb_key)
+                picked = pick_categories_interactive(cats, "DELETE from Qdrant")
+                if not picked:
+                    continue
+                names = ", ".join(str(c.get("name_en") or c.get("slug")) for c in picked)
+                confirm = input(f"\nConfirm DELETE all Qdrant vectors for [{names}]? (y/N): ").strip().lower()
+                if confirm != "y":
+                    continue
+                cat_ids = [c["id"] for c in picked]
+                books = fetch_target_books(sb_url, sb_key, None, cat_ids)
+                delete_qdrant_points_by_filter(
+                    qdrant_url, qdrant_key, collection, [{"key": "category_id", "match": {"any": cat_ids}}]
+                )
+                prune_checkpoint_for_books(vol_checkpoint_path, {b["slug"] for b in books})
+                print(f"[Deleted] Removed Qdrant vectors for discipline(s): {names}")
+                show_qdrant_stats(qdrant_url, qdrant_key, collection)
+            elif sub == "2":
+                raw_books = input("\nEnter Book IDs or slugs to DELETE from Qdrant (e.g. 9059 11444): ").strip()
+                tokens = [t for t in re.split(r"[\s,]+", raw_books) if t]
+                if not tokens:
+                    continue
+                books = fetch_target_books(sb_url, sb_key, tokens, None)
+                if not books:
+                    print("No matching books found.")
+                    continue
+                titles = ", ".join(f"{b['slug']} ({b['title_ar']})" for b in books)
+                confirm = input(f"\nConfirm DELETE Qdrant vectors for: {titles}? (y/N): ").strip().lower()
+                if confirm != "y":
+                    continue
+                book_ids = [b["id"] for b in books]
+                delete_qdrant_points_by_filter(
+                    qdrant_url, qdrant_key, collection, [{"key": "book_id", "match": {"any": book_ids}}]
+                )
+                prune_checkpoint_for_books(vol_checkpoint_path, {b["slug"] for b in books})
+                print(f"[Deleted] Removed Qdrant vectors for {len(books)} book(s).")
+                show_qdrant_stats(qdrant_url, qdrant_key, collection)
+            continue
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Index or manage Funun AI compressed (.json.gz) books in Qdrant Cloud (int8 sub-page chunks)"
+    )
+    parser.add_argument("--interactive", action="store_true", help="Launch interactive numbered menu")
+    parser.add_argument("--stats", action="store_true", help="Show Qdrant collection status & exit")
+    parser.add_argument(
+        "--category",
+        nargs="+",
+        default=None,
+        help="One or more category slugs/IDs (e.g. --category fiqh usul-al-fiqh)",
+    )
+    parser.add_argument(
+        "--book",
+        nargs="+",
+        default=None,
+        help="One or more book slugs, Shamela IDs, or UUIDs (e.g. --book shamela-9059 11444)",
+    )
+    parser.add_argument("--all", action="store_true", help="Index all published books")
+    parser.add_argument(
+        "--delete-category",
+        nargs="+",
+        default=None,
+        help="Delete all Qdrant points for one or more category slugs/IDs",
+    )
+    parser.add_argument(
+        "--delete-book",
+        nargs="+",
+        default=None,
+        help="Delete all Qdrant points for one or more book slugs/Shamela IDs/UUIDs",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=32,
+        help="Sub-page chunks per Gemini batchEmbedContents call (default: 32, max: 100)",
+    )
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=1.2,
+        help="Seconds between embedding batches (default: 1.2)",
+    )
+    parser.add_argument(
+        "--max-volumes",
+        type=int,
+        default=0,
+        help="Optional cap on number of volumes to index in this run (0 = no limit)",
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Skip volumes already recorded in .qdrant_indexed_volumes.json",
+    )
+    args = parser.parse_args()
+
+    batch_size = max(1, min(args.batch_size, 100))
+    repo_root = Path(__file__).resolve().parents[2]
+    env = load_env_local(repo_root)
+
+    sb_url = env.get("NEXT_PUBLIC_SUPABASE_URL", "").strip()
+    sb_key = env.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    gemini_key = env.get("GEMINI_API_KEY", "").strip()
+    qdrant_url = env.get("QDRANT_URL", "").strip()
+    qdrant_key = env.get("QDRANT_API_KEY", "").strip()
+    collection = env.get("QDRANT_COLLECTION", "funun_pages").strip()
+    cdn_base = env.get("BOOK_STORAGE_CDN_URL", DEFAULT_HF_CDN).strip() or DEFAULT_HF_CDN
+    hf_token = env.get("HF_TOKEN", "").strip()
+
+    missing = [
+        name
+        for name, val in [
+            ("NEXT_PUBLIC_SUPABASE_URL", sb_url),
+            ("SUPABASE_SERVICE_ROLE_KEY", sb_key),
+            ("GEMINI_API_KEY", gemini_key),
+            ("QDRANT_URL", qdrant_url),
+            ("QDRANT_API_KEY", qdrant_key),
+        ]
+        if not val
+    ]
+    if missing:
+        print(f"ERROR: Missing required env vars in .env.local: {', '.join(missing)}")
+        sys.exit(1)
+
+    vol_checkpoint_path = repo_root / "workers" / "importer" / ".qdrant_indexed_volumes.json"
+
+    if args.stats:
+        show_qdrant_stats(qdrant_url, qdrant_key, collection)
+        return
+
+    if args.delete_category:
+        cat_ids = resolve_category_ids(sb_url, sb_key, args.delete_category)
+        if not cat_ids:
+            print(f"No matching categories found for: {args.delete_category}")
+            sys.exit(1)
+        books = fetch_target_books(sb_url, sb_key, None, cat_ids)
+        delete_qdrant_points_by_filter(
+            qdrant_url, qdrant_key, collection, [{"key": "category_id", "match": {"any": cat_ids}}]
+        )
+        prune_checkpoint_for_books(vol_checkpoint_path, {b["slug"] for b in books})
+        print(f"[Deleted] Removed Qdrant vectors for categories: {args.delete_category}")
+        show_qdrant_stats(qdrant_url, qdrant_key, collection)
+        return
+
+    if args.delete_book:
+        books = fetch_target_books(sb_url, sb_key, args.delete_book, None)
+        if not books:
+            print(f"No matching books found for: {args.delete_book}")
+            sys.exit(1)
+        book_ids = [b["id"] for b in books]
+        delete_qdrant_points_by_filter(
+            qdrant_url, qdrant_key, collection, [{"key": "book_id", "match": {"any": book_ids}}]
+        )
+        prune_checkpoint_for_books(vol_checkpoint_path, {b["slug"] for b in books})
+        print(f"[Deleted] Removed Qdrant vectors for {len(books)} book(s).")
+        show_qdrant_stats(qdrant_url, qdrant_key, collection)
+        return
+
+    if args.interactive or (not args.book and not args.category and not args.all):
+        run_interactive_menu(
+            repo_root=repo_root,
+            sb_url=sb_url,
+            sb_key=sb_key,
+            gemini_key=gemini_key,
+            qdrant_url=qdrant_url,
+            qdrant_key=qdrant_key,
+            collection=collection,
+            cdn_base=cdn_base,
+            hf_token=hf_token,
+            vol_checkpoint_path=vol_checkpoint_path,
+            batch_size=batch_size,
+            delay=args.delay,
+        )
+        return
+
+    cat_ids = resolve_category_ids(sb_url, sb_key, args.category) if args.category else None
+    if args.category and not cat_ids:
+        print(f"No matching categories found for: {args.category}")
+        sys.exit(1)
+
+    books = fetch_target_books(sb_url, sb_key, args.book, cat_ids)
+    if not books:
+        print("No matching published books found.")
+        sys.exit(0)
+
+    run_indexing(
+        repo_root=repo_root,
+        sb_url=sb_url,
+        sb_key=sb_key,
+        gemini_key=gemini_key,
+        qdrant_url=qdrant_url,
+        qdrant_key=qdrant_key,
+        collection=collection,
+        cdn_base=cdn_base,
+        hf_token=hf_token,
+        vol_checkpoint_path=vol_checkpoint_path,
+        books=books,
+        resume=args.resume,
+        batch_size=batch_size,
+        delay=args.delay,
+        max_volumes=args.max_volumes,
+    )
 
 
 if __name__ == "__main__":
