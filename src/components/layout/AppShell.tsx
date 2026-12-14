@@ -277,6 +277,7 @@ export function AppShell({
               {user.isAuthenticated ? (
                 <Link
                   href="/profile"
+                  prefetch={true}
                   aria-label={user.fullName || dict.nav.profile}
                   title={user.fullName || dict.nav.profile}
                   className="w-9 h-9 rounded-xl overflow-hidden ring-1 ring-[#292929]/20 flex items-center justify-center shrink-0 hover:opacity-90 transition-opacity"

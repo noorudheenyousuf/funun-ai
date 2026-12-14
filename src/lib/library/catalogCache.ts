@@ -110,5 +110,5 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
 export const getCachedLibraryCatalog = unstable_cache(
   fetchLibraryCatalogFromSupabase,
   ['library-catalog-v2'],
-  { revalidate: 120, tags: ['library-catalog'] }
+  { revalidate: 3600, tags: ['library-catalog'] }
 );

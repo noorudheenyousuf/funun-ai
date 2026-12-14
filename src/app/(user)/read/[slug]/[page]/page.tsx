@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { getCachedBookStaticBundle } from '@/lib/library/bookCache';
 import { loadCompressedVolume, loadPageBlocksFromStorage } from '@/lib/library/compressedStorage';
 import { TurathiReader } from '@/components/reader/TurathiReader';
 
@@ -12,78 +13,36 @@ export default async function BookReaderPage({
 }) {
   const { slug, page: pageParam } = await params;
   const pageNumber = Math.max(1, Number.parseInt(pageParam, 10) || 1);
-  const ctx = await getAuthContext();
 
-  if (!ctx.isConfigured) {
-    notFound();
-  }
-
-  const supabase = await createServerSupabaseClient();
-
-  const { data: book } = await supabase
-    .from('books')
-    .select(
-      'id, slug, title_ar, title_en, category_id, madhhab, subject, original_source, total_volumes, description_ar, description_en, source_metadata'
-    )
-    .eq('slug', slug)
-    .maybeSingle();
-
-  if (!book) {
-    notFound();
-  }
-
-  const [{ data: authorJoin }, { data: edition }, { data: categoryRow }] = await Promise.all([
-    supabase
-      .from('book_authors')
-      .select(
-        'authors(name_ar, name_en, kunya_ar, laqab_ar, death_year_hijri, death_year_gregorian, madhhab, biography_ar, biography_en)'
-      )
-      .eq('book_id', book.id)
-      .order('author_order', { ascending: true })
-      .limit(1)
-      .maybeSingle(),
-    supabase
-      .from('book_editions')
-      .select(
-        'id, edition_name_ar, edition_name_en, publisher_ar, publisher_en, investigator_ar, edition_number, publication_year_hijri, publication_year_gregorian'
-      )
-      .eq('book_id', book.id)
-      .order('is_default', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    book.category_id
-      ? supabase
-          .from('categories')
-          .select('name_ar, name_en')
-          .eq('id', book.category_id)
-          .maybeSingle()
-      : Promise.resolve({ data: null }),
+  const [ctx, bundle] = await Promise.all([
+    getAuthContext(),
+    getCachedBookStaticBundle(slug),
   ]);
 
-  if (!edition) {
+  if (!ctx.isConfigured || !bundle || !bundle.edition) {
     notFound();
   }
 
-  const [{ data: initialPages }, { data: volumes }, { data: sections }] = await Promise.all([
+  const { book, author, category: categoryRow, edition, volumes, sections, pagesCount } = bundle;
+
+  // Fast path: if pagesCount === 0 and volumes have compressed storage_path (HuggingFace / R2),
+  // skip Supabase `pages` / `text_blocks` queries completely and load straight from compressed storage!
+  const hasAnyStorageVol = volumes.some((v) => Boolean(v.storage_path));
+  const usePureStorageFastPath = pagesCount === 0 && hasAnyStorageVol;
+
+  const supabase = usePureStorageFastPath ? null : await createServerSupabaseClient();
+  const initialPages =
     supabase
-      .from('pages')
-      .select('id, volume_id, volume_number, volume_label, page_number, printed_page_number')
-      .eq('edition_id', edition.id)
-      .gte('page_number', pageNumber)
-      .order('page_number', { ascending: true })
-      .limit(3),
-    supabase
-      .from('volumes')
-      .select('id, volume_number, volume_label, title_ar, start_page, end_page, storage_path')
-      .eq('edition_id', edition.id)
-      .order('volume_number', { ascending: true }),
-    supabase
-      .from('book_sections')
-      .select('id, volume_id, title_ar, section_level, start_page_number')
-      .eq('edition_id', edition.id)
-      .order('sort_order', { ascending: true })
-      .limit(2500),
-  ]);
+      ? (
+          await supabase
+            .from('pages')
+            .select('id, volume_id, volume_number, volume_label, page_number, printed_page_number')
+            .eq('edition_id', edition.id)
+            .gte('page_number', pageNumber)
+            .order('page_number', { ascending: true })
+            .limit(3)
+        ).data
+      : [];
 
   let pageRow = initialPages?.find((p) => p.page_number === pageNumber) || null;
   let syntheticPrevPage: number | null = null;
@@ -206,35 +165,36 @@ export default async function BookReaderPage({
   const isSyntheticStorageBook = pageRow.id.startsWith('gz-page-');
   const initialPageIds = isSyntheticStorageBook ? [] : effectiveInitialPages.map((p) => p.id);
 
-  const [{ data: allInitialBlocks }, { data: prevPage }, { data: nextPage }] = isSyntheticStorageBook
-    ? [
-        { data: [] },
-        { data: syntheticPrevPage ? { page_number: syntheticPrevPage } : null },
-        { data: syntheticNextPage ? { page_number: syntheticNextPage } : null },
-      ]
-    : await Promise.all([
-        supabase
-          .from('text_blocks')
-          .select('id, page_id, block_position, original_text, block_type')
-          .in('page_id', initialPageIds)
-          .order('block_position', { ascending: true }),
-        supabase
-          .from('pages')
-          .select('page_number')
-          .eq('edition_id', edition.id)
-          .lt('page_number', pageNumber)
-          .order('page_number', { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-        supabase
-          .from('pages')
-          .select('page_number')
-          .eq('edition_id', edition.id)
-          .gt('page_number', pageNumber)
-          .order('page_number', { ascending: true })
-          .limit(1)
-          .maybeSingle(),
-      ]);
+  const [{ data: allInitialBlocks }, { data: prevPage }, { data: nextPage }] =
+    isSyntheticStorageBook || !supabase
+      ? [
+          { data: [] },
+          { data: syntheticPrevPage ? { page_number: syntheticPrevPage } : null },
+          { data: syntheticNextPage ? { page_number: syntheticNextPage } : null },
+        ]
+      : await Promise.all([
+          supabase
+            .from('text_blocks')
+            .select('id, page_id, block_position, original_text, block_type')
+            .in('page_id', initialPageIds)
+            .order('block_position', { ascending: true }),
+          supabase
+            .from('pages')
+            .select('page_number')
+            .eq('edition_id', edition.id)
+            .lt('page_number', pageNumber)
+            .order('page_number', { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+          supabase
+            .from('pages')
+            .select('page_number')
+            .eq('edition_id', edition.id)
+            .gt('page_number', pageNumber)
+            .order('page_number', { ascending: true })
+            .limit(1)
+            .maybeSingle(),
+        ]);
 
   for (const b of allInitialBlocks || []) {
     const list = blocksByPageId.get(b.page_id) || [];
@@ -279,22 +239,9 @@ export default async function BookReaderPage({
       blocks: blocksByPageId.get(p.id) || [],
     }));
 
-  type AuthorMeta = {
-    name_ar?: string;
-    name_en?: string;
-    kunya_ar?: string;
-    laqab_ar?: string;
-    death_year_hijri?: number | null;
-    death_year_gregorian?: number | null;
-    madhhab?: string;
-    biography_ar?: string;
-    biography_en?: string;
-  };
-
-  const authorObj = authorJoin?.authors as AuthorMeta | AuthorMeta[] | null | undefined;
-  const author = Array.isArray(authorObj) ? authorObj[0] : authorObj;
-
-  const rawMeta = book.source_metadata as { shorts?: Record<string, string> } | null | undefined;
+  const rawMeta = (
+    book as typeof book & { source_metadata?: { shorts?: Record<string, string> } | null }
+  ).source_metadata;
   const bookShorts = rawMeta?.shorts ?? undefined;
 
   return (

@@ -72,6 +72,8 @@ export function LibraryBrowser({
   const [searchQuery, setSearchQuery] = useState('');
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [recentBooks, setRecentBooks] = useState<RecentBookEntry[]>(initialRecentBooks);
+  const [liveBookmarkedIds, setLiveBookmarkedIds] = useState<string[]>(bookmarkedBookIds);
+  const [liveNotedIds, setLiveNotedIds] = useState<string[]>(notedBookIds);
   const [favoriteBookIds, setFavoriteBookIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -168,8 +170,25 @@ export function LibraryBrowser({
     return map;
   }, [books]);
 
-  const bookmarkedSet = useMemo(() => new Set(bookmarkedBookIds), [bookmarkedBookIds]);
-  const notedSet = useMemo(() => new Set(notedBookIds), [notedBookIds]);
+  // Non-blocking background fetch for user's bookmarked & noted book IDs
+  useEffect(() => {
+    if (bookmarkedBookIds.length > 0 || notedBookIds.length > 0) return;
+    let active = true;
+    fetch('/api/v1/library/marks')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        if (Array.isArray(data.bookmarkedBookIds)) setLiveBookmarkedIds(data.bookmarkedBookIds);
+        if (Array.isArray(data.notedBookIds)) setLiveNotedIds(data.notedBookIds);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [bookmarkedBookIds.length, notedBookIds.length]);
+
+  const bookmarkedSet = useMemo(() => new Set(liveBookmarkedIds), [liveBookmarkedIds]);
+  const notedSet = useMemo(() => new Set(liveNotedIds), [liveNotedIds]);
 
   const authorBookIdSet = useMemo(() => {
     if (!filters.authorId) return null;

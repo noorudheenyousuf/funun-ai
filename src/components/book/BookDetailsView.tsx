@@ -65,6 +65,11 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
   const heroEndRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
+  // Silently pre-warm the book's compressed volume in server RAM so "Start Reading" opens near-instantly
+  useEffect(() => {
+    void fetch(`/api/v1/books/${encodeURIComponent(book.slug)}/warm`).catch(() => {});
+  }, [book.slug]);
+
   // Hydrate reading progress from localStorage if server profile didn't have it
   useEffect(() => {
     if (book.progress) {
