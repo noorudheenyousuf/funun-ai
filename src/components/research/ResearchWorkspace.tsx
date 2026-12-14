@@ -28,6 +28,11 @@ import {
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
+import {
+  SearchScopeSheet,
+  SelectedScopeBadges,
+  type ScopeCategoryItem,
+} from '@/components/search/SearchScopeSheet';
 import type { AIProviderKey, ConversationRecord, ScholarlyCitation } from '@/types/database';
 
 interface ProviderStatus {
@@ -346,6 +351,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const {
     researchState: savedResearch,
     setResearchState: setSavedResearch,
+    setSearchState,
     responseLength,
     setResponseLength,
     setTabRoute,
@@ -356,6 +362,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const urlConversationId = searchParams.get('id') || searchParams.get('conversation');
   const urlDrawer = searchParams.get('drawer');
   const urlBooksParam = searchParams.get('books') || '';
+  const urlCategoriesParam = searchParams.get('categories') || '';
 
   const initialBookIdsFromUrl = useMemo(
     () =>
@@ -368,10 +375,25 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
     [urlBooksParam]
   );
 
+  const initialCategoryIdsFromUrl = useMemo(
+    () =>
+      urlCategoriesParam
+        ? urlCategoriesParam
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [],
+    [urlCategoriesParam]
+  );
+
   const [provider, setProvider] = useState<AIProviderKey>('gemini');
   const [selectedModel, setSelectedModel] = useState<string>(urlModel || 'gemini-3.8-flash');
   const [selectedBookIds, setSelectedBookIds] = useState<string[]>(initialBookIdsFromUrl);
   const [selectedAuthorIds, setSelectedAuthorIds] = useState<string[]>([]);
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>(
+    initialCategoryIdsFromUrl
+  );
+  const [scopeSheetOpen, setScopeSheetOpen] = useState(false);
 
   const [providerList, setProviderList] = useState<ProviderStatus[]>([
     {
@@ -389,6 +411,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   ]);
   const [books, setBooks] = useState<ScopeBookOption[]>([]);
   const [authors, setAuthors] = useState<ScopeAuthorOption[]>([]);
+  const [categories, setCategories] = useState<ScopeCategoryItem[]>([]);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
 
   // Left Slide-Over Drawer (Recent Chats ONLY)
@@ -459,6 +482,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         }
         if (Array.isArray(data.books)) setBooks(data.books);
         if (Array.isArray(data.authors)) setAuthors(data.authors);
+        if (Array.isArray(data.categories)) setCategories(data.categories);
         setCatalogLoaded(true);
       })
       .catch(() => {
@@ -480,7 +504,8 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
     return Array.from(idSet);
   }, [selectedBookIds, selectedAuthorIds, authors]);
 
-  const activeFilterCount = selectedBookIds.length + selectedAuthorIds.length;
+  const activeFilterCount =
+    selectedBookIds.length + selectedAuthorIds.length + selectedCategoryIds.length;
 
   const filteredBooks = useMemo(() => {
     const q = bookSearch.trim().toLowerCase();
@@ -510,6 +535,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
 
   // Persist active AI research chat in TabStateProvider so returning via Bottom Nav never reloads
   useEffect(() => {
+    if (newSessionRequestedRef.current) return;
     setSavedResearch({
       conversationId: activeConversationId,
       messages,
@@ -611,7 +637,12 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       setLoading(true);
       setError(null);
 
-      const resolvedScope = effectiveBookIds.length > 0 ? 'selected_books' : 'all';
+      const resolvedScope =
+        effectiveBookIds.length > 0
+          ? 'selected_books'
+          : selectedCategoryIds.length > 0
+            ? 'category'
+            : 'all';
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
@@ -630,7 +661,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
             model: selectedModel,
             responseLength,
             scope: resolvedScope,
-            categoryIds: [],
+            categoryIds: selectedCategoryIds,
             bookIds: effectiveBookIds,
             stream: true,
           }),
@@ -830,10 +861,15 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
     setMessages([]);
     setError(null);
     setPrompt('');
+    setSelectedBookIds([]);
+    setSelectedAuthorIds([]);
+    setSelectedCategoryIds([]);
     setDrawerOpen(false);
     setSavedResearch(null);
+    setSearchState(null);
     if (typeof window !== 'undefined') {
       setTabRoute('search', '/');
+      window.dispatchEvent(new Event('funun:reset-search'));
       router.replace('/');
     }
   };
@@ -1261,6 +1297,24 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
           onSubmit={handleSubmit}
           className="max-w-3xl lg:max-w-4xl mx-auto rounded-2xl border border-[#A77D24]/30 bg-white px-3.5 py-2.5 space-y-2.5 shadow-md focus-within:border-[#A77D24] transition-colors"
         >
+          <SelectedScopeBadges
+            books={books}
+            authors={authors}
+            categories={categories}
+            selectedBookIds={selectedBookIds}
+            selectedAuthorIds={selectedAuthorIds}
+            selectedCategoryIds={selectedCategoryIds}
+            onRemoveBook={(id) =>
+              setSelectedBookIds((prev) => prev.filter((x) => x !== id))
+            }
+            onRemoveAuthor={(id) =>
+              setSelectedAuthorIds((prev) => prev.filter((x) => x !== id))
+            }
+            onRemoveCategory={(id) =>
+              setSelectedCategoryIds((prev) => prev.filter((x) => x !== id))
+            }
+          />
+
           <textarea
             rows={2}
             dir="auto"
@@ -1282,8 +1336,28 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
           />
 
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E8DFC8]">
-            {/* Right: Send / Stop Arrow */}
+            {/* Right: Filter Scope Button + Send / Stop Arrow */}
             <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                data-haptic="selection"
+                onClick={() => setScopeSheetOpen(true)}
+                aria-label="Search scope"
+                title={locale === 'ar' ? 'نطاق البحث' : 'Search scope'}
+                className={`relative w-9 h-9 rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
+                  activeFilterCount > 0
+                    ? 'border-[#C49A3A] bg-[#C49A3A]/15 text-[#84611B]'
+                    : 'border-[#E8DFC8] bg-[#FFFDF7] hover:border-[#C49A3A] text-[#171717]'
+                }`}
+              >
+                <SlidersHorizontal className="w-4 h-4" />
+                {activeFilterCount > 0 && (
+                  <span className="absolute -top-1 -end-1 w-4 h-4 rounded-full bg-[#C49A3A] text-white text-[10px] font-bold flex items-center justify-center">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+
               {loading ? (
                 <button
                   type="button"
@@ -1408,6 +1482,31 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
           </div>
         )}
       </GoldGlassModal>
+
+      <SearchScopeSheet
+        open={scopeSheetOpen}
+        onClose={() => setScopeSheetOpen(false)}
+        locale={locale}
+        loading={!catalogLoaded}
+        books={books}
+        authors={authors}
+        categories={categories}
+        selectedBookIds={selectedBookIds}
+        selectedAuthorIds={selectedAuthorIds}
+        selectedCategoryIds={selectedCategoryIds}
+        onToggleBook={toggleBookSelection}
+        onToggleAuthor={toggleAuthorSelection}
+        onToggleCategory={(id) =>
+          setSelectedCategoryIds((prev) =>
+            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+          )
+        }
+        onClearAll={() => {
+          setSelectedBookIds([]);
+          setSelectedAuthorIds([]);
+          setSelectedCategoryIds([]);
+        }}
+      />
     </div>
   );
 }

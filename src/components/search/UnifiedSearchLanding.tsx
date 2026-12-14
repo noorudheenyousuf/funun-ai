@@ -12,6 +12,7 @@ import {
   Loader2,
   ArrowUpRight,
   ArrowUp,
+  History,
   MessageSquare,
   ChevronDown,
   ChevronLeft,
@@ -22,6 +23,11 @@ import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
+import {
+  SearchScopeSheet,
+  SelectedScopeBadges,
+  type ScopeCategoryItem,
+} from '@/components/search/SearchScopeSheet';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 import type { AIProviderKey, ConversationRecord } from '@/types/database';
 
@@ -351,22 +357,61 @@ function UnifiedSearchInner({
   const [aiStatusMsg, setAiStatusMsg] = useState<string | null>(null);
   const [openModal, setOpenModal] = useState<'model' | null>(null);
 
-  // Books & Authors Filter Modal state
+  // Search Scope Bottom-Sheet state (Books, Authors, Categories)
+  const [scopeSheetOpen, setScopeSheetOpen] = useState(false);
   const [filterBooks, setFilterBooks] = useState<FilterBookOption[]>([]);
   const [filterAuthors, setFilterAuthors] = useState<FilterAuthorOption[]>([]);
+  const [filterCategories, setFilterCategories] = useState<ScopeCategoryItem[]>([]);
   const [filterLoaded, setFilterLoaded] = useState(false);
+  const [filterLoading, setFilterLoading] = useState(false);
   const [selectedBookIds, setSelectedBookIds] = useState<string[]>(
     urlMode === 'ai' && urlBookIds.length > 0 ? urlBookIds : savedSearch?.selectedBookIds || []
   );
   const [selectedAuthorIds, setSelectedAuthorIds] = useState<string[]>(
     urlMode === 'ai' && urlBookIds.length > 0 ? [] : savedSearch?.selectedAuthorIds || []
   );
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
   const [booksOpen, setBooksOpen] = useState(true);
   const [authorsOpen, setAuthorsOpen] = useState(false);
   const [showAllBooks, setShowAllBooks] = useState(false);
   const [showAllAuthors, setShowAllAuthors] = useState(false);
   const [bookSearch, setBookSearch] = useState('');
   const [authorSearch, setAuthorSearch] = useState('');
+
+  useEffect(() => {
+    const needsLoad =
+      scopeSheetOpen ||
+      selectedBookIds.length > 0 ||
+      selectedAuthorIds.length > 0 ||
+      selectedCategoryIds.length > 0;
+    if (!needsLoad || filterLoaded) return;
+    let mounted = true;
+    setFilterLoading(true);
+    fetch('/api/v1/research/providers')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!mounted || !data) return;
+        if (Array.isArray(data.books)) setFilterBooks(data.books);
+        if (Array.isArray(data.authors)) setFilterAuthors(data.authors);
+        if (Array.isArray(data.categories)) setFilterCategories(data.categories);
+        setFilterLoaded(true);
+      })
+      .catch(() => {
+        // Non-blocking
+      })
+      .finally(() => {
+        if (mounted) setFilterLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [
+    scopeSheetOpen,
+    selectedBookIds.length,
+    selectedAuthorIds.length,
+    selectedCategoryIds.length,
+    filterLoaded,
+  ]);
 
   const effectiveFilterBookIds = useMemo(() => {
     const idSet = new Set<string>(selectedBookIds);
@@ -379,7 +424,8 @@ function UnifiedSearchInner({
     return Array.from(idSet);
   }, [selectedBookIds, selectedAuthorIds, filterAuthors]);
 
-  const activeFilterCount = selectedBookIds.length + selectedAuthorIds.length;
+  const activeFilterCount =
+    selectedBookIds.length + selectedAuthorIds.length + selectedCategoryIds.length;
 
   const filteredBooksList = useMemo(() => {
     const q = bookSearch.trim().toLowerCase();
@@ -650,6 +696,8 @@ interface DisciplineOption {
       setTextScopedBookTitle('');
       setSelectedBookIds([]);
       setSelectedAuthorIds([]);
+      setSelectedCategoryIds([]);
+      setScopeSheetOpen(false);
       setShowFilters(false);
       setError(null);
       setLoading(false);
@@ -769,6 +817,9 @@ interface DisciplineOption {
     if (effectiveFilterBookIds.length > 0) {
       params.set('books', effectiveFilterBookIds.join(','));
     }
+    if (selectedCategoryIds.length > 0) {
+      params.set('categories', selectedCategoryIds.join(','));
+    }
     router.push(`/research?${params.toString()}`);
   };
 
@@ -858,8 +909,26 @@ interface DisciplineOption {
             <div className="space-y-4">
               <form
                 onSubmit={handleAiSubmit}
-                className="rounded-2xl border border-[#A77D24]/30 dark:border-border bg-surface p-4 sm:p-5 space-y-4 shadow-md focus-within:border-[#A77D24] transition-colors"
+                className="rounded-2xl border border-[#A77D24]/30 dark:border-border bg-surface p-4 sm:p-5 space-y-3 shadow-md focus-within:border-[#A77D24] transition-colors"
               >
+                <SelectedScopeBadges
+                  books={filterBooks}
+                  authors={filterAuthors}
+                  categories={filterCategories}
+                  selectedBookIds={selectedBookIds}
+                  selectedAuthorIds={selectedAuthorIds}
+                  selectedCategoryIds={selectedCategoryIds}
+                  onRemoveBook={(id) =>
+                    setSelectedBookIds((prev) => prev.filter((x) => x !== id))
+                  }
+                  onRemoveAuthor={(id) =>
+                    setSelectedAuthorIds((prev) => prev.filter((x) => x !== id))
+                  }
+                  onRemoveCategory={(id) =>
+                    setSelectedCategoryIds((prev) => prev.filter((x) => x !== id))
+                  }
+                />
+
                 <textarea
                   rows={3}
                   value={aiQuery}
@@ -882,22 +951,42 @@ interface DisciplineOption {
                 />
 
                 <div className="flex items-center justify-between gap-1.5 flex-nowrap pt-3 border-t border-border">
-                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                  {/* Left: Compact Recent Chats Icon */}
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       data-haptic="selection"
                       onClick={() => router.push('/research?drawer=recents')}
                       aria-label={locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background hover:border-primary px-2.5 py-2 text-xs font-medium text-foreground transition-colors min-w-0 truncate"
+                      title={locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
+                      className="w-9 h-9 rounded-xl border border-border bg-background hover:border-primary text-foreground flex items-center justify-center transition-colors shrink-0"
                     >
-                      <MessageSquare className="w-3.5 h-3.5 text-primary shrink-0" />
-                      <span className="truncate">
-                        {locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
-                      </span>
+                      <History className="w-4 h-4 text-primary" />
                     </button>
                   </div>
 
+                  {/* Right: Filter Scope Button + Ask Button */}
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      data-haptic="selection"
+                      onClick={() => setScopeSheetOpen(true)}
+                      aria-label="Search scope"
+                      title={locale === 'ar' ? 'نطاق البحث' : 'Search scope'}
+                      className={`relative w-9 h-9 rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
+                        activeFilterCount > 0
+                          ? 'border-primary bg-primary/15 text-primary-strong'
+                          : 'border-border bg-background hover:border-primary text-foreground'
+                      }`}
+                    >
+                      <SlidersHorizontal className="w-4 h-4" />
+                      {activeFilterCount > 0 && (
+                        <span className="absolute -top-1 -end-1 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
+                          {activeFilterCount}
+                        </span>
+                      )}
+                    </button>
+
                     <button
                       type="submit"
                       data-haptic="medium"
@@ -1188,6 +1277,39 @@ interface DisciplineOption {
           )}
         </div>
       </div>
+
+      <SearchScopeSheet
+        open={scopeSheetOpen}
+        onClose={() => setScopeSheetOpen(false)}
+        locale={locale}
+        loading={filterLoading}
+        books={filterBooks}
+        authors={filterAuthors}
+        categories={filterCategories}
+        selectedBookIds={selectedBookIds}
+        selectedAuthorIds={selectedAuthorIds}
+        selectedCategoryIds={selectedCategoryIds}
+        onToggleBook={(id) =>
+          setSelectedBookIds((prev) =>
+            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+          )
+        }
+        onToggleAuthor={(id) =>
+          setSelectedAuthorIds((prev) =>
+            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+          )
+        }
+        onToggleCategory={(id) =>
+          setSelectedCategoryIds((prev) =>
+            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+          )
+        }
+        onClearAll={() => {
+          setSelectedBookIds([]);
+          setSelectedAuthorIds([]);
+          setSelectedCategoryIds([]);
+        }}
+      />
     </section>
   );
 }
