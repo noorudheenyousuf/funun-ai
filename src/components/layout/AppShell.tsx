@@ -13,6 +13,7 @@ import {
   PanelLeftClose,
   Sun,
   LogIn,
+  Sparkles,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState, type MainTabKey } from '@/components/layout/TabStateProvider';
@@ -287,6 +288,20 @@ export function AppShell({
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <Link
+                href="/gister"
+                prefetch={true}
+                className={`inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-xl border text-xs font-semibold transition-colors ${
+                  pathname.startsWith('/gister')
+                    ? 'border-[#292929] bg-[#292929] text-[#FFFDF7]'
+                    : 'border-[#292929]/20 bg-[#FFFDF7]/35 hover:bg-[#FFFDF7]/60 text-[#292929]'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Gister Studio</span>
+                <span className="sm:hidden">Gister</span>
+              </Link>
+
               <button
                 type="button"
                 onClick={toggleTheme}

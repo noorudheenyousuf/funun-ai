@@ -13,6 +13,9 @@ export default async function RegisterPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const params = await searchParams;
+  const inviteRequired =
+    process.env.BETA_INVITE_ONLY === 'true' ||
+    Boolean((process.env.BETA_INVITE_CODE || '').trim());
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
@@ -124,6 +127,22 @@ export default async function RegisterPage({
                 />
               </div>
             </div>
+
+            {inviteRequired && (
+              <div className="space-y-1.5">
+                <label htmlFor="invite_code" className="block text-xs font-semibold text-foreground">
+                  Beta Invite Code (Required)
+                </label>
+                <input
+                  id="invite_code"
+                  name="invite_code"
+                  type="text"
+                  required
+                  placeholder="FUNOON-BETA-2026"
+                  className="w-full rounded-xl border border-primary/40 bg-background px-3.5 py-2.5 text-sm font-mono uppercase text-foreground"
+                />
+              </div>
+            )}
 
             <div className="rounded-xl bg-muted p-3 text-[11px] text-muted-foreground flex items-start gap-2">
               <BadgeCheck className="w-4 h-4 text-primary shrink-0 mt-0.5" />

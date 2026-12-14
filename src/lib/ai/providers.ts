@@ -301,3 +301,147 @@ export async function* generateCompletionStream(
     ? lastErr
     : new Error('Gemini failed to stream a response.');
 }
+
+export interface DeepResearchSynthesisOptions {
+  question: string;
+  evidenceContext: string;
+  systemPrompt: string;
+  history?: ChatTurn[];
+  responseLanguageLabel: string;
+}
+
+export interface DeepResearchSynthesisResult {
+  text: string;
+  stage1Model: string;
+  stage2Model: string;
+  usedFallback: boolean;
+}
+
+function getOpenRouterApiKey(): string {
+  const key = cleanEnvKey(process.env.OPENROUTER_API_KEY);
+  if (!key || key.includes('your-')) return '';
+  return key;
+}
+
+async function callOpenRouter(params: {
+  apiKey: string;
+  model: string;
+  systemPrompt: string;
+  messages: ChatTurn[];
+  maxTokens?: number;
+  temperature?: number;
+}): Promise<string> {
+  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${params.apiKey}`,
+      'Content-Type': 'application/json',
+      'HTTP-Referer': process.env.NEXT_PUBLIC_SITE_URL || 'https://funun.ai',
+      'X-Title': 'Funun AI Gister Studio',
+    },
+    body: JSON.stringify({
+      model: params.model,
+      messages: [
+        { role: 'system', content: params.systemPrompt },
+        ...params.messages,
+      ],
+      temperature: params.temperature ?? 0.1,
+      max_tokens: params.maxTokens ?? 6000,
+    }),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(`OpenRouter (${params.model}) HTTP ${response.status}: ${errText.slice(0, 240)}`);
+  }
+
+  const data = (await response.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const text = (data.choices?.[0]?.message?.content || '').trim();
+  if (!text) {
+    throw new Error(`OpenRouter (${params.model}) returned an empty response.`);
+  }
+  return text;
+}
+
+/**
+ * Two-stage Gister Studio synthesis:
+ * Stage 1: Wide Context Extraction with Gemini Flash across 30-35 chunks.
+ * Stage 2: Deep Scholarly Synthesis via OpenRouter (or Gemini Hydrogen fallback).
+ */
+export async function generateDeepResearchSynthesis(
+  options: DeepResearchSynthesisOptions
+): Promise<DeepResearchSynthesisResult> {
+  const stage1Prompt = `You are Stage 1 of a Classical Fiqh Deep Research Pipeline.
+Scan ALL passages in <SOURCES> and extract a structured inventory of every relevant ruling, condition (شروط), exception, Hashiyah note (especially حاشية الشرواني, حاشية ابن قاسم العبادي), and exact verbatim Arabic quote («...») with its [Book, Vol, Page] citation.
+Do NOT summarize away details or drop Hashiyah distinctions. Output clean, structured notes for Stage 2 synthesis.`;
+
+  const stage1Extraction = await generateCompletion({
+    provider: 'gemini',
+    model: getFlashGeminiModel(),
+    systemPrompt: stage1Prompt,
+    messages: [
+      {
+        role: 'user',
+        content: `<SOURCES>\n${options.evidenceContext}\n</SOURCES>\n\n<RESEARCH_QUESTION>\n${options.question}\n</RESEARCH_QUESTION>`,
+      },
+    ],
+    temperature: 0.0,
+    maxTokens: 6000,
+  });
+
+  const stage2Messages: ChatTurn[] = [
+    ...(options.history || []).slice(-6),
+    {
+      role: 'user',
+      content: `<STAGE_1_EXTRACTED_EVIDENCE>\n${stage1Extraction.text}\n</STAGE_1_EXTRACTED_EVIDENCE>\n\n<RESEARCH_QUESTION>\n${options.question}\n</RESEARCH_QUESTION>\n\nWrite the complete Gister Deep Research Dossier strictly in **${options.responseLanguageLabel}**, preserving all Arabic quotes verbatim («...») and ending with the Markdown Comparison Matrix.`,
+    },
+  ];
+
+  const openRouterKey = getOpenRouterApiKey();
+  if (openRouterKey) {
+    const primary = (process.env.GISTER_PRIMARY_MODEL || '').trim() || 'anthropic/claude-sonnet-4.6';
+    const candidates = Array.from(
+      new Set([primary, 'openai/gpt-5.4', 'google/gemma-4-31b-it:free'])
+    );
+
+    for (let i = 0; i < candidates.length; i++) {
+      const candidate = candidates[i];
+      try {
+        const text = await callOpenRouter({
+          apiKey: openRouterKey,
+          model: candidate,
+          systemPrompt: options.systemPrompt,
+          messages: stage2Messages,
+          temperature: 0.1,
+          maxTokens: 6000,
+        });
+        return {
+          text,
+          stage1Model: stage1Extraction.model,
+          stage2Model: candidate,
+          usedFallback: i > 0,
+        };
+      } catch {
+        // Try next OpenRouter candidate, then fall back to Gemini Hydrogen
+      }
+    }
+  }
+
+  const geminiFallback = await generateCompletion({
+    provider: 'gemini',
+    model: getDefaultGeminiModel(),
+    systemPrompt: options.systemPrompt,
+    messages: stage2Messages,
+    temperature: 0.1,
+    maxTokens: 6000,
+  });
+
+  return {
+    text: geminiFallback.text,
+    stage1Model: stage1Extraction.model,
+    stage2Model: geminiFallback.model,
+    usedFallback: true,
+  };
+}

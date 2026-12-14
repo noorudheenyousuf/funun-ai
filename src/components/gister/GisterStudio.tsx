@@ -1,0 +1,681 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  BookOpen,
+  Check,
+  Download,
+  ExternalLink,
+  FileText,
+  Layers,
+  Loader2,
+  Printer,
+  Save,
+  Search,
+  Send,
+  Sparkles,
+} from 'lucide-react';
+import { saveAiNoteAction } from '@/lib/library/actions';
+
+interface CatalogBookOption {
+  id: string;
+  slug: string;
+  title_ar: string;
+  title_en: string;
+  category_name_en?: string;
+  author_name_ar?: string;
+}
+
+interface GisterCitation {
+  text_block_id: string;
+  book_id: string;
+  book_slug: string;
+  book_title_ar: string;
+  author_name_ar?: string;
+  volume_number: number;
+  volume_label: string | null;
+  page_number: number;
+  printed_page_number: number | null;
+  section_title_ar: string | null;
+  readerUrl: string;
+  original_arabic_passage?: string;
+}
+
+interface GisterTurn {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  stage1Model?: string;
+  stage2Model?: string;
+  citationsCount?: number;
+}
+
+interface GisterCreditsInfo {
+  plan_tier: string;
+  monthly_gister_credits: number;
+  used_gister_credits: number;
+  remaining: number;
+}
+
+function renderInlineMarkdown(text: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return (
+        <strong key={idx} className="font-semibold text-foreground">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return (
+        <code key={idx} className="px-1.5 py-0.5 rounded bg-muted font-mono text-xs">
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+function DossierMarkdown({ content }: { content: string }) {
+  const lines = content.split(/\r?\n/);
+  const blocks: React.ReactNode[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    // Markdown table block
+    if (line.trim().startsWith('|') && i + 1 < lines.length && lines[i + 1].trim().startsWith('|')) {
+      const tableLines: string[] = [];
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        tableLines.push(lines[i].trim());
+        i++;
+      }
+      const rows = tableLines
+        .filter((l) => !/^\|[\s:-]+\|/.test(l))
+        .map((l) =>
+          l
+            .replace(/^\|/, '')
+            .replace(/\|$/, '')
+            .split('|')
+            .map((c) => c.trim())
+        );
+
+      if (rows.length > 0) {
+        const [header, ...body] = rows;
+        blocks.push(
+          <div key={`tbl-${i}`} className="my-4 overflow-x-auto rounded-xl border border-border">
+            <table className="w-full text-xs sm:text-sm text-start border-collapse">
+              <thead className="bg-primary/10 text-foreground">
+                <tr>
+                  {header.map((cell, ci) => (
+                    <th key={ci} className="px-3 py-2.5 font-semibold border-b border-border text-start">
+                      {renderInlineMarkdown(cell)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border bg-background/60">
+                {body.map((row, ri) => (
+                  <tr key={ri} className="hover:bg-muted/40">
+                    {row.map((cell, ci) => (
+                      <td key={ci} className="px-3 py-2.5 align-top leading-relaxed">
+                        {renderInlineMarkdown(cell)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      }
+      continue;
+    }
+
+    if (line.startsWith('### ')) {
+      blocks.push(
+        <h3 key={`h3-${i}`} className="text-base font-bold text-primary-strong mt-5 mb-2">
+          {renderInlineMarkdown(line.slice(4))}
+        </h3>
+      );
+      i++;
+      continue;
+    }
+
+    if (line.startsWith('## ') || line.startsWith('# ')) {
+      const text = line.replace(/^#+\s*/, '');
+      blocks.push(
+        <h2 key={`h2-${i}`} className="text-lg font-bold text-foreground mt-6 mb-2.5 border-b border-border pb-1.5">
+          {renderInlineMarkdown(text)}
+        </h2>
+      );
+      i++;
+      continue;
+    }
+
+    if (line.trim().startsWith('- ') || line.trim().startsWith('* ')) {
+      const items: string[] = [];
+      while (i < lines.length && (lines[i].trim().startsWith('- ') || lines[i].trim().startsWith('* '))) {
+        items.push(lines[i].trim().slice(2));
+        i++;
+      }
+      blocks.push(
+        <ul key={`ul-${i}`} className="list-disc ps-5 my-2 space-y-1.5 text-sm leading-relaxed">
+          {items.map((item, idx) => (
+            <li key={idx}>{renderInlineMarkdown(item)}</li>
+          ))}
+        </ul>
+      );
+      continue;
+    }
+
+    if (!line.trim()) {
+      i++;
+      continue;
+    }
+
+    const isArabicLine = /[\u0600-\u06FF]/.test(line) && !/[a-zA-Z\u0D00-\u0D7F]/.test(line);
+    blocks.push(
+      <p
+        key={`p-${i}`}
+        dir={isArabicLine ? 'rtl' : 'auto'}
+        className={`text-sm leading-7 my-2 ${isArabicLine ? 'font-arabic text-base' : ''}`}
+      >
+        {renderInlineMarkdown(line)}
+      </p>
+    );
+    i++;
+  }
+
+  return <div className="space-y-1 text-foreground">{blocks}</div>;
+}
+
+export function GisterStudio() {
+  const [books, setBooks] = useState<CatalogBookOption[]>([]);
+  const [credits, setCredits] = useState<GisterCreditsInfo | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  const [scopeMode, setScopeMode] = useState<'all' | 'selected'>('all');
+  const [selectedBookIds, setSelectedBookIds] = useState<string[]>([]);
+  const [bookFilterText, setBookFilterText] = useState('');
+
+  const [question, setQuestion] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [turns, setTurns] = useState<GisterTurn[]>([]);
+  const [citations, setCitations] = useState<GisterCitation[]>([]);
+  const [mobileTab, setMobileTab] = useState<'sources' | 'dossier' | 'actions'>('dossier');
+  const [savingNote, setSavingNote] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/v1/gister')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        if (Array.isArray(data.books)) setBooks(data.books);
+        if (data.credits) setCredits(data.credits);
+        setIsAdmin(Boolean(data.isAdmin));
+      })
+      .catch(() => {
+        // Ignore initial load error
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const filteredBooks = useMemo(() => {
+    const q = bookFilterText.trim().toLowerCase();
+    if (!q) return books.slice(0, 60);
+    return books
+      .filter(
+        (b) =>
+          b.title_ar.toLowerCase().includes(q) ||
+          b.title_en.toLowerCase().includes(q) ||
+          (b.author_name_ar || '').toLowerCase().includes(q)
+      )
+      .slice(0, 60);
+  }, [books, bookFilterText]);
+
+  const toggleBook = (id: string) => {
+    setSelectedBookIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const latestAssistantTurn = useMemo(
+    () => [...turns].reverse().find((t) => t.role === 'assistant') || null,
+    [turns]
+  );
+
+  const latestUserTurn = useMemo(
+    () => [...turns].reverse().find((t) => t.role === 'user') || null,
+    [turns]
+  );
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = question.trim();
+    if (trimmed.length < 2 || loading) return;
+
+    setError(null);
+    setSavedNotice(null);
+    setLoading(true);
+    setMobileTab('dossier');
+
+    const userTurn: GisterTurn = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      content: trimmed,
+    };
+    const nextHistory = turns.map((t) => ({ role: t.role, content: t.content }));
+    setTurns((prev) => [...prev, userTurn]);
+    setQuestion('');
+
+    try {
+      const res = await fetch('/api/v1/gister', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question: trimmed,
+          bookIds: scopeMode === 'selected' ? selectedBookIds : [],
+          history: nextHistory,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Gister research request failed.');
+      }
+
+      if (data.credits) setCredits(data.credits);
+      if (Array.isArray(data.citations)) setCitations(data.citations);
+
+      const assistantTurn: GisterTurn = {
+        id: `a-${Date.now()}`,
+        role: 'assistant',
+        content: data.answer || '',
+        stage1Model: data.stage1Model,
+        stage2Model: data.stage2Model,
+        citationsCount: Array.isArray(data.citations) ? data.citations.length : 0,
+      };
+      setTurns((prev) => [...prev, assistantTurn]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleSaveNote() {
+    if (!latestAssistantTurn || savingNote) return;
+    setSavingNote(true);
+    setSavedNotice(null);
+    const res = await saveAiNoteAction({
+      question: `[Gister] ${latestUserTurn?.content || 'Deep Research Dossier'}`,
+      answer: latestAssistantTurn.content,
+      model: latestAssistantTurn.stage2Model || 'gister',
+    });
+    setSavingNote(false);
+    if (res.ok) {
+      setSavedNotice('Saved to Workspace → Personal Notes');
+    } else {
+      setError(res.error || 'Could not save note.');
+    }
+  }
+
+  function handleExportMarkdown() {
+    if (!latestAssistantTurn) return;
+    const md = `# Funun AI — Gister Deep Research Dossier\n\n**Question:** ${latestUserTurn?.content || ''}\n\n---\n\n${latestAssistantTurn.content}`;
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `funun-gister-dossier-${Date.now()}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4">
+      {/* Header */}
+      <div className="rounded-2xl border border-border bg-surface p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
+            <Sparkles className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-lg sm:text-xl font-bold text-foreground flex items-center gap-2">
+              <span>Gister Studio</span>
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-primary/15 text-primary-strong">
+                Deep Fiqh Dossier
+              </span>
+            </h1>
+            <p className="text-xs text-muted-foreground">
+              35-chunk deep classical retrieval + two-stage scholarly synthesis & comparison matrix
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {credits && (
+            <span className="text-xs font-medium px-3 py-1.5 rounded-xl border border-border bg-background text-muted-foreground">
+              {isAdmin
+                ? 'Admin • Unlimited'
+                : `Credits: ${credits.remaining}/${credits.monthly_gister_credits} (${credits.plan_tier.toUpperCase()})`}
+            </span>
+          )}
+          <Link
+            href="/"
+            className="text-xs font-semibold px-3 py-1.5 rounded-xl border border-border bg-background hover:bg-muted text-foreground transition-colors"
+          >
+            Free Fast Search
+          </Link>
+        </div>
+      </div>
+
+      {/* Mobile Tab Switcher */}
+      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl border border-border bg-surface lg:hidden print:hidden">
+        {(['sources', 'dossier', 'actions'] as const).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => setMobileTab(tab)}
+            className={`py-2 text-xs font-semibold rounded-lg capitalize transition-colors ${
+              mobileTab === tab
+                ? 'bg-primary text-primary-foreground'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            {tab === 'sources'
+              ? `Sources (${citations.length})`
+              : tab === 'dossier'
+                ? 'Dossier'
+                : 'Notes & Export'}
+          </button>
+        ))}
+      </div>
+
+      {/* 3-Panel NotebookLM-Inspired Split Pane */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* LEFT PANEL: Book Scope & 35 Retrieved Sources */}
+        <aside
+          className={`lg:col-span-3 rounded-2xl border border-border bg-surface p-4 space-y-4 lg:sticky lg:top-20 max-h-[78vh] overflow-y-auto print:hidden ${
+            mobileTab === 'sources' ? 'block' : 'hidden lg:block'
+          }`}
+        >
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-primary" />
+                Research Scope
+              </h2>
+              {scopeMode === 'selected' && selectedBookIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedBookIds([])}
+                  className="text-[11px] text-primary hover:underline"
+                >
+                  Clear ({selectedBookIds.length})
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-background border border-border">
+              <button
+                type="button"
+                onClick={() => setScopeMode('all')}
+                className={`py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+                  scopeMode === 'all'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                All Books
+              </button>
+              <button
+                type="button"
+                onClick={() => setScopeMode('selected')}
+                className={`py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+                  scopeMode === 'selected'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                Pick Books
+              </button>
+            </div>
+
+            {scopeMode === 'selected' && (
+              <div className="space-y-2 pt-1">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-muted-foreground absolute start-2.5 top-2.5" />
+                  <input
+                    type="text"
+                    value={bookFilterText}
+                    onChange={(e) => setBookFilterText(e.target.value)}
+                    placeholder="Filter books..."
+                    className="w-full rounded-xl border border-border bg-background ps-8 pe-3 py-1.5 text-xs text-foreground"
+                  />
+                </div>
+                <div className="max-h-48 overflow-y-auto space-y-1 pe-1">
+                  {filteredBooks.map((b) => {
+                    const checked = selectedBookIds.includes(b.id);
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => toggleBook(b.id)}
+                        className={`w-full text-start px-2.5 py-2 rounded-xl border text-xs flex items-start gap-2 transition-colors ${
+                          checked
+                            ? 'border-primary bg-primary/10 text-foreground'
+                            : 'border-transparent hover:bg-muted text-muted-foreground'
+                        }`}
+                      >
+                        <span
+                          className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                            checked
+                              ? 'bg-primary border-primary text-primary-foreground'
+                              : 'border-border'
+                          }`}
+                        >
+                          {checked && <Check className="w-3 h-3" />}
+                        </span>
+                        <span dir="rtl" className="font-arabic leading-snug line-clamp-2">
+                          {b.title_ar}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="border-t border-border pt-3 space-y-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5 text-primary" />
+              Loaded Sources ({citations.length})
+            </h2>
+            {citations.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                Ask a Fiqh question to load up to 35 classical passages with direct reader links.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {citations.map((c, idx) => (
+                  <Link
+                    key={`${c.text_block_id}-${idx}`}
+                    href={c.readerUrl}
+                    target="_blank"
+                    className="block rounded-xl border border-border bg-background/70 hover:border-primary/50 p-2.5 transition-colors"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span dir="rtl" className="font-arabic text-xs font-semibold text-foreground line-clamp-1">
+                        {c.book_title_ar}
+                      </span>
+                      <ExternalLink className="w-3 h-3 text-muted-foreground shrink-0 mt-0.5" />
+                    </div>
+                    <div className="text-[11px] text-muted-foreground mt-0.5">
+                      Vol {c.volume_number} • Page {c.printed_page_number || c.page_number}
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        </aside>
+
+        {/* CENTER PANEL: Deep Research Dossier Thread */}
+        <section
+          className={`lg:col-span-6 rounded-2xl border border-border bg-surface flex flex-col min-h-[70vh] ${
+            mobileTab === 'dossier' ? 'flex' : 'hidden lg:flex'
+          }`}
+        >
+          <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-5">
+            {turns.length === 0 && !loading && (
+              <div className="py-12 text-center space-y-3 max-w-md mx-auto">
+                <div className="w-12 h-12 rounded-2xl bg-primary/15 text-primary mx-auto flex items-center justify-center">
+                  <FileText className="w-6 h-6" />
+                </div>
+                <h2 className="text-lg font-bold text-foreground">
+                  Gister Deep Fiqh Research
+                </h2>
+                <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                  Ask a complex Fiqh question in Arabic, Malayalam, or English. Gister scans up to 35 classical passages (including Hashiyahs) and compiles a structured dossier with a Comparison Matrix.
+                </p>
+              </div>
+            )}
+
+            {turns.map((turn) => (
+              <div
+                key={turn.id}
+                className={
+                  turn.role === 'user'
+                    ? 'ms-auto max-w-[85%] rounded-2xl bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium'
+                    : 'rounded-2xl border border-border bg-background/80 p-4 sm:p-5 space-y-3'
+                }
+              >
+                {turn.role === 'user' ? (
+                  <p dir="auto">{turn.content}</p>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between gap-2 flex-wrap border-b border-border pb-2 text-[11px] text-muted-foreground print:hidden">
+                      <span>
+                        Stage 1: <strong className="text-foreground">{turn.stage1Model || 'gemini-flash'}</strong> → Stage 2:{' '}
+                        <strong className="text-foreground">{turn.stage2Model || 'synthesizer'}</strong>
+                      </span>
+                      <span>{turn.citationsCount ?? 0} sources analyzed</span>
+                    </div>
+                    <DossierMarkdown content={turn.content} />
+                  </>
+                )}
+              </div>
+            ))}
+
+            {loading && (
+              <div className="rounded-2xl border border-border bg-background/80 p-5 flex items-center gap-3 text-sm text-muted-foreground">
+                <Loader2 className="w-4 h-4 animate-spin text-primary shrink-0" />
+                <span>
+                  Scanning up to 35 classical chunks & compiling scholarly comparison dossier...
+                </span>
+              </div>
+            )}
+
+            {error && (
+              <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300">
+                {error}
+              </div>
+            )}
+          </div>
+
+          <form
+            onSubmit={handleSubmit}
+            className="border-t border-border p-3 sm:p-4 bg-surface/95 rounded-b-2xl flex items-end gap-2 print:hidden"
+          >
+            <textarea
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              rows={2}
+              placeholder="Ask a deep Fiqh question or follow up on the loaded dossier..."
+              className="flex-1 resize-none rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  void handleSubmit(e);
+                }
+              }}
+            />
+            <button
+              type="submit"
+              disabled={loading || question.trim().length < 2}
+              className="h-10 px-4 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-primary-foreground text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0"
+            >
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+              <span>Research</span>
+            </button>
+          </form>
+        </section>
+
+        {/* RIGHT PANEL: Studio Notes & Export */}
+        <aside
+          className={`lg:col-span-3 rounded-2xl border border-border bg-surface p-4 space-y-3 lg:sticky lg:top-20 print:hidden ${
+            mobileTab === 'actions' ? 'block' : 'hidden lg:block'
+          }`}
+        >
+          <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            Studio Actions
+          </h2>
+
+          <button
+            type="button"
+            onClick={handleSaveNote}
+            disabled={!latestAssistantTurn || savingNote}
+            className="w-full rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-primary-foreground py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+          >
+            {savingNote ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            <span>Save to Personal Notes</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportMarkdown}
+            disabled={!latestAssistantTurn}
+            className="w-full rounded-xl border border-border bg-background hover:bg-muted disabled:opacity-50 text-foreground py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+          >
+            <Download className="w-4 h-4 text-primary" />
+            <span>Export Dossier (.md)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => window.print()}
+            disabled={!latestAssistantTurn}
+            className="w-full rounded-xl border border-border bg-background hover:bg-muted disabled:opacity-50 text-foreground py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+          >
+            <Printer className="w-4 h-4 text-primary" />
+            <span>Print / Save as PDF</span>
+          </button>
+
+          {savedNotice && (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs text-emerald-700 dark:text-emerald-300">
+              {savedNotice}
+            </div>
+          )}
+
+          <div className="border-t border-border pt-3 text-[11px] text-muted-foreground space-y-1.5 leading-relaxed">
+            <p className="font-semibold text-foreground">Pipeline Architecture</p>
+            <p>• Stage 1: Gemini Flash scans up to 35 Qdrant & HuggingFace chunks.</p>
+            <p>• Stage 2: OpenRouter (`GISTER_PRIMARY_MODEL`) or Gemini Hydrogen builds the structured comparison dossier.</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

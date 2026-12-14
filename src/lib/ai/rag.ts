@@ -25,12 +25,14 @@ import {
 import {
   generateCompletion,
   generateCompletionStream,
+  generateDeepResearchSynthesis,
   getFlashGeminiModel,
   resolveModel,
   type ChatTurn,
 } from '@/lib/ai/providers';
 import {
   buildScholarlySystemPrompt,
+  GISTER_RESEARCH_SYSTEM_INSTRUCTION,
   type ResponseLengthMode,
 } from '@/lib/ai/constitution';
 import type { AIProviderKey, ScholarlyCitation } from '@/types/database';
@@ -50,6 +52,7 @@ export interface RunScholarlyRagOptions {
   question: string;
   provider: AIProviderKey;
   model?: string;
+  mode?: 'free' | 'gister';
   responseLength?: ResponseLengthMode;
   scope: 'all' | 'category' | 'book' | 'selected_books';
   categoryIds?: string[];
@@ -1638,6 +1641,8 @@ export interface PreparedScholarlyRag {
   systemPrompt: string;
   messages: ChatTurn[];
   maxOutputTokens: number;
+  evidenceBlock: string;
+  langLabel: string;
 }
 
 export async function prepareScholarlyRagPrompt(
@@ -1678,17 +1683,20 @@ export async function prepareScholarlyRagPrompt(
     }
   }
 
-  const passageLimit = DEFAULT_QDRANT_LIMIT; // Top 12 most relevant chunks
-  const maxCharsPerPassage = 12000;
-  const maxOutputTokens = 4096;
+  const isGister = options.mode === 'gister';
+  const passageLimit = isGister ? 35 : DEFAULT_QDRANT_LIMIT; // 35 chunks for Gister, Top 12 for Free
+  const maxCharsPerPassage = isGister ? 10000 : 12000;
+  const maxOutputTokens = isGister ? 6000 : 4096;
 
   // Automatic conversation-driven escalation (zero UI buttons):
   // Expands to remaining HuggingFace .json.gz books on follow-up / deeper-source queries
-  const includeExtendedLibrary = detectAutoEscalation(
-    options.question,
-    recentHistory,
-    expanded.isFollowUpSameTopic
-  );
+  const includeExtendedLibrary =
+    isGister ||
+    detectAutoEscalation(
+      options.question,
+      recentHistory,
+      expanded.isFollowUpSameTopic
+    );
   const previouslyCitedKeys = new Set(options.previouslyCitedKeys || []);
 
   const rawRows = await queryLibraryPassages(options.supabase, expanded.primaryQuery, {
@@ -1751,7 +1759,9 @@ export async function prepareScholarlyRagPrompt(
   ];
 
   // 4. Return prepared prompt or run completion / stream
-  const systemPrompt = buildScholarlySystemPrompt(responseLength);
+  const systemPrompt = isGister
+    ? GISTER_RESEARCH_SYSTEM_INSTRUCTION
+    : buildScholarlySystemPrompt(responseLength);
   return {
     targetModel,
     citations,
@@ -1759,6 +1769,8 @@ export async function prepareScholarlyRagPrompt(
     systemPrompt,
     messages,
     maxOutputTokens,
+    evidenceBlock,
+    langLabel,
   };
 }
 
@@ -1805,5 +1817,56 @@ export async function runScholarlyRagStream(options: RunScholarlyRagOptions): Pr
     searchTermsUsed: prepared.searchTermsUsed,
     targetModel: prepared.targetModel,
     stream,
+  };
+}
+
+export interface RunGisterDeepResearchResult {
+  answer: string;
+  citations: RagCitation[];
+  searchTermsUsed: string;
+  stage1Model: string;
+  stage2Model: string;
+  usedFallback: boolean;
+}
+
+export async function runGisterDeepResearch(
+  options: Omit<RunScholarlyRagOptions, 'mode'>
+): Promise<RunGisterDeepResearchResult> {
+  const prepared = await prepareScholarlyRagPrompt({ ...options, mode: 'gister' });
+
+  if (prepared.citations.length === 0) {
+    const fallback = await generateCompletion({
+      provider: 'gemini',
+      model: getFlashGeminiModel(),
+      systemPrompt: prepared.systemPrompt,
+      messages: prepared.messages,
+      temperature: 0.0,
+      maxTokens: 2048,
+    });
+    return {
+      answer: fallback.text,
+      citations: [],
+      searchTermsUsed: prepared.searchTermsUsed,
+      stage1Model: fallback.model,
+      stage2Model: fallback.model,
+      usedFallback: false,
+    };
+  }
+
+  const synthesis = await generateDeepResearchSynthesis({
+    question: options.question.trim(),
+    evidenceContext: prepared.evidenceBlock,
+    systemPrompt: prepared.systemPrompt,
+    history: options.history,
+    responseLanguageLabel: prepared.langLabel,
+  });
+
+  return {
+    answer: synthesis.text,
+    citations: prepared.citations,
+    searchTermsUsed: prepared.searchTermsUsed,
+    stage1Model: synthesis.stage1Model,
+    stage2Model: synthesis.stage2Model,
+    usedFallback: synthesis.usedFallback,
   };
 }

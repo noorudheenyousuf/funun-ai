@@ -79,7 +79,7 @@ export async function POST(request: Request) {
 
   const supabase = await createServerSupabaseClient();
 
-  // Rate limit applies ONLY to standard users; Admins have zero restrictions
+  // Rate limit & daily quota apply ONLY to standard users; Admins have zero restrictions
   if (!ctx.isAdmin) {
     const { data: allowed } = await supabase.rpc('consume_rate_limit', {
       p_scope: 'ai_chat',
@@ -90,6 +90,22 @@ export async function POST(request: Request) {
     if (allowed === false) {
       return NextResponse.json(
         { error: 'Rate limit exceeded. Please wait a minute before asking another AI question.' },
+        { status: 429 }
+      );
+    }
+
+    const dailyLimit = Math.max(5, Number(process.env.FREE_DAILY_AI_LIMIT || 25) || 25);
+    const { data: dailyAllowed } = await supabase.rpc('consume_rate_limit', {
+      p_scope: 'ai_chat_daily',
+      p_limit: dailyLimit,
+      p_window_seconds: 86400,
+    });
+
+    if (dailyAllowed === false) {
+      return NextResponse.json(
+        {
+          error: `Daily free AI research limit (${dailyLimit} queries/day) reached. Please try again tomorrow.`,
+        },
         { status: 429 }
       );
     }

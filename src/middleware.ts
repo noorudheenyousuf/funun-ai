@@ -6,6 +6,7 @@ const USER_PROTECTED_PREFIXES = [
   '/workspace',
   '/dashboard',
   '/research',
+  '/gister',
   '/library',
   '/categories',
   '/search',

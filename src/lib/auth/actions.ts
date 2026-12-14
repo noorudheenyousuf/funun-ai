@@ -116,13 +116,33 @@ export async function registerAccountAction(formData: FormData) {
   const arabicName = String(formData.get('arabic_name') || '').trim();
   const email = String(formData.get('email') || '').trim().toLowerCase();
   const password = String(formData.get('password') || '');
+  const inviteCode = String(formData.get('invite_code') || '').trim();
 
   if (!fullName || !email || password.length < 8) {
     redirect('/register?error=invalid_registration_fields');
   }
 
+  const envBetaCode = (process.env.BETA_INVITE_CODE || '').trim();
+  const inviteRequired = process.env.BETA_INVITE_ONLY === 'true' || envBetaCode.length > 0;
+
   const siteUrl = await getRequestOrigin();
   const supabase = await createServerSupabaseClient();
+
+  if (inviteRequired) {
+    if (!inviteCode) {
+      redirect('/register?error=Beta invite code is required to register.');
+    }
+    const matchesEnvCode =
+      envBetaCode.length > 0 && inviteCode.toUpperCase() === envBetaCode.toUpperCase();
+    if (!matchesEnvCode) {
+      const { data: consumed } = await supabase.rpc('consume_beta_invite', {
+        p_code: inviteCode,
+      });
+      if (!consumed) {
+        redirect('/register?error=Invalid or expired beta invite code.');
+      }
+    }
+  }
 
   const { data, error } = await supabase.auth.signUp({
     email,
