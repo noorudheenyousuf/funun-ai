@@ -11,6 +11,7 @@ import {
   BookOpen,
   FileText,
   ArrowUpRight,
+  ChevronDown,
 } from 'lucide-react';
 
 export interface TableStorageStat {
@@ -52,6 +53,8 @@ export function StorageMonitor({
   compact = false,
 }: StorageMonitorProps) {
   const [planQuotaMb, setPlanQuotaMb] = useState<number>(500); // 500 MB Free Tier default
+  const [showTableGraph, setShowTableGraph] = useState(false);
+  const [showAllTables, setShowAllTables] = useState(false);
 
   if (rpcMissing || !stats) {
     return (
@@ -76,25 +79,22 @@ export function StorageMonitor({
     usedPct >= 85
       ? {
           label: 'Critical — Near Limit',
-          labelAr: 'ممتلئ تقريباً',
           stroke: '#DC2626',
           bar: 'bg-red-600',
-          badge: 'bg-red-500/15 text-red-700 dark:text-red-400',
+          badge: 'bg-red-500/15 text-red-700',
         }
       : usedPct >= 60
       ? {
           label: 'Moderate Usage',
-          labelAr: 'استخدام متوسط',
           stroke: '#D97706',
           bar: 'bg-amber-500',
-          badge: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
+          badge: 'bg-amber-500/15 text-amber-800',
         }
       : {
           label: 'Healthy Space',
-          labelAr: 'مساحة جيدة',
           stroke: '#16A34A',
           bar: 'bg-emerald-600',
-          badge: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
+          badge: 'bg-emerald-500/15 text-emerald-700',
         };
 
   // Sum public table data vs indexes
@@ -129,7 +129,7 @@ export function StorageMonitor({
             </div>
             <div>
               <h2 className="text-sm font-bold text-foreground">
-                Supabase Storage Status • مساحة قاعدة البيانات
+                Supabase Storage Status
               </h2>
               <p className="text-[11px] text-muted-foreground">
                 {formatBytes(usedBytes)} used of {planQuotaMb} MB Free Tier ({formatBytes(remainingBytes)} free)
@@ -187,7 +187,7 @@ export function StorageMonitor({
             <HardDrive className="w-5 h-5 text-primary" />
             <div>
               <h2 className="text-base font-bold text-foreground">
-                Live PostgreSQL Disk Usage • استهلاك مساحة قاعدة البيانات
+                Live PostgreSQL Disk Usage
               </h2>
               <p className="text-[11px] text-muted-foreground">
                 Measured live via <code className="font-mono">pg_database_size()</code>
@@ -257,9 +257,7 @@ export function StorageMonitor({
             </div>
             <span className={`inline-flex items-center gap-1 text-xs font-bold px-3 py-1 rounded-full ${health.badge}`}>
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>
-                {health.label} • {health.labelAr}
-              </span>
+              <span>{health.label}</span>
             </span>
           </div>
 
@@ -331,96 +329,128 @@ export function StorageMonitor({
         </div>
       </div>
 
-      {/* Stacked Horizontal Bar Graph: Top Storage Consumers (Data vs Indexes) */}
-      <div className="rounded-2xl border border-border bg-surface p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Collapsible Stacked Horizontal Bar Graph: Top Storage Consumers (Data vs Indexes) */}
+      <div className="rounded-2xl border border-[#E8E3D6] bg-white overflow-hidden shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setShowTableGraph((v) => !v)}
+          className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-[#FCFBF7] transition-colors text-start"
+        >
           <div>
-            <h3 className="text-sm font-bold text-foreground">
+            <h3 className="text-sm font-bold text-[#292929]">
               Storage Breakdown by Table (Data vs. Indexes Graph)
             </h3>
-            <p className="text-[11px] text-muted-foreground">
-              Visual comparison of raw text data vs. PostgreSQL FTS/Trigram/pgvector indexes
+            <p className="text-[11px] text-[#777777]">
+              Click to {showTableGraph ? 'hide' : 'view'} top {topTables.length} tables visual comparison
             </p>
           </div>
-          <div className="flex items-center gap-4 text-[11px]">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-xs bg-primary" />
-              <span>Table Data</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-xs bg-amber-500/80" />
-              <span>Indexes (FTS/GIN/HNSW)</span>
-            </span>
-          </div>
-        </div>
+          <ChevronDown
+            className={`w-4 h-4 text-[#777777] transition-transform shrink-0 ${
+              showTableGraph ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
 
-        <div className="space-y-3">
-          {topTables.map((t) => {
-            const dataPct = (t.data_bytes / maxTableBytes) * 100;
-            const idxPct = (t.index_bytes / maxTableBytes) * 100;
-            return (
-              <div key={t.table_name} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono font-bold text-foreground">{t.table_name}</span>
-                  <span className="font-mono text-muted-foreground">
-                    <strong className="text-foreground">{formatBytes(t.total_bytes)}</strong> (
-                    {t.row_estimate.toLocaleString()} rows)
-                  </span>
-                </div>
-                <div className="w-full h-3 rounded-full bg-muted overflow-hidden flex">
-                  <div
-                    className="h-full bg-primary"
-                    style={{ width: `${Math.max(t.data_bytes > 0 ? 1 : 0, dataPct)}%` }}
-                    title={`Data: ${formatBytes(t.data_bytes)}`}
-                  />
-                  <div
-                    className="h-full bg-amber-500/80"
-                    style={{ width: `${Math.max(t.index_bytes > 0 ? 1 : 0, idxPct)}%` }}
-                    title={`Indexes: ${formatBytes(t.index_bytes)}`}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        {showTableGraph && (
+          <div className="px-5 pb-5 pt-2 border-t border-[#E8E3D6] space-y-4">
+            <div className="flex items-center justify-end gap-4 text-[11px]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3 h-3 rounded-xs bg-primary" />
+                <span>Table Data</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3 h-3 rounded-xs bg-amber-500/80" />
+                <span>Indexes (FTS/GIN/HNSW)</span>
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {topTables.map((t) => {
+                const dataPct = (t.data_bytes / maxTableBytes) * 100;
+                const idxPct = (t.index_bytes / maxTableBytes) * 100;
+                return (
+                  <div key={t.table_name} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-mono font-bold text-[#292929]">{t.table_name}</span>
+                      <span className="font-mono text-[#777777]">
+                        <strong className="text-[#292929]">{formatBytes(t.total_bytes)}</strong> (
+                        {t.row_estimate.toLocaleString()} rows)
+                      </span>
+                    </div>
+                    <div className="w-full h-3 rounded-full bg-[#F7F0DE] overflow-hidden flex">
+                      <div
+                        className="h-full bg-[#C29D3D]"
+                        style={{ width: `${Math.max(t.data_bytes > 0 ? 1 : 0, dataPct)}%` }}
+                        title={`Data: ${formatBytes(t.data_bytes)}`}
+                      />
+                      <div
+                        className="h-full bg-amber-500/80"
+                        style={{ width: `${Math.max(t.index_bytes > 0 ? 1 : 0, idxPct)}%` }}
+                        title={`Indexes: ${formatBytes(t.index_bytes)}`}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Complete Table Details */}
-      <div className="rounded-2xl border border-border bg-surface overflow-x-auto">
-        <div className="px-5 py-3.5 border-b border-border flex items-center gap-2">
-          <Database className="w-4 h-4 text-primary" />
-          <h3 className="text-sm font-bold text-foreground">
-            All Public Schema Tables ({stats.tables.length})
-          </h3>
-        </div>
-        <table className="w-full text-left text-xs">
-          <thead className="bg-muted/60 border-b border-border text-muted-foreground">
-            <tr>
-              <th className="px-4 py-3 font-semibold">Table</th>
-              <th className="px-4 py-3 font-semibold">Rows (Est.)</th>
-              <th className="px-4 py-3 font-semibold">Data Size</th>
-              <th className="px-4 py-3 font-semibold">Index Size</th>
-              <th className="px-4 py-3 font-semibold">Total Size</th>
-              <th className="px-4 py-3 font-semibold">RLS</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {stats.tables.map((t) => (
-              <tr key={t.table_name} className="hover:bg-muted/30">
-                <td className="px-4 py-2.5 font-mono font-bold text-foreground">{t.table_name}</td>
-                <td className="px-4 py-2.5 font-mono">{t.row_estimate.toLocaleString()}</td>
-                <td className="px-4 py-2.5 font-mono">{formatBytes(t.data_bytes)}</td>
-                <td className="px-4 py-2.5 font-mono">{formatBytes(t.index_bytes)}</td>
-                <td className="px-4 py-2.5 font-mono font-bold text-primary-strong">
-                  {formatBytes(t.total_bytes)}
-                </td>
-                <td className="px-4 py-2.5">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {/* Collapsible Complete Table Details */}
+      <div className="rounded-2xl border border-[#E8E3D6] bg-white overflow-hidden shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setShowAllTables((v) => !v)}
+          className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-[#FCFBF7] transition-colors text-start"
+        >
+          <div className="flex items-center gap-2">
+            <Database className="w-4 h-4 text-[#967323]" />
+            <h3 className="text-sm font-bold text-[#292929]">
+              All Public Schema Tables ({stats.tables.length})
+            </h3>
+          </div>
+          <ChevronDown
+            className={`w-4 h-4 text-[#777777] transition-transform shrink-0 ${
+              showAllTables ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        {showAllTables && (
+          <div className="overflow-x-auto border-t border-[#E8E3D6]">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#FCFBF7] border-b border-[#E8E3D6] text-[#777777]">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Table</th>
+                  <th className="px-4 py-3 font-semibold">Rows (Est.)</th>
+                  <th className="px-4 py-3 font-semibold">Data Size</th>
+                  <th className="px-4 py-3 font-semibold">Index Size</th>
+                  <th className="px-4 py-3 font-semibold">Total Size</th>
+                  <th className="px-4 py-3 font-semibold">RLS</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E8E3D6]">
+                {stats.tables.map((t) => (
+                  <tr key={t.table_name} className="hover:bg-[#FCFBF7]">
+                    <td className="px-4 py-2.5 font-mono font-bold text-[#292929]">
+                      {t.table_name}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono">{t.row_estimate.toLocaleString()}</td>
+                    <td className="px-4 py-2.5 font-mono">{formatBytes(t.data_bytes)}</td>
+                    <td className="px-4 py-2.5 font-mono">{formatBytes(t.index_bytes)}</td>
+                    <td className="px-4 py-2.5 font-mono font-bold text-[#967323]">
+                      {formatBytes(t.total_bytes)}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );
