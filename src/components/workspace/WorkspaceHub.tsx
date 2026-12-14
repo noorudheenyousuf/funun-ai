@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowUpRight,
   BookOpen,
@@ -26,6 +27,11 @@ import {
   updateAnnotationAction,
 } from '@/lib/library/actions';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
+import { ContinueReadingSection } from '@/components/library/ContinueReadingSection';
+import {
+  RECENT_BOOKS_STORAGE_KEY,
+  type RecentBookEntry,
+} from '@/components/home/RecentBooksSection';
 import type { BookmarkRecord, PersonalNoteRecord } from '@/types/database';
 
 interface WorkspaceHubProps {
@@ -33,6 +39,8 @@ interface WorkspaceHubProps {
   annotationNotes: PersonalNoteRecord[];
   favoriteNotes: PersonalNoteRecord[];
   aiNotes: PersonalNoteRecord[];
+  initialRecentBooks?: RecentBookEntry[];
+  coverBySlug?: Record<string, { coverUrl?: string | null; disciplineKey?: string | null }>;
   isAuthenticated: boolean;
 }
 
@@ -106,8 +114,11 @@ export function WorkspaceHub({
   annotationNotes,
   favoriteNotes,
   aiNotes: initialAiNotes,
+  initialRecentBooks = [],
+  coverBySlug = {},
   isAuthenticated,
 }: WorkspaceHubProps) {
+  const router = useRouter();
   const { locale, dict } = useUI();
   const { workspaceTab, setWorkspaceTab } = useTabState();
   const tab =
@@ -117,6 +128,49 @@ export function WorkspaceHub({
     workspaceTab === 'favorites'
       ? workspaceTab
       : 'favorites';
+
+  const [recentBooks, setRecentBooks] = useState<RecentBookEntry[]>(initialRecentBooks);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(RECENT_BOOKS_STORAGE_KEY);
+      const localList: RecentBookEntry[] = raw ? JSON.parse(raw) : [];
+      const mergedMap = new Map<string, RecentBookEntry>();
+
+      for (const item of [
+        ...initialRecentBooks,
+        ...(Array.isArray(localList) ? localList : []),
+      ]) {
+        if (!item?.slug) continue;
+        const existing = mergedMap.get(item.slug);
+        if (!existing || (item.openedAt || 0) > (existing.openedAt || 0)) {
+          mergedMap.set(item.slug, item);
+        }
+      }
+
+      const merged = Array.from(mergedMap.values()).sort(
+        (a, b) => (b.openedAt || 0) - (a.openedAt || 0)
+      );
+      setRecentBooks(merged);
+    } catch {
+      setRecentBooks(initialRecentBooks);
+    }
+  }, [initialRecentBooks]);
+
+  const handleRemoveRecent = (slug: string) => {
+    const next = recentBooks.filter((b) => b.slug !== slug);
+    setRecentBooks(next);
+    try {
+      localStorage.setItem(RECENT_BOOKS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+    void fetch('/api/v1/auth/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recentBooks: next }),
+    }).catch(() => {});
+  };
 
   const [bookmarks, setBookmarks] = useState<BookmarkRecord[]>(initialBookmarks);
   const [annotations, setAnnotations] = useState<AnnotationView[]>(() =>
@@ -232,16 +286,24 @@ export function WorkspaceHub({
 
   return (
     <div className="max-w-5xl mx-auto space-y-5">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          {locale === 'ar' ? 'المحفوظات' : 'Saved'}
+      <div className="space-y-0.5">
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-primary-strong">
+          {locale === 'ar' ? 'مكتبك الدراسي' : 'Your Study Desk'}
         </h1>
-        <p className="text-xs italic text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {locale === 'ar'
-            ? 'رفّك الخاص للكتب المفضلة، والإشارات، والملاحظات، والتظليلات.'
-            : 'Your personal shelf of cherished books, bookmarks, notes, and highlights.'}
+            ? 'ارجع إلى كتبك وإشاراتك المرجعية وتأملاتك.'
+            : 'Return to your books, bookmarks, and reflections.'}
         </p>
       </div>
+
+      {/* Continue Reading (Moved from Library to Study Desk) */}
+      <ContinueReadingSection
+        recentBooks={recentBooks}
+        onRemoveBook={handleRemoveRecent}
+        onBrowseBooks={() => router.push('/library')}
+        coverBySlug={coverBySlug}
+      />
 
       {!isAuthenticated && (
         <div className="rounded-2xl border border-[#E8D5A5] dark:border-primary/40 bg-[#FAF3E0]/70 dark:bg-primary-soft/60 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">

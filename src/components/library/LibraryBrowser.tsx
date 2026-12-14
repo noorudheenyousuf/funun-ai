@@ -12,12 +12,7 @@ import {
   StickyNote,
   ChevronLeft,
 } from 'lucide-react';
-import {
-  RECENT_BOOKS_STORAGE_KEY,
-  type RecentBookEntry,
-} from '@/components/home/RecentBooksSection';
 import { BookRow } from '@/components/library/BookRow';
-import { ContinueReadingSection } from '@/components/library/ContinueReadingSection';
 import {
   LibraryFilterSheet,
   type LibraryFilters,
@@ -47,7 +42,6 @@ interface LibraryBrowserProps {
   categories: CategoryRecord[];
   initialCategorySlug?: string;
   initialView?: string;
-  initialRecentBooks?: RecentBookEntry[];
   bookmarkedBookIds?: string[];
   notedBookIds?: string[];
 }
@@ -58,20 +52,20 @@ export function LibraryBrowser({
   categories,
   initialCategorySlug = '',
   initialView = '',
-  initialRecentBooks = [],
   bookmarkedBookIds = [],
   notedBookIds = [],
 }: LibraryBrowserProps) {
   const initialTab: BrowseTab =
-    initialView === 'authors' || initialView === 'disciplines'
+    initialView === 'books' || initialView === 'authors'
       ? initialView
-      : 'books';
+      : initialCategorySlug
+        ? 'books'
+        : 'disciplines';
 
   const [activeTab, setActiveTab] = useState<BrowseTab>(initialTab);
   const [quickChip, setQuickChip] = useState<QuickChip>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const [recentBooks, setRecentBooks] = useState<RecentBookEntry[]>(initialRecentBooks);
   const [liveBookmarkedIds, setLiveBookmarkedIds] = useState<string[]>(bookmarkedBookIds);
   const [liveNotedIds, setLiveNotedIds] = useState<string[]>(notedBookIds);
   const [favoriteBookIds, setFavoriteBookIds] = useState<Set<string>>(new Set());
@@ -116,59 +110,6 @@ export function LibraryBrowser({
     language: '',
     madhhab: '',
   });
-
-  // Merge account-synced initialRecentBooks with localStorage recents
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(RECENT_BOOKS_STORAGE_KEY);
-      const localList: RecentBookEntry[] = raw ? JSON.parse(raw) : [];
-      const mergedMap = new Map<string, RecentBookEntry>();
-
-      for (const item of [
-        ...initialRecentBooks,
-        ...(Array.isArray(localList) ? localList : []),
-      ]) {
-        if (!item?.slug) continue;
-        const existing = mergedMap.get(item.slug);
-        if (!existing || (item.openedAt || 0) > (existing.openedAt || 0)) {
-          mergedMap.set(item.slug, item);
-        }
-      }
-
-      const merged = Array.from(mergedMap.values()).sort(
-        (a, b) => (b.openedAt || 0) - (a.openedAt || 0)
-      );
-      setRecentBooks(merged);
-    } catch {
-      setRecentBooks(initialRecentBooks);
-    }
-  }, [initialRecentBooks]);
-
-  const handleRemoveRecent = (slug: string) => {
-    const next = recentBooks.filter((b) => b.slug !== slug);
-    setRecentBooks(next);
-    try {
-      localStorage.setItem(RECENT_BOOKS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // ignore storage errors
-    }
-    void fetch('/api/v1/auth/profile', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ recentBooks: next }),
-    }).catch(() => {});
-  };
-
-  const coverBySlug = useMemo(() => {
-    const map: Record<string, { coverUrl?: string | null; disciplineKey?: string | null }> = {};
-    for (const b of books) {
-      map[b.slug] = {
-        coverUrl: b.cover_image_url,
-        disciplineKey: b.categorySlug || b.madhhab,
-      };
-    }
-    return map;
-  }, [books]);
 
   // Non-blocking background fetch for user's bookmarked & noted book IDs
   useEffect(() => {
@@ -323,18 +264,7 @@ export function LibraryBrowser({
         </div>
       </header>
 
-      {/* 2. Continue Reading (Visible Above the Fold on 390x844) */}
-      <ContinueReadingSection
-        recentBooks={recentBooks}
-        onRemoveBook={handleRemoveRecent}
-        onBrowseBooks={() => {
-          setActiveTab('books');
-          document.getElementById('browse-section')?.scrollIntoView({ behavior: 'smooth' });
-        }}
-        coverBySlug={coverBySlug}
-      />
-
-      {/* 3. Quick Chips (Backed by Real Data Only — TODO: add Favorites/Collections/Offline when backend supports them) */}
+      {/* 2. Quick Chips (Backed by Real Data Only) */}
       {(bookmarkedBookIds.length > 0 || notedBookIds.length > 0) && (
         <div
           role="group"
@@ -389,7 +319,7 @@ export function LibraryBrowser({
         </div>
       )}
 
-      {/* 4. Browse Section with Segmented Tabs: Books | Authors | Disciplines */}
+      {/* 3. Browse Section with Two-Line Segmented Tabs: Disciplines | Authors | Books */}
       <section id="browse-section" className="space-y-3.5">
         <div
           role="tablist"
@@ -398,14 +328,14 @@ export function LibraryBrowser({
         >
           {(
             [
-              { id: 'books', label: 'Books', count: filteredBooks.length, icon: BookOpen },
-              { id: 'authors', label: 'Authors', count: filteredAuthors.length, icon: Users },
               {
                 id: 'disciplines',
                 label: 'Disciplines',
                 count: filteredCategories.length,
                 icon: Layers,
               },
+              { id: 'authors', label: 'Authors', count: filteredAuthors.length, icon: Users },
+              { id: 'books', label: 'Books', count: filteredBooks.length, icon: BookOpen },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -417,22 +347,26 @@ export function LibraryBrowser({
                 type="button"
                 aria-selected={selected}
                 onClick={() => setActiveTab(tab.id)}
-                className={`min-h-[44px] px-2 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold transition-all ${
+                className={`min-h-[54px] px-2 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all ${
                   selected
                     ? 'bg-[#C49A3A] text-white shadow-xs'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{tab.label}</span>
-                <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded-full ${
-                    selected
-                      ? 'bg-white/20 text-white'
-                      : 'bg-[#C49A3A]/15 text-primary-strong'
-                  }`}
-                >
-                  {tab.count}
+                <div className="flex items-center gap-1.5">
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span
+                    className={`text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded-full leading-none ${
+                      selected
+                        ? 'bg-white/20 text-white'
+                        : 'bg-[#C49A3A]/15 text-primary-strong'
+                    }`}
+                  >
+                    {tab.count.toLocaleString()}
+                  </span>
+                </div>
+                <span className="text-xs font-bold leading-tight whitespace-nowrap">
+                  {tab.label}
                 </span>
               </button>
             );

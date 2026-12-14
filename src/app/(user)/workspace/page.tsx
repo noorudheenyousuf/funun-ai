@@ -1,10 +1,29 @@
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { getCachedLibraryCatalog } from '@/lib/library/catalogCache';
 import { WorkspaceHub } from '@/components/workspace/WorkspaceHub';
+import type { RecentBookEntry } from '@/components/home/RecentBooksSection';
 import type { BookmarkRecord, PersonalNoteRecord } from '@/types/database';
 
 export default async function UserWorkspacePage() {
-  const ctx = await getAuthContext();
+  const [ctx, { books }] = await Promise.all([
+    getAuthContext(),
+    getCachedLibraryCatalog(),
+  ]);
+
+  const coverBySlug: Record<string, { coverUrl?: string | null; disciplineKey?: string | null }> = {};
+  for (const b of books) {
+    coverBySlug[b.slug] = {
+      coverUrl: b.cover_image_url,
+      disciplineKey: b.categorySlug || b.madhhab,
+    };
+  }
+
+  const initialRecentBooks: RecentBookEntry[] = Array.isArray(
+    ctx.profile?.reading_preferences?.recentBooks
+  )
+    ? (ctx.profile.reading_preferences.recentBooks as RecentBookEntry[])
+    : [];
 
   let bookmarks: BookmarkRecord[] = [];
   let annotationNotes: PersonalNoteRecord[] = [];
@@ -55,6 +74,8 @@ export default async function UserWorkspacePage() {
       annotationNotes={annotationNotes}
       favoriteNotes={favoriteNotes}
       aiNotes={aiNotes}
+      initialRecentBooks={initialRecentBooks}
+      coverBySlug={coverBySlug}
       isAuthenticated={Boolean(ctx.user)}
     />
   );
