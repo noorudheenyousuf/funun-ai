@@ -195,6 +195,7 @@ export function TurathiReader({
 
   // Action feedback
   const searchParams = useSearchParams();
+  const isFromSaved = searchParams.get('from') === 'saved';
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [bookmarked, setBookmarked] = useState(false);
   const [isFavorited, setIsFavorited] = useState(false);
@@ -565,12 +566,12 @@ function renderReaderHighlightedText(
 
       if (closestNum !== activeHorizPageNum) {
         setActiveHorizPageNum(closestNum);
-        const nextReadUrl = `/read/${book.slug}/${closestNum}`;
+        const nextReadUrl = `/read/${book.slug}/${closestNum}${isFromSaved ? '?from=saved' : ''}`;
         window.history.replaceState(null, '', nextReadUrl);
-        setTabRoute('library', nextReadUrl);
+        setTabRoute(isFromSaved ? 'workspace' : 'library', nextReadUrl);
       }
     });
-  }, [activeHorizPageNum, book.slug, setTabRoute]);
+  }, [activeHorizPageNum, book.slug, isFromSaved, setTabRoute]);
 
   // Record recent book visit (localStorage + cross-device Supabase profile)
   useEffect(() => {
@@ -1850,7 +1851,7 @@ function renderReaderHighlightedText(
                       return (
                         <Link
                           key={sec.id}
-                          href={`/read/${book.slug}/${sec.start_page_number}`}
+                          href={`/read/${book.slug}/${sec.start_page_number}${isFromSaved ? '?from=saved' : ''}`}
                           data-active-section={isActiveSec ? 'true' : undefined}
                           onClick={() => setRightIndexOpen(false)}
                           dir="rtl"
@@ -1928,7 +1929,11 @@ function renderReaderHighlightedText(
                 bookHits.map((hit) => (
                   <Link
                     key={hit.text_block_id}
-                    href={hit.readerUrl}
+                    href={
+                      isFromSaved
+                        ? `${hit.readerUrl}${hit.readerUrl.includes('?') ? '&' : '?'}from=saved`
+                        : hit.readerUrl
+                    }
                     onClick={() => setActiveModal('none')}
                     className="block rounded-xl gold-glass-item p-3 space-y-1"
                   >

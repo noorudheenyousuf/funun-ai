@@ -16,7 +16,6 @@ import {
   Pencil,
   StickyNote,
   Trash2,
-  X,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
@@ -26,11 +25,13 @@ import {
   deleteAnnotationAction,
   deleteBookmarkAction,
   removeFavoriteBookAction,
+  toggleFavoriteBookAction,
   updateAnnotationAction,
   updateBookmarkAction,
 } from '@/lib/library/actions';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import { BookRow } from '@/components/library/BookRow';
+import { ContinueReadingSection } from '@/components/library/ContinueReadingSection';
 import type { LibraryBookWithMeta } from '@/components/library/LibraryBrowser';
 import {
   RECENT_BOOKS_STORAGE_KEY,
@@ -282,7 +283,7 @@ export function WorkspaceHub({
     const pageObj = Array.isArray(bm.pages) ? bm.pages[0] : bm.pages;
     const labelMatch = bm.label?.match(/(?:p\.?|ص)\s*(\d+)/i);
     const pageNum = pageObj?.page_number || (labelMatch ? Number(labelMatch[1]) : 1);
-    return `/read/${book.slug}/${Math.max(1, pageNum)}`;
+    return `/read/${book.slug}/${Math.max(1, pageNum)}?from=saved`;
   };
 
   const handleSaveBookmarkEdit = async () => {
@@ -383,6 +384,14 @@ export function WorkspaceHub({
         </div>
       )}
 
+      {/* ALWAYS-VISIBLE CONTINUE READING CARD WITH RESUME BUTTON */}
+      <ContinueReadingSection
+        recentBooks={recentBooks}
+        onRemoveBook={handleRemoveRecent}
+        onBrowseBooks={() => router.push('/library')}
+        coverBySlug={coverBySlug}
+      />
+
       {/* COMPACT SINGLE-ROW 4 TABS: Favorites | Recent | Bookmarks | AI Notes */}
       <div
         role="tablist"
@@ -452,17 +461,21 @@ export function WorkspaceHub({
         })}
       </div>
 
-      {/* TAB: RECENTLY OPENED BOOKS (Full-width BookRow Cards) */}
+      {/* TAB: RECENTLY OPENED BOOKS (Standard Library BookRow Cards with Heart, No X) */}
       {tab === 'recent' && (
         <div className="space-y-2.5">
           {recentBooks.length > 0 ? (
             recentBooks.map((item) => {
               const matched = catalogBySlug.get(item.slug);
               const cover = coverBySlug[item.slug];
+              const existingFav = favorites.find(
+                (f) => (matched?.id && f.bookId === matched.id) || f.slug === item.slug
+              );
+              const isFav = Boolean(existingFav);
               return (
                 <BookRow
                   key={item.slug}
-                  href={`/read/${item.slug}/${item.page_number || 1}`}
+                  href={`/read/${item.slug}/${item.page_number || 1}?from=saved`}
                   titleAr={matched?.title_ar || item.title_ar}
                   authorAr={
                     matched?.authorNameAr ||
@@ -473,19 +486,48 @@ export function WorkspaceHub({
                   coverImageUrl={matched?.cover_image_url || cover?.coverUrl}
                   disciplineKey={matched?.categorySlug || matched?.madhhab || cover?.disciplineKey}
                   disciplineLabel={matched?.categoryNameEn || matched?.madhhab}
+                  volumeCount={matched?.total_volumes}
+                  deathYearHijri={matched?.authorDeathHijri}
                   volumeLabel={item.volume_label}
                   pageNumber={item.page_number}
-                  actionSlot={
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveRecent(item.slug)}
-                      aria-label={locale === 'ar' ? 'إزالة من الأخيرة' : 'Remove from Recent'}
-                      title={locale === 'ar' ? 'إزالة' : 'Remove'}
-                      className="p-2 rounded-xl text-muted-foreground hover:text-red-600 hover:bg-red-500/10 transition-colors"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  }
+                  isFavorited={isFav}
+                  onToggleFavorite={() => {
+                    if (!isAuthenticated) {
+                      router.push('/login');
+                      return;
+                    }
+                    if (existingFav) {
+                      setFavorites((prev) => prev.filter((f) => f.id !== existingFav.id));
+                      void removeFavoriteBookAction(existingFav.id).then((res) => {
+                        if (!res.ok) {
+                          setFavorites((prev) => [existingFav, ...prev]);
+                        }
+                      });
+                      return;
+                    }
+                    if (!matched?.id) return;
+                    const optimisticFav = {
+                      id: `temp-${matched.id}`,
+                      bookId: matched.id,
+                      slug: item.slug,
+                      titleAr: matched.title_ar || item.title_ar,
+                      authorAr: matched.authorNameAr || item.author_name_ar || '',
+                      createdAt: new Date().toISOString(),
+                    };
+                    setFavorites((prev) => [optimisticFav, ...prev]);
+                    void toggleFavoriteBookAction({
+                      bookId: matched.id,
+                      slug: item.slug,
+                      titleAr: matched.title_ar || item.title_ar,
+                      authorAr: matched.authorNameAr || item.author_name_ar,
+                    }).then((res) => {
+                      if (!res.ok || !res.favorited) {
+                        setFavorites((prev) => prev.filter((f) => f.id !== optimisticFav.id));
+                      } else {
+                        router.refresh();
+                      }
+                    });
+                  }}
                 />
               );
             })
@@ -832,7 +874,7 @@ export function WorkspaceHub({
             <div className="flex flex-wrap items-center justify-end gap-2">
               {activeAnn.slug && (
                 <Link
-                  href={`/read/${activeAnn.slug}/${activeAnn.page}`}
+                  href={`/read/${activeAnn.slug}/${activeAnn.page}?from=saved`}
                   onClick={() => setActiveAnn(null)}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-surface hover:border-primary text-xs font-semibold text-foreground"
                 >
