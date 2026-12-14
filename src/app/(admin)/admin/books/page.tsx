@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { BookOpen, BookPlus, UploadCloud } from 'lucide-react';
+import { BookOpen, History } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { adminSetBookStatusAction } from '@/lib/library/actions';
@@ -63,22 +63,13 @@ export default async function AdminBooksPage({
         subtitle="Search, filter, publish, or unpublish books in the shared Islamic library."
         icon={BookOpen}
         actions={
-          <>
-            <Link
-              href="/admin/import"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E8E3D6] dark:border-border bg-white dark:bg-surface text-xs font-semibold text-[#292929] dark:text-foreground hover:border-[#C29D3D] transition-colors"
-            >
-              <UploadCloud className="w-3.5 h-3.5 text-[#C29D3D]" />
-              <span>Import Books</span>
-            </Link>
-            <Link
-              href="/admin/books/new"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#C29D3D] text-white text-xs font-semibold hover:bg-[#967323] transition-colors"
-            >
-              <BookPlus className="w-4 h-4" />
-              <span>Add New Book</span>
-            </Link>
-          </>
+          <Link
+            href="/admin/import"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E8E3D6] bg-white text-xs font-semibold text-[#292929] hover:border-[#C29D3D] transition-colors"
+          >
+            <History className="w-3.5 h-3.5 text-[#C29D3D]" />
+            <span>Import History</span>
+          </Link>
         }
       />
 

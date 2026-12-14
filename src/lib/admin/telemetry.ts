@@ -320,3 +320,268 @@ export async function getAdminTelemetry(isConfigured: boolean): Promise<AdminTel
     },
   };
 }
+
+export interface UserStorageBreakdown {
+  bookmarksCount: number;
+  bookmarksBytes: number;
+  notesCount: number;
+  notesBytes: number;
+  annotationsCount: number;
+  annotationsBytes: number;
+  aiChatsCount: number;
+  aiChatsBytes: number;
+  searchesCount: number;
+  searchesBytes: number;
+  favoritesCount: number;
+  totalBytes: number;
+}
+
+function estimateJsonBytes(val: unknown): number {
+  try {
+    return Buffer.byteLength(JSON.stringify(val), 'utf8');
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Computes per-user database storage consumption across bookmarks, notes,
+ * annotations, AI conversations/messages, search history, and recent/favorites.
+ */
+export async function getPerUserStorageMap(
+  userIds: string[],
+  recentCountByUser: Map<string, number>
+): Promise<Record<string, UserStorageBreakdown>> {
+  const result: Record<string, UserStorageBreakdown> = {};
+  for (const id of userIds) {
+    result[id] = {
+      bookmarksCount: 0,
+      bookmarksBytes: 0,
+      notesCount: 0,
+      notesBytes: 0,
+      annotationsCount: 0,
+      annotationsBytes: 0,
+      aiChatsCount: 0,
+      aiChatsBytes: 0,
+      searchesCount: 0,
+      searchesBytes: 0,
+      favoritesCount: recentCountByUser.get(id) ?? 0,
+      totalBytes: (recentCountByUser.get(id) ?? 0) * 180,
+    };
+  }
+  if (userIds.length === 0) return result;
+
+  const client = createServiceRoleClient() ?? (await createServerSupabaseClient());
+
+  const [bmRes, notesRes, convRes, searchRes] = await Promise.all([
+    client
+      .from('bookmarks')
+      .select('user_id, quoted_original_text, label')
+      .in('user_id', userIds)
+      .limit(2000),
+    client
+      .from('personal_notes')
+      .select('user_id, title, content, tags')
+      .in('user_id', userIds)
+      .limit(2000),
+    client
+      .from('conversations')
+      .select('id, user_id, title')
+      .in('user_id', userIds)
+      .limit(1000),
+    client
+      .from('search_history')
+      .select('user_id, query_text, filters')
+      .in('user_id', userIds)
+      .limit(2000),
+  ]);
+
+  for (const row of bmRes.data || []) {
+    const entry = result[row.user_id as string];
+    if (!entry) continue;
+    const bytes = 128 + estimateJsonBytes(row);
+    entry.bookmarksCount += 1;
+    entry.bookmarksBytes += bytes;
+    entry.totalBytes += bytes;
+  }
+
+  for (const row of notesRes.data || []) {
+    const entry = result[row.user_id as string];
+    if (!entry) continue;
+    const tags = Array.isArray(row.tags) ? (row.tags as string[]) : [];
+    const isAnnotation =
+      tags.includes('annotation') || tags.includes('highlight') || tags.includes('notebook');
+    const bytes = 160 + estimateJsonBytes(row);
+    if (isAnnotation) {
+      entry.annotationsCount += 1;
+      entry.annotationsBytes += bytes;
+    } else {
+      entry.notesCount += 1;
+      entry.notesBytes += bytes;
+    }
+    entry.totalBytes += bytes;
+  }
+
+  const convOwner = new Map<string, string>();
+  const convIds: string[] = [];
+  for (const row of convRes.data || []) {
+    const uid = row.user_id as string;
+    const cid = row.id as string;
+    const entry = result[uid];
+    if (!entry) continue;
+    convOwner.set(cid, uid);
+    convIds.push(cid);
+    const bytes = 128 + estimateJsonBytes(row);
+    entry.aiChatsCount += 1;
+    entry.aiChatsBytes += bytes;
+    entry.totalBytes += bytes;
+  }
+
+  if (convIds.length > 0) {
+    const msgRes = await client
+      .from('messages')
+      .select('conversation_id, content, citations')
+      .in('conversation_id', convIds.slice(0, 500))
+      .limit(3000);
+    for (const msg of msgRes.data || []) {
+      const uid = convOwner.get(msg.conversation_id as string);
+      if (!uid || !result[uid]) continue;
+      const bytes = 128 + estimateJsonBytes(msg);
+      result[uid].aiChatsBytes += bytes;
+      result[uid].totalBytes += bytes;
+    }
+  }
+
+  for (const row of searchRes.data || []) {
+    const entry = result[row.user_id as string];
+    if (!entry) continue;
+    const bytes = 96 + estimateJsonBytes(row);
+    entry.searchesCount += 1;
+    entry.searchesBytes += bytes;
+    entry.totalBytes += bytes;
+  }
+
+  return result;
+}
+
+export interface UnifiedActivityEvent {
+  id: string;
+  category: 'admin' | 'user' | 'library';
+  action: string;
+  actor: string;
+  resource: string;
+  details: string;
+  created_at: string;
+}
+
+/**
+ * Combines Admin audit logs and User activities (notes, bookmarks, AI chats, searches, imports)
+ * into a single chronological activity stream with Date, Time, Actor, and Details.
+ */
+export async function getUnifiedActivityFeed(limit = 60): Promise<UnifiedActivityEvent[]> {
+  const client = createServiceRoleClient() ?? (await createServerSupabaseClient());
+
+  const [auditsRes, profilesRes, bmRes, notesRes, convRes, importsRes] = await Promise.all([
+    client.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(40),
+    client.from('profiles').select('id, full_name, user_code').limit(300),
+    client
+      .from('bookmarks')
+      .select('id, user_id, bookmark_type, label, created_at')
+      .order('created_at', { ascending: false })
+      .limit(20),
+    client
+      .from('personal_notes')
+      .select('id, user_id, title, tags, created_at')
+      .order('created_at', { ascending: false })
+      .limit(20),
+    client
+      .from('conversations')
+      .select('id, user_id, title, created_at')
+      .order('created_at', { ascending: false })
+      .limit(20),
+    client
+      .from('import_jobs')
+      .select('id, source_name, source_type, status, processed_items, total_items, created_at')
+      .order('created_at', { ascending: false })
+      .limit(15),
+  ]);
+
+  const userLabel = new Map<string, string>();
+  for (const p of profilesRes.data || []) {
+    userLabel.set(
+      p.id as string,
+      `${(p.full_name as string) || 'Scholar'} (${(p.user_code as string) || 'FN'})`
+    );
+  }
+
+  const events: UnifiedActivityEvent[] = [];
+
+  for (const log of auditsRes.data || []) {
+    const actorId = log.actor_user_id as string | null;
+    events.push({
+      id: `audit-${log.id}`,
+      category: 'admin',
+      action: String(log.action || 'ADMIN_ACTION'),
+      actor: actorId ? userLabel.get(actorId) || `${actorId.slice(0, 8)}…` : 'System',
+      resource: String(log.target_table || 'system'),
+      details: log.target_record_id ? `Record ${String(log.target_record_id).slice(0, 8)}…` : 'Admin mutation',
+      created_at: String(log.created_at),
+    });
+  }
+
+  for (const bm of bmRes.data || []) {
+    const uid = bm.user_id as string;
+    events.push({
+      id: `bm-${bm.id}`,
+      category: 'user',
+      action: 'ADDED_BOOKMARK',
+      actor: userLabel.get(uid) || 'Scholar',
+      resource: 'bookmarks',
+      details: (bm.label as string) || `${bm.bookmark_type} bookmark`,
+      created_at: String(bm.created_at),
+    });
+  }
+
+  for (const note of notesRes.data || []) {
+    const uid = note.user_id as string;
+    const tags = Array.isArray(note.tags) ? (note.tags as string[]) : [];
+    const isAnn = tags.includes('annotation') || tags.includes('highlight');
+    events.push({
+      id: `note-${note.id}`,
+      category: 'user',
+      action: isAnn ? 'ADDED_ANNOTATION' : 'CREATED_NOTE',
+      actor: userLabel.get(uid) || 'Scholar',
+      resource: 'personal_notes',
+      details: (note.title as string) || 'Study note',
+      created_at: String(note.created_at),
+    });
+  }
+
+  for (const conv of convRes.data || []) {
+    const uid = conv.user_id as string;
+    events.push({
+      id: `conv-${conv.id}`,
+      category: 'user',
+      action: 'AI_RESEARCH_CHAT',
+      actor: userLabel.get(uid) || 'Scholar',
+      resource: 'conversations',
+      details: (conv.title as string) || 'Scholarly AI question',
+      created_at: String(conv.created_at),
+    });
+  }
+
+  for (const imp of importsRes.data || []) {
+    events.push({
+      id: `imp-${imp.id}`,
+      category: 'library',
+      action: `IMPORT_${String(imp.status || '').toUpperCase()}`,
+      actor: 'Import Pipeline',
+      resource: 'import_jobs',
+      details: `${imp.source_name} (${imp.processed_items}/${imp.total_items})`,
+      created_at: String(imp.created_at),
+    });
+  }
+
+  events.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+  return events.slice(0, limit);
+}

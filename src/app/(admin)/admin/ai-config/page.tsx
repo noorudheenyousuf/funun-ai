@@ -16,46 +16,82 @@ export default async function AdminAIConfigPage() {
   }
 
   const defaultModel = getDefaultGeminiModel();
-  const hasKey = isProviderConfigured('gemini');
-  const dbRow = dbProviders.find((d) => d.provider_key === 'gemini');
+  const hasGeminiKey = isProviderConfigured('gemini');
+  const hasOpenAiKey = Boolean(process.env.OPENAI_API_KEY?.trim());
+  const hasAnthropicKey = Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+
+  const providers = [
+    {
+      key: 'gemini',
+      name: dbProviders.find((d) => d.provider_key === 'gemini')?.display_name || 'Google Gemini',
+      nameAr: dbProviders.find((d) => d.provider_key === 'gemini')?.display_name_ar || 'جوجل جيميناي',
+      active: true,
+      configured: hasGeminiKey,
+      model: defaultModel,
+      envVar: 'GEMINI_API_KEY',
+      note: 'Primary active provider for Scholarly RAG & Qdrant retrieval.',
+    },
+    {
+      key: 'openai',
+      name: 'OpenAI (ChatGPT)',
+      nameAr: 'أوبن إيه آي',
+      active: false,
+      configured: hasOpenAiKey,
+      model: 'gpt-4o (future)',
+      envVar: 'OPENAI_API_KEY',
+      note: 'Supported in ai_provider_settings schema for future multi-model routing.',
+    },
+    {
+      key: 'anthropic',
+      name: 'Anthropic (Claude)',
+      nameAr: 'أنثروبيك كلود',
+      active: false,
+      configured: hasAnthropicKey,
+      model: 'claude-3.5-sonnet (future)',
+      envVar: 'ANTHROPIC_API_KEY',
+      note: 'Supported in ai_provider_settings schema for future multi-model routing.',
+    },
+  ];
 
   return (
     <div className="space-y-6">
       <AdminPageHeader
         title="AI Configuration"
-        subtitle={`Funun AI runs on Google Gemini (${defaultModel}) with Qdrant Cloud exhaustive retrieval. API keys stay strictly in server environment variables.`}
+        subtitle="Manage active and future AI providers (Gemini, ChatGPT, Claude). API keys stay strictly in server environment variables."
         icon={Cpu}
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="rounded-2xl border border-[#E8E3D6] dark:border-border bg-white dark:bg-surface p-5 space-y-3 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase text-[#967323] dark:text-primary">
-              gemini
-            </span>
-            <AdminStatusBadge
-              status={hasKey ? 'active' : 'pending'}
-              label={hasKey ? 'KEY SET ON SERVER' : 'ENV KEY PENDING'}
-            />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {providers.map((p) => (
+          <div
+            key={p.key}
+            className="rounded-2xl border border-[#E8E3D6] bg-white p-5 space-y-3 shadow-2xs"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase text-[#967323]">{p.key}</span>
+              <AdminStatusBadge
+                status={p.active && p.configured ? 'active' : p.configured ? 'gold' : 'neutral'}
+                label={p.active ? (p.configured ? 'ACTIVE' : 'KEY PENDING') : 'FUTURE READY'}
+              />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-[#292929]">{p.name}</h3>
+              <p dir="rtl" lang="ar" className="text-xs font-arabic text-[#777777]">
+                {p.nameAr}
+              </p>
+            </div>
+            <p className="text-xs text-[#777777] leading-relaxed">{p.note}</p>
+            <div className="text-xs font-mono text-[#777777] pt-2 border-t border-[#E8E3D6]">
+              Model: <strong className="text-[#292929]">{p.model}</strong>
+            </div>
+            <div className="text-[11px] text-[#777777] flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-[#C29D3D]" />
+              <span>
+                Env: <code className="font-mono">{p.envVar}</code>
+              </span>
+            </div>
           </div>
-          <div>
-            <h3 className="text-base font-bold text-[#292929] dark:text-foreground">
-              {dbRow?.display_name || 'Google Gemini'}
-            </h3>
-            <p dir="rtl" lang="ar" className="text-xs font-arabic text-[#777777]">
-              {dbRow?.display_name_ar || 'جوجل جيميناي (Gemini 4 Hydrogen)'}
-            </p>
-          </div>
-          <div className="text-xs font-mono text-[#777777] pt-2 border-t border-[#E8E3D6] dark:border-border">
-            Active Model: <strong className="text-[#292929] dark:text-foreground">{defaultModel}</strong>
-          </div>
-          <div className="text-[11px] text-[#777777] flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5 text-[#C29D3D]" />
-            <span>
-              Server env: <code className="font-mono">GEMINI_API_KEY</code> (hidden)
-            </span>
-          </div>
-        </div>
+        ))}
       </div>
     </div>
   );

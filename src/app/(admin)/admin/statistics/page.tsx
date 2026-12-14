@@ -1,4 +1,4 @@
-import { Database, HardDrive, Sparkles, Cpu, Server } from 'lucide-react';
+import { Database, Sparkles, Cpu, Server } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { getAdminTelemetry } from '@/lib/admin/telemetry';
 import { StorageMonitor } from '@/components/admin/StorageMonitor';
@@ -18,13 +18,6 @@ export default async function AdminStatisticsPage() {
       detail: storage.database
         ? `${(storage.database.total_db_bytes / (1024 * 1024)).toFixed(1)} MB used • ${storage.database.pages_count.toLocaleString()} pages`
         : 'Run 0006_storage_stats.sql for telemetry',
-    },
-    {
-      name: 'Supabase Storage',
-      icon: HardDrive,
-      status: storage.fileStorage.checked ? 'active' : 'pending',
-      badge: storage.fileStorage.checked ? `${storage.fileStorage.bucketCount} Buckets` : 'Unavailable',
-      detail: storage.fileStorage.note,
     },
     {
       name: 'Qdrant Vector DB',

@@ -6,8 +6,6 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import {
   LayoutDashboard,
   BookOpen,
-  BookPlus,
-  UploadCloud,
   History,
   UsersRound,
   Layers,
@@ -16,8 +14,6 @@ import {
   Database,
   Settings,
   ShieldCheck,
-  ShieldAlert,
-  UserCheck,
   Menu,
   X,
   LogOut,
@@ -56,25 +52,11 @@ const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
   {
     id: 'books',
     label: 'Books',
-    subtitle: 'All Books · Add Book · Import Books',
+    subtitle: 'All Books · Import History',
     icon: BookOpen,
     items: [
       { href: '/admin/books', label: 'All Books', icon: BookOpen },
-      { href: '/admin/books/new', label: 'Add New Book', icon: BookPlus },
-      {
-        href: '/admin/import',
-        label: 'Import Books',
-        icon: UploadCloud,
-        matchPath: '/admin/import',
-        matchTab: null,
-      },
-      {
-        href: '/admin/import?tab=history',
-        label: 'Import History',
-        icon: History,
-        matchPath: '/admin/import',
-        matchTab: 'history',
-      },
+      { href: '/admin/import', label: 'Import History', icon: History },
     ],
   },
   {
@@ -90,54 +72,19 @@ const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
   {
     id: 'users',
     label: 'Users',
-    subtitle: 'User Management · Account Status',
+    subtitle: 'User Management · Storage Usage',
     icon: UserRoundCog,
-    items: [
-      {
-        href: '/admin/users',
-        label: 'User Management',
-        icon: UserRoundCog,
-        matchPath: '/admin/users',
-        matchTab: null,
-      },
-      {
-        href: '/admin/users?tab=status',
-        label: 'Account Status',
-        icon: UserCheck,
-        matchPath: '/admin/users',
-        matchTab: 'status',
-      },
-      {
-        href: '/admin/users?tab=roles',
-        label: 'Roles & Permissions',
-        icon: ShieldAlert,
-        matchPath: '/admin/users',
-        matchTab: 'roles',
-      },
-    ],
+    href: '/admin/users',
   },
   {
     id: 'system',
     label: 'System',
-    subtitle: 'AI Configuration · Settings · Audit Logs',
+    subtitle: 'AI Config · Storage · Activity Logs',
     icon: Settings,
     items: [
       { href: '/admin/ai-config', label: 'AI Configuration', icon: Cpu },
       { href: '/admin/statistics', label: 'Storage & Service Status', icon: Database },
-      {
-        href: '/admin/settings',
-        label: 'System Settings',
-        icon: Settings,
-        matchPath: '/admin/settings',
-        matchTab: null,
-      },
-      {
-        href: '/admin/settings?tab=audit',
-        label: 'Security & Audit Logs',
-        icon: ShieldCheck,
-        matchPath: '/admin/settings',
-        matchTab: 'audit',
-      },
+      { href: '/admin/settings', label: 'Activity & Audit Logs', icon: ShieldCheck },
     ],
   },
 ];
@@ -200,9 +147,13 @@ export function AdminDashboardShell({
 
       {ADMIN_NAV_SECTIONS.map((section) => {
         const Icon = section.icon;
-        const isOverviewActive =
-          section.href === '/admin' &&
-          (pendingHref ? pendingHref === '/admin' : pathname === '/admin');
+        const isDirectActive =
+          Boolean(section.href) &&
+          (pendingHref
+            ? pendingHref === section.href
+            : section.href === '/admin'
+              ? pathname === '/admin'
+              : pathname === section.href || pathname.startsWith(`${section.href}/`));
         const hasActiveChild = section.items?.some((item) => isSubItemActive(item)) ?? false;
         const isOpen = expandedGroup === section.id;
 
@@ -217,7 +168,7 @@ export function AdminDashboardShell({
                 if (isMobile) setMobileOpen(false);
               }}
               className={`flex items-center justify-between gap-2.5 px-3 py-3 rounded-xl transition-all duration-150 ${
-                isOverviewActive
+                isDirectActive
                   ? 'bg-gradient-to-r from-[#C29D3D] to-[#D6B45F] text-white shadow-xs'
                   : 'bg-[#FCFBF7] hover:bg-[#F7F0DE]/60 text-[#292929]'
               }`}
@@ -225,7 +176,7 @@ export function AdminDashboardShell({
               <div className="flex items-center gap-3 min-w-0">
                 <span
                   className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                    isOverviewActive ? 'bg-white/20 text-white' : 'bg-[#F7F0DE] text-[#967323]'
+                    isDirectActive ? 'bg-white/20 text-white' : 'bg-[#F7F0DE] text-[#967323]'
                   }`}
                 >
                   <Icon className="w-4 h-4" strokeWidth={2} />
@@ -236,7 +187,7 @@ export function AdminDashboardShell({
                   </span>
                   <span
                     className={`block text-[10px] truncate mt-0.5 ${
-                      isOverviewActive ? 'text-white/90' : 'text-[#777777]'
+                      isDirectActive ? 'text-white/90' : 'text-[#777777]'
                     }`}
                   >
                     {section.subtitle}
@@ -245,7 +196,7 @@ export function AdminDashboardShell({
               </div>
               <ChevronRight
                 className={`w-4 h-4 shrink-0 ${
-                  isOverviewActive ? 'text-white' : 'text-[#777777]'
+                  isDirectActive ? 'text-white' : 'text-[#777777]'
                 }`}
               />
             </Link>
