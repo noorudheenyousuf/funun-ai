@@ -149,40 +149,29 @@ export function AppShell({
         }`}
       >
         <div
-          className={`flex items-center border-b border-border/70 shrink-0 ${
-            sidebarExpanded ? 'h-14 px-3.5 justify-between' : 'h-14 justify-center px-2'
+          className={`flex items-center pt-3 pb-1 shrink-0 ${
+            sidebarExpanded ? 'px-3.5 justify-between' : 'justify-center'
           }`}
         >
-          <Link href="/" aria-label={dict.brand.name} className="min-w-0 flex items-center">
-            <FununLogo size="sm" iconOnly={!sidebarExpanded} />
-          </Link>
-
           {sidebarExpanded && (
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              aria-label={dict.nav.collapseSidebar}
-              title={dict.nav.collapseSidebar}
-              className="p-1.5 rounded-lg text-muted-foreground hover:text-primary-strong hover:bg-primary/10 transition-colors"
-            >
-              <PanelLeftClose className={`w-4 h-4 ${locale === 'ar' ? 'rotate-180' : ''}`} />
-            </button>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground px-1">
+              Menu
+            </span>
           )}
-        </div>
-
-        {!sidebarExpanded && (
-          <div className="flex justify-center pt-2.5 pb-1 shrink-0">
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              aria-label={dict.nav.expandSidebar}
-              title={dict.nav.expandSidebar}
-              className="w-10 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:text-primary-strong hover:bg-primary/10 transition-colors"
-            >
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-label={sidebarExpanded ? dict.nav.collapseSidebar : dict.nav.expandSidebar}
+            title={sidebarExpanded ? dict.nav.collapseSidebar : dict.nav.expandSidebar}
+            className="w-10 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:text-primary-strong hover:bg-primary/10 transition-colors"
+          >
+            {sidebarExpanded ? (
+              <PanelLeftClose className={`w-4 h-4 ${locale === 'ar' ? 'rotate-180' : ''}`} />
+            ) : (
               <PanelLeftOpen className={`w-4 h-4 ${locale === 'ar' ? 'rotate-180' : ''}`} />
-            </button>
-          </div>
-        )}
+            )}
+          </button>
+        </div>
 
         <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1.5">
           {navItems.map((item) => {
@@ -280,8 +269,11 @@ export function AppShell({
         >
           <div className="h-14 sm:h-16 w-full px-4 sm:px-6 lg:px-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
-              <Link href="/" className="shrink-0 flex items-center">
+              <Link href="/" className="shrink-0 flex items-center lg:hidden">
                 <FununLogo size="sm" onGold />
+              </Link>
+              <Link href="/" className="shrink-0 hidden lg:flex items-center">
+                <FununLogo size="sm" onGold iconOnly={!sidebarExpanded} />
               </Link>
               <div className="hidden lg:flex items-center gap-3.5 min-w-0">
                 <span
