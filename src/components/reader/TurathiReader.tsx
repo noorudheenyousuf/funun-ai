@@ -169,7 +169,9 @@ export function TurathiReader({
   );
   const [isDesktop, setIsDesktop] = useState(false);
   const baseFontSize = isDesktop ? 20 : 18;
-  const lineHeight = isDesktop ? 1.9 : 1.85;
+  const defaultLineHeight = isDesktop ? 1.9 : 1.85;
+  const [customLineHeight, setCustomLineHeight] = useState<number | null>(null);
+  const lineHeight = customLineHeight ?? defaultLineHeight;
   const [readerTheme] = useState(initialPrefs.readerTheme || 'parchment');
   const [zoom, setZoom] = useState<number>(initialPrefs.zoom ?? 100);
   const prefsHydratedRef = useRef(false);
@@ -379,10 +381,14 @@ function renderReaderHighlightedText(
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<{
           zoom: number;
+          customLineHeight: number | null;
           fontFamily: 'amiri' | 'scheherazade' | 'naskh';
           showHarakat: boolean;
           pageMode: PageDisplayMode;
         }>;
+        if (typeof parsed.customLineHeight === 'number' && parsed.customLineHeight >= 1.5 && parsed.customLineHeight <= 2.4) {
+          setCustomLineHeight(parsed.customLineHeight);
+        }
         if (!userId) {
           if (typeof parsed.zoom === 'number') setZoom(parsed.zoom);
           if (
@@ -411,7 +417,7 @@ function renderReaderHighlightedText(
   useEffect(() => {
     if (!prefsHydratedRef.current) return;
 
-    const payload = { zoom, fontFamily, showHarakat, pageMode };
+    const payload = { zoom, customLineHeight, lineHeight, fontFamily, showHarakat, pageMode };
     try {
       localStorage.setItem(prefsStorageKey, JSON.stringify(payload));
     } catch {
@@ -423,12 +429,12 @@ function renderReaderHighlightedText(
       void fetch('/api/v1/auth/profile', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ zoom, lineHeight, fontFamily, showHarakat, pageMode }),
       }).catch(() => {});
     }, 400);
 
     return () => window.clearTimeout(timer);
-  }, [zoom, fontFamily, showHarakat, pageMode, prefsStorageKey, userId]);
+  }, [zoom, customLineHeight, lineHeight, fontFamily, showHarakat, pageMode, prefsStorageKey, userId]);
 
   // Sync loadedPages, horizontalPages & selectedIndexVol when route page changes
   useEffect(() => {
@@ -1594,14 +1600,48 @@ function renderReaderHighlightedText(
                 </div>
               </div>
 
-              {/* 3. Font Text Selector */}
+              {/* 2b. Line Spacing (- / +) */}
+              <div className="space-y-1.5">
+                <span className="text-xs font-semibold opacity-80">
+                  {locale === 'ar' ? 'تباعد الأسطر' : 'Line Spacing'}
+                </span>
+                <div className="flex items-center justify-between gap-2 rounded-xl gold-glass-item px-3 py-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCustomLineHeight((prev) =>
+                        Math.max(1.5, Number(((prev ?? defaultLineHeight) - 0.1).toFixed(2)))
+                      )
+                    }
+                    aria-label="Decrease Line Spacing"
+                    className="w-7 h-7 rounded-lg hover:bg-[#C49A3A]/20 flex items-center justify-center font-bold text-primary-strong"
+                  >
+                    −
+                  </button>
+                  <span className="font-mono text-xs font-bold">{lineHeight.toFixed(2)}×</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCustomLineHeight((prev) =>
+                        Math.min(2.4, Number(((prev ?? defaultLineHeight) + 0.1).toFixed(2)))
+                      )
+                    }
+                    aria-label="Increase Line Spacing"
+                    className="w-7 h-7 rounded-lg hover:bg-[#C49A3A]/20 flex items-center justify-center font-bold text-primary-strong"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              {/* 3. Font Text Selector (Inline Popover inside Sidebar) */}
               <div className="space-y-1.5">
                 <span className="text-xs font-semibold opacity-80">
                   {dict.reader.fontFamily}
                 </span>
                 <GoldGlassDropdown
+                  variant="popover"
                   ariaLabel={dict.reader.fontFamily}
-                  modalTitle={dict.reader.fontFamily}
                   value={fontFamily}
                   onChange={(val) =>
                     setFontFamily(val as 'amiri' | 'scheherazade' | 'naskh')
