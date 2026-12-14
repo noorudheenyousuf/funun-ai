@@ -45,10 +45,37 @@ export function AppShell({
   const router = useRouter();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [cachedUser, setCachedUser] = useState<AppShellUser | null>(null);
 
   useEffect(() => {
     setPendingHref(null);
   }, [pathname]);
+
+  useEffect(() => {
+    try {
+      if (user.isAuthenticated) {
+        const snapshot: AppShellUser = {
+          isAuthenticated: true,
+          fullName: user.fullName,
+          email: user.email,
+          userCode: user.userCode,
+          avatarUrl: user.avatarUrl,
+          isAdmin: user.isAdmin,
+        };
+        localStorage.setItem('funun_header_cache', JSON.stringify(snapshot));
+        setCachedUser(snapshot);
+      } else {
+        const raw = localStorage.getItem('funun_header_cache');
+        if (raw) {
+          setCachedUser(JSON.parse(raw) as AppShellUser);
+        }
+      }
+    } catch {
+      // Ignore storage errors in restricted browsing modes
+    }
+  }, [user.isAuthenticated, user.fullName, user.email, user.userCode, user.avatarUrl, user.isAdmin]);
+
+  const effectiveUser = user.isAuthenticated ? user : cachedUser ?? user;
 
   const {
     toggleTheme,
@@ -238,7 +265,7 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div
-        className={`flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))] pb-14 lg:pb-0 ${
+        className={`flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))] pb-[60px] lg:pb-0 ${
           sidebarExpanded ? 'lg:ps-56' : 'lg:ps-[72px]'
         }`}
       >
@@ -274,26 +301,26 @@ export function AppShell({
                 <Sun className="w-4 h-4 text-[#292929]" />
               </button>
 
-              {user.isAuthenticated ? (
+              {effectiveUser.isAuthenticated ? (
                 <Link
                   href="/profile"
                   prefetch={true}
-                  aria-label={user.fullName || dict.nav.profile}
-                  title={user.fullName || dict.nav.profile}
+                  aria-label={effectiveUser.fullName || dict.nav.profile}
+                  title={effectiveUser.fullName || dict.nav.profile}
                   className="w-9 h-9 rounded-xl overflow-hidden ring-1 ring-[#292929]/20 flex items-center justify-center shrink-0 hover:opacity-90 transition-opacity"
                 >
-                  {user.avatarUrl && !avatarFailed ? (
+                  {effectiveUser.avatarUrl && !avatarFailed ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={user.avatarUrl}
-                      alt={user.fullName || dict.nav.profile}
+                      src={effectiveUser.avatarUrl}
+                      alt={effectiveUser.fullName || dict.nav.profile}
                       referrerPolicy="no-referrer"
                       onError={() => setAvatarFailed(true)}
                       className="w-full h-full object-cover"
                     />
                   ) : (
                     <span className="w-full h-full bg-[#292929] text-[#FFFDF7] flex items-center justify-center text-xs font-bold">
-                      {(user.fullName || 'S').charAt(0).toUpperCase()}
+                      {(effectiveUser.fullName || 'S').charAt(0).toUpperCase()}
                     </span>
                   )}
                 </Link>
