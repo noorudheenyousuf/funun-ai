@@ -11,7 +11,8 @@ export function MobileBottomNav() {
   const pathname = usePathname();
   const router = useRouter();
   const { dict } = useUI();
-  const { lastRouteByTab, setSearchState, setResearchState, setTabRoute } = useTabState();
+  const { lastRouteByTab, setSearchState, setResearchState, setTabRoute, isFromSaved } =
+    useTabState();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
 
   useEffect(() => {
@@ -38,7 +39,9 @@ export function MobileBottomNav() {
       label: dict.nav.library,
       icon: BookOpen,
       match: (p: string) =>
-        p.startsWith('/library') || p.startsWith('/categories') || p.startsWith('/read/'),
+        (p.startsWith('/library') && !p.startsWith('/library/recent')) ||
+        p.startsWith('/categories') ||
+        (p.startsWith('/read/') && !isFromSaved),
     },
     {
       key: 'workspace',
@@ -50,7 +53,9 @@ export function MobileBottomNav() {
         p.startsWith('/dashboard') ||
         p.startsWith('/bookmarks') ||
         p.startsWith('/notes') ||
-        p.startsWith('/history'),
+        p.startsWith('/history') ||
+        p.startsWith('/library/recent') ||
+        (p.startsWith('/read/') && isFromSaved),
     },
     {
       key: 'profile',

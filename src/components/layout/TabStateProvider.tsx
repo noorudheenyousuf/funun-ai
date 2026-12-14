@@ -14,9 +14,20 @@ export const DEFAULT_TAB_ROUTES: Record<MainTabKey, string> = {
   profile: '/profile',
 };
 
-export function getMainTabForPath(pathname: string): MainTabKey | null {
-  if (pathname === '/' || pathname.startsWith('/search') || pathname.startsWith('/research')) {
+export function getMainTabForPath(pathname: string, fromSaved = false): MainTabKey | null {
+  if (pathname === '/' || pIsSearch(pathname)) {
     return 'search';
+  }
+  if (
+    pathname.startsWith('/workspace') ||
+    pathname.startsWith('/dashboard') ||
+    pathname.startsWith('/bookmarks') ||
+    pathname.startsWith('/notes') ||
+    pathname.startsWith('/history') ||
+    pathname.startsWith('/library/recent') ||
+    (pathname.startsWith('/read/') && fromSaved)
+  ) {
+    return 'workspace';
   }
   if (
     pathname.startsWith('/library') ||
@@ -25,19 +36,14 @@ export function getMainTabForPath(pathname: string): MainTabKey | null {
   ) {
     return 'library';
   }
-  if (
-    pathname.startsWith('/workspace') ||
-    pathname.startsWith('/dashboard') ||
-    pathname.startsWith('/bookmarks') ||
-    pathname.startsWith('/notes') ||
-    pathname.startsWith('/history')
-  ) {
-    return 'workspace';
-  }
   if (pathname.startsWith('/profile') || pathname.startsWith('/settings')) {
     return 'profile';
   }
   return null;
+}
+
+function pIsSearch(pathname: string): boolean {
+  return pathname.startsWith('/search') || pathname.startsWith('/research');
 }
 
 export interface PersistedSearchHit {
@@ -101,6 +107,7 @@ interface TabStateContextValue {
   setResponseLength: (mode: ResponseLengthPref) => void;
   lastRouteByTab: Record<MainTabKey, string>;
   setTabRoute: (tab: MainTabKey, fullRoute: string) => void;
+  isFromSaved: boolean;
 }
 
 const SEARCH_STORAGE_KEY = 'funun_tab_search_state_v1';
@@ -147,10 +154,11 @@ function writeSessionJson(key: string, value: unknown): void {
 function ScrollRestorationHandler({
   onRouteVisit,
 }: {
-  onRouteVisit: (pathname: string, fullRoute: string) => void;
+  onRouteVisit: (pathname: string, fullRoute: string, fromSaved: boolean) => void;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const fromSaved = searchParams?.get('from') === 'saved';
   const routeKey = `${pathname}${searchParams?.toString() ? `?${searchParams.toString()}` : ''}`;
 
   const currentRouteRef = useRef(routeKey);
@@ -178,7 +186,7 @@ function ScrollRestorationHandler({
 
   useEffect(() => {
     currentRouteRef.current = routeKey;
-    onRouteVisit(pathname, routeKey);
+    onRouteVisit(pathname, routeKey, fromSaved);
 
     if (isFirstMountRef.current) {
       isFirstMountRef.current = false;
@@ -252,9 +260,12 @@ export function TabStateProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const [isFromSaved, setIsFromSaved] = useState(false);
+
   const handleRouteVisit = useCallback(
-    (pathname: string, fullRoute: string) => {
-      const tabKey = getMainTabForPath(pathname);
+    (pathname: string, fullRoute: string, fromSaved: boolean) => {
+      setIsFromSaved(fromSaved);
+      const tabKey = getMainTabForPath(pathname, fromSaved);
       if (!tabKey) return;
       setTabRoute(tabKey, fullRoute);
     },
@@ -274,6 +285,7 @@ export function TabStateProvider({ children }: { children: React.ReactNode }) {
         setResponseLength,
         lastRouteByTab,
         setTabRoute,
+        isFromSaved,
       }}
     >
       <React.Suspense fallback={null}>

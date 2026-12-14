@@ -16,6 +16,8 @@ import {
   type RecentBookEntry,
 } from '@/components/home/RecentBooksSection';
 
+const RECENT_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000;
+
 export default function RecentBooksPage() {
   const { locale } = useUI();
   const [books, setBooks] = useState<RecentBookEntry[]>([]);
@@ -33,10 +35,13 @@ export default function RecentBooksPage() {
       // ignore storage errors
     }
 
+    const cutoff = Date.now() - RECENT_EXPIRY_MS;
+
     const sortAndMerge = (serverList: RecentBookEntry[]) => {
       const map = new Map<string, RecentBookEntry>();
       for (const item of [...serverList, ...localList]) {
         if (!item?.slug) continue;
+        if (typeof item.openedAt === 'number' && item.openedAt < cutoff) continue;
         const existing = map.get(item.slug);
         if (!existing || (item.openedAt || 0) > (existing.openedAt || 0)) {
           map.set(item.slug, item);
@@ -47,14 +52,34 @@ export default function RecentBooksPage() {
       );
     };
 
-    setBooks(sortAndMerge([]));
+    const initialMerged = sortAndMerge([]);
+    setBooks(initialMerged);
+    if (localList.some((item) => typeof item.openedAt === 'number' && item.openedAt < cutoff)) {
+      try {
+        localStorage.setItem(RECENT_BOOKS_STORAGE_KEY, JSON.stringify(initialMerged));
+      } catch {
+        // ignore
+      }
+    }
 
     void fetch('/api/v1/auth/profile')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         const serverRecents = data?.profile?.reading_preferences?.recentBooks;
         if (Array.isArray(serverRecents)) {
-          setBooks(sortAndMerge(serverRecents));
+          const merged = sortAndMerge(serverRecents);
+          setBooks(merged);
+          const hadExpired = serverRecents.some(
+            (item: RecentBookEntry) =>
+              typeof item?.openedAt === 'number' && item.openedAt < cutoff
+          );
+          if (hadExpired) {
+            void fetch('/api/v1/auth/profile', {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ recentBooks: merged }),
+            }).catch(() => {});
+          }
         }
       })
       .catch(() => {});
@@ -87,18 +112,17 @@ export default function RecentBooksPage() {
   };
 
   const BackIcon = locale === 'ar' ? ChevronRight : ChevronLeft;
-  const NavArrow = locale === 'ar' ? ChevronLeft : ChevronRight;
 
   return (
     <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
       {/* Header */}
       <header className="space-y-1.5">
         <Link
-          href="/library"
+          href="/workspace"
           className="inline-flex items-center gap-1 text-xs font-semibold text-primary-strong hover:underline mb-1"
         >
           <BackIcon className="w-4 h-4" />
-          <span>{locale === 'ar' ? 'العودة إلى المكتبة' : 'Back to Library'}</span>
+          <span>{locale === 'ar' ? 'العودة إلى مكتبك الدراسي' : 'Back to Study Desk'}</span>
         </Link>
 
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-primary-strong">
@@ -108,6 +132,11 @@ export default function RecentBooksPage() {
           {locale === 'ar'
             ? 'آخر كتاب فتحته يظهر دائماً في الأعلى.'
             : 'Your most recently opened book appears at the very top.'}
+        </p>
+        <p className="text-[11px] text-muted-foreground/85">
+          {locale === 'ar'
+            ? 'يتم حذف سجل القراءة الحديث تلقائياً بعد ٣٠ يوماً.'
+            : 'Recent history is automatically removed after 30 days.'}
         </p>
       </header>
 
@@ -145,19 +174,25 @@ export default function RecentBooksPage() {
               key={book.slug}
               className="rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-primary p-3.5 sm:p-4 shadow-xs transition-all flex items-center justify-between gap-3"
             >
+              <button
+                type="button"
+                onClick={() => removeBook(book.slug)}
+                aria-label="Remove from recent"
+                title="Remove from recent"
+                className="p-2 rounded-xl text-muted-foreground hover:text-red-600 transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
               <Link
-                href={`/read/${book.slug}/${book.page_number}`}
+                href={`/read/${book.slug}/${book.page_number}?from=saved`}
                 className="flex items-center gap-3.5 flex-1 min-w-0"
               >
-                <div className="w-11 h-12 rounded-xl bg-[#F5EEDB] dark:bg-[#2E2616] text-[#A77D24] dark:text-[#E8D5A5] flex items-center justify-center shrink-0">
-                  <BookOpen className="w-5 h-5" />
-                </div>
-
-                <div className="min-w-0 space-y-0.5">
+                <div className="flex-1 min-w-0 text-right space-y-0.5">
                   <h2
                     dir="rtl"
                     lang="ar"
-                    className="font-classical text-base sm:text-lg font-bold text-foreground truncate"
+                    className="font-classical text-base sm:text-lg font-bold text-foreground truncate text-right"
                   >
                     {book.title_ar}
                   </h2>
@@ -165,36 +200,21 @@ export default function RecentBooksPage() {
                     <p
                       dir="rtl"
                       lang="ar"
-                      className="text-xs font-arabic text-muted-foreground truncate"
+                      className="text-xs font-arabic text-muted-foreground truncate text-right"
                     >
                       {book.author_name_ar}
                     </p>
                   )}
-                  <p className="text-[11px] font-medium text-primary-strong">
+                  <p dir="rtl" className="text-[11px] font-medium text-primary-strong text-right">
                     {locale === 'ar' ? 'فُتح مؤخراً' : 'Recently opened'} •{' '}
                     {book.volume_label ? `ج ${book.volume_label} / ` : ''}ص {book.page_number}
                   </p>
                 </div>
-              </Link>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => removeBook(book.slug)}
-                  aria-label="Remove from recent"
-                  title="Remove from recent"
-                  className="p-2 rounded-xl text-muted-foreground hover:text-red-600 transition-colors"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-                <Link
-                  href={`/read/${book.slug}/${book.page_number}`}
-                  aria-label="Continue Reading"
-                  className="p-1.5 text-primary-strong"
-                >
-                  <NavArrow className="w-4 h-4" />
-                </Link>
-              </div>
+                <div className="w-11 h-12 rounded-xl bg-[#F5EEDB] dark:bg-[#2E2616] text-[#A77D24] dark:text-[#E8D5A5] flex items-center justify-center shrink-0">
+                  <BookOpen className="w-5 h-5" />
+                </div>
+              </Link>
             </div>
           ))}
         </div>

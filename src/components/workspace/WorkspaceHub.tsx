@@ -426,24 +426,28 @@ export function WorkspaceHub({
                     setBmConfirmDelete(false);
                   }
                 }}
-                className="rounded-2xl border border-border bg-surface hover:border-primary/70 p-5 space-y-2 cursor-pointer transition-colors"
+                className="rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-primary/70 p-3.5 space-y-1.5 cursor-pointer transition-colors"
               >
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span className="font-semibold text-primary-strong uppercase">
-                    {bm.bookmark_type}
-                  </span>
-                  <span>{new Date(bm.created_at).toLocaleDateString()}</span>
+                <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="px-1.5 py-0.5 rounded-md bg-[#C49A3A]/12 text-[10px] font-bold text-primary-strong uppercase shrink-0">
+                      {bm.bookmark_type}
+                    </span>
+                    {bm.label && (
+                      <span className="font-medium text-foreground truncate">{bm.label}</span>
+                    )}
+                  </div>
+                  <span className="shrink-0">{new Date(bm.created_at).toLocaleDateString()}</span>
                 </div>
                 {bm.quoted_original_text && (
                   <blockquote
                     dir="rtl"
                     lang="ar"
-                    className="arabic-classical text-lg text-foreground border-r-2 border-primary pr-3"
+                    className="arabic-classical text-base leading-relaxed text-foreground border-r-2 border-primary pr-2.5 line-clamp-2"
                   >
                     {cleanShamelaPlainText(bm.quoted_original_text)}
                   </blockquote>
                 )}
-                {bm.label && <p className="text-xs font-medium text-foreground">{bm.label}</p>}
               </div>
             ))
           ) : (
@@ -472,25 +476,31 @@ export function WorkspaceHub({
                     openAnnotationModal(ann);
                   }
                 }}
-                className="rounded-2xl border border-border bg-surface hover:border-primary/70 p-4 space-y-2 cursor-pointer transition-colors"
+                className="rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-primary/70 p-3 space-y-1.5 cursor-pointer transition-colors"
               >
+                <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10"
+                      style={{ backgroundColor: ann.hex }}
+                    />
+                    <span className="font-semibold text-primary-strong truncate">{ann.title}</span>
+                  </div>
+                  <span className="shrink-0">{new Date(ann.updatedAt).toLocaleDateString()}</span>
+                </div>
                 <blockquote
                   dir="rtl"
                   lang="ar"
                   style={{ borderRightColor: ann.hex }}
-                  className="arabic-classical text-lg text-foreground border-r-4 pr-3"
+                  className="arabic-classical text-sm sm:text-base leading-relaxed text-foreground border-r-3 pr-2.5 line-clamp-2"
                 >
                   <mark
-                    style={{ backgroundColor: ann.hex, color: '#171717' }}
+                    style={{ backgroundColor: `${ann.hex}55`, color: 'inherit' }}
                     className="rounded px-0.5"
                   >
                     {cleanShamelaPlainText(ann.text)}
                   </mark>
                 </blockquote>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                  <span className="font-semibold text-primary-strong truncate">{ann.title}</span>
-                  <span>{new Date(ann.updatedAt).toLocaleDateString()}</span>
-                </div>
               </div>
             ))
           ) : (

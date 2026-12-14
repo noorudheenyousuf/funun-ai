@@ -84,7 +84,8 @@ export function AppShell({
     sidebarExpanded,
     toggleSidebar,
   } = useUI();
-  const { lastRouteByTab, setSearchState, setResearchState, setTabRoute } = useTabState();
+  const { lastRouteByTab, setSearchState, setResearchState, setTabRoute, isFromSaved } =
+    useTabState();
 
   const navItems: Array<{
     key: MainTabKey;
@@ -106,7 +107,9 @@ export function AppShell({
       label: dict.nav.library,
       icon: BookOpen,
       match: (p: string) =>
-        p.startsWith('/library') || p.startsWith('/categories') || p.startsWith('/read/'),
+        (p.startsWith('/library') && !p.startsWith('/library/recent')) ||
+        p.startsWith('/categories') ||
+        (p.startsWith('/read/') && !isFromSaved),
     },
     {
       key: 'workspace',
@@ -118,7 +121,9 @@ export function AppShell({
         p.startsWith('/dashboard') ||
         p.startsWith('/bookmarks') ||
         p.startsWith('/notes') ||
-        p.startsWith('/history'),
+        p.startsWith('/history') ||
+        p.startsWith('/library/recent') ||
+        (p.startsWith('/read/') && isFromSaved),
     },
     {
       key: 'profile',

@@ -137,7 +137,7 @@ export function ContinueReadingSection({
             {/* TODO: Render reading progress % bar once backend stores total_pages per book */}
             <div className="flex items-center justify-between gap-3 pt-1">
               <Link
-                href={`/read/${featured.slug}/${featured.page_number}`}
+                href={`/read/${featured.slug}/${featured.page_number}?from=saved`}
                 className="inline-flex items-center justify-center gap-2 px-4 min-h-[44px] rounded-xl bg-[#C49A3A] hover:bg-[#A77D24] text-white text-xs font-bold transition-colors shrink-0"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
