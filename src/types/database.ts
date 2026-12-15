@@ -329,3 +329,69 @@ export interface AuditLogRecord {
   ip_address: string | null;
   created_at: string;
 }
+
+// 21. notebooks (Funun AI LLM / Notebook Workspace)
+export type NotebookOutputLanguage = 'ml' | 'ar' | 'en';
+export type NotebookNoteType =
+  | 'saved_answer'
+  | 'summary'
+  | 'study_notes'
+  | 'quiz'
+  | 'flashcards'
+  | 'mind_map'
+  | 'timeline';
+
+export interface NotebookRecord {
+  id: string;
+  user_id: string;
+  title: string;
+  overview_summary: string;
+  overview_topics: string[];
+  suggested_questions: string[];
+  user_edited: boolean;
+  output_language: NotebookOutputLanguage;
+  last_sources_hash: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NotebookSourceRecord {
+  id: string;
+  notebook_id: string;
+  user_id: string;
+  book_id: string;
+  created_at: string;
+}
+
+export interface NotebookNoteRecord {
+  id: string;
+  notebook_id: string;
+  user_id: string;
+  note_type: NotebookNoteType;
+  title: string;
+  content: string;
+  structured_data: unknown | null;
+  output_language: NotebookOutputLanguage;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BookSummaryRecord {
+  book_id: string;
+  summary_ar: string;
+  key_topics: string[];
+  model_used: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NotebookMessageRecord {
+  id: string;
+  notebook_id: string;
+  user_id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  model_used: string;
+  citations: ScholarlyCitation[];
+  created_at: string;
+}
