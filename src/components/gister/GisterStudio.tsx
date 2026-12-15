@@ -11,6 +11,7 @@ import {
   FolderOpen,
   Layers,
   Loader2,
+  Lock,
   Pencil,
   Play,
   Plus,
@@ -54,6 +55,7 @@ interface GisterTurn {
   stage1Model?: string;
   stage2Model?: string;
   citationsCount?: number;
+  citations?: GisterCitation[];
 }
 
 interface GisterCreditsInfo {
@@ -219,6 +221,9 @@ export function GisterStudio() {
   const [notebooks, setNotebooks] = useState<SavedNotebookItem[]>([]);
   const [activeNotebookId, setActiveNotebookId] = useState<string | null>(null);
   const [maxBooks, setMaxBooks] = useState(5);
+  const [isPremium, setIsPremium] = useState(false);
+  const [modelChoice, setModelChoice] = useState<'gemini' | 'claude' | 'chatgpt'>('gemini');
+  const [outputLanguage, setOutputLanguage] = useState<'ml' | 'ar' | 'en'>('ml');
   const [startingNotebook, setStartingNotebook] = useState(false);
   const [generatingOverview, setGeneratingOverview] = useState(false);
   const [sourcesChangedPrompt, setSourcesChangedPrompt] = useState(false);
@@ -260,6 +265,7 @@ export function GisterStudio() {
         if (nbData) {
           if (Array.isArray(nbData.notebooks)) setNotebooks(nbData.notebooks);
           if (nbData.limits?.maxBooks) setMaxBooks(nbData.limits.maxBooks);
+          setIsPremium(Boolean(nbData.limits?.isPremium || nbData.limits?.isAdmin));
         }
       })
       .catch(() => {
@@ -326,11 +332,12 @@ export function GisterStudio() {
         }
         if (Array.isArray(data.messages)) {
           setTurns(
-            data.messages.map((m: { id: string; role: 'user' | 'assistant'; content: string; model_used?: string }) => ({
+            data.messages.map((m: { id: string; role: 'user' | 'assistant'; content: string; model_used?: string; citations?: GisterCitation[] }) => ({
               id: m.id,
               role: m.role,
               content: m.content,
               stage2Model: m.model_used,
+              citations: Array.isArray(m.citations) ? m.citations : [],
             }))
           );
         }
@@ -464,10 +471,15 @@ export function GisterStudio() {
     [turns]
   );
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const trimmed = question.trim();
+  async function sendNotebookQuestion(rawText: string) {
+    const trimmed = rawText.trim();
     if (trimmed.length < 2 || loading) return;
+
+    if (!activeNotebookId) {
+      setError('Please select books in the Left Panel and press "Start Notebook" first.');
+      setMobileTab('sources');
+      return;
+    }
 
     setError(null);
     setSavedNotice(null);
@@ -479,42 +491,124 @@ export function GisterStudio() {
       role: 'user',
       content: trimmed,
     };
-    const nextHistory = turns.map((t) => ({ role: t.role, content: t.content }));
-    setTurns((prev) => [...prev, userTurn]);
+    const assistantId = `a-${Date.now()}`;
+    const placeholderAssistant: GisterTurn = {
+      id: assistantId,
+      role: 'assistant',
+      content: '',
+      stage2Model: modelChoice,
+      citations: [],
+    };
+    setTurns((prev) => [...prev, userTurn, placeholderAssistant]);
     setQuestion('');
 
     try {
-      const res = await fetch('/api/v1/gister', {
+      const res = await fetch(`/api/v1/notebooks/${encodeURIComponent(activeNotebookId)}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           question: trimmed,
-          bookIds: scopeMode === 'selected' ? selectedBookIds : [],
-          history: nextHistory,
+          modelChoice,
+          outputLanguage,
         }),
       });
-      const data = await res.json();
+
       if (!res.ok) {
-        throw new Error(data.error || 'Gister research request failed.');
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || 'Notebook chat request failed.');
       }
 
-      if (data.credits) setCredits(data.credits);
-      if (Array.isArray(data.citations)) setCitations(data.citations);
+      const reader = res.body?.getReader();
+      if (!reader) throw new Error('Streaming is not supported in this browser.');
 
-      const assistantTurn: GisterTurn = {
-        id: `a-${Date.now()}`,
-        role: 'assistant',
-        content: data.answer || '',
-        stage1Model: data.stage1Model,
-        stage2Model: data.stage2Model,
-        citationsCount: Array.isArray(data.citations) ? data.citations.length : 0,
-      };
-      setTurns((prev) => [...prev, assistantTurn]);
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let turnCitations: GisterCitation[] = [];
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          const t = line.trim();
+          if (!t.startsWith('data:')) continue;
+          const payloadStr = t.slice(5).trim();
+          if (!payloadStr) continue;
+          try {
+            const evt = JSON.parse(payloadStr) as {
+              type?: string;
+              citations?: GisterCitation[];
+              delta?: string;
+              model?: string;
+              error?: string;
+            };
+            if (evt.type === 'meta' && Array.isArray(evt.citations)) {
+              turnCitations = evt.citations;
+              setCitations(evt.citations);
+              setTurns((prev) =>
+                prev.map((turn) =>
+                  turn.id === assistantId
+                    ? { ...turn, citations: turnCitations, citationsCount: turnCitations.length }
+                    : turn
+                )
+              );
+            } else if (evt.type === 'delta' && evt.delta) {
+              setTurns((prev) =>
+                prev.map((turn) =>
+                  turn.id === assistantId
+                    ? {
+                        ...turn,
+                        content: turn.content + evt.delta,
+                        stage2Model: evt.model || turn.stage2Model,
+                      }
+                    : turn
+                )
+              );
+            } else if (evt.type === 'error') {
+              throw new Error(evt.error || 'Streaming failed.');
+            }
+          } catch (parseErr) {
+            if (parseErr instanceof Error && parseErr.message !== 'Unexpected end of JSON input') {
+              throw parseErr;
+            }
+          }
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.');
+      setTurns((prev) => prev.filter((t) => t.id !== assistantId || t.content.length > 0));
     } finally {
       setLoading(false);
     }
+  }
+
+  async function handleSaveAnswerToNotebookNotes(turn: GisterTurn) {
+    if (!activeNotebookId || !turn.content) return;
+    setSavedNotice(null);
+    const res = await fetch(`/api/v1/notebooks/${encodeURIComponent(activeNotebookId)}/notes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: turn.content.slice(0, 60),
+        content: turn.content,
+        note_type: 'saved_answer',
+        output_language: outputLanguage,
+      }),
+    });
+    if (res.ok) {
+      setSavedNotice('Answer saved to Notebook Studio Notes!');
+    } else {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || 'Could not save answer to notes.');
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    await sendNotebookQuestion(question);
   }
 
   async function handleSaveNote() {
@@ -948,12 +1042,43 @@ export function GisterStudio() {
                   <>
                     <div className="flex items-center justify-between gap-2 flex-wrap border-b border-border pb-2 text-[11px] text-muted-foreground print:hidden">
                       <span>
-                        Stage 1: <strong className="text-foreground">{turn.stage1Model || 'gemini-flash'}</strong> → Stage 2:{' '}
-                        <strong className="text-foreground">{turn.stage2Model || 'synthesizer'}</strong>
+                        Model: <strong className="text-foreground">{turn.stage2Model || modelChoice}</strong>
                       </span>
-                      <span>{turn.citationsCount ?? 0} sources analyzed</span>
+                      <div className="flex items-center gap-2">
+                        <span>{turn.citations?.length ?? turn.citationsCount ?? 0} sources</span>
+                        {activeNotebookId && turn.content && (
+                          <button
+                            type="button"
+                            onClick={() => void handleSaveAnswerToNotebookNotes(turn)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-border hover:border-primary/60 text-foreground font-semibold transition-colors"
+                          >
+                            <Save className="w-3 h-3 text-primary" />
+                            <span>Save to notes</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <DossierMarkdown content={turn.content} />
+                    {Array.isArray(turn.citations) && turn.citations.length > 0 && (
+                      <div className="pt-2 border-t border-border/70 flex flex-wrap gap-1.5 print:hidden">
+                        {turn.citations.slice(0, 8).map((cit, ci) => (
+                          <Link
+                            key={`${cit.text_block_id}-${ci}`}
+                            href={cit.readerUrl}
+                            target="_blank"
+                            className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg border border-primary/25 bg-primary/8 hover:bg-primary/15 text-primary-strong font-medium transition-colors"
+                          >
+                            <span dir="rtl" className="font-arabic truncate max-w-[140px]">
+                              {cit.book_title_ar}
+                            </span>
+                            <span>
+                              (ص {cit.printed_page_number || cit.page_number})
+                            </span>
+                            <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                          </Link>
+                        ))}
+                      </div>
+                    )}
                   </>
                 )}
               </div>
@@ -975,32 +1100,98 @@ export function GisterStudio() {
             )}
           </div>
 
-          <form
-            onSubmit={handleSubmit}
-            className="border-t border-border p-3 sm:p-4 bg-surface/95 rounded-b-2xl flex items-end gap-2 print:hidden"
-          >
-            <textarea
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              rows={2}
-              placeholder="Ask a deep Fiqh question or follow up on the loaded dossier..."
-              className="flex-1 resize-none rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  void handleSubmit(e);
+          <div className="border-t border-border p-3 sm:p-4 bg-surface/95 rounded-b-2xl space-y-2.5 print:hidden">
+            {/* Quick Action Buttons + Model Picker + Output Language */}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {[
+                  { label: 'Summary', prompt: 'Provide a structured summary of the selected books.' },
+                  { label: 'Key points', prompt: 'List the key Fiqh rulings and main points from the selected books.' },
+                  { label: 'Suggest questions', prompt: 'Suggest 5 deep scholarly questions based on these selected books.' },
+                ].map((q) => (
+                  <button
+                    key={q.label}
+                    type="button"
+                    disabled={loading || !activeNotebookId}
+                    onClick={() => void sendNotebookQuestion(q.prompt)}
+                    className="text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-border bg-background hover:border-primary/60 disabled:opacity-45 text-foreground transition-colors"
+                  >
+                    {q.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={outputLanguage}
+                  onChange={(e) => setOutputLanguage(e.target.value as 'ml' | 'ar' | 'en')}
+                  aria-label="Output Language"
+                  className="text-[11px] font-semibold rounded-lg border border-border bg-background px-2 py-1 text-foreground"
+                >
+                  <option value="ml">Malayalam</option>
+                  <option value="ar">العربية</option>
+                  <option value="en">English</option>
+                </select>
+
+                <div className="inline-flex rounded-lg border border-border bg-background p-0.5">
+                  {(
+                    [
+                      { id: 'gemini', label: 'Gemini', pro: false },
+                      { id: 'claude', label: 'Claude', pro: true },
+                      { id: 'chatgpt', label: 'ChatGPT', pro: true },
+                    ] as const
+                  ).map((m) => {
+                    const locked = m.pro && !isPremium && !isAdmin;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        disabled={locked}
+                        title={locked ? 'Premium only' : m.label}
+                        onClick={() => setModelChoice(m.id)}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                          modelChoice === m.id
+                            ? 'bg-primary text-primary-foreground'
+                            : 'text-muted-foreground hover:text-foreground disabled:opacity-45'
+                        }`}
+                      >
+                        {locked && <Lock className="w-2.5 h-2.5" />}
+                        <span>{m.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <form onSubmit={handleSubmit} className="flex items-end gap-2">
+              <textarea
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                rows={2}
+                placeholder={
+                  activeNotebookId
+                    ? 'Ask a question over your selected books...'
+                    : 'Select books on the left & click Start Notebook first...'
                 }
-              }}
-            />
-            <button
-              type="submit"
-              disabled={loading || question.trim().length < 2}
-              className="h-10 px-4 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-primary-foreground text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0"
-            >
-              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              <span>Research</span>
-            </button>
-          </form>
+                className="flex-1 resize-none rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleSubmit(e);
+                  }
+                }}
+              />
+              <button
+                type="submit"
+                disabled={loading || question.trim().length < 2 || !activeNotebookId}
+                className="h-10 px-4 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-primary-foreground text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0"
+              >
+                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                <span>Ask</span>
+              </button>
+            </form>
+          </div>
         </section>
 
         {/* RIGHT PANEL: Studio Notes & Export */}
