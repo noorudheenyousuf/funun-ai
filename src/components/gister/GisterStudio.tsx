@@ -3,26 +3,40 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
+  AudioLines,
+  BarChart3,
   BookOpen,
+  BookText,
   Check,
+  ClipboardList,
+  Clock,
   Download,
   ExternalLink,
   FileText,
   FolderOpen,
+  GitFork,
+  HelpCircle,
   Layers,
   Loader2,
   Lock,
   Pencil,
   Play,
   Plus,
+  Presentation,
   Printer,
   RefreshCw,
   Save,
   Search,
   Send,
   Sparkles,
+  Trash2,
+  Video,
 } from 'lucide-react';
 import { saveAiNoteAction } from '@/lib/library/actions';
+import {
+  StudioNoteViewerModal,
+  type StudioNoteItem,
+} from '@/components/gister/StudioNoteViewerModal';
 
 interface CatalogBookOption {
   id: string;
@@ -245,6 +259,9 @@ export function GisterStudio() {
   const [mobileTab, setMobileTab] = useState<'sources' | 'dossier' | 'actions'>('sources');
   const [savingNote, setSavingNote] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [studioNotes, setStudioNotes] = useState<StudioNoteItem[]>([]);
+  const [generatingTool, setGeneratingTool] = useState<string | null>(null);
+  const [activeStudioNote, setActiveStudioNote] = useState<StudioNoteItem | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -329,6 +346,9 @@ export function GisterStudio() {
           setNotebooks((prev) =>
             prev.map((n) => (n.id === nb.id ? { ...n, ...data.notebook } : n))
           );
+        }
+        if (Array.isArray(data.notes)) {
+          setStudioNotes(data.notes as StudioNoteItem[]);
         }
         if (Array.isArray(data.messages)) {
           setTurns(
@@ -599,11 +619,75 @@ export function GisterStudio() {
       }),
     });
     if (res.ok) {
+      const data = await res.json();
+      if (data.note) setStudioNotes((prev) => [data.note as StudioNoteItem, ...prev]);
       setSavedNotice('Answer saved to Notebook Studio Notes!');
     } else {
       const d = await res.json().catch(() => ({}));
       setError(d.error || 'Could not save answer to notes.');
     }
+  }
+
+  async function handleRunStudioTool(tool: string) {
+    if (!activeNotebookId) {
+      setError('Please select books and press "Start Notebook" first.');
+      setMobileTab('sources');
+      return;
+    }
+    if (generatingTool) return;
+    setError(null);
+    setSavedNotice(null);
+    setGeneratingTool(tool);
+    try {
+      const res = await fetch(`/api/v1/notebooks/${encodeURIComponent(activeNotebookId)}/studio`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tool, outputLanguage }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Studio generation failed.');
+      if (data.note) {
+        const created = data.note as StudioNoteItem;
+        setStudioNotes((prev) => [created, ...prev]);
+        setActiveStudioNote(created);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Studio generation failed.');
+    } finally {
+      setGeneratingTool(null);
+    }
+  }
+
+  async function handleDeleteStudioNote(noteId: string) {
+    if (!activeNotebookId) return;
+    const res = await fetch(
+      `/api/v1/notebooks/${encodeURIComponent(activeNotebookId)}/notes?noteId=${encodeURIComponent(noteId)}`,
+      { method: 'DELETE' }
+    );
+    if (res.ok) {
+      setStudioNotes((prev) => prev.filter((n) => n.id !== noteId));
+    }
+  }
+
+  function handleExportWordDoc(noteOrTitle?: StudioNoteItem) {
+    const title = noteOrTitle?.title || activeNotebook?.title || 'Funun AI Notebook';
+    const bodyText = noteOrTitle
+      ? noteOrTitle.content
+      : [
+          activeNotebook?.overview_summary ? `Overview:\n${activeNotebook.overview_summary}` : '',
+          ...turns.map((t) => `${t.role === 'user' ? 'Question' : 'Answer'}:\n${t.content}`),
+        ]
+          .filter(Boolean)
+          .join('\n\n---\n\n');
+
+    const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" dir="auto"><head><meta charset="utf-8"><title>${title}</title></head><body style="font-family: Arial, sans-serif; line-height: 1.6;"><h1>${title}</h1><pre style="white-space: pre-wrap; font-family: inherit;">${bodyText.replace(/</g, '&lt;')}</pre></body></html>`;
+    const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `funun-notebook-${Date.now()}.doc`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -1194,59 +1278,146 @@ export function GisterStudio() {
           </div>
         </section>
 
-        {/* RIGHT PANEL: Studio Notes & Export */}
+        {/* RIGHT PANEL: NotebookLM-style 9-Tile Studio + Saved Notes & Export */}
         <aside
-          className={`lg:col-span-3 rounded-2xl border border-border bg-surface p-4 space-y-3 lg:sticky lg:top-20 print:hidden ${
+          className={`lg:col-span-3 rounded-2xl border border-border bg-surface p-4 space-y-4 lg:sticky lg:top-20 max-h-[82vh] overflow-y-auto print:hidden ${
             mobileTab === 'actions' ? 'block' : 'hidden lg:block'
           }`}
         >
-          <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Studio Actions
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              Studio
+            </h2>
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/12 text-primary-strong">
+              {outputLanguage === 'ar' ? 'العربية' : outputLanguage === 'en' ? 'English' : 'Malayalam'}
+            </span>
+          </div>
 
-          <button
-            type="button"
-            onClick={handleSaveNote}
-            disabled={!latestAssistantTurn || savingNote}
-            className="w-full rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-primary-foreground py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
-          >
-            {savingNote ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            <span>Save to Personal Notes</span>
-          </button>
+          {/* 2-Column NotebookLM-Style Studio Action Grid */}
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { id: 'audio_overview', label: 'Audio Overview', icon: AudioLines, color: 'text-indigo-600' },
+              { id: 'slide_deck', label: 'Slide Deck', icon: Presentation, color: 'text-pink-600' },
+              { id: 'video_overview', label: 'Video Overview', icon: Video, color: 'text-emerald-600' },
+              { id: 'mind_map', label: 'Mind Map', icon: GitFork, color: 'text-violet-600' },
+              { id: 'reports', label: 'Reports', icon: ClipboardList, color: 'text-rose-600' },
+              { id: 'flashcards', label: 'Flashcards', icon: Layers, color: 'text-amber-600' },
+              { id: 'quiz', label: 'Quiz', icon: HelpCircle, color: 'text-sky-600' },
+              { id: 'infographic', label: 'Infographic', icon: BarChart3, color: 'text-orange-600' },
+              { id: 'comics', label: 'Storyboard', icon: BookText, color: 'text-fuchsia-600' },
+              { id: 'timeline', label: 'Timeline', icon: Clock, color: 'text-teal-600' },
+            ].map((item) => {
+              const Icon = item.icon;
+              const busy = generatingTool === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={!activeNotebookId || Boolean(generatingTool)}
+                  onClick={() => void handleRunStudioTool(item.id)}
+                  className="rounded-xl border border-border bg-background hover:border-primary/60 hover:bg-primary/5 disabled:opacity-45 px-2.5 py-2.5 text-start flex items-center gap-2 transition-colors"
+                >
+                  {busy ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-primary shrink-0" />
+                  ) : (
+                    <Icon className={`w-4 h-4 shrink-0 ${item.color}`} />
+                  )}
+                  <span className="text-[11px] font-semibold text-foreground leading-tight truncate">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-          <button
-            type="button"
-            onClick={handleExportMarkdown}
-            disabled={!latestAssistantTurn}
-            className="w-full rounded-xl border border-border bg-background hover:bg-muted disabled:opacity-50 text-foreground py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
-          >
-            <Download className="w-4 h-4 text-primary" />
-            <span>Export Dossier (.md)</span>
-          </button>
+          {/* Saved Studio Notes */}
+          <div className="border-t border-border pt-3 space-y-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              Saved Notes ({studioNotes.length})
+            </h3>
+            {studioNotes.length === 0 ? (
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                Click any Studio tool above or &quot;Save to notes&quot; on an answer to store outputs here.
+              </p>
+            ) : (
+              <div className="max-h-48 overflow-y-auto space-y-1.5 pe-1">
+                {studioNotes.map((n) => (
+                  <div
+                    key={n.id}
+                    className="rounded-xl border border-border bg-background/70 hover:border-primary/50 px-2.5 py-2 flex items-center justify-between gap-2"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setActiveStudioNote(n)}
+                      className="flex-1 min-w-0 text-start"
+                    >
+                      <p dir="auto" className="text-xs font-semibold text-foreground truncate font-arabic">
+                        {n.title}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground uppercase">
+                        {n.note_type.replace('_', ' ')}
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteStudioNote(n.id)}
+                      title="Delete note"
+                      className="p-1 text-muted-foreground hover:text-red-600 shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
-          <button
-            type="button"
-            onClick={() => window.print()}
-            disabled={!latestAssistantTurn}
-            className="w-full rounded-xl border border-border bg-background hover:bg-muted disabled:opacity-50 text-foreground py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
-          >
-            <Printer className="w-4 h-4 text-primary" />
-            <span>Print / Save as PDF</span>
-          </button>
+          {/* Export Buttons (Word & PDF) */}
+          <div className="border-t border-border pt-3 space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleExportWordDoc()}
+                disabled={!activeNotebookId}
+                className="rounded-xl border border-border bg-background hover:bg-muted disabled:opacity-50 text-foreground py-2 px-2.5 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Download className="w-3.5 h-3.5 text-primary" />
+                <span>Word (.doc)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                disabled={!activeNotebookId}
+                className="rounded-xl border border-border bg-background hover:bg-muted disabled:opacity-50 text-foreground py-2 px-2.5 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Printer className="w-3.5 h-3.5 text-primary" />
+                <span>PDF / Print</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={handleSaveNote}
+              disabled={!latestAssistantTurn || savingNote}
+              className="w-full rounded-xl bg-primary/15 hover:bg-primary/25 disabled:opacity-50 text-primary-strong py-2 px-3 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+            >
+              {savingNote ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+              <span>Copy to Workspace Notes</span>
+            </button>
+          </div>
 
           {savedNotice && (
             <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs text-emerald-700 dark:text-emerald-300">
               {savedNotice}
             </div>
           )}
-
-          <div className="border-t border-border pt-3 text-[11px] text-muted-foreground space-y-1.5 leading-relaxed">
-            <p className="font-semibold text-foreground">Pipeline Architecture</p>
-            <p>• Stage 1: Gemini Flash scans up to 35 Qdrant & HuggingFace chunks.</p>
-            <p>• Stage 2: OpenRouter (`GISTER_PRIMARY_MODEL`) or Gemini Hydrogen builds the structured comparison dossier.</p>
-          </div>
         </aside>
       </div>
+
+      <StudioNoteViewerModal
+        note={activeStudioNote}
+        onClose={() => setActiveStudioNote(null)}
+        onExportWord={(n) => handleExportWordDoc(n)}
+      />
     </div>
   );
 }
