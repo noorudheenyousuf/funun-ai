@@ -70,11 +70,29 @@
 
 /* Classical Turathi Arabic Typography Utilities */
 .arabic-classical {
-  font-family: var(--font-amiri), var(--font-scheherazade), serif;
+  font-family: var(--font-amiri), var(--font-scheherazade), var(--font-noto-naskh), "Traditional Arabic", serif;
   direction: rtl;
   text-align: right;
-  line-height: 2.15;
+  line-height: 2.1;
   letter-spacing: 0;
+  word-spacing: 0;
+  font-feature-settings: "liga" 1, "calt" 1, "mark" 1, "mkmk" 1;
+  font-variant-ligatures: common-ligatures contextual;
+  text-rendering: optimizeLegibility;
+}
+
+.reader-arabic-text {
+  direction: rtl;
+  text-align: justify;
+  text-justify: inter-word;
+  letter-spacing: 0;
+  word-spacing: 0;
+  font-feature-settings: "liga" 1, "calt" 1, "mark" 1, "mkmk" 1;
+  font-variant-ligatures: common-ligatures contextual;
+  text-rendering: optimizeLegibility;
+  hyphens: none;
+  word-break: normal;
+  overflow-wrap: normal;
 }
 
 .reader-theme-light {

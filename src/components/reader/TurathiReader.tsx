@@ -26,7 +26,7 @@ import {
   Share2,
   RotateCcw,
 } from 'lucide-react';
-import { stripHarakatForDisplay } from '@/lib/arabic/normalize';
+import { prepareArabicReaderText } from '@/lib/arabic/normalize';
 import {
   parseShamelaPage,
   cleanShamelaPlainText,
@@ -164,16 +164,15 @@ export function TurathiReader({
   const [layerFilter, setLayerFilter] = useState<string>('all');
   const [showHarakat, setShowHarakat] = useState<boolean>(true);
   const [fontFamily, setFontFamily] = useState<'amiri' | 'scheherazade' | 'naskh'>('amiri');
-  const [isDesktop, setIsDesktop] = useState(false);
-  const minFontSize = isDesktop ? 20 : 18;
-  const maxFontSize = isDesktop ? 40 : 32;
-  const defaultFontSize = isDesktop ? 26 : 22;
+  const minFontSize = 18;
+  const maxFontSize = 36;
+  const defaultFontSize = 24;
   const [customFontSize, setCustomFontSize] = useState<number | null>(null);
   const activeFontSize = Math.min(
     maxFontSize,
     Math.max(minFontSize, customFontSize ?? defaultFontSize)
   );
-  const defaultLineHeight = fontFamily === 'scheherazade' ? 2.2 : 2.0;
+  const defaultLineHeight = 2.1;
   const [customLineHeight, setCustomLineHeight] = useState<number | null>(null);
   const activeLineHeight = customLineHeight ?? defaultLineHeight;
   const [readerTheme, setReaderTheme] = useState<'white' | 'cream' | 'dark'>('cream');
@@ -187,14 +186,6 @@ export function TurathiReader({
     ...sections.map((s) => s.start_page_number || 0),
     1
   );
-
-  useEffect(() => {
-    const mq = window.matchMedia('(min-width: 640px)');
-    const sync = () => setIsDesktop(mq.matches);
-    sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
-  }, []);
 
   // Drawers & Modals
   const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
@@ -399,12 +390,12 @@ function renderReaderHighlightedText(
           showHarakat: boolean;
           readerTheme: 'white' | 'cream' | 'dark' | 'light' | 'parchment';
         }>;
-        if (typeof parsed.customFontSize === 'number' && parsed.customFontSize >= 18 && parsed.customFontSize <= 40) {
+        if (typeof parsed.customFontSize === 'number' && parsed.customFontSize >= 18 && parsed.customFontSize <= 36) {
           setCustomFontSize(parsed.customFontSize);
         }
         if (
           typeof parsed.customLineHeight === 'number' &&
-          parsed.customLineHeight >= 1.7 &&
+          parsed.customLineHeight >= 1.8 &&
           parsed.customLineHeight <= 2.6
         ) {
           setCustomLineHeight(Number(parsed.customLineHeight.toFixed(1)));
@@ -881,12 +872,12 @@ function renderReaderHighlightedText(
     }
   };
 
-  const fontClass =
+  const fontFamilyStack =
     fontFamily === 'scheherazade'
-      ? 'font-[family-name:var(--font-scheherazade)]'
+      ? 'var(--font-scheherazade), var(--font-amiri), var(--font-noto-naskh), "Traditional Arabic", serif'
       : fontFamily === 'naskh'
-      ? 'font-[family-name:var(--font-noto-naskh)]'
-      : 'font-[family-name:var(--font-amiri)]';
+      ? 'var(--font-noto-naskh), var(--font-amiri), var(--font-scheherazade), "Traditional Arabic", serif'
+      : 'var(--font-amiri), var(--font-scheherazade), var(--font-noto-naskh), "Traditional Arabic", serif';
 
   const surfaceClass =
     readerTheme === 'dark'
@@ -925,7 +916,7 @@ function renderReaderHighlightedText(
       .map((b) => cleanShamelaPlainText(b.original_text))
       .filter(Boolean)
       .join('\n\n');
-    const displayPageText = showHarakat ? rawPageText : stripHarakatForDisplay(rawPageText);
+    const displayPageText = prepareArabicReaderText(rawPageText, showHarakat);
     const citationLine = `${book.title_ar}, p. ${activePageLabel}`;
     const pageUrl = typeof window !== 'undefined' ? window.location.href : '';
     const shareBody = [displayPageText, '', citationLine, pageUrl].filter(Boolean).join('\n');
@@ -1307,19 +1298,15 @@ function renderReaderHighlightedText(
               onMouseUp={handleTextSelectionCapture}
               onTouchEnd={handleTextSelectionCapture}
               style={{
+                fontFamily: fontFamilyStack,
                 fontSize: `${activeFontSize}px`,
                 lineHeight: activeLineHeight,
-                textAlign: 'start',
-                letterSpacing: '0',
-                wordSpacing: '0.05em',
-                textRendering: 'optimizeLegibility',
-                fontKerning: 'normal',
                 touchAction: 'pan-y',
               }}
               className={
                 pageMode === 'single'
-                  ? `flex-1 min-h-0 flex overflow-x-auto snap-x snap-mandatory overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-transparent ${fontClass}`
-                  : `bg-transparent py-3 sm:py-5 ${fontClass}`
+                  ? 'reader-arabic-text flex-1 min-h-0 flex overflow-x-auto snap-x snap-mandatory overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-transparent'
+                  : 'reader-arabic-text bg-transparent py-3 sm:py-5'
               }
             >
               {pagesToRender.map((entry, pageIdx) => {
@@ -1391,9 +1378,10 @@ function renderReaderHighlightedText(
                                 >
                                   <div className="space-y-[0.6em]">
                                     {layer.segments.map((seg, sIdx) => {
-                                      const displayText = showHarakat
-                                        ? seg.text
-                                        : stripHarakatForDisplay(seg.text);
+                                      const displayText = prepareArabicReaderText(
+                                        seg.text,
+                                        showHarakat
+                                      );
                                       return seg.type === 'title' ? (
                                         <div
                                           key={sIdx}
@@ -1413,7 +1401,7 @@ function renderReaderHighlightedText(
                                       ) : (
                                         <p
                                           key={sIdx}
-                                          className="text-start whitespace-pre-line"
+                                          className="text-justify whitespace-pre-line"
                                         >
                                           {renderReaderHighlightedText(
                                             displayText,
@@ -1483,9 +1471,10 @@ function renderReaderHighlightedText(
 
                                   <div className="space-y-[0.6em]">
                                     {layer.segments.map((seg, sIdx) => {
-                                      const displayText = showHarakat
-                                        ? seg.text
-                                        : stripHarakatForDisplay(seg.text);
+                                      const displayText = prepareArabicReaderText(
+                                        seg.text,
+                                        showHarakat
+                                      );
                                       return seg.type === 'title' ? (
                                         <div
                                           key={sIdx}
@@ -1505,7 +1494,7 @@ function renderReaderHighlightedText(
                                       ) : (
                                         <p
                                           key={sIdx}
-                                          className="text-start whitespace-pre-line"
+                                          className="text-justify whitespace-pre-line"
                                         >
                                           {renderReaderHighlightedText(
                                             displayText,
@@ -1823,7 +1812,7 @@ function renderReaderHighlightedText(
                 <div className="rounded-xl gold-glass-item px-3 py-2.5">
                   <input
                     type="range"
-                    min={1.7}
+                    min={1.8}
                     max={2.6}
                     step={0.1}
                     value={activeLineHeight}
