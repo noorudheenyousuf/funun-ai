@@ -43,6 +43,7 @@ import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
 import { recordRecentBook } from '@/components/home/RecentBooksSection';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
+import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
 
 export interface ReaderBlock {
   id: string;
@@ -163,10 +164,10 @@ export function TurathiReader({
   );
   const [layerFilter, setLayerFilter] = useState<string>('all');
   const [showHarakat, setShowHarakat] = useState<boolean>(true);
-  const [fontFamily, setFontFamily] = useState<'amiri' | 'scheherazade' | 'naskh'>('amiri');
-  const minFontSize = 18;
+  const [fontFamily, setFontFamily] = useState<'amiri' | 'markazi' | 'lateef' | 'scheherazade' | 'naskh'>('amiri');
+  const minFontSize = 12;
   const maxFontSize = 36;
-  const defaultFontSize = 24;
+  const defaultFontSize = 16;
   const [customFontSize, setCustomFontSize] = useState<number | null>(null);
   const activeFontSize = Math.min(
     maxFontSize,
@@ -386,11 +387,11 @@ function renderReaderHighlightedText(
         const parsed = JSON.parse(raw) as Partial<{
           customFontSize: number | null;
           customLineHeight: number | null;
-          fontFamily: 'amiri' | 'scheherazade' | 'naskh';
+          fontFamily: 'amiri' | 'markazi' | 'lateef' | 'scheherazade' | 'naskh';
           showHarakat: boolean;
           readerTheme: 'white' | 'cream' | 'dark' | 'light' | 'parchment';
         }>;
-        if (typeof parsed.customFontSize === 'number' && parsed.customFontSize >= 18 && parsed.customFontSize <= 36) {
+        if (typeof parsed.customFontSize === 'number' && parsed.customFontSize >= 12 && parsed.customFontSize <= 36) {
           setCustomFontSize(parsed.customFontSize);
         }
         if (
@@ -402,6 +403,8 @@ function renderReaderHighlightedText(
         }
         if (
           parsed.fontFamily === 'amiri' ||
+          parsed.fontFamily === 'markazi' ||
+          parsed.fontFamily === 'lateef' ||
           parsed.fontFamily === 'scheherazade' ||
           parsed.fontFamily === 'naskh'
         ) {
@@ -875,6 +878,10 @@ function renderReaderHighlightedText(
   const fontFamilyStack =
     fontFamily === 'scheherazade'
       ? 'var(--font-scheherazade), var(--font-amiri), var(--font-noto-naskh), "Traditional Arabic", serif'
+      : fontFamily === 'markazi'
+      ? 'var(--font-markazi), var(--font-amiri), var(--font-noto-naskh), "Traditional Arabic", serif'
+      : fontFamily === 'lateef'
+      ? 'var(--font-lateef), var(--font-amiri), var(--font-noto-naskh), "Traditional Arabic", serif'
       : fontFamily === 'naskh'
       ? 'var(--font-noto-naskh), var(--font-amiri), var(--font-scheherazade), "Traditional Arabic", serif'
       : 'var(--font-amiri), var(--font-scheherazade), var(--font-noto-naskh), "Traditional Arabic", serif';
@@ -1723,48 +1730,28 @@ function renderReaderHighlightedText(
                 </button>
               </div>
 
-              {/* 3. Font picker (3 fonts, each shown in its own font) */}
+              {/* 3. Font picker (Dropdown) */}
               <div className="space-y-1.5">
                 <span className="block text-xs font-semibold opacity-80">
                   {dict.reader.fontFamily}
                 </span>
-                <div className="space-y-1.5">
-                  {(
-                    [
-                      {
-                        id: 'amiri',
-                        label: 'Amiri',
-                        fontCss: 'var(--font-amiri), serif',
-                      },
-                      {
-                        id: 'scheherazade',
-                        label: 'Scheherazade New',
-                        fontCss: 'var(--font-scheherazade), serif',
-                      },
-                      {
-                        id: 'naskh',
-                        label: 'Noto Naskh Arabic',
-                        fontCss: 'var(--font-noto-naskh), serif',
-                      },
-                    ] as const
-                  ).map((f) => {
-                    const active = fontFamily === f.id;
-                    return (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => setFontFamily(f.id)}
-                        style={{ fontFamily: f.fontCss }}
-                        className={`w-full rounded-xl px-3.5 py-2.5 flex items-center justify-between text-sm transition-colors ${
-                          active ? 'gold-glass-item-active font-bold' : 'gold-glass-item'
-                        }`}
-                      >
-                        <span>{f.label}</span>
-                        {active && <Check className="w-4 h-4 text-primary-strong shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </div>
+                <GoldGlassDropdown
+                  variant="popover"
+                  ariaLabel={dict.reader.fontFamily}
+                  value={fontFamily}
+                  onChange={(val) =>
+                    setFontFamily(
+                      val as 'amiri' | 'markazi' | 'lateef' | 'scheherazade' | 'naskh'
+                    )
+                  }
+                  options={[
+                    { value: 'amiri', label: 'Amiri (Classical)' },
+                    { value: 'markazi', label: 'Markazi Text' },
+                    { value: 'lateef', label: 'Lateef' },
+                    { value: 'scheherazade', label: 'Scheherazade New' },
+                    { value: 'naskh', label: 'Noto Naskh Arabic' },
+                  ]}
+                />
               </div>
 
               {/* 4. Font size (ZoomOut / current px / ZoomIn) */}
