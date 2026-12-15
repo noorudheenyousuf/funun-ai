@@ -165,15 +165,25 @@ export async function generateCompletion(
     return base;
   };
 
+  const perAttemptTimeout = options.timeoutMs && options.timeoutMs > 0 ? options.timeoutMs : 0;
+
   let lastErr: unknown;
   for (let i = 0; i < candidates.length; i++) {
     const candidateModel = candidates[i];
     try {
-      const response = await ai.models.generateContent({
+      const callPromise = ai.models.generateContent({
         model: candidateModel,
         contents,
         config: buildConfig(candidateModel),
       });
+      const response = perAttemptTimeout
+        ? await Promise.race([
+            callPromise,
+            new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error(`Gemini timeout (${perAttemptTimeout}ms)`)), perAttemptTimeout)
+            ),
+          ])
+        : await callPromise;
 
       const text = (response.text || '').trim();
       if (!text) {
@@ -188,7 +198,8 @@ export async function generateCompletion(
         msg.includes('high demand') ||
         msg.includes('503') ||
         msg.includes('unavailable') ||
-        msg.includes('429');
+        msg.includes('429') ||
+        msg.includes('timeout');
       const retryable =
         isTransientLoad ||
         msg.includes('404') ||

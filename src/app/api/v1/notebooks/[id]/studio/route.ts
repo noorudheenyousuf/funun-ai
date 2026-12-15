@@ -189,15 +189,27 @@ Return ONLY valid JSON:
     toolPrompt = `Generate a comprehensive, well-structured Study Report & Summary in ${langName} (using Markdown headings and bullet points, retaining verbatim Arabic terms with harakat).`;
   }
 
-  const completion = await generateCompletion({
-    provider: 'gemini',
-    model: getFlashGeminiModel(),
-    isAdmin: ctx.isAdmin,
-    temperature: 0.2,
-    maxTokens: clampNotebookMaxTokens(2600),
-    systemPrompt: `You are Funun AI LLM Studio. ${toolPrompt}`,
-    messages: [{ role: 'user', content: contextText }],
-  });
+  let completion;
+  try {
+    completion = await Promise.race([
+      generateCompletion({
+        provider: 'gemini',
+        model: getFlashGeminiModel(),
+        isAdmin: ctx.isAdmin,
+        temperature: 0.2,
+        maxTokens: clampNotebookMaxTokens(2600),
+        timeoutMs: 6500,
+        systemPrompt: `You are Funun AI LLM Studio. ${toolPrompt}`,
+        messages: [{ role: 'user', content: contextText }],
+      }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('Studio generation timed out. Please try again.')), 7500)
+      ),
+    ]);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Studio generation failed.';
+    return NextResponse.json({ error: msg }, { status: 504 });
+  }
 
   const parsedJson = tool === 'reports' ? null : safeParseJson<Record<string, unknown>>(completion.text);
   const structuredData = parsedJson ? { tool, ...parsedJson } : { tool };
