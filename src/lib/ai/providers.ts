@@ -148,8 +148,6 @@ export async function generateCompletion(
     ])
   );
 
-  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
   const buildConfig = (modelName: string) => {
     const base: Record<string, unknown> = {
       systemInstruction: options.systemPrompt,
@@ -165,44 +163,35 @@ export async function generateCompletion(
   let lastErr: unknown;
   for (let i = 0; i < candidates.length; i++) {
     const candidateModel = candidates[i];
-    const maxAttempts = i === 0 ? 2 : 1;
+    try {
+      const response = await ai.models.generateContent({
+        model: candidateModel,
+        contents,
+        config: buildConfig(candidateModel),
+      });
 
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      try {
-        const response = await ai.models.generateContent({
-          model: candidateModel,
-          contents,
-          config: buildConfig(candidateModel),
-        });
+      const text = (response.text || '').trim();
+      if (!text) {
+        throw new Error('Gemini returned an empty response.');
+      }
 
-        const text = (response.text || '').trim();
-        if (!text) {
-          throw new Error('Gemini returned an empty response.');
-        }
+      return { text, provider: 'gemini', model: candidateModel };
+    } catch (err) {
+      lastErr = err;
+      const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+      const isTransientLoad =
+        msg.includes('high demand') ||
+        msg.includes('503') ||
+        msg.includes('unavailable') ||
+        msg.includes('429');
+      const retryable =
+        isTransientLoad ||
+        msg.includes('404') ||
+        msg.includes('not_found') ||
+        msg.includes('no longer available');
 
-        return { text, provider: 'gemini', model: candidateModel };
-      } catch (err) {
-        lastErr = err;
-        const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
-        const isTransientLoad =
-          msg.includes('high demand') ||
-          msg.includes('503') ||
-          msg.includes('unavailable') ||
-          msg.includes('429');
-        const retryable =
-          isTransientLoad ||
-          msg.includes('404') ||
-          msg.includes('not_found') ||
-          msg.includes('no longer available');
-
-        if (!retryable) {
-          throw err;
-        }
-        if (isTransientLoad && attempt < maxAttempts) {
-          await sleep(1200);
-          continue;
-        }
-        break;
+      if (!retryable) {
+        throw err;
       }
     }
   }
@@ -253,6 +242,18 @@ export async function* generateCompletionStream(
     ])
   );
 
+  const buildConfig = (modelName: string) => {
+    const base: Record<string, unknown> = {
+      systemInstruction: options.systemPrompt,
+      temperature,
+      maxOutputTokens,
+    };
+    if (modelName.toLowerCase().includes('flash')) {
+      base.thinkingConfig = { thinkingBudget: 0 };
+    }
+    return base;
+  };
+
   let lastErr: unknown;
   for (const candidateModel of candidates) {
     try {
@@ -295,6 +296,34 @@ export async function* generateCompletionStream(
         msg.includes('no longer available');
       if (!retryable) throw err;
     }
+  }
+
+  // Emergency OpenRouter fallback if all Gemini candidates are busy/unavailable
+  const openRouterKey = getOpenRouterApiKey();
+  if (openRouterKey) {
+    try {
+      const text = await callOpenRouter({
+        apiKey: openRouterKey,
+        model: 'google/gemma-4-31b-it:free',
+        systemPrompt: options.systemPrompt,
+        messages: options.messages,
+        temperature,
+        maxTokens: maxOutputTokens,
+      });
+      if (text) {
+        yield { delta: text, model: 'google/gemma-4-31b-it:free' };
+        return;
+      }
+    } catch {
+      // Fall through to clean friendly error
+    }
+  }
+
+  const rawMsg = lastErr instanceof Error ? lastErr.message : String(lastErr || '');
+  if (/503|unavailable|high demand|429/i.test(rawMsg)) {
+    throw new Error(
+      'AI servers are temporarily busy due to high demand. Please try again in a few seconds.'
+    );
   }
 
   throw lastErr instanceof Error

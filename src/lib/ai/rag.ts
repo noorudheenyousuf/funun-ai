@@ -841,9 +841,17 @@ interface DynamicBookRoutingState {
   unindexedBookIds: string[];
 }
 
+let cachedRoutingState: DynamicBookRoutingState | null = null;
+let cachedRoutingStateAt = 0;
+const ROUTING_CACHE_TTL_MS = 5 * 60 * 1000;
+
 async function loadDynamicBookRoutingState(
   supabase: SupabaseClient
 ): Promise<DynamicBookRoutingState> {
+  if (cachedRoutingState && Date.now() - cachedRoutingStateAt < ROUTING_CACHE_TTL_MS) {
+    return cachedRoutingState;
+  }
+
   let rows: Array<Record<string, unknown>> = [];
   const { data, error } = await supabase
     .from('books')
@@ -886,7 +894,10 @@ async function loadDynamicBookRoutingState(
     else unindexedBookIds.push(id);
   }
 
-  return { allBooks, byId, indexedBookIds, unindexedBookIds };
+  const result = { allBooks, byId, indexedBookIds, unindexedBookIds };
+  cachedRoutingState = result;
+  cachedRoutingStateAt = Date.now();
+  return result;
 }
 
 async function queryLibraryPassages(
@@ -1685,7 +1696,7 @@ export async function prepareScholarlyRagPrompt(
 
   const isGister = options.mode === 'gister';
   const passageLimit = isGister ? 35 : DEFAULT_QDRANT_LIMIT; // 35 chunks for Gister, Top 12 for Free
-  const maxCharsPerPassage = isGister ? 10000 : 12000;
+  const maxCharsPerPassage = isGister ? 10000 : 5500;
   const maxOutputTokens = isGister ? 6000 : 4096;
 
   // Automatic conversation-driven escalation (zero UI buttons):
@@ -1724,7 +1735,11 @@ export async function prepareScholarlyRagPrompt(
     .split(/\s+/)
     .map((t) => t.trim())
     .filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t));
-  const evidenceBlock = buildEvidenceContext(citations, maxCharsPerPassage, promptQueryTokens);
+  const rawEvidenceBlock = buildEvidenceContext(citations, maxCharsPerPassage, promptQueryTokens);
+  const evidenceBlock =
+    !isGister && rawEvidenceBlock.length > 50000
+      ? `${rawEvidenceBlock.slice(0, 50000).trimEnd()}\n…`
+      : rawEvidenceBlock;
   const langLabel =
     expanded.responseLanguage === 'ar'
       ? 'Arabic'

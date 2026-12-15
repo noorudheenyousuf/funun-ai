@@ -77,3 +77,46 @@ export async function DELETE(_request: Request, context: RouteContext) {
 
   return NextResponse.json({ deleted: true });
 }
+
+/**
+ * PATCH /api/v1/research/conversations/[id]
+ * Renames a user's research conversation title.
+ */
+export async function PATCH(request: Request, context: RouteContext) {
+  const ctx = await getAuthContext();
+  if (!ctx.isConfigured) {
+    return NextResponse.json({ error: 'Supabase is not configured yet.' }, { status: 503 });
+  }
+  if (!ctx.user) {
+    return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  }
+
+  let body: { title?: string };
+  try {
+    body = (await request.json()) as { title?: string };
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+  }
+
+  const title = (body.title || '').trim().slice(0, 120);
+  if (!title) {
+    return NextResponse.json({ error: 'Title cannot be empty.' }, { status: 400 });
+  }
+
+  const { id } = await context.params;
+  const supabase = await createServerSupabaseClient();
+
+  const { data, error } = await supabase
+    .from('conversations')
+    .update({ title, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('user_id', ctx.user.id)
+    .select('id, title, updated_at')
+    .maybeSingle();
+
+  if (error || !data) {
+    return NextResponse.json({ error: error?.message || 'Conversation not found.' }, { status: 404 });
+  }
+
+  return NextResponse.json({ conversation: data });
+}

@@ -5,6 +5,13 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   History,
+  Menu,
+  MoreVertical,
+  Pin,
+  Printer,
+  Home,
+  Pencil,
+  SquarePen,
   X,
   BookOpen,
   Users,
@@ -462,6 +469,121 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const autoRanQueryRef = useRef<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const chatMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const [chatMenuOpen, setChatMenuOpen] = useState(false);
+  const [pinnedIds, setPinnedIds] = useState<string[]>([]);
+  const [renameModalOpen, setRenameModalOpen] = useState(false);
+  const [renameTitle, setRenameTitle] = useState('');
+  const [renaming, setRenaming] = useState(false);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('funun_pinned_chats');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setPinnedIds(parsed.filter((x) => typeof x === 'string'));
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (chatMenuRef.current && !chatMenuRef.current.contains(e.target as Node)) {
+        setChatMenuOpen(false);
+      }
+    }
+    if (chatMenuOpen) {
+      document.addEventListener('mousedown', handleOutside);
+      return () => document.removeEventListener('mousedown', handleOutside);
+    }
+  }, [chatMenuOpen]);
+
+  const activeConversation = useMemo(
+    () => conversations.find((c) => c.id === activeConversationId) || null,
+    [conversations, activeConversationId]
+  );
+
+  const activeTopicTitle =
+    activeConversation?.title ||
+    prompt.trim() ||
+    (locale === 'ar' ? 'بحث جديد' : 'New Chat');
+
+  const isCurrentPinned = Boolean(activeConversationId && pinnedIds.includes(activeConversationId));
+
+  const sortedConversations = useMemo(() => {
+    if (pinnedIds.length === 0) return conversations;
+    const pinnedSet = new Set(pinnedIds);
+    return [
+      ...conversations.filter((c) => pinnedSet.has(c.id)),
+      ...conversations.filter((c) => !pinnedSet.has(c.id)),
+    ];
+  }, [conversations, pinnedIds]);
+
+  const handleTogglePin = () => {
+    if (!activeConversationId) return;
+    setPinnedIds((prev) => {
+      const next = prev.includes(activeConversationId)
+        ? prev.filter((id) => id !== activeConversationId)
+        : [activeConversationId, ...prev];
+      try {
+        localStorage.setItem('funun_pinned_chats', JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+    setChatMenuOpen(false);
+  };
+
+  const handleShareActiveChat = async () => {
+    setChatMenuOpen(false);
+    const shareText = messages
+      .map((m) => `${m.role === 'user' ? 'Q' : 'A'}: ${m.content}`)
+      .join('\n\n');
+    const url = typeof window !== 'undefined' ? window.location.href : '';
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: activeTopicTitle, text: shareText.slice(0, 1000), url });
+        return;
+      }
+      await navigator.clipboard.writeText(shareText ? `${activeTopicTitle}\n\n${shareText}` : url);
+    } catch {
+      // Ignore share cancel
+    }
+  };
+
+  const handleOpenRenameModal = () => {
+    if (!activeConversationId) return;
+    setRenameTitle(activeConversation?.title || '');
+    setChatMenuOpen(false);
+    setRenameModalOpen(true);
+  };
+
+  const handleConfirmRename = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeConversationId || !renameTitle.trim() || renaming) return;
+    setRenaming(true);
+    try {
+      const res = await fetch(`/api/v1/research/conversations/${encodeURIComponent(activeConversationId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: renameTitle.trim() }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const nextTitle = data?.conversation?.title || renameTitle.trim();
+        setConversations((prev) =>
+          prev.map((c) => (c.id === activeConversationId ? { ...c, title: nextTitle } : c))
+        );
+        setRenameModalOpen(false);
+      }
+    } finally {
+      setRenaming(false);
+    }
+  };
 
   useEffect(() => {
     if (urlDrawer === 'recents') {
@@ -1080,7 +1202,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       <RecentChatsModal
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        conversations={conversations}
+        conversations={sortedConversations}
         activeConversationId={activeConversationId}
         onSelectConversation={(id) => void loadConversation(id)}
         onNewChat={handleNewSession}
@@ -1089,6 +1211,134 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
 
       {/* Main Clean Light-Theme Q&A Column (Scrollable independently on desktop) */}
       <div className="flex-1 min-w-0 flex flex-col lg:h-full lg:overflow-hidden">
+        {/* Chat Sub-Header: Left 3-line Recents, Center Topic + New Chat, Right 3-Dot Hanging Menu */}
+        <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] lg:static z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
+          <div className="max-w-5xl xl:max-w-6xl mx-auto flex items-center justify-between gap-2">
+            {/* Left: 3-line Menu Button for Recent Chats */}
+            <button
+              type="button"
+              data-haptic="selection"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Open Recent Chats"
+              title={locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
+              className="w-9 h-9 rounded-xl border border-[#E8DFC8] bg-white hover:border-[#C49A3A] text-[#171717] flex items-center justify-center transition-colors shrink-0"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+
+            {/* Center: Current Topic Name + New Chat Button right beside it */}
+            <div className="flex items-center justify-center gap-1.5 min-w-0 flex-1 px-1">
+              {isCurrentPinned && (
+                <Pin className="w-3.5 h-3.5 text-[#C49A3A] shrink-0" />
+              )}
+              <h1
+                dir="auto"
+                className="text-xs sm:text-sm font-semibold text-[#171717] truncate font-arabic max-w-[180px] sm:max-w-md"
+                title={activeTopicTitle}
+              >
+                {activeTopicTitle}
+              </h1>
+              <button
+                type="button"
+                data-haptic="medium"
+                onClick={handleNewSession}
+                aria-label={locale === 'ar' ? 'بحث جديد' : 'New Chat'}
+                title={locale === 'ar' ? 'بحث جديد' : 'New Chat'}
+                className="w-7 h-7 rounded-lg hover:bg-[#C49A3A]/15 text-[#A77D24] flex items-center justify-center transition-colors shrink-0"
+              >
+                <SquarePen className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Right: 3-Dot Action Menu */}
+            <div className="relative shrink-0" ref={chatMenuRef}>
+              <button
+                type="button"
+                data-haptic="selection"
+                onClick={() => setChatMenuOpen((v) => !v)}
+                aria-label="Chat options"
+                className="w-9 h-9 rounded-xl border border-[#E8DFC8] bg-white hover:border-[#C49A3A] text-[#171717] flex items-center justify-center transition-colors"
+              >
+                <MoreVertical className="w-4 h-4" />
+              </button>
+
+              {chatMenuOpen && (
+                <div className="absolute end-0 mt-2 w-52 rounded-2xl border border-[#E8DFC8] bg-[#FFFDF7] shadow-xl py-1.5 z-50 animate-gold-glass-in">
+                  <button
+                    type="button"
+                    disabled={!activeConversationId}
+                    onClick={handleTogglePin}
+                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 disabled:opacity-40 flex items-center gap-2.5 text-left transition-colors"
+                  >
+                    <Pin className="w-3.5 h-3.5 text-[#C49A3A]" />
+                    <span>{isCurrentPinned ? 'Unpin Chat' : 'Pin Chat'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleShareActiveChat()}
+                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-left transition-colors"
+                  >
+                    <Share2 className="w-3.5 h-3.5 text-[#C49A3A]" />
+                    <span>Share</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!activeConversationId}
+                    onClick={handleOpenRenameModal}
+                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 disabled:opacity-40 flex items-center gap-2.5 text-left transition-colors"
+                  >
+                    <Pencil className="w-3.5 h-3.5 text-[#C49A3A]" />
+                    <span>Rename</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChatMenuOpen(false);
+                      window.print();
+                    }}
+                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-left transition-colors"
+                  >
+                    <Printer className="w-3.5 h-3.5 text-[#C49A3A]" />
+                    <span>Print</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChatMenuOpen(false);
+                      router.push('/');
+                    }}
+                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-left transition-colors"
+                  >
+                    <Home className="w-3.5 h-3.5 text-[#C49A3A]" />
+                    <span>Add to Home</span>
+                  </button>
+
+                  <div className="my-1 border-t border-[#E8DFC8]" />
+
+                  <button
+                    type="button"
+                    disabled={!activeConversationId}
+                    onClick={(e) => {
+                      setChatMenuOpen(false);
+                      if (activeConversationId) {
+                        void handleDeleteConversation(activeConversationId, e);
+                      }
+                    }}
+                    className="w-full px-3.5 py-2 text-xs font-semibold text-red-600 hover:bg-red-500/10 disabled:opacity-40 flex items-center gap-2.5 text-left transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 text-red-600" />
+                    <span>Delete</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
         <div className="flex-1 w-full lg:overflow-y-auto">
           <div className="w-full max-w-5xl xl:max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 pt-5 pb-52 lg:pb-8 space-y-6">
         {activeProviderMeta && !activeProviderMeta.configured && (
@@ -1507,6 +1757,42 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
           setSelectedCategoryIds([]);
         }}
       />
+
+      <GoldGlassModal
+        open={renameModalOpen}
+        onClose={() => setRenameModalOpen(false)}
+        maxWidthClass="max-w-md"
+        icon={<Pencil className="w-4 h-4 text-primary" />}
+        title={locale === 'ar' ? 'إعادة تسمية البحث' : 'Rename Chat'}
+      >
+        <form onSubmit={handleConfirmRename} className="space-y-4">
+          <input
+            type="text"
+            dir="auto"
+            value={renameTitle}
+            onChange={(e) => setRenameTitle(e.target.value)}
+            placeholder="Enter chat title..."
+            required
+            className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground font-arabic"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRenameModalOpen(false)}
+              className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:text-foreground"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={renaming || !renameTitle.trim()}
+              className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold disabled:opacity-50"
+            >
+              {renaming ? 'Saving...' : 'Save'}
+            </button>
+          </div>
+        </form>
+      </GoldGlassModal>
     </div>
   );
 }
