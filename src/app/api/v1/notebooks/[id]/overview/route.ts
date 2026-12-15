@@ -124,13 +124,27 @@ export async function POST(request: Request, context: RouteContext) {
     .join('\n');
 
   // Single fast batched Gemini Flash call: generates missing per-book summaries + Notebook Overview together
-  const completion = await generateCompletion({
-    provider: 'gemini',
-    model: getFlashGeminiModel(),
-    isAdmin: ctx.isAdmin,
-    temperature: 0.15,
-    maxTokens: 1800,
-    systemPrompt: `You are Funun AI LLM. Given the selected classical books below:
+  let parsed: {
+    missing_book_summaries?: Array<{
+      book_id?: string;
+      summary_ar?: string;
+      key_topics?: string[];
+    }>;
+    title?: string;
+    overview_summary?: string;
+    overview_topics?: string[];
+    suggested_questions?: string[];
+  } = {};
+  let usedModel = getFlashGeminiModel();
+
+  try {
+    const completion = await generateCompletion({
+      provider: 'gemini',
+      model: getFlashGeminiModel(),
+      isAdmin: ctx.isAdmin,
+      temperature: 0.15,
+      maxTokens: 1800,
+      systemPrompt: `You are Funun AI LLM. Given the selected classical books below:
 1. For every book marked [NEEDS_SUMMARY], write a concise 2-sentence Arabic summary and up to 4 key topics.
 2. Synthesize a combined Notebook Overview in ${langName}.
 Return ONLY valid JSON (no markdown fences) with this exact shape:
@@ -143,20 +157,22 @@ Return ONLY valid JSON (no markdown fences) with this exact shape:
   "overview_topics": ["Topic 1", "Topic 2", "Topic 3", "Topic 4", "Topic 5"],
   "suggested_questions": ["Question 1 in ${langName}", "Question 2 in ${langName}", "Question 3 in ${langName}"]
 }`,
-    messages: [{ role: 'user', content: booksContext }],
-  });
-
-  const parsed = safeParseJson<{
-    missing_book_summaries?: Array<{
-      book_id?: string;
-      summary_ar?: string;
-      key_topics?: string[];
-    }>;
-    title?: string;
-    overview_summary?: string;
-    overview_topics?: string[];
-    suggested_questions?: string[];
-  }>(completion.text, {});
+      messages: [{ role: 'user', content: booksContext }],
+    });
+    usedModel = completion.model;
+    parsed = safeParseJson(completion.text, {});
+  } catch {
+    // Graceful fallback so Start Notebook always succeeds even if Gemini is temporarily busy
+    const firstTitle = (bookRows || [])[0]?.title_ar || notebook.title;
+    parsed = {
+      title: firstTitle.slice(0, 60),
+      overview_summary: (bookRows || [])
+        .map((b) => `${b.title_ar}${b.subject ? ` (${b.subject})` : ''}`)
+        .join(' • '),
+      overview_topics: (bookRows || []).map((b) => b.subject || b.title_ar).slice(0, 5),
+      suggested_questions: [],
+    };
+  }
 
   // Persist newly generated book summaries once into shared book_summaries cache
   if (serviceClient && missingBooks.length > 0) {
@@ -171,7 +187,7 @@ Return ONLY valid JSON (no markdown fences) with this exact shape:
         key_topics: Array.isArray(match?.key_topics)
           ? match!.key_topics.slice(0, 6).map(String)
           : [],
-        model_used: completion.model,
+        model_used: usedModel,
         updated_at: new Date().toISOString(),
       };
     });

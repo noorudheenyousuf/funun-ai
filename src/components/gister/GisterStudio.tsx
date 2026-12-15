@@ -91,6 +91,20 @@ interface SavedNotebookItem {
   updated_at?: string;
 }
 
+function safeParseResponseJson(raw: string): Record<string, unknown> {
+  try {
+    return JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+async function readJsonSafe(res: Response): Promise<{ ok: boolean; status: number; data: Record<string, unknown>; rawText: string }> {
+  const rawText = await res.text().catch(() => '');
+  const data = safeParseResponseJson(rawText);
+  return { ok: res.ok, status: res.status, data, rawText };
+}
+
 function renderInlineMarkdown(text: string): React.ReactNode {
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return parts.map((part, idx) => {
@@ -375,12 +389,17 @@ export function GisterStudio() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not generate overview.');
-      if (data.notebook) {
-        setNotebooks((prev) =>
-          prev.map((n) => (n.id === notebookId ? { ...n, ...data.notebook } : n))
-        );
+      const parsed = await readJsonSafe(res);
+      if (!parsed.ok) {
+        const msg =
+          (typeof parsed.data.error === 'string' && parsed.data.error) ||
+          parsed.rawText.slice(0, 180) ||
+          `Overview failed (${parsed.status}).`;
+        throw new Error(msg);
+      }
+      if (parsed.data.notebook) {
+        const nb = parsed.data.notebook as SavedNotebookItem;
+        setNotebooks((prev) => prev.map((n) => (n.id === notebookId ? { ...n, ...nb } : n)));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Overview generation failed.');
@@ -412,8 +431,14 @@ export function GisterStudio() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ bookIds: selectedBookIds }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Could not update notebook sources.');
+        const parsed = await readJsonSafe(res);
+        if (!parsed.ok) {
+          throw new Error(
+            (typeof parsed.data.error === 'string' && parsed.data.error) ||
+              parsed.rawText.slice(0, 180) ||
+              'Could not update notebook sources.'
+          );
+        }
         setNotebooks((prev) =>
           prev.map((n) => (n.id === activeNotebookId ? { ...n, bookIds: selectedBookIds } : n))
         );
@@ -430,13 +455,20 @@ export function GisterStudio() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ title: defaultTitle, bookIds: selectedBookIds }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Could not create notebook.');
-        if (data.notebook) {
-          setActiveNotebookId(data.notebook.id);
-          setNotebooks((prev) => [data.notebook, ...prev]);
+        const parsed = await readJsonSafe(res);
+        if (!parsed.ok) {
+          throw new Error(
+            (typeof parsed.data.error === 'string' && parsed.data.error) ||
+              parsed.rawText.slice(0, 180) ||
+              'Could not create notebook.'
+          );
+        }
+        if (parsed.data.notebook) {
+          const created = parsed.data.notebook as SavedNotebookItem;
+          setActiveNotebookId(created.id);
+          setNotebooks((prev) => [created, ...prev]);
           setMobileTab('dossier');
-          await generateNotebookOverview(data.notebook.id);
+          await generateNotebookOverview(created.id);
         }
       }
     } catch (err) {
@@ -650,10 +682,16 @@ export function GisterStudio() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tool, outputLanguage }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Studio generation failed.');
-      if (data.note) {
-        const created = data.note as StudioNoteItem;
+      const parsed = await readJsonSafe(res);
+      if (!parsed.ok) {
+        throw new Error(
+          (typeof parsed.data.error === 'string' && parsed.data.error) ||
+            parsed.rawText.slice(0, 180) ||
+            'Studio generation failed.'
+        );
+      }
+      if (parsed.data.note) {
+        const created = parsed.data.note as StudioNoteItem;
         setStudioNotes((prev) => [created, ...prev]);
         setActiveStudioNote(created);
       }
