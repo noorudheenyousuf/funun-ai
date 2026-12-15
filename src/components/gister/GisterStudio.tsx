@@ -8,8 +8,11 @@ import {
   Download,
   ExternalLink,
   FileText,
+  FolderOpen,
   Layers,
   Loader2,
+  Play,
+  Plus,
   Printer,
   Save,
   Search,
@@ -56,6 +59,18 @@ interface GisterCreditsInfo {
   monthly_gister_credits: number;
   used_gister_credits: number;
   remaining: number;
+}
+
+interface SavedNotebookItem {
+  id: string;
+  title: string;
+  overview_summary?: string;
+  overview_topics?: string[];
+  suggested_questions?: string[];
+  user_edited?: boolean;
+  output_language?: 'ml' | 'ar' | 'en';
+  bookIds: string[];
+  updated_at?: string;
 }
 
 function renderInlineMarkdown(text: string): React.ReactNode {
@@ -199,7 +214,12 @@ export function GisterStudio() {
   const [credits, setCredits] = useState<GisterCreditsInfo | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
 
-  const [scopeMode, setScopeMode] = useState<'all' | 'selected'>('all');
+  const [notebooks, setNotebooks] = useState<SavedNotebookItem[]>([]);
+  const [activeNotebookId, setActiveNotebookId] = useState<string | null>(null);
+  const [maxBooks, setMaxBooks] = useState(5);
+  const [startingNotebook, setStartingNotebook] = useState(false);
+
+  const [scopeMode, setScopeMode] = useState<'all' | 'selected'>('selected');
   const [selectedBookIds, setSelectedBookIds] = useState<string[]>([]);
   const [bookFilterText, setBookFilterText] = useState('');
 
@@ -209,19 +229,27 @@ export function GisterStudio() {
 
   const [turns, setTurns] = useState<GisterTurn[]>([]);
   const [citations, setCitations] = useState<GisterCitation[]>([]);
-  const [mobileTab, setMobileTab] = useState<'sources' | 'dossier' | 'actions'>('dossier');
+  const [mobileTab, setMobileTab] = useState<'sources' | 'dossier' | 'actions'>('sources');
   const [savingNote, setSavingNote] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    fetch('/api/v1/gister')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        if (Array.isArray(data.books)) setBooks(data.books);
-        if (data.credits) setCredits(data.credits);
-        setIsAdmin(Boolean(data.isAdmin));
+    Promise.all([
+      fetch('/api/v1/gister').then((r) => (r.ok ? r.json() : null)),
+      fetch('/api/v1/notebooks').then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([gisterData, nbData]) => {
+        if (!active) return;
+        if (gisterData) {
+          if (Array.isArray(gisterData.books)) setBooks(gisterData.books);
+          if (gisterData.credits) setCredits(gisterData.credits);
+          setIsAdmin(Boolean(gisterData.isAdmin));
+        }
+        if (nbData) {
+          if (Array.isArray(nbData.notebooks)) setNotebooks(nbData.notebooks);
+          if (nbData.limits?.maxBooks) setMaxBooks(nbData.limits.maxBooks);
+        }
       })
       .catch(() => {
         // Ignore initial load error
@@ -245,10 +273,98 @@ export function GisterStudio() {
   }, [books, bookFilterText]);
 
   const toggleBook = (id: string) => {
-    setSelectedBookIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setError(null);
+    setSelectedBookIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length >= maxBooks) {
+        setError(`Maximum ${maxBooks} books allowed per notebook on your current plan.`);
+        return prev;
+      }
+      return [...prev, id];
+    });
   };
+
+  function handleNewNotebook() {
+    setActiveNotebookId(null);
+    setSelectedBookIds([]);
+    setTurns([]);
+    setCitations([]);
+    setError(null);
+    setSavedNotice(null);
+    setScopeMode('selected');
+  }
+
+  async function handleSelectNotebook(nb: SavedNotebookItem) {
+    setError(null);
+    setActiveNotebookId(nb.id);
+    setSelectedBookIds(nb.bookIds || []);
+    setScopeMode((nb.bookIds || []).length > 0 ? 'selected' : 'all');
+    setMobileTab('dossier');
+    try {
+      const res = await fetch(`/api/v1/notebooks/${encodeURIComponent(nb.id)}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.messages)) {
+          setTurns(
+            data.messages.map((m: { id: string; role: 'user' | 'assistant'; content: string; model_used?: string }) => ({
+              id: m.id,
+              role: m.role,
+              content: m.content,
+              stage2Model: m.model_used,
+            }))
+          );
+        }
+      }
+    } catch {
+      // Keep basic selection
+    }
+  }
+
+  async function handleStartNotebook() {
+    if (selectedBookIds.length === 0) {
+      setError('Please select at least 1 book before pressing Start.');
+      return;
+    }
+    setError(null);
+    setStartingNotebook(true);
+    try {
+      const firstBook = books.find((b) => b.id === selectedBookIds[0]);
+      const defaultTitle = firstBook
+        ? `${firstBook.title_ar.slice(0, 40)}${selectedBookIds.length > 1 ? ` (+${selectedBookIds.length - 1})` : ''}`
+        : 'Research Notebook';
+
+      if (activeNotebookId) {
+        const res = await fetch(`/api/v1/notebooks/${encodeURIComponent(activeNotebookId)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bookIds: selectedBookIds }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not update notebook sources.');
+        setNotebooks((prev) =>
+          prev.map((n) => (n.id === activeNotebookId ? { ...n, bookIds: selectedBookIds } : n))
+        );
+      } else {
+        const res = await fetch('/api/v1/notebooks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: defaultTitle, bookIds: selectedBookIds }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not create notebook.');
+        if (data.notebook) {
+          setActiveNotebookId(data.notebook.id);
+          setNotebooks((prev) => [data.notebook, ...prev]);
+        }
+      }
+      setSavedNotice('Notebook sources saved! Ready for Overview & Q&A.');
+      setMobileTab('dossier');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to start notebook.');
+    } finally {
+      setStartingNotebook(false);
+    }
+  }
 
   const latestAssistantTurn = useMemo(
     () => [...turns].reverse().find((t) => t.role === 'assistant') || null,
@@ -352,9 +468,9 @@ export function GisterStudio() {
           </div>
           <div>
             <h1 className="text-lg sm:text-xl font-bold text-foreground flex items-center gap-2">
-              <span>Gister Studio</span>
+              <span>Funun AI LLM</span>
               <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-primary/15 text-primary-strong">
-                Deep Fiqh Dossier
+                Notebook Workspace
               </span>
             </h1>
             <p className="text-xs text-muted-foreground">
@@ -404,98 +520,130 @@ export function GisterStudio() {
 
       {/* 3-Panel NotebookLM-Inspired Split Pane */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* LEFT PANEL: Book Scope & 35 Retrieved Sources */}
+        {/* LEFT PANEL: Saved Notebooks, Book Checkboxes & Start */}
         <aside
-          className={`lg:col-span-3 rounded-2xl border border-border bg-surface p-4 space-y-4 lg:sticky lg:top-20 max-h-[78vh] overflow-y-auto print:hidden ${
+          className={`lg:col-span-3 rounded-2xl border border-border bg-surface p-4 space-y-4 lg:sticky lg:top-20 max-h-[80vh] overflow-y-auto print:hidden ${
             mobileTab === 'sources' ? 'block' : 'hidden lg:block'
           }`}
         >
+          {/* Saved Notebooks + New Notebook */}
           <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                <FolderOpen className="w-3.5 h-3.5 text-primary" />
+                Notebooks ({notebooks.length})
+              </h2>
+              <button
+                type="button"
+                onClick={handleNewNotebook}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary/15 hover:bg-primary/25 text-primary-strong text-[11px] font-semibold transition-colors"
+              >
+                <Plus className="w-3 h-3" />
+                <span>New notebook</span>
+              </button>
+            </div>
+
+            {notebooks.length > 0 && (
+              <div className="max-h-32 overflow-y-auto space-y-1 pe-1">
+                {notebooks.map((nb) => {
+                  const isActive = nb.id === activeNotebookId;
+                  return (
+                    <button
+                      key={nb.id}
+                      type="button"
+                      onClick={() => void handleSelectNotebook(nb)}
+                      className={`w-full text-start px-2.5 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 transition-colors ${
+                        isActive
+                          ? 'border-primary bg-primary/12 text-foreground font-semibold'
+                          : 'border-border/70 bg-background/60 hover:border-primary/50 text-muted-foreground'
+                      }`}
+                    >
+                      <span dir="auto" className="truncate font-arabic">
+                        {nb.title}
+                      </span>
+                      <span className="text-[10px] shrink-0 opacity-75">
+                        {nb.bookIds?.length || 0} books
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Book Sources Picker */}
+          <div className="border-t border-border pt-3 space-y-2">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-primary" />
-                Research Scope
+                Sources ({selectedBookIds.length}/{maxBooks})
               </h2>
-              {scopeMode === 'selected' && selectedBookIds.length > 0 && (
+              {selectedBookIds.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setSelectedBookIds([])}
                   className="text-[11px] text-primary hover:underline"
                 >
-                  Clear ({selectedBookIds.length})
+                  Clear
                 </button>
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-background border border-border">
-              <button
-                type="button"
-                onClick={() => setScopeMode('all')}
-                className={`py-1.5 text-xs font-semibold rounded-lg transition-colors ${
-                  scopeMode === 'all'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                All Books
-              </button>
-              <button
-                type="button"
-                onClick={() => setScopeMode('selected')}
-                className={`py-1.5 text-xs font-semibold rounded-lg transition-colors ${
-                  scopeMode === 'selected'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                Pick Books
-              </button>
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-muted-foreground absolute start-2.5 top-2.5" />
+              <input
+                type="text"
+                value={bookFilterText}
+                onChange={(e) => setBookFilterText(e.target.value)}
+                placeholder="Search library books..."
+                className="w-full rounded-xl border border-border bg-background ps-8 pe-3 py-1.5 text-xs text-foreground"
+              />
             </div>
 
-            {scopeMode === 'selected' && (
-              <div className="space-y-2 pt-1">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-muted-foreground absolute start-2.5 top-2.5" />
-                  <input
-                    type="text"
-                    value={bookFilterText}
-                    onChange={(e) => setBookFilterText(e.target.value)}
-                    placeholder="Filter books..."
-                    className="w-full rounded-xl border border-border bg-background ps-8 pe-3 py-1.5 text-xs text-foreground"
-                  />
-                </div>
-                <div className="max-h-48 overflow-y-auto space-y-1 pe-1">
-                  {filteredBooks.map((b) => {
-                    const checked = selectedBookIds.includes(b.id);
-                    return (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() => toggleBook(b.id)}
-                        className={`w-full text-start px-2.5 py-2 rounded-xl border text-xs flex items-start gap-2 transition-colors ${
-                          checked
-                            ? 'border-primary bg-primary/10 text-foreground'
-                            : 'border-transparent hover:bg-muted text-muted-foreground'
-                        }`}
-                      >
-                        <span
-                          className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
-                            checked
-                              ? 'bg-primary border-primary text-primary-foreground'
-                              : 'border-border'
-                          }`}
-                        >
-                          {checked && <Check className="w-3 h-3" />}
-                        </span>
-                        <span dir="rtl" className="font-arabic leading-snug line-clamp-2">
-                          {b.title_ar}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+            <div className="max-h-52 overflow-y-auto space-y-1 pe-1">
+              {filteredBooks.map((b) => {
+                const checked = selectedBookIds.includes(b.id);
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => toggleBook(b.id)}
+                    className={`w-full text-start px-2.5 py-2 rounded-xl border text-xs flex items-start gap-2 transition-colors ${
+                      checked
+                        ? 'border-primary bg-primary/10 text-foreground'
+                        : 'border-transparent hover:bg-muted text-muted-foreground'
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                        checked
+                          ? 'bg-primary border-primary text-primary-foreground'
+                          : 'border-border'
+                      }`}
+                    >
+                      {checked && <Check className="w-3 h-3" />}
+                    </span>
+                    <span dir="rtl" className="font-arabic leading-snug line-clamp-2">
+                      {b.title_ar}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              disabled={startingNotebook || selectedBookIds.length === 0}
+              onClick={() => void handleStartNotebook()}
+              className="w-full rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-primary-foreground py-2.5 px-3 text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition-colors"
+            >
+              {startingNotebook ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Play className="w-3.5 h-3.5" />
+              )}
+              <span>{activeNotebookId ? 'Update Sources & Start' : 'Start Notebook'}</span>
+            </button>
           </div>
 
           <div className="border-t border-border pt-3 space-y-2">

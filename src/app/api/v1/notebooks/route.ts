@@ -1,0 +1,139 @@
+import { NextResponse } from 'next/server';
+import { getAuthContext } from '@/lib/auth/guards';
+import { createServerSupabaseClient } from '@/lib/supabase/server';
+import {
+  enforceNotebookBookLimit,
+  isUserPremium,
+  NOTEBOOK_LIMITS,
+  SafetyGuardError,
+} from '@/lib/ai/safety';
+
+export async function GET() {
+  const ctx = await getAuthContext();
+  if (!ctx.isConfigured) {
+    return NextResponse.json({ error: 'Supabase is not configured yet.' }, { status: 503 });
+  }
+  if (!ctx.user) {
+    return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const isPremium = isUserPremium(ctx);
+
+  const [{ data: notebooks, error: nbErr }, { data: sources }] = await Promise.all([
+    supabase
+      .from('notebooks')
+      .select('*')
+      .eq('user_id', ctx.user.id)
+      .order('updated_at', { ascending: false })
+      .limit(30),
+    supabase
+      .from('notebook_sources')
+      .select('notebook_id, book_id')
+      .eq('user_id', ctx.user.id),
+  ]);
+
+  if (nbErr) {
+    return NextResponse.json({ error: nbErr.message }, { status: 500 });
+  }
+
+  const sourcesByNotebook: Record<string, string[]> = {};
+  for (const s of sources || []) {
+    if (!sourcesByNotebook[s.notebook_id]) sourcesByNotebook[s.notebook_id] = [];
+    sourcesByNotebook[s.notebook_id].push(s.book_id);
+  }
+
+  return NextResponse.json({
+    notebooks: (notebooks || []).map((nb) => ({
+      ...nb,
+      bookIds: sourcesByNotebook[nb.id] || [],
+    })),
+    limits: {
+      isPremium,
+      isAdmin: ctx.isAdmin,
+      maxBooks: ctx.isAdmin
+        ? 50
+        : isPremium
+          ? NOTEBOOK_LIMITS.PREMIUM_MAX_BOOKS
+          : NOTEBOOK_LIMITS.FREE_MAX_BOOKS,
+    },
+  });
+}
+
+export async function POST(request: Request) {
+  const ctx = await getAuthContext();
+  if (!ctx.isConfigured) {
+    return NextResponse.json({ error: 'Supabase is not configured yet.' }, { status: 503 });
+  }
+  if (!ctx.user) {
+    return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  }
+
+  let body: { title?: string; bookIds?: string[]; outputLanguage?: 'ml' | 'ar' | 'en' };
+  try {
+    body = (await request.json()) as {
+      title?: string;
+      bookIds?: string[];
+      outputLanguage?: 'ml' | 'ar' | 'en';
+    };
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+  }
+
+  const bookIds = Array.from(new Set((body.bookIds || []).filter(Boolean)));
+  if (bookIds.length === 0) {
+    return NextResponse.json({ error: 'Please select at least 1 book.' }, { status: 400 });
+  }
+
+  const isPremium = isUserPremium(ctx);
+  try {
+    enforceNotebookBookLimit(bookIds, isPremium, ctx.isAdmin);
+  } catch (err) {
+    if (err instanceof SafetyGuardError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    throw err;
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const title = (body.title || 'New Research Notebook').trim().slice(0, 120) || 'New Research Notebook';
+  const outputLanguage =
+    body.outputLanguage === 'ar' || body.outputLanguage === 'en' ? body.outputLanguage : 'ml';
+  const sourcesHash = [...bookIds].sort().join(',');
+
+  const { data: notebook, error: createErr } = await supabase
+    .from('notebooks')
+    .insert({
+      user_id: ctx.user.id,
+      title,
+      output_language: outputLanguage,
+      last_sources_hash: sourcesHash,
+    })
+    .select('*')
+    .single();
+
+  if (createErr || !notebook) {
+    return NextResponse.json(
+      { error: createErr?.message || 'Failed to create notebook.' },
+      { status: 500 }
+    );
+  }
+
+  const sourceRows = bookIds.map((bookId) => ({
+    notebook_id: notebook.id,
+    user_id: ctx.user!.id,
+    book_id: bookId,
+  }));
+
+  const { error: srcErr } = await supabase.from('notebook_sources').insert(sourceRows);
+  if (srcErr) {
+    return NextResponse.json({ error: srcErr.message }, { status: 500 });
+  }
+
+  return NextResponse.json({
+    notebook: {
+      ...notebook,
+      bookIds,
+    },
+  });
+}
