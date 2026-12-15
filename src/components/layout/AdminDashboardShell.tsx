@@ -12,6 +12,7 @@ import {
   UserRoundCog,
   Cpu,
   Database,
+  Sparkles,
   Settings,
   ShieldCheck,
   Menu,
@@ -79,11 +80,12 @@ const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
   {
     id: 'system',
     label: 'System',
-    subtitle: 'AI Config · Storage · Activity Logs',
+    subtitle: 'AI Config · Storage · Qdrant · Logs',
     icon: Settings,
     items: [
       { href: '/admin/ai-config', label: 'AI Configuration', icon: Cpu },
       { href: '/admin/statistics', label: 'Storage & Service Status', icon: Database },
+      { href: '/admin/qdrant', label: 'Qdrant Vector DB', icon: Sparkles },
       { href: '/admin/settings', label: 'Activity & Audit Logs', icon: ShieldCheck },
     ],
   },

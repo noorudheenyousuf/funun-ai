@@ -758,3 +758,60 @@ export async function getQdrantCollectionStatus(): Promise<QdrantCollectionTelem
     clearTimeout(timer);
   }
 }
+
+/**
+ * Queries Qdrant Cloud for the exact number of indexed vectors/points per book_id.
+ * Runs in bounded parallel batches for fast Admin Console inspection.
+ */
+export async function getQdrantBookVectorCounts(
+  bookIds: string[]
+): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {};
+  const { url, apiKey, collection } = getQdrantConfig();
+  if (!url || !apiKey || bookIds.length === 0) {
+    return counts;
+  }
+
+  const BATCH_SIZE = 15;
+  for (let i = 0; i < bookIds.length; i += BATCH_SIZE) {
+    const batch = bookIds.slice(i, i + BATCH_SIZE);
+    await Promise.all(
+      batch.map(async (bookId) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5000);
+        try {
+          const res = await fetch(
+            `${url}/collections/${encodeURIComponent(collection)}/points/count`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'api-key': apiKey,
+              },
+              body: JSON.stringify({
+                filter: {
+                  must: [{ key: 'book_id', match: { value: bookId } }],
+                },
+                exact: true,
+              }),
+              signal: controller.signal,
+              cache: 'no-store',
+            }
+          );
+          if (res.ok) {
+            const data = (await res.json()) as { result?: { count?: number } };
+            counts[bookId] = typeof data.result?.count === 'number' ? data.result.count : 0;
+          } else {
+            counts[bookId] = 0;
+          }
+        } catch {
+          counts[bookId] = 0;
+        } finally {
+          clearTimeout(timer);
+        }
+      })
+    );
+  }
+
+  return counts;
+}

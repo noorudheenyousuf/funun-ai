@@ -19,6 +19,7 @@ import {
   Vibrate,
   ChevronRight,
   AlertCircle,
+  Crown,
 } from 'lucide-react';
 import { useUI, type ThemeMode } from '@/components/layout/UIProvider';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
@@ -334,7 +335,31 @@ export function ProfileHub({
         </div>
       </section>
 
-      {/* 4. Sign Out (Bottom of Profile Page) */}
+      {/* 4. FUNOON AI Pro (Directly above Sign Out) */}
+      <section className="pt-1">
+        <div className="rounded-2xl border border-border bg-surface overflow-hidden shadow-xs">
+          <Link
+            href="/premium"
+            data-haptic="selection"
+            className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-muted/50 transition-colors text-start"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-primary-soft text-primary flex items-center justify-center shrink-0">
+                <Crown className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground">FUNOON AI Pro</p>
+                <p className="text-xs text-muted-foreground truncate">
+                  Compare Free vs. Pro features &amp; subscribe
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+          </Link>
+        </div>
+      </section>
+
+      {/* 5. Sign Out (Bottom of Profile Page) */}
       {isAuthenticated && (
         <section className="pt-2">
           <div className="rounded-2xl border border-border bg-surface overflow-hidden shadow-xs">

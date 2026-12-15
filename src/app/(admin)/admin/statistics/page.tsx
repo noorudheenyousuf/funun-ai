@@ -1,4 +1,5 @@
-import { Database, Sparkles, Bookmark, StickyNote, MessageSquare, History, Heart } from 'lucide-react';
+import Link from 'next/link';
+import { Database, Sparkles, Bookmark, StickyNote, MessageSquare, History, Heart, ArrowUpRight } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { getAdminTelemetry } from '@/lib/admin/telemetry';
 import { StorageMonitor } from '@/components/admin/StorageMonitor';
@@ -70,6 +71,7 @@ export default async function AdminStatisticsPage() {
     {
       name: 'Supabase Database',
       icon: Database,
+      href: undefined as string | undefined,
       status: ctx.isConfigured && !storage.databaseRpcMissing ? 'active' : 'pending',
       badge: ctx.isConfigured ? 'Connected' : 'Not Configured',
       detail: db
@@ -79,6 +81,7 @@ export default async function AdminStatisticsPage() {
     {
       name: 'Qdrant Vector DB',
       icon: Sparkles,
+      href: '/admin/qdrant',
       status: storage.qdrant.reachable ? 'active' : 'failed',
       badge: storage.qdrant.reachable ? storage.qdrant.status || 'Online' : 'Unreachable',
       detail:
@@ -170,10 +173,12 @@ export default async function AdminStatisticsPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {bottomServices.map((svc) => {
           const Icon = svc.icon;
-          return (
+          const card = (
             <div
               key={svc.name}
-              className="rounded-2xl border border-[#E8E3D6] bg-white p-4 space-y-2 shadow-2xs"
+              className={`rounded-2xl border border-[#E8E3D6] bg-white p-4 space-y-2 shadow-2xs ${
+                svc.href ? 'hover:border-[#C29D3D] transition-colors' : ''
+              }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-2 text-sm font-bold text-[#292929]">
@@ -182,8 +187,22 @@ export default async function AdminStatisticsPage() {
                 </span>
                 <AdminStatusBadge status={svc.status} label={svc.badge} />
               </div>
-              <p className="text-xs text-[#777777] leading-relaxed">{svc.detail}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-[#777777] leading-relaxed">{svc.detail}</p>
+                {svc.href && (
+                  <span className="text-[11px] font-semibold text-[#967323] inline-flex items-center gap-0.5 shrink-0">
+                    Inspect <ArrowUpRight className="w-3 h-3" />
+                  </span>
+                )}
+              </div>
             </div>
+          );
+          return svc.href ? (
+            <Link key={svc.name} href={svc.href} className="block">
+              {card}
+            </Link>
+          ) : (
+            card
           );
         })}
       </div>

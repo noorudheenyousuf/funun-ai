@@ -119,21 +119,14 @@ export function MobileNavDrawer({ open, onClose, user }: MobileNavDrawerProps) {
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3">
+          <div>
             <Link
               href="/login"
               onClick={onClose}
-              className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface py-2.5 text-sm font-semibold text-foreground"
+              className="w-full flex items-center justify-center gap-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground py-2.5 text-sm font-semibold"
             >
-              <LogIn className="w-4 h-4 text-primary" />
+              <LogIn className="w-4 h-4" />
               <span>Sign In</span>
-            </Link>
-            <Link
-              href="/register"
-              onClick={onClose}
-              className="flex items-center justify-center gap-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground py-2.5 text-sm font-semibold"
-            >
-              <span>Create Account</span>
             </Link>
           </div>
         )}
