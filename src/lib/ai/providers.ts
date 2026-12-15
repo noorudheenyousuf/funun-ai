@@ -36,6 +36,7 @@ export interface GenerateCompletionOptions {
   temperature?: number;
   maxTokens?: number;
   timeoutMs?: number;
+  isAdmin?: boolean;
 }
 
 export interface GenerateCompletionResult {
@@ -77,7 +78,11 @@ function cleanEnvKey(raw?: string): string {
   return (raw || '').trim().replace(/^["']|["']$/g, '').trim();
 }
 
-function getGeminiApiKey(): string {
+function getGeminiApiKey(isAdmin?: boolean): string {
+  if (isAdmin) {
+    const adminKey = cleanEnvKey(process.env.GEMINI_ADMIN_API_KEY);
+    if (adminKey && !adminKey.includes('your-')) return adminKey;
+  }
   const key = cleanEnvKey(process.env.GEMINI_API_KEY);
   if (!key || key.includes('your-')) return '';
   return key;
@@ -119,7 +124,7 @@ export function getProviderAvailability(): ProviderInfo[] {
 export async function generateCompletion(
   options: GenerateCompletionOptions
 ): Promise<GenerateCompletionResult> {
-  const apiKey = getGeminiApiKey();
+  const apiKey = getGeminiApiKey(options.isAdmin);
   if (!apiKey) {
     throw new Error(
       'GEMINI is not configured yet. Add GEMINI_API_KEY in your server environment variables.'
@@ -214,7 +219,7 @@ export async function generateCompletion(
 export async function* generateCompletionStream(
   options: GenerateCompletionOptions
 ): AsyncGenerator<{ delta: string; model: string }> {
-  const apiKey = getGeminiApiKey();
+  const apiKey = getGeminiApiKey(options.isAdmin);
   if (!apiKey) {
     throw new Error(
       'GEMINI is not configured yet. Add GEMINI_API_KEY in your server environment variables.'
@@ -337,6 +342,7 @@ export interface DeepResearchSynthesisOptions {
   systemPrompt: string;
   history?: ChatTurn[];
   responseLanguageLabel: string;
+  isAdmin?: boolean;
 }
 
 export interface DeepResearchSynthesisResult {
@@ -418,6 +424,7 @@ Do NOT summarize away details or drop Hashiyah distinctions. Output clean, struc
     ],
     temperature: 0.0,
     maxTokens: 6000,
+    isAdmin: options.isAdmin,
   });
 
   const stage2Messages: ChatTurn[] = [

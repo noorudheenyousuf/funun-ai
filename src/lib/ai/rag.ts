@@ -1800,6 +1800,7 @@ export async function runScholarlyRag(
     messages: prepared.messages,
     temperature: 0.0,
     maxTokens: prepared.maxOutputTokens,
+    isAdmin: options.isAdmin,
   });
 
   return {
@@ -1825,6 +1826,7 @@ export async function runScholarlyRagStream(options: RunScholarlyRagOptions): Pr
     messages: prepared.messages,
     temperature: 0.0,
     maxTokens: prepared.maxOutputTokens,
+    isAdmin: options.isAdmin,
   });
 
   return {
@@ -1874,6 +1876,7 @@ export async function runGisterDeepResearch(
     systemPrompt: prepared.systemPrompt,
     history: options.history,
     responseLanguageLabel: prepared.langLabel,
+    isAdmin: options.isAdmin,
   });
 
   return {
