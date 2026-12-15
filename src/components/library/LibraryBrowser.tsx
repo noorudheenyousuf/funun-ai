@@ -13,6 +13,7 @@ import {
   ChevronLeft,
 } from 'lucide-react';
 import { BookRow } from '@/components/library/BookRow';
+import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
 import {
   LibraryFilterSheet,
   type LibraryFilters,
@@ -159,12 +160,12 @@ export function LibraryBrowser({
       if (filters.madhhab && book.madhhab !== filters.madhhab) return false;
 
       if (!q) return true;
-      return (
-        book.title_ar.toLowerCase().includes(q) ||
-        (book.title_en || '').toLowerCase().includes(q) ||
-        (book.authorNameAr || '').toLowerCase().includes(q) ||
-        (book.authorNameEn || '').toLowerCase().includes(q)
-      );
+      return matchesBookSearchQuery(q, {
+        titleAr: book.title_ar,
+        titleEn: book.title_en,
+        authorAr: book.authorNameAr,
+        authorEn: book.authorNameEn,
+      });
     });
 
     return [...list].sort((a, b) => {
@@ -185,10 +186,11 @@ export function LibraryBrowser({
   const filteredAuthors = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return authors;
-    return authors.filter(
-      (a) =>
-        a.name_ar.toLowerCase().includes(q) ||
-        (a.name_en || '').toLowerCase().includes(q)
+    return authors.filter((a) =>
+      matchesBookSearchQuery(q, {
+        authorAr: a.name_ar,
+        authorEn: a.name_en,
+      })
     );
   }, [authors, searchQuery]);
 
@@ -430,7 +432,9 @@ export function LibraryBrowser({
                       key={book.id}
                       href={`/library/books/${book.slug}`}
                       titleAr={book.title_ar}
+                      titleEn={book.title_en}
                       authorAr={book.authorNameAr || book.authorNameEn}
+                      authorEn={book.authorNameEn}
                       coverImageUrl={book.cover_image_url}
                       disciplineKey={book.categorySlug || book.madhhab}
                       disciplineLabel={book.categoryNameEn || book.madhhab}

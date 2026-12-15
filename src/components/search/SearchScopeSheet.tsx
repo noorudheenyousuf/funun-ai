@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Check, Loader2, Search, Tag, Users, X } from 'lucide-react';
+import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
 
 export interface ScopeBookItem {
   id: string;
@@ -99,11 +100,11 @@ export function SearchScopeSheet({
     if (!q) return books;
     return books.filter((b) => {
       const author = b.author_name_ar || authorByBookId.get(b.id) || '';
-      return (
-        b.title_ar.toLowerCase().includes(q) ||
-        (b.title_en || '').toLowerCase().includes(q) ||
-        author.toLowerCase().includes(q)
-      );
+      return matchesBookSearchQuery(q, {
+        titleAr: b.title_ar,
+        titleEn: b.title_en,
+        authorAr: author,
+      });
     });
   }, [books, q, authorByBookId]);
 

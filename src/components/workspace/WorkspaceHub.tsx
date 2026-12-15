@@ -477,12 +477,14 @@ export function WorkspaceHub({
                   key={item.slug}
                   href={`/read/${item.slug}/${item.page_number || 1}?from=saved`}
                   titleAr={matched?.title_ar || item.title_ar}
+                  titleEn={matched?.title_en}
                   authorAr={
                     matched?.authorNameAr ||
                     matched?.authorNameEn ||
                     item.author_name_ar ||
                     null
                   }
+                  authorEn={matched?.authorNameEn}
                   coverImageUrl={matched?.cover_image_url || cover?.coverUrl}
                   disciplineKey={matched?.categorySlug || matched?.madhhab || cover?.disciplineKey}
                   disciplineLabel={matched?.categoryNameEn || matched?.madhhab}
@@ -801,7 +803,9 @@ export function WorkspaceHub({
                   key={fav.id}
                   href={slug ? `/library/books/${slug}` : '/library'}
                   titleAr={matched?.title_ar || fav.titleAr}
+                  titleEn={matched?.title_en}
                   authorAr={matched?.authorNameAr || matched?.authorNameEn || fav.authorAr || null}
+                  authorEn={matched?.authorNameEn}
                   coverImageUrl={matched?.cover_image_url}
                   disciplineKey={matched?.categorySlug || matched?.madhhab}
                   disciplineLabel={matched?.categoryNameEn || matched?.madhhab}

@@ -1,6 +1,7 @@
 import { unstable_cache } from 'next/cache';
 import { createClient } from '@supabase/supabase-js';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
+import { hasLatinText, transliterateArabicToLatin } from '@/lib/arabic/transliterate';
 import type { AuthorRecord, BookRecord, CategoryRecord } from '@/types/database';
 import type {
   LibraryAuthorWithBooks,
@@ -80,7 +81,12 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
     }
     if (b) {
       const list = booksForAuthor.get(j.author_id) || [];
-      list.push({ id: b.id, slug: b.slug, title_ar: b.title_ar, title_en: b.title_en });
+      list.push({
+        id: b.id,
+        slug: b.slug,
+        title_ar: b.title_ar,
+        title_en: hasLatinText(b.title_en) ? b.title_en : transliterateArabicToLatin(b.title_ar),
+      });
       booksForAuthor.set(j.author_id, list);
     }
   }
@@ -88,10 +94,19 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
   const books: LibraryBookWithMeta[] = rawBooks.map((b) => {
     const cat = catById.get(b.category_id);
     const author = firstAuthorForBook.get(b.id);
+    const resolvedTitleEn = hasLatinText(b.title_en)
+      ? b.title_en
+      : transliterateArabicToLatin(b.title_ar);
+    const resolvedAuthorEn = author
+      ? hasLatinText(author.name_en)
+        ? author.name_en
+        : transliterateArabicToLatin(author.name_ar)
+      : undefined;
     return {
       ...b,
+      title_en: resolvedTitleEn,
       authorNameAr: author?.name_ar,
-      authorNameEn: author?.name_en,
+      authorNameEn: resolvedAuthorEn,
       authorDeathHijri: author?.death_year_hijri ?? null,
       categoryNameAr: cat?.name_ar,
       categoryNameEn: cat?.name_en,
@@ -101,6 +116,7 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
 
   const authors: LibraryAuthorWithBooks[] = rawAuthors.map((a) => ({
     ...a,
+    name_en: hasLatinText(a.name_en) ? a.name_en : transliterateArabicToLatin(a.name_ar),
     books: booksForAuthor.get(a.id) || [],
   }));
 

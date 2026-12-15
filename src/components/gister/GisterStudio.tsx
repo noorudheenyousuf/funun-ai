@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
 import {
   AudioLines,
   BarChart3,
@@ -311,11 +312,12 @@ export function GisterStudio() {
   const filteredBooks = useMemo(() => {
     const q = bookFilterText.trim().toLowerCase();
     if (!q) return showAllBooks ? books : books.slice(0, 120);
-    return books.filter(
-      (b) =>
-        b.title_ar.toLowerCase().includes(q) ||
-        b.title_en.toLowerCase().includes(q) ||
-        (b.author_name_ar || '').toLowerCase().includes(q)
+    return books.filter((b) =>
+      matchesBookSearchQuery(q, {
+        titleAr: b.title_ar,
+        titleEn: b.title_en,
+        authorAr: b.author_name_ar,
+      })
     );
   }, [books, bookFilterText, showAllBooks]);
 

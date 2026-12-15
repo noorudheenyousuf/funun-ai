@@ -3,6 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
 import {
   Sparkles,
   Search,
@@ -451,8 +452,8 @@ function UnifiedSearchInner({
   const filteredBooksList = useMemo(() => {
     const q = bookSearch.trim().toLowerCase();
     if (!q) return filterBooks;
-    return filterBooks.filter(
-      (b) => b.title_ar.toLowerCase().includes(q) || (b.title_en || '').toLowerCase().includes(q)
+    return filterBooks.filter((b) =>
+      matchesBookSearchQuery(q, { titleAr: b.title_ar, titleEn: b.title_en })
     );
   }, [filterBooks, bookSearch]);
 

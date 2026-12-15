@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stripHarakatForDisplay, normalizeArabicForSearch } from '../normalize.ts';
 import { parseShamelaPage, cleanShamelaPlainText } from '../shamelaMarkup.ts';
+import {
+  transliterateArabicToLatin,
+  matchesBookSearchQuery,
+} from '../transliterate.ts';
 
 test('Preserves original Arabic text while stripping harakat non-destructively for display', () => {
   const original = 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ — قَالَ الشَّافِعِيُّ رَحِمَهُ اللَّهُ تَعَالَى';
@@ -59,4 +63,26 @@ test('Separates Tuhfat al-Muhtaj, Hashiyat al-Shirwani (<s0>), and Ibn Qasim (<s
   assert.ok(!clean.includes('<s0>'));
   assert.ok(!clean.includes('<s1>'));
   assert.ok(clean.includes('الطَّهَارَةِ'));
+});
+
+test('Transliterates classical Arabic book titles without AI and matches phonetic English queries', () => {
+  const en = transliterateArabicToLatin('تحفة المحتاج في شرح المنهاج');
+  assert.equal(en, 'Tuhfat al-Muhtaj fi Sharh al-Minhaj');
+
+  assert.ok(
+    matchesBookSearchQuery('thuhfat al muhthaj', {
+      titleAr: 'تحفة المحتاج في شرح المنهاج',
+      titleEn: en,
+    }),
+    'Phonetic variant "thuhfat al muhthaj" should match Tuhfat al-Muhtaj'
+  );
+
+  assert.ok(
+    matchesBookSearchQuery('ibn hajar', {
+      titleAr: 'المنهاج القويم',
+      authorAr: 'ابن حجر الهيتمي',
+      authorEn: 'Ibn Hajar al-Haytami',
+    }),
+    'English author query should match authorEn'
+  );
 });

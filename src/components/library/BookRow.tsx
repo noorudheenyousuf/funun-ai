@@ -3,11 +3,14 @@
 import React from 'react';
 import Link from 'next/link';
 import { ChevronLeft, Heart } from 'lucide-react';
+import { hasLatinText, transliterateArabicToLatin } from '@/lib/arabic/transliterate';
 
 export interface BookRowProps {
   href: string;
   titleAr: string;
+  titleEn?: string | null;
   authorAr?: string | null;
+  authorEn?: string | null;
   coverImageUrl?: string | null;
   disciplineKey?: string | null;
   disciplineLabel?: string | null;
@@ -48,7 +51,9 @@ function getArabicInitial(title: string): string {
 export function BookRow({
   href,
   titleAr,
+  titleEn,
   authorAr,
+  authorEn,
   coverImageUrl,
   disciplineKey,
   disciplineLabel,
@@ -65,6 +70,14 @@ export function BookRow({
   const tileClass = pickTilePalette(disciplineKey || titleAr);
   const initial = getArabicInitial(titleAr);
   const hasPosition = typeof pageNumber === 'number' && pageNumber > 0;
+  const resolvedTitleEn = hasLatinText(titleEn)
+    ? titleEn!.trim()
+    : transliterateArabicToLatin(titleAr);
+  const resolvedAuthorEn = hasLatinText(authorEn)
+    ? authorEn!.trim()
+    : authorAr && !hasLatinText(authorAr)
+      ? transliterateArabicToLatin(authorAr)
+      : null;
 
   if (variant === 'compact') {
     return (
@@ -161,20 +174,45 @@ export function BookRow({
             {titleAr}
           </h3>
 
-          {authorAr && (
+          {resolvedTitleEn && (
             <p
-              dir="rtl"
-              lang="ar"
-              className="text-right font-arabic text-xs text-muted-foreground tracking-normal truncate"
+              dir="ltr"
+              lang="en"
+              className="text-left text-xs font-semibold text-foreground/80 leading-snug line-clamp-1"
             >
-              {authorAr}
-              {deathYearHijri ? (
-                <span className="text-muted-foreground/80">
-                  {' '}
-                  (ت <bdi>{deathYearHijri}</bdi> هـ)
-                </span>
-              ) : null}
+              {resolvedTitleEn}
             </p>
+          )}
+
+          {(authorAr || resolvedAuthorEn) && (
+            <div className="flex items-baseline justify-between gap-2">
+              {resolvedAuthorEn ? (
+                <p
+                  dir="ltr"
+                  lang="en"
+                  className="text-left text-[11px] text-muted-foreground truncate"
+                >
+                  {resolvedAuthorEn}
+                </p>
+              ) : (
+                <span />
+              )}
+              {authorAr && (
+                <p
+                  dir="rtl"
+                  lang="ar"
+                  className="text-right font-arabic text-xs text-muted-foreground tracking-normal truncate shrink-0 max-w-[55%]"
+                >
+                  {authorAr}
+                  {deathYearHijri ? (
+                    <span className="text-muted-foreground/80">
+                      {' '}
+                      (ت <bdi>{deathYearHijri}</bdi> هـ)
+                    </span>
+                  ) : null}
+                </p>
+              )}
+            </div>
           )}
 
           <div className="flex items-center justify-end gap-2 flex-wrap pt-0.5">
