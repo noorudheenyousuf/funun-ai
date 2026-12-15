@@ -136,12 +136,12 @@ export function WorkspaceHub({
   const { locale, dict } = useUI();
   const { workspaceTab, setWorkspaceTab } = useTabState();
   const tab =
-    workspaceTab === 'favorites' ||
     workspaceTab === 'recent' ||
+    workspaceTab === 'favorites' ||
     workspaceTab === 'bookmarks' ||
     workspaceTab === 'ai_notes'
       ? workspaceTab
-      : 'favorites';
+      : 'recent';
 
   const [savedFilter, setSavedFilter] = useState<'all' | 'bookmarks' | 'highlights'>('all');
 
@@ -392,7 +392,7 @@ export function WorkspaceHub({
         coverBySlug={coverBySlug}
       />
 
-      {/* COMPACT SINGLE-ROW 4 TABS: Favorites | Recent | Bookmarks | AI Notes */}
+      {/* COMPACT SINGLE-ROW 4 TABS: Recent | Favorites | Bookmarks | AI Notes */}
       <div
         role="tablist"
         aria-label="Saved Sections"
@@ -401,16 +401,16 @@ export function WorkspaceHub({
         {(
           [
             {
-              id: 'favorites' as const,
-              label: locale === 'ar' ? 'المفضلة' : 'Favorites',
-              count: favorites.length,
-              icon: Heart,
-            },
-            {
               id: 'recent' as const,
               label: locale === 'ar' ? 'الأخيرة' : 'Recent',
               count: recentBooks.length,
               icon: Clock,
+            },
+            {
+              id: 'favorites' as const,
+              label: locale === 'ar' ? 'المفضلة' : 'Favorites',
+              count: favorites.length,
+              icon: Heart,
             },
             {
               id: 'bookmarks' as const,
