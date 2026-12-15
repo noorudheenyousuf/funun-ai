@@ -1,5 +1,12 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, Amiri, Scheherazade_New, IBM_Plex_Sans_Arabic, Playfair_Display } from 'next/font/google';
+import {
+  Inter,
+  Amiri,
+  Scheherazade_New,
+  Noto_Naskh_Arabic,
+  IBM_Plex_Sans_Arabic,
+  Playfair_Display,
+} from 'next/font/google';
 import './globals.css';
 import { UIProvider } from '@/components/layout/UIProvider';
 import { getServerI18n } from '@/lib/i18n/server';
@@ -28,6 +35,13 @@ const scheherazade = Scheherazade_New({
   subsets: ['arabic'],
   weight: ['400', '700'],
   variable: '--font-scheherazade',
+  display: 'swap',
+});
+
+const notoNaskh = Noto_Naskh_Arabic({
+  subsets: ['arabic'],
+  weight: ['400', '700'],
+  variable: '--font-noto-naskh',
   display: 'swap',
 });
 
@@ -79,7 +93,7 @@ export default async function RootLayout({
       lang={locale}
       dir={dir}
       suppressHydrationWarning
-      className={`${inter.variable} ${ibmArabic.variable} ${amiri.variable} ${scheherazade.variable} ${playfair.variable}`}
+      className={`${inter.variable} ${ibmArabic.variable} ${amiri.variable} ${scheherazade.variable} ${notoNaskh.variable} ${playfair.variable}`}
     >
       <body
         className={`min-h-screen bg-background text-foreground antialiased ${

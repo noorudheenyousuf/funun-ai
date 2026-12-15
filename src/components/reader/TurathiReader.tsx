@@ -22,9 +22,9 @@ import {
   Info,
   User,
   SlidersHorizontal,
-  ScrollText,
-  FileText,
   Heart,
+  Share2,
+  RotateCcw,
 } from 'lucide-react';
 import { stripHarakatForDisplay } from '@/lib/arabic/normalize';
 import {
@@ -43,7 +43,6 @@ import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
 import { recordRecentBook } from '@/components/home/RecentBooksSection';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
-import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
 
 export interface ReaderBlock {
   id: string;
@@ -163,18 +162,31 @@ export function TurathiReader({
     initialPrefs.pageMode ?? 'scrollable'
   );
   const [layerFilter, setLayerFilter] = useState<string>('all');
-  const [showHarakat, setShowHarakat] = useState<boolean>(initialPrefs.showHarakat ?? true);
-  const [fontFamily, setFontFamily] = useState<'amiri' | 'scheherazade' | 'naskh'>(
-    initialPrefs.fontFamily ?? 'amiri'
-  );
+  const [showHarakat, setShowHarakat] = useState<boolean>(true);
+  const [fontFamily, setFontFamily] = useState<'amiri' | 'scheherazade' | 'naskh'>('amiri');
   const [isDesktop, setIsDesktop] = useState(false);
-  const baseFontSize = isDesktop ? 20 : 18;
-  const defaultLineHeight = isDesktop ? 1.9 : 1.85;
+  const minFontSize = isDesktop ? 20 : 18;
+  const maxFontSize = isDesktop ? 40 : 32;
+  const defaultFontSize = isDesktop ? 26 : 22;
+  const [customFontSize, setCustomFontSize] = useState<number | null>(null);
+  const activeFontSize = Math.min(
+    maxFontSize,
+    Math.max(minFontSize, customFontSize ?? defaultFontSize)
+  );
+  const defaultLineHeight = fontFamily === 'scheherazade' ? 2.2 : 2.0;
   const [customLineHeight, setCustomLineHeight] = useState<number | null>(null);
-  const lineHeight = customLineHeight ?? defaultLineHeight;
-  const [readerTheme] = useState(initialPrefs.readerTheme || 'parchment');
-  const [zoom, setZoom] = useState<number>(initialPrefs.zoom ?? 100);
+  const activeLineHeight = customLineHeight ?? defaultLineHeight;
+  const [readerTheme, setReaderTheme] = useState<'white' | 'cream' | 'dark'>('cream');
+  const [goToPageInput, setGoToPageInput] = useState<string>(String(page.page_number));
+  const [goToPageError, setGoToPageError] = useState<string | null>(null);
   const prefsHydratedRef = useRef(false);
+
+  const maxBookPage = Math.max(
+    page.page_number,
+    ...volumes.map((v) => v.end_page || 0),
+    ...sections.map((s) => s.start_page_number || 0),
+    1
+  );
 
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 640px)');
@@ -373,38 +385,46 @@ function renderReaderHighlightedText(
 
   const volDisplay = page.volume_label || String(page.volume_number);
   const pageDisplay = page.printed_page_number ?? page.page_number;
-  const prefsStorageKey = `funun_reader_prefs_v1_${userId ?? 'guest'}`;
+  const prefsStorageKey = `funun_reader_prefs_v2_${userId ?? 'guest'}`;
 
-  // Hydrate guest/local preferences on mount
+  // Hydrate reader preferences on mount (SSR-safe, no hydration mismatch)
   useEffect(() => {
     try {
       const raw = localStorage.getItem(prefsStorageKey);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<{
-          zoom: number;
+          customFontSize: number | null;
           customLineHeight: number | null;
           fontFamily: 'amiri' | 'scheherazade' | 'naskh';
           showHarakat: boolean;
-          pageMode: PageDisplayMode;
+          readerTheme: 'white' | 'cream' | 'dark' | 'light' | 'parchment';
         }>;
-        if (typeof parsed.customLineHeight === 'number' && parsed.customLineHeight >= 1.5 && parsed.customLineHeight <= 2.4) {
-          setCustomLineHeight(parsed.customLineHeight);
+        if (typeof parsed.customFontSize === 'number' && parsed.customFontSize >= 18 && parsed.customFontSize <= 40) {
+          setCustomFontSize(parsed.customFontSize);
         }
-        if (!userId) {
-          if (typeof parsed.zoom === 'number') setZoom(parsed.zoom);
-          if (
-            parsed.fontFamily === 'amiri' ||
-            parsed.fontFamily === 'scheherazade' ||
-            parsed.fontFamily === 'naskh'
-          ) {
-            setFontFamily(parsed.fontFamily);
-          }
-          if (typeof parsed.showHarakat === 'boolean') {
-            setShowHarakat(parsed.showHarakat);
-          }
-          if (parsed.pageMode === 'single' || parsed.pageMode === 'scrollable') {
-            setPageMode(parsed.pageMode);
-          }
+        if (
+          typeof parsed.customLineHeight === 'number' &&
+          parsed.customLineHeight >= 1.7 &&
+          parsed.customLineHeight <= 2.6
+        ) {
+          setCustomLineHeight(Number(parsed.customLineHeight.toFixed(1)));
+        }
+        if (
+          parsed.fontFamily === 'amiri' ||
+          parsed.fontFamily === 'scheherazade' ||
+          parsed.fontFamily === 'naskh'
+        ) {
+          setFontFamily(parsed.fontFamily);
+        }
+        if (typeof parsed.showHarakat === 'boolean') {
+          setShowHarakat(parsed.showHarakat);
+        }
+        if (parsed.readerTheme === 'white' || parsed.readerTheme === 'light') {
+          setReaderTheme('white');
+        } else if (parsed.readerTheme === 'cream' || parsed.readerTheme === 'parchment') {
+          setReaderTheme('cream');
+        } else if (parsed.readerTheme === 'dark') {
+          setReaderTheme('dark');
         }
       }
     } catch {
@@ -412,30 +432,25 @@ function renderReaderHighlightedText(
     } finally {
       prefsHydratedRef.current = true;
     }
-  }, [prefsStorageKey, userId]);
+  }, [prefsStorageKey]);
 
-  // Auto-save reader settings for this user (localStorage + Supabase profile)
+  // Auto-save reader settings to localStorage
   useEffect(() => {
     if (!prefsHydratedRef.current) return;
 
-    const payload = { zoom, customLineHeight, lineHeight, fontFamily, showHarakat, pageMode };
+    const payload = {
+      customFontSize,
+      customLineHeight,
+      fontFamily,
+      showHarakat,
+      readerTheme,
+    };
     try {
       localStorage.setItem(prefsStorageKey, JSON.stringify(payload));
     } catch {
       // Ignore storage errors
     }
-
-    if (!userId) return;
-    const timer = window.setTimeout(() => {
-      void fetch('/api/v1/auth/profile', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ zoom, lineHeight, fontFamily, showHarakat, pageMode }),
-      }).catch(() => {});
-    }, 400);
-
-    return () => window.clearTimeout(timer);
-  }, [zoom, customLineHeight, lineHeight, fontFamily, showHarakat, pageMode, prefsStorageKey, userId]);
+  }, [customFontSize, customLineHeight, fontFamily, showHarakat, readerTheme, prefsStorageKey]);
 
   // Sync loadedPages, horizontalPages & selectedIndexVol when route page changes
   useEffect(() => {
@@ -870,15 +885,79 @@ function renderReaderHighlightedText(
     fontFamily === 'scheherazade'
       ? 'font-[family-name:var(--font-scheherazade)]'
       : fontFamily === 'naskh'
-      ? 'font-arabic'
-      : 'font-classical';
+      ? 'font-[family-name:var(--font-noto-naskh)]'
+      : 'font-[family-name:var(--font-amiri)]';
 
   const surfaceClass =
     readerTheme === 'dark'
       ? 'reader-theme-dark'
-      : readerTheme === 'light'
+      : readerTheme === 'white'
       ? 'reader-theme-light'
-      : 'reader-theme-parchment';
+      : 'reader-theme-cream';
+
+  const handleGoToPage = (e: React.FormEvent) => {
+    e.preventDefault();
+    const target = Number.parseInt(goToPageInput.trim(), 10);
+    if (!Number.isFinite(target) || target < 1 || target > maxBookPage) {
+      setGoToPageError(
+        locale === 'ar'
+          ? `أدخل رقم صفحة بين 1 و ${maxBookPage}`
+          : `Enter a page between 1 and ${maxBookPage}`
+      );
+      return;
+    }
+    setGoToPageError(null);
+    setLeftDrawerOpen(false);
+    if (pageMode === 'single' && horizontalPages.some((p) => p.page.page_number === target)) {
+      scrollToHorizSlide(target);
+      return;
+    }
+    router.push(`/read/${book.slug}/${target}${isFromSaved ? '?from=saved' : ''}`);
+  };
+
+  const handleSharePage = async () => {
+    const activePageNum = pageMode === 'single' ? activeHorizPageNum : page.page_number;
+    const activeEntry =
+      pagesToRender.find((p) => p.page.page_number === activePageNum) ?? { page, blocks };
+    const activePageLabel =
+      activeEntry.page.printed_page_number ?? activeEntry.page.page_number;
+    const rawPageText = activeEntry.blocks
+      .map((b) => cleanShamelaPlainText(b.original_text))
+      .filter(Boolean)
+      .join('\n\n');
+    const displayPageText = showHarakat ? rawPageText : stripHarakatForDisplay(rawPageText);
+    const citationLine = `${book.title_ar}, p. ${activePageLabel}`;
+    const pageUrl = typeof window !== 'undefined' ? window.location.href : '';
+    const shareBody = [displayPageText, '', citationLine, pageUrl].filter(Boolean).join('\n');
+
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({
+          title: citationLine,
+          text: `${displayPageText}\n\n${citationLine}`,
+          url: pageUrl,
+        });
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(shareBody);
+        setAnnotateToast(
+          locale === 'ar' ? 'تم نسخ نص الصفحة والرابط' : 'Page text & link copied to clipboard'
+        );
+        setTimeout(() => setAnnotateToast(null), 2200);
+      }
+    } catch {
+      // User cancelled share or clipboard unavailable
+    }
+  };
+
+  const handleResetDefaults = () => {
+    setFontFamily('amiri');
+    setCustomFontSize(null);
+    setCustomLineHeight(null);
+    setReaderTheme('cream');
+    setShowHarakat(true);
+  };
 
   const copyQuoteWithCitation = async (blockId: string, rawText: string, layerLabel?: string) => {
     const cleanText = cleanShamelaPlainText(rawText);
@@ -1014,12 +1093,13 @@ function renderReaderHighlightedText(
       ? layerFilter
       : 'all';
 
-  const scaledFontPx = Math.round((baseFontSize * zoom) / 100);
-
   const isSingleReadingMode = pageMode === 'single';
 
   return (
-    <div className={isSingleReadingMode ? 'w-full' : 'w-full pb-24'}>
+    <div
+      suppressHydrationWarning
+      className={`${surfaceClass} ${isSingleReadingMode ? 'w-full' : 'w-full pb-24'}`}
+    >
       {/* 1. Sticky Lighter Sub-Header (Solid Opaque Background + Modern SVG Icons Only) */}
       <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] z-20 border-b border-[#E8D5A5]/80 dark:border-border bg-[#FFFDF7] dark:bg-[#1E1E1E] shadow-2xs">
         <div className="w-full px-3 sm:px-6 lg:px-8 h-12 flex items-center justify-between gap-2">
@@ -1155,10 +1235,10 @@ function renderReaderHighlightedText(
       </div>
 
       <div
-        className={`${hasMultipleLayers ? 'max-w-7xl' : 'max-w-5xl xl:max-w-6xl'} mx-auto px-3 sm:px-6 lg:px-10 pt-3 ${
+        className={`w-full max-w-[720px] mx-auto px-4 sm:px-5 pt-3 ${
           isSingleReadingMode
             ? 'flex flex-col h-[calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-11rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-7.5rem-env(safe-area-inset-top))]'
-            : 'space-y-4'
+            : 'min-h-[calc(100dvh-6.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:min-h-[calc(100dvh-7rem-env(safe-area-inset-top))] space-y-4'
         }`}
       >
 
@@ -1226,11 +1306,20 @@ function renderReaderHighlightedText(
               lang="ar"
               onMouseUp={handleTextSelectionCapture}
               onTouchEnd={handleTextSelectionCapture}
-              style={{ fontSize: `${scaledFontPx}px`, lineHeight }}
+              style={{
+                fontSize: `${activeFontSize}px`,
+                lineHeight: activeLineHeight,
+                textAlign: 'start',
+                letterSpacing: '0',
+                wordSpacing: '0.05em',
+                textRendering: 'optimizeLegibility',
+                fontKerning: 'normal',
+                touchAction: 'pan-y',
+              }}
               className={
                 pageMode === 'single'
                   ? `flex-1 min-h-0 flex overflow-x-auto snap-x snap-mandatory overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-transparent ${fontClass}`
-                  : `bg-transparent px-2 py-3 sm:px-4 sm:py-5 ${fontClass}`
+                  : `bg-transparent py-3 sm:py-5 ${fontClass}`
               }
             >
               {pagesToRender.map((entry, pageIdx) => {
@@ -1293,17 +1382,14 @@ function renderReaderHighlightedText(
                       <div className="space-y-4">
                         {/* LAYER 1: Main Text (المتن) — Clean Unified Page Card (No Top Pill) */}
                         {matnItems.length > 0 && (
-                          <section
-                            style={{ fontSize: `${Math.round(scaledFontPx * 1.04)}px`, lineHeight }}
-                            className="space-y-3"
-                          >
+                          <section className="space-y-[0.6em]">
                             {matnItems.map(({ block, layer, itemKey }) => {
                               return (
                                 <div
                                   key={itemKey}
-                                  className="group relative rounded-xl px-1.5 py-1"
+                                  className="group relative rounded-xl px-1 py-0.5"
                                 >
-                                  <div className="space-y-2.5">
+                                  <div className="space-y-[0.6em]">
                                     {layer.segments.map((seg, sIdx) => {
                                       const displayText = showHarakat
                                         ? seg.text
@@ -1327,7 +1413,7 @@ function renderReaderHighlightedText(
                                       ) : (
                                         <p
                                           key={sIdx}
-                                          className="text-justify whitespace-pre-line text-foreground"
+                                          className="text-start whitespace-pre-line"
                                         >
                                           {renderReaderHighlightedText(
                                             displayText,
@@ -1371,8 +1457,7 @@ function renderReaderHighlightedText(
                         {/* LAYERS 2 & 3+: Unified Nihayah-Style Commentaries (الحواشي) — No Side Color, Centered Gold Title */}
                         {hashiyahItems.length > 0 && (
                           <section
-                            style={{ fontSize: `${Math.round(scaledFontPx * 1.04)}px`, lineHeight }}
-                            className={matnItems.length > 0 ? 'pt-3 space-y-3' : 'space-y-3'}
+                            className={matnItems.length > 0 ? 'pt-3 space-y-[0.6em]' : 'space-y-[0.6em]'}
                           >
                             {hashiyahItems.map(({ block, layer, itemKey }, hIdx) => {
                               const prevLayerKey =
@@ -1384,7 +1469,7 @@ function renderReaderHighlightedText(
                               return (
                                 <div
                                   key={itemKey}
-                                  className="group relative rounded-xl px-1.5 py-1"
+                                  className="group relative rounded-xl px-1 py-0.5"
                                 >
                                   {showLayerHeading && (
                                     <div className="flex items-center gap-3 my-3">
@@ -1396,7 +1481,7 @@ function renderReaderHighlightedText(
                                     </div>
                                   )}
 
-                                  <div className="space-y-2.5">
+                                  <div className="space-y-[0.6em]">
                                     {layer.segments.map((seg, sIdx) => {
                                       const displayText = showHarakat
                                         ? seg.text
@@ -1420,7 +1505,7 @@ function renderReaderHighlightedText(
                                       ) : (
                                         <p
                                           key={sIdx}
-                                          className="text-justify whitespace-pre-line text-foreground"
+                                          className="text-start whitespace-pre-line"
                                         >
                                           {renderReaderHighlightedText(
                                             displayText,
@@ -1550,7 +1635,7 @@ function renderReaderHighlightedText(
       </div>
 
       {/* ================================================================== */}
-      {/* LEFT SLIDE-OVER DRAWER: Reading Settings, Modes, About Book/Author */}
+      {/* LEFT SLIDE-OVER DRAWER: Reading Settings (Strict 9-Item Order)     */}
       {/* ================================================================== */}
       {leftDrawerOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex">
@@ -1559,11 +1644,11 @@ function renderReaderHighlightedText(
             className="fixed inset-0 bg-black/40 backdrop-blur-[2px] animate-gold-backdrop-in"
           />
           <aside className="relative z-10 w-80 max-w-[86vw] h-full gold-glass-surface flex flex-col justify-between overflow-y-auto animate-gold-glass-in">
-            <div className="p-4 space-y-5">
+            <div className="p-4 space-y-4">
               {/* Top Bar */}
               <div className="flex items-center justify-between border-b border-[#C49A3A]/25 pb-3">
                 <span className="text-sm font-bold">
-                  {locale === 'ar' ? 'إعدادات القراءة' : 'Reading Experience'}
+                  {locale === 'ar' ? 'إعدادات القراءة' : 'Reading Settings'}
                 </span>
                 <button
                   type="button"
@@ -1575,189 +1660,274 @@ function renderReaderHighlightedText(
                 </button>
               </div>
 
-              {/* 2. Zoom In & Zoom Out (Lens + / -) */}
+              {/* 1. Go to page */}
+              <form onSubmit={handleGoToPage} className="space-y-1.5">
+                <label
+                  htmlFor="reader-goto-page"
+                  className="block text-xs font-semibold opacity-80"
+                >
+                  {locale === 'ar' ? `الانتقال إلى صفحة (1 - ${maxBookPage})` : `Go to page (1 - ${maxBookPage})`}
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="reader-goto-page"
+                    type="number"
+                    min={1}
+                    max={maxBookPage}
+                    value={goToPageInput}
+                    onChange={(e) => {
+                      setGoToPageInput(e.target.value);
+                      if (goToPageError) setGoToPageError(null);
+                    }}
+                    className="flex-1 min-w-0 rounded-xl border border-[#C49A3A]/35 bg-surface px-3 py-2 text-xs font-mono text-foreground focus:outline-none focus:border-primary"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold shrink-0"
+                  >
+                    {locale === 'ar' ? 'انتقال' : 'Go'}
+                  </button>
+                </div>
+                {goToPageError && (
+                  <p className="text-[11px] text-red-500 font-medium">{goToPageError}</p>
+                )}
+              </form>
+
+              {/* 2. Bookmark / Favorite for the current page */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleBookmarkPage}
+                  className={`rounded-xl px-3 py-2.5 flex items-center justify-between gap-1.5 text-xs font-semibold ${
+                    bookmarked ? 'gold-glass-item-active' : 'gold-glass-item'
+                  }`}
+                >
+                  <span className="truncate">
+                    {bookmarked ? dict.reader.bookmarked : dict.reader.bookmarkPage}
+                  </span>
+                  <Bookmark
+                    className={`w-4 h-4 shrink-0 ${bookmarked ? 'fill-current text-primary-strong' : ''}`}
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleToggleFavorite()}
+                  className={`rounded-xl px-3 py-2.5 flex items-center justify-between gap-1.5 text-xs font-semibold ${
+                    isFavorited ? 'gold-glass-item-active' : 'gold-glass-item'
+                  }`}
+                >
+                  <span className="truncate">
+                    {isFavorited
+                      ? locale === 'ar'
+                        ? 'مفضلة'
+                        : 'Favorited'
+                      : locale === 'ar'
+                        ? 'المفضلة'
+                        : 'Favorite'}
+                  </span>
+                  <Heart
+                    className={`w-4 h-4 shrink-0 transition-colors ${
+                      isFavorited ? 'text-red-500 fill-red-500' : ''
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* 3. Font picker (3 fonts, each shown in its own font) */}
               <div className="space-y-1.5">
-                <span className="text-xs font-semibold opacity-80">
-                  {locale === 'ar' ? 'التكبير والتصغير' : 'Zoom'}
+                <span className="block text-xs font-semibold opacity-80">
+                  {dict.reader.fontFamily}
+                </span>
+                <div className="space-y-1.5">
+                  {(
+                    [
+                      {
+                        id: 'amiri',
+                        label: 'Amiri',
+                        fontCss: 'var(--font-amiri), serif',
+                      },
+                      {
+                        id: 'scheherazade',
+                        label: 'Scheherazade New',
+                        fontCss: 'var(--font-scheherazade), serif',
+                      },
+                      {
+                        id: 'naskh',
+                        label: 'Noto Naskh Arabic',
+                        fontCss: 'var(--font-noto-naskh), serif',
+                      },
+                    ] as const
+                  ).map((f) => {
+                    const active = fontFamily === f.id;
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setFontFamily(f.id)}
+                        style={{ fontFamily: f.fontCss }}
+                        className={`w-full rounded-xl px-3.5 py-2.5 flex items-center justify-between text-sm transition-colors ${
+                          active ? 'gold-glass-item-active font-bold' : 'gold-glass-item'
+                        }`}
+                      >
+                        <span>{f.label}</span>
+                        {active && <Check className="w-4 h-4 text-primary-strong shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 4. Font size (ZoomOut / current px / ZoomIn) */}
+              <div className="space-y-1.5">
+                <span className="block text-xs font-semibold opacity-80">
+                  {locale === 'ar' ? 'حجم الخط' : 'Font Size'}
                 </span>
                 <div className="flex items-center justify-between gap-2 rounded-xl gold-glass-item px-3 py-2">
                   <button
                     type="button"
-                    onClick={() => setZoom((z) => Math.max(70, z - 10))}
-                    aria-label="Zoom Out"
-                    className="p-1.5 rounded-lg hover:bg-[#C49A3A]/20"
+                    disabled={activeFontSize <= minFontSize}
+                    onClick={() =>
+                      setCustomFontSize(Math.max(minFontSize, activeFontSize - 1))
+                    }
+                    aria-label="Decrease Font Size"
+                    className="p-1.5 rounded-lg hover:bg-[#C49A3A]/20 disabled:opacity-35"
                   >
                     <ZoomOut className="w-4 h-4 text-primary-strong" />
                   </button>
-                  <span className="font-mono text-xs font-bold">{zoom}%</span>
+                  <span className="font-mono text-xs font-bold tabular-nums">
+                    {activeFontSize}px
+                  </span>
                   <button
                     type="button"
-                    onClick={() => setZoom((z) => Math.min(160, z + 10))}
-                    aria-label="Zoom In"
-                    className="p-1.5 rounded-lg hover:bg-[#C49A3A]/20"
+                    disabled={activeFontSize >= maxFontSize}
+                    onClick={() =>
+                      setCustomFontSize(Math.min(maxFontSize, activeFontSize + 1))
+                    }
+                    aria-label="Increase Font Size"
+                    className="p-1.5 rounded-lg hover:bg-[#C49A3A]/20 disabled:opacity-35"
                   >
                     <ZoomIn className="w-4 h-4 text-primary-strong" />
                   </button>
                 </div>
               </div>
 
-              {/* 2b. Line Spacing (- / +) */}
+              {/* 5. Line spacing slider (1.7 to 2.6, step 0.1) */}
               <div className="space-y-1.5">
-                <span className="text-xs font-semibold opacity-80">
-                  {locale === 'ar' ? 'تباعد الأسطر' : 'Line Spacing'}
-                </span>
-                <div className="flex items-center justify-between gap-2 rounded-xl gold-glass-item px-3 py-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCustomLineHeight((prev) =>
-                        Math.max(1.5, Number(((prev ?? defaultLineHeight) - 0.1).toFixed(2)))
-                      )
+                <div className="flex items-center justify-between text-xs font-semibold opacity-80">
+                  <span>{locale === 'ar' ? 'تباعد الأسطر' : 'Line Spacing'}</span>
+                  <span className="font-mono font-bold tabular-nums">
+                    {activeLineHeight.toFixed(1)}
+                  </span>
+                </div>
+                <div className="rounded-xl gold-glass-item px-3 py-2.5">
+                  <input
+                    type="range"
+                    min={1.7}
+                    max={2.6}
+                    step={0.1}
+                    value={activeLineHeight}
+                    onChange={(e) =>
+                      setCustomLineHeight(Number(Number.parseFloat(e.target.value).toFixed(1)))
                     }
-                    aria-label="Decrease Line Spacing"
-                    className="w-7 h-7 rounded-lg hover:bg-[#C49A3A]/20 flex items-center justify-center font-bold text-primary-strong"
-                  >
-                    −
-                  </button>
-                  <span className="font-mono text-xs font-bold">{lineHeight.toFixed(2)}×</span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCustomLineHeight((prev) =>
-                        Math.min(2.4, Number(((prev ?? defaultLineHeight) + 0.1).toFixed(2)))
-                      )
-                    }
-                    aria-label="Increase Line Spacing"
-                    className="w-7 h-7 rounded-lg hover:bg-[#C49A3A]/20 flex items-center justify-center font-bold text-primary-strong"
-                  >
-                    +
-                  </button>
+                    aria-label="Line Spacing"
+                    className="w-full accent-[#C49A3A] cursor-pointer"
+                  />
                 </div>
               </div>
 
-              {/* 3. Font Text Selector (Inline Popover inside Sidebar) */}
+              {/* 6. Background swatches (White / Cream / Dark) */}
               <div className="space-y-1.5">
-                <span className="text-xs font-semibold opacity-80">
-                  {dict.reader.fontFamily}
+                <span className="block text-xs font-semibold opacity-80">
+                  {locale === 'ar' ? 'لون الخلفية' : 'Background'}
                 </span>
-                <GoldGlassDropdown
-                  variant="popover"
-                  ariaLabel={dict.reader.fontFamily}
-                  value={fontFamily}
-                  onChange={(val) =>
-                    setFontFamily(val as 'amiri' | 'scheherazade' | 'naskh')
-                  }
-                  options={[
-                    { value: 'amiri', label: 'Amiri Classical' },
-                    { value: 'scheherazade', label: 'Scheherazade New' },
-                    { value: 'naskh', label: 'IBM Plex Naskh' },
-                  ]}
-                />
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      {
+                        id: 'white',
+                        label: locale === 'ar' ? 'أبيض' : 'White',
+                        bg: '#FFFFFF',
+                        fg: '#1A1A1A',
+                      },
+                      {
+                        id: 'cream',
+                        label: locale === 'ar' ? 'كريمي' : 'Cream',
+                        bg: '#FDFCF7',
+                        fg: '#1A1A1A',
+                      },
+                      {
+                        id: 'dark',
+                        label: locale === 'ar' ? 'داكن' : 'Dark',
+                        bg: '#141414',
+                        fg: '#E8E6E1',
+                      },
+                    ] as const
+                  ).map((swatch) => {
+                    const selected = readerTheme === swatch.id;
+                    return (
+                      <button
+                        key={swatch.id}
+                        type="button"
+                        onClick={() => setReaderTheme(swatch.id)}
+                        style={{ backgroundColor: swatch.bg, color: swatch.fg }}
+                        aria-pressed={selected}
+                        className={`rounded-xl py-2.5 px-2 text-xs font-semibold border transition-all flex items-center justify-center gap-1 ${
+                          selected
+                            ? 'border-[#C49A3A] ring-2 ring-[#C49A3A] shadow-xs'
+                            : 'border-[#C49A3A]/35 opacity-85 hover:opacity-100'
+                        }`}
+                      >
+                        {selected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        <span>{swatch.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              {/* 5. Harakat Shown Toggle */}
+              {/* 7. Harakat show/hide switch */}
               <button
                 type="button"
+                role="switch"
+                aria-checked={showHarakat}
                 onClick={() => setShowHarakat((v) => !v)}
-                className={`w-full rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold ${
-                  showHarakat ? 'gold-glass-item-active' : 'gold-glass-item'
-                }`}
+                className="w-full rounded-xl gold-glass-item px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold"
               >
-                <span>{locale === 'ar' ? 'إظهار التشكيل' : 'Harakat Shown'}</span>
-                <span>{showHarakat ? 'ON' : 'OFF'}</span>
-              </button>
-
-              {/* Bookmark Page */}
-              <button
-                type="button"
-                onClick={handleBookmarkPage}
-                className={`w-full rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold ${
-                  bookmarked ? 'gold-glass-item-active' : 'gold-glass-item'
-                }`}
-              >
-                <span>
-                  {bookmarked ? dict.reader.bookmarked : dict.reader.bookmarkPage}
-                </span>
-                <Bookmark className={`w-4 h-4 ${bookmarked ? 'fill-current text-primary-strong' : ''}`} />
-              </button>
-
-              {/* 6b. Add to Favorites */}
-              <button
-                type="button"
-                onClick={() => void handleToggleFavorite()}
-                className={`w-full rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold ${
-                  isFavorited ? 'gold-glass-item-active' : 'gold-glass-item'
-                }`}
-              >
-                <span>
-                  {isFavorited
-                    ? locale === 'ar'
-                      ? 'في المفضلة'
-                      : 'Favorited'
-                    : locale === 'ar'
-                      ? 'أضف للمفضلة'
-                      : 'Add to Favorites'}
-                </span>
-                <Heart
-                  className={`w-4 h-4 transition-colors ${
-                    isFavorited ? 'text-red-500 fill-red-500' : ''
+                <span>{locale === 'ar' ? 'إظهار التشكيل' : 'Show Harakat'}</span>
+                <span
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                    showHarakat ? 'bg-[#C49A3A]' : 'bg-black/20 dark:bg-white/20'
                   }`}
-                />
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform ${
+                      showHarakat ? 'translate-x-4.5' : 'translate-x-1'
+                    }`}
+                  />
+                </span>
               </button>
 
-              {/* 7. Page Mode: Single Page vs Scrollable */}
-              <div className="space-y-1.5">
-                <span className="text-xs font-semibold opacity-80">
-                  {locale === 'ar' ? 'عرض الصفحات' : 'Page Layout'}
-                </span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setPageMode('single')}
-                    className={`rounded-xl px-2.5 py-2 flex items-center justify-center gap-1.5 text-xs font-semibold ${
-                      pageMode === 'single' ? 'gold-glass-item-active' : 'gold-glass-item'
-                    }`}
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>{locale === 'ar' ? 'تقليب أفقي' : 'Horizontal Flip'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPageMode('scrollable')}
-                    className={`rounded-xl px-2.5 py-2 flex items-center justify-center gap-1.5 text-xs font-semibold ${
-                      pageMode === 'scrollable' ? 'gold-glass-item-active' : 'gold-glass-item'
-                    }`}
-                  >
-                    <ScrollText className="w-3.5 h-3.5" />
-                    <span>{locale === 'ar' ? 'تمرير مستمر' : 'Scrollable'}</span>
-                  </button>
-                </div>
-              </div>
+              {/* 8. Share page */}
+              <button
+                type="button"
+                onClick={() => void handleSharePage()}
+                className="w-full rounded-xl gold-glass-item px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold"
+              >
+                <span>{locale === 'ar' ? 'مشاركة الصفحة' : 'Share Page'}</span>
+                <Share2 className="w-4 h-4 text-primary-strong shrink-0" />
+              </button>
             </div>
 
-            {/* Bottom of Left Slide: About the Book & About the Author */}
-            <div className="p-4 border-t border-[#C49A3A]/25 space-y-2">
+            {/* 9. Reset to default (at the very bottom, visually separated, single-tap) */}
+            <div className="p-4 border-t border-[#C49A3A]/30">
               <button
                 type="button"
-                onClick={() => {
-                  setLeftDrawerOpen(false);
-                  setActiveModal('about_book');
-                }}
-                className="w-full rounded-xl gold-glass-item px-3.5 py-2.5 flex items-center gap-2.5 text-xs font-bold"
+                onClick={handleResetDefaults}
+                className="w-full rounded-xl gold-glass-item px-3.5 py-2.5 flex items-center justify-center gap-2 text-xs font-bold text-primary-strong hover:bg-[#C49A3A]/15"
               >
-                <Info className="w-4 h-4 text-primary-strong shrink-0" />
-                <span>{locale === 'ar' ? 'عن الكتاب' : 'About the Book'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setLeftDrawerOpen(false);
-                  setActiveModal('about_author');
-                }}
-                className="w-full rounded-xl gold-glass-item px-3.5 py-2.5 flex items-center gap-2.5 text-xs font-bold"
-              >
-                <User className="w-4 h-4 text-primary-strong shrink-0" />
-                <span>{locale === 'ar' ? 'عن المؤلف' : 'About the Author'}</span>
+                <RotateCcw className="w-4 h-4 shrink-0" />
+                <span>{locale === 'ar' ? 'استعادة الافتراضي' : 'Reset to Default'}</span>
               </button>
             </div>
           </aside>

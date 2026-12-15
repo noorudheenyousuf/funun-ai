@@ -79,17 +79,18 @@
 
 .reader-theme-light {
   background-color: #FFFFFF;
-  color: #292929;
+  color: #1A1A1A;
 }
 
+.reader-theme-cream,
 .reader-theme-parchment {
-  background-color: #FFFDF7;
-  color: #292929;
+  background-color: #FDFCF7;
+  color: #1A1A1A;
 }
 
 .reader-theme-dark {
-  background-color: #1D1D1D;
-  color: #F5F5F5;
+  background-color: #141414;
+  color: #E8E6E1;
 }
 
 .safe-area-bottom {
