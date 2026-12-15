@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
-  Menu,
+  History,
   X,
   BookOpen,
   Users,
@@ -36,6 +36,7 @@ import {
   SelectedScopeBadges,
   type ScopeCategoryItem,
 } from '@/components/search/SearchScopeSheet';
+import { RecentChatsModal } from '@/components/research/RecentChatsModal';
 import type { AIProviderKey, ConversationRecord, ScholarlyCitation } from '@/types/database';
 
 interface ProviderStatus {
@@ -1083,114 +1084,18 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         </div>
       </aside>
 
-      {/* Mobile Minimal Light Sub-Header: Only Left 3-line Menu Button */}
-      <div className="lg:hidden sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8]">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            data-haptic="selection"
-            onClick={() => setDrawerOpen(true)}
-            aria-label="Open Recent Chats"
-            className="w-9 h-9 rounded-xl border border-[#E8DFC8] bg-white hover:border-[#C49A3A] text-[#171717] flex items-center justify-center transition-colors shrink-0"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-        </div>
-      </div>
-
-      {/* Left Slide-Over Drawer: Opens strictly BELOW the top golden FUNUN AI header bar */}
-      {drawerOpen && (
-        <div
-          className="fixed inset-x-0 bottom-0 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] z-50 flex"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Recent Chats"
-        >
-          <div
-            onClick={() => setDrawerOpen(false)}
-            className="fixed inset-x-0 bottom-0 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] bg-black/40 backdrop-blur-[2px] transition-opacity"
-          />
-
-          <aside className="relative z-10 w-[300px] sm:w-[340px] max-w-[86vw] h-full bg-[#FFFDF7] border-r border-[#E8DFC8] shadow-2xl flex flex-col overflow-hidden">
-            {/* Drawer Header: Prominent Theme-Gold "Recent Chats" Heading + Close */}
-            <div className="px-4 py-3.5 border-b border-[#E8DFC8] flex items-center justify-between gap-2 bg-white shrink-0">
-              <h2 className="text-lg font-bold text-[#C49A3A] tracking-tight truncate">
-                {locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
-              </h2>
-              <button
-                type="button"
-                data-haptic="light"
-                onClick={() => setDrawerOpen(false)}
-                aria-label="Close drawer"
-                className="w-8 h-8 rounded-lg border border-[#E8DFC8] bg-[#FFFDF7] hover:border-[#C49A3A] text-[#171717] flex items-center justify-center transition-colors shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Recent Chats List (Arabic right-aligned) */}
-            <div className="flex-1 overflow-y-auto p-3.5 space-y-2">
-              {conversations.length > 0 ? (
-                conversations.map((conv) => {
-                  const isActive = conv.id === activeConversationId;
-                  const isAr = isPredominantlyArabic(conv.title);
-                  return (
-                    <div
-                      key={conv.id}
-                      onClick={() => void loadConversation(conv.id)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') void loadConversation(conv.id);
-                      }}
-                      className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                        isActive
-                          ? 'border-[#C49A3A] bg-[#C49A3A]/12'
-                          : 'border-[#E8DFC8] bg-white hover:border-[#C49A3A]/60'
-                      }`}
-                    >
-                      <p
-                        dir={isAr ? 'rtl' : 'ltr'}
-                        className={`flex-1 min-w-0 text-xs font-medium text-[#171717] truncate ${
-                          isAr ? 'text-right font-arabic' : 'text-left'
-                        }`}
-                      >
-                        {conv.title}
-                      </p>
-                      <button
-                        type="button"
-                        data-haptic="warning"
-                        onClick={(e) => void handleDeleteConversation(conv.id, e)}
-                        title="Delete"
-                        className="p-1 text-[#737373] hover:text-red-600 transition-colors shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  );
-                })
-              ) : (
-                <p className="text-xs text-[#737373] text-center py-8">
-                  {locale === 'ar' ? 'لا توجد أبحاث سابقة بعد' : 'No recent chats yet.'}
-                </p>
-              )}
-            </div>
-
-            {/* Theme-Colored New Chat Button Pinned at Drawer Bottom */}
-            <div className="px-3.5 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-[#E8DFC8] bg-white shrink-0">
-              <button
-                type="button"
-                data-haptic="medium"
-                onClick={handleNewSession}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#C49A3A] hover:bg-[#A77D24] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{locale === 'ar' ? 'بحث جديد' : 'New Chat'}</span>
-              </button>
-            </div>
-          </aside>
-        </div>
-      )}
+      {/* Fixed-Height Recent Chats Modal (Matches Search Scope Filter Modal) */}
+      <RecentChatsModal
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        conversations={conversations}
+        activeConversationId={activeConversationId}
+        onSelectConversation={(id) => void loadConversation(id)}
+        onDeleteConversation={(id, e) => void handleDeleteConversation(id, e)}
+        onNewChat={handleNewSession}
+        locale={locale}
+        isPredominantlyArabic={isPredominantlyArabic}
+      />
 
       {/* Main Clean Light-Theme Q&A Column (Scrollable independently on desktop) */}
       <div className="flex-1 min-w-0 flex flex-col lg:h-full lg:overflow-hidden">
@@ -1426,7 +1331,21 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
             className="w-full resize-none bg-transparent text-sm sm:text-[15px] text-[#171717] placeholder:text-[#737373] focus:outline-none leading-relaxed font-arabic"
           />
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E8DFC8]">
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E8DFC8]">
+            {/* Left: Compact Recent Chats Icon */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-haptic="selection"
+                onClick={() => setDrawerOpen(true)}
+                aria-label={locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
+                title={locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
+                className="w-9 h-9 rounded-xl border border-[#E8DFC8] bg-[#FFFDF7] hover:border-[#C49A3A] text-[#171717] flex items-center justify-center transition-colors shrink-0"
+              >
+                <History className="w-4 h-4 text-[#C49A3A]" />
+              </button>
+            </div>
+
             {/* Right: Filter Scope Button + Send / Stop Arrow */}
             <div className="flex items-center gap-1.5 shrink-0">
               <button
