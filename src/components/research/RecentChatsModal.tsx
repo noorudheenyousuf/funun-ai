@@ -1,11 +1,50 @@
 'use client';
 
 import React from 'react';
-import { History, Plus, Trash2, X } from 'lucide-react';
+import { History, Plus, X } from 'lucide-react';
 
 export interface RecentChatItem {
   id: string;
   title: string;
+  updated_at?: string;
+  created_at?: string;
+}
+
+const MONTHS_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+export function formatCompactTime(dateIso?: string): string {
+  if (!dateIso) return '';
+  const ts = Date.parse(dateIso);
+  if (Number.isNaN(ts)) return '';
+
+  const diffMs = Math.max(0, Date.now() - ts);
+  const diffSec = Math.floor(diffMs / 1000);
+  if (diffSec < 60) return `${Math.max(1, diffSec)}s`;
+
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m`;
+
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h`;
+
+  const diffDays = Math.floor(diffHr / 24);
+  if (diffDays < 7) return `${diffDays}d`;
+
+  const d = new Date(ts);
+  return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
 }
 
 interface RecentChatsModalProps {
@@ -14,10 +53,8 @@ interface RecentChatsModalProps {
   conversations: RecentChatItem[];
   activeConversationId: string | null;
   onSelectConversation: (id: string) => void;
-  onDeleteConversation: (id: string, e: React.MouseEvent) => void;
   onNewChat: () => void;
   locale: string;
-  isPredominantlyArabic: (text: string) => boolean;
 }
 
 export function RecentChatsModal({
@@ -26,10 +63,8 @@ export function RecentChatsModal({
   conversations,
   activeConversationId,
   onSelectConversation,
-  onDeleteConversation,
   onNewChat,
   locale,
-  isPredominantlyArabic,
 }: RecentChatsModalProps) {
   if (!open) return null;
 
@@ -71,47 +106,39 @@ export function RecentChatsModal({
           </button>
         </div>
 
-        {/* Scrollable Recent Chats List */}
-        <div className="flex-1 overflow-y-auto px-5 py-3.5 space-y-2">
+        {/* Scrollable Modern Borderless List with Hairline Dividers */}
+        <div className="flex-1 overflow-y-auto px-5 py-1">
           {conversations.length > 0 ? (
-            conversations.map((conv) => {
-              const isActive = conv.id === activeConversationId;
-              const isAr = isPredominantlyArabic(conv.title);
-              return (
-                <div
-                  key={conv.id}
-                  onClick={() => onSelectConversation(conv.id)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') onSelectConversation(conv.id);
-                  }}
-                  className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                    isActive
-                      ? 'border-[#C49A3A] bg-[#C49A3A]/12'
-                      : 'border-[#E8DFC8] dark:border-[#383838] bg-white dark:bg-[#262626] hover:border-[#C49A3A]/60'
-                  }`}
-                >
-                  <p
-                    dir={isAr ? 'rtl' : 'ltr'}
-                    className={`flex-1 min-w-0 text-xs sm:text-sm font-medium text-[#171717] dark:text-[#F5F5F5] truncate ${
-                      isAr ? 'text-right font-arabic' : 'text-left'
+            <div className="divide-y divide-[#E8DFC8]/65 dark:divide-[#383838]/65">
+              {conversations.map((conv) => {
+                const isActive = conv.id === activeConversationId;
+                const timeLabel = formatCompactTime(conv.updated_at || conv.created_at);
+                return (
+                  <button
+                    key={conv.id}
+                    type="button"
+                    onClick={() => onSelectConversation(conv.id)}
+                    className={`w-full py-3.5 px-2.5 flex items-center justify-between gap-3 text-left transition-colors rounded-lg ${
+                      isActive
+                        ? 'bg-[#C49A3A]/12 text-[#84611B] dark:text-[#E5C158]'
+                        : 'hover:bg-[#C49A3A]/8 text-[#171717] dark:text-[#F5F5F5]'
                     }`}
                   >
-                    {conv.title}
-                  </p>
-                  <button
-                    type="button"
-                    data-haptic="warning"
-                    onClick={(e) => onDeleteConversation(conv.id, e)}
-                    title="Delete"
-                    className="p-1.5 text-[#737373] hover:text-red-600 transition-colors shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <span
+                      dir="auto"
+                      className="flex-1 min-w-0 text-sm font-medium text-left truncate font-arabic"
+                    >
+                      {conv.title}
+                    </span>
+                    {timeLabel && (
+                      <span className="text-[11px] font-medium text-[#737373] dark:text-[#A3A3A3] tabular-nums shrink-0">
+                        {timeLabel}
+                      </span>
+                    )}
                   </button>
-                </div>
-              );
-            })
+                );
+              })}
+            </div>
           ) : (
             <div className="h-full flex flex-col items-center justify-center text-center py-8">
               <History className="w-8 h-8 text-[#C49A3A]/50 mb-2" />
@@ -122,8 +149,13 @@ export function RecentChatsModal({
           )}
         </div>
 
-        {/* Fixed Footer: New Chat Button */}
-        <div className="px-5 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-[#E8DFC8] dark:border-[#383838] bg-white/80 dark:bg-[#1E1E1E] shrink-0">
+        {/* Fixed Footer: 30-day auto-clear note + New Chat Button */}
+        <div className="px-5 pt-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-[#E8DFC8] dark:border-[#383838] bg-[#FFFDF7] dark:bg-[#1E1E1E] shrink-0 space-y-2">
+          <p className="text-[11px] text-center text-[#737373] dark:text-[#A3A3A3]">
+            {locale === 'ar'
+              ? 'تُحذف المحادثات تلقائياً بعد 30 يوماً'
+              : 'Chats are automatically cleared after 30 days'}
+          </p>
           <button
             type="button"
             data-haptic="medium"

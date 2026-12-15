@@ -185,7 +185,14 @@ export async function POST(request: Request) {
     conversationId = createdConv.id;
     conversationTitle = createdConv.title;
 
-    // Auto-prune oldest conversations beyond the latest 30 per user to keep Supabase under 500 MB
+    // Auto-prune conversations older than 30 days AND beyond the latest 30 per user
+    const thirtyDaysAgoIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    void supabase
+      .from('conversations')
+      .delete()
+      .eq('user_id', ctx.user.id)
+      .lt('updated_at', thirtyDaysAgoIso);
+
     void supabase
       .from('conversations')
       .select('id')

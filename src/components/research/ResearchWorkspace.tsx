@@ -36,7 +36,7 @@ import {
   SelectedScopeBadges,
   type ScopeCategoryItem,
 } from '@/components/search/SearchScopeSheet';
-import { RecentChatsModal } from '@/components/research/RecentChatsModal';
+import { RecentChatsModal, formatCompactTime } from '@/components/research/RecentChatsModal';
 import type { AIProviderKey, ConversationRecord, ScholarlyCitation } from '@/types/database';
 
 interface ProviderStatus {
@@ -1036,46 +1036,38 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+        <div className="flex-1 overflow-y-auto px-3 py-1">
           {conversations.length > 0 ? (
-            conversations.map((conv) => {
-              const isActive = conv.id === activeConversationId;
-              const isAr = isPredominantlyArabic(conv.title);
-              return (
-                <div
-                  key={conv.id}
-                  onClick={() => void loadConversation(conv.id)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void loadConversation(conv.id);
-                  }}
-                  className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                    isActive
-                      ? 'border-[#C49A3A] bg-[#C49A3A]/12'
-                      : 'border-[#E8DFC8] bg-white hover:border-[#C49A3A]/60'
-                  }`}
-                >
-                  <p
-                    dir={isAr ? 'rtl' : 'ltr'}
-                    className={`flex-1 min-w-0 text-xs font-medium text-[#171717] truncate ${
-                      isAr ? 'text-right font-arabic' : 'text-left'
+            <div className="divide-y divide-[#E8DFC8]/65">
+              {conversations.map((conv) => {
+                const isActive = conv.id === activeConversationId;
+                const timeLabel = formatCompactTime(conv.updated_at || conv.created_at);
+                return (
+                  <button
+                    key={conv.id}
+                    type="button"
+                    onClick={() => void loadConversation(conv.id)}
+                    className={`w-full py-3 px-2 flex items-center justify-between gap-2.5 text-left transition-colors rounded-lg ${
+                      isActive
+                        ? 'bg-[#C49A3A]/12 text-[#84611B]'
+                        : 'hover:bg-[#C49A3A]/8 text-[#171717]'
                     }`}
                   >
-                    {conv.title}
-                  </p>
-                  <button
-                    type="button"
-                    data-haptic="warning"
-                    onClick={(e) => void handleDeleteConversation(conv.id, e)}
-                    title="Delete"
-                    className="p-1 text-[#737373] hover:text-red-600 transition-colors shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <span
+                      dir="auto"
+                      className="flex-1 min-w-0 text-xs font-medium text-left truncate font-arabic"
+                    >
+                      {conv.title}
+                    </span>
+                    {timeLabel && (
+                      <span className="text-[10px] font-medium text-[#737373] tabular-nums shrink-0">
+                        {timeLabel}
+                      </span>
+                    )}
                   </button>
-                </div>
-              );
-            })
+                );
+              })}
+            </div>
           ) : (
             <p className="text-xs text-[#737373] text-center py-8">
               {locale === 'ar' ? 'لا توجد أبحاث سابقة بعد' : 'No recent chats yet.'}
@@ -1091,10 +1083,8 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         conversations={conversations}
         activeConversationId={activeConversationId}
         onSelectConversation={(id) => void loadConversation(id)}
-        onDeleteConversation={(id, e) => void handleDeleteConversation(id, e)}
         onNewChat={handleNewSession}
         locale={locale}
-        isPredominantlyArabic={isPredominantlyArabic}
       />
 
       {/* Main Clean Light-Theme Q&A Column (Scrollable independently on desktop) */}
