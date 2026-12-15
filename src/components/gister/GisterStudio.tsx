@@ -11,9 +11,11 @@ import {
   FolderOpen,
   Layers,
   Loader2,
+  Pencil,
   Play,
   Plus,
   Printer,
+  RefreshCw,
   Save,
   Search,
   Send,
@@ -218,6 +220,12 @@ export function GisterStudio() {
   const [activeNotebookId, setActiveNotebookId] = useState<string | null>(null);
   const [maxBooks, setMaxBooks] = useState(5);
   const [startingNotebook, setStartingNotebook] = useState(false);
+  const [generatingOverview, setGeneratingOverview] = useState(false);
+  const [sourcesChangedPrompt, setSourcesChangedPrompt] = useState(false);
+  const [editingOverview, setEditingOverview] = useState(false);
+  const [editTitleInput, setEditTitleInput] = useState('');
+  const [editSummaryInput, setEditSummaryInput] = useState('');
+  const [savingOverviewEdit, setSavingOverviewEdit] = useState(false);
 
   const [scopeMode, setScopeMode] = useState<'all' | 'selected'>('selected');
   const [selectedBookIds, setSelectedBookIds] = useState<string[]>([]);
@@ -294,11 +302,15 @@ export function GisterStudio() {
     setCitations([]);
     setError(null);
     setSavedNotice(null);
+    setSourcesChangedPrompt(false);
+    setEditingOverview(false);
     setScopeMode('selected');
   }
 
   async function handleSelectNotebook(nb: SavedNotebookItem) {
     setError(null);
+    setSourcesChangedPrompt(false);
+    setEditingOverview(false);
     setActiveNotebookId(nb.id);
     setSelectedBookIds(nb.bookIds || []);
     setScopeMode((nb.bookIds || []).length > 0 ? 'selected' : 'all');
@@ -307,6 +319,11 @@ export function GisterStudio() {
       const res = await fetch(`/api/v1/notebooks/${encodeURIComponent(nb.id)}`);
       if (res.ok) {
         const data = await res.json();
+        if (data.notebook) {
+          setNotebooks((prev) =>
+            prev.map((n) => (n.id === nb.id ? { ...n, ...data.notebook } : n))
+          );
+        }
         if (Array.isArray(data.messages)) {
           setTurns(
             data.messages.map((m: { id: string; role: 'user' | 'assistant'; content: string; model_used?: string }) => ({
@@ -320,6 +337,29 @@ export function GisterStudio() {
       }
     } catch {
       // Keep basic selection
+    }
+  }
+
+  async function generateNotebookOverview(notebookId: string) {
+    setGeneratingOverview(true);
+    setSourcesChangedPrompt(false);
+    try {
+      const res = await fetch(`/api/v1/notebooks/${encodeURIComponent(notebookId)}/overview`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not generate overview.');
+      if (data.notebook) {
+        setNotebooks((prev) =>
+          prev.map((n) => (n.id === notebookId ? { ...n, ...data.notebook } : n))
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Overview generation failed.');
+    } finally {
+      setGeneratingOverview(false);
     }
   }
 
@@ -337,6 +377,10 @@ export function GisterStudio() {
         : 'Research Notebook';
 
       if (activeNotebookId) {
+        const existingNb = notebooks.find((n) => n.id === activeNotebookId);
+        const prevHash = [...(existingNb?.bookIds || [])].sort().join(',');
+        const nextHash = [...selectedBookIds].sort().join(',');
+
         const res = await fetch(`/api/v1/notebooks/${encodeURIComponent(activeNotebookId)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -347,6 +391,13 @@ export function GisterStudio() {
         setNotebooks((prev) =>
           prev.map((n) => (n.id === activeNotebookId ? { ...n, bookIds: selectedBookIds } : n))
         );
+        setMobileTab('dossier');
+
+        if (!existingNb?.overview_summary) {
+          await generateNotebookOverview(activeNotebookId);
+        } else if (prevHash !== nextHash) {
+          setSourcesChangedPrompt(true);
+        }
       } else {
         const res = await fetch('/api/v1/notebooks', {
           method: 'POST',
@@ -358,16 +409,50 @@ export function GisterStudio() {
         if (data.notebook) {
           setActiveNotebookId(data.notebook.id);
           setNotebooks((prev) => [data.notebook, ...prev]);
+          setMobileTab('dossier');
+          await generateNotebookOverview(data.notebook.id);
         }
       }
-      setSavedNotice('Notebook sources saved! Ready for Overview & Q&A.');
-      setMobileTab('dossier');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to start notebook.');
     } finally {
       setStartingNotebook(false);
     }
   }
+
+  async function handleSaveOverviewEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeNotebookId || savingOverviewEdit) return;
+    setSavingOverviewEdit(true);
+    try {
+      const res = await fetch(`/api/v1/notebooks/${encodeURIComponent(activeNotebookId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: editTitleInput.trim(),
+          overview_summary: editSummaryInput.trim(),
+          user_edited: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not save edits.');
+      if (data.notebook) {
+        setNotebooks((prev) =>
+          prev.map((n) => (n.id === activeNotebookId ? { ...n, ...data.notebook } : n))
+        );
+      }
+      setEditingOverview(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save overview.');
+    } finally {
+      setSavingOverviewEdit(false);
+    }
+  }
+
+  const activeNotebook = useMemo(
+    () => notebooks.find((n) => n.id === activeNotebookId) || null,
+    [notebooks, activeNotebookId]
+  );
 
   const latestAssistantTurn = useMemo(
     () => [...turns].reverse().find((t) => t.role === 'assistant') || null,
@@ -690,7 +775,151 @@ export function GisterStudio() {
           }`}
         >
           <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-5">
-            {turns.length === 0 && !loading && (
+            {/* Refresh Overview Prompt when sources are updated */}
+            {sourcesChangedPrompt && activeNotebookId && (
+              <div className="rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 flex items-center justify-between gap-3 flex-wrap print:hidden">
+                <p className="text-xs font-medium text-foreground">
+                  Sources updated. Keep your existing overview or refresh topics &amp; questions?
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSourcesChangedPrompt(false)}
+                    className="text-xs text-muted-foreground hover:text-foreground px-2 py-1"
+                  >
+                    Dismiss
+                  </button>
+                  <button
+                    type="button"
+                    disabled={generatingOverview}
+                    onClick={() => void generateNotebookOverview(activeNotebookId)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${generatingOverview ? 'animate-spin' : ''}`} />
+                    <span>Refresh overview?</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Notebook Overview Card */}
+            {generatingOverview && (
+              <div className="rounded-2xl border border-primary/30 bg-primary/5 p-5 flex items-center gap-3 text-sm text-muted-foreground">
+                <Loader2 className="w-4 h-4 animate-spin text-primary shrink-0" />
+                <span>Generating Notebook Overview from selected books...</span>
+              </div>
+            )}
+
+            {activeNotebook && activeNotebook.overview_summary && !generatingOverview && (
+              <div className="rounded-2xl border border-border bg-background/80 p-4 sm:p-5 space-y-3">
+                {editingOverview ? (
+                  <form onSubmit={handleSaveOverviewEdit} className="space-y-3">
+                    <input
+                      type="text"
+                      dir="auto"
+                      value={editTitleInput}
+                      onChange={(e) => setEditTitleInput(e.target.value)}
+                      className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm font-bold text-foreground"
+                      required
+                    />
+                    <textarea
+                      rows={4}
+                      dir="auto"
+                      value={editSummaryInput}
+                      onChange={(e) => setEditSummaryInput(e.target.value)}
+                      className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs sm:text-sm text-foreground"
+                      required
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingOverview(false)}
+                        className="px-3 py-1.5 rounded-lg border border-border text-xs font-semibold"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={savingOverviewEdit}
+                        className="px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
+                      >
+                        {savingOverviewEdit ? 'Saving...' : 'Save Overview'}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h2 dir="auto" className="text-base sm:text-lg font-bold text-foreground font-arabic">
+                            {activeNotebook.title}
+                          </h2>
+                          {activeNotebook.user_edited && (
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/15 text-primary-strong">
+                              Edited
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditTitleInput(activeNotebook.title);
+                          setEditSummaryInput(activeNotebook.overview_summary || '');
+                          setEditingOverview(true);
+                        }}
+                        title="Edit title & summary"
+                        className="p-1.5 rounded-lg border border-border hover:border-primary/50 text-muted-foreground hover:text-foreground shrink-0 print:hidden"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <p dir="auto" className="text-xs sm:text-sm text-muted-foreground leading-relaxed whitespace-pre-line font-arabic">
+                      {activeNotebook.overview_summary}
+                    </p>
+
+                    {Array.isArray(activeNotebook.overview_topics) && activeNotebook.overview_topics.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {activeNotebook.overview_topics.map((topic, idx) => (
+                          <span
+                            key={idx}
+                            dir="auto"
+                            className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-primary/10 text-primary-strong border border-primary/20"
+                          >
+                            {topic}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {Array.isArray(activeNotebook.suggested_questions) && activeNotebook.suggested_questions.length > 0 && (
+                      <div className="pt-2 border-t border-border space-y-1.5 print:hidden">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                          Suggested Questions
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {activeNotebook.suggested_questions.map((sq, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              dir="auto"
+                              onClick={() => setQuestion(sq)}
+                              className="text-start text-xs px-3 py-1.5 rounded-xl border border-border bg-surface hover:border-primary/60 text-foreground transition-colors"
+                            >
+                              {sq}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {turns.length === 0 && !loading && !activeNotebook?.overview_summary && !generatingOverview && (
               <div className="py-12 text-center space-y-3 max-w-md mx-auto">
                 <div className="w-12 h-12 rounded-2xl bg-primary/15 text-primary mx-auto flex items-center justify-center">
                   <FileText className="w-6 h-6" />
