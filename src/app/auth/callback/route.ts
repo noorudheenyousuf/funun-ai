@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { createServiceRoleClient } from '@/lib/supabase/admin';
 
 /**
  * OAuth (Google) & Email Confirmation Callback Handler
@@ -84,6 +85,28 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(
       `${redirectOrigin}/login?error=account_deactivated`
     );
+  }
+
+  // Enforce MAX_BETA_USERS cap on brand-new Google OAuth signups (existing users & admins always allowed)
+  const isAdmin = roles?.some((r) => r.role === 'ADMIN') ?? false;
+  const maxBetaUsers = Math.max(0, Number(process.env.MAX_BETA_USERS ?? 20) || 0);
+  const createdMs = data.user.created_at ? Date.parse(data.user.created_at) : 0;
+  const isBrandNewUser = createdMs > 0 && Date.now() - createdMs < 120_000;
+
+  if (maxBetaUsers > 0 && !isAdmin && isBrandNewUser) {
+    const adminClient = createServiceRoleClient();
+    if (adminClient) {
+      const { count } = await adminClient
+        .from('profiles')
+        .select('id', { count: 'exact', head: true });
+      if (typeof count === 'number' && count > maxBetaUsers) {
+        await adminClient.auth.admin.deleteUser(data.user.id).catch(() => {});
+        await supabase.auth.signOut();
+        return NextResponse.redirect(
+          `${redirectOrigin}/login?error=${encodeURIComponent(`Beta tester limit (${maxBetaUsers} users) reached.`)}`
+        );
+      }
+    }
   }
 
   // Sync Google profile photo into public.profiles if not stored yet

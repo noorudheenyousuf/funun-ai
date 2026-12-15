@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { requireAuthenticatedUser } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import {
@@ -7,6 +8,9 @@ import {
 
 export default async function PremiumPage() {
   const ctx = await requireAuthenticatedUser();
+  if (!ctx.isAdmin) {
+    redirect('/');
+  }
   let orders: PaymentOrderItem[] = [];
 
   if (ctx.isConfigured && ctx.user) {

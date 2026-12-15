@@ -1,11 +1,17 @@
 import React from 'react';
+import { redirect } from 'next/navigation';
+import { getAuthContext } from '@/lib/auth/guards';
 import { GisterStudio } from '@/components/gister/GisterStudio';
 
 export const metadata = {
-  title: 'Gister Studio — Funun AI',
-  description: 'Deep Fiqh Research Workspace powered by 35-chunk retrieval and two-stage scholarly synthesis.',
+  title: 'Funun AI LLM — Funun AI',
+  description: 'Notebook Workspace powered by 35-chunk retrieval and scholarly synthesis.',
 };
 
-export default function GisterPage() {
+export default async function GisterPage() {
+  const ctx = await getAuthContext();
+  if (!ctx.isAdmin) {
+    redirect('/');
+  }
   return <GisterStudio />;
 }
