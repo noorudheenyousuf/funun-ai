@@ -249,6 +249,7 @@ export function GisterStudio() {
   const [scopeMode, setScopeMode] = useState<'all' | 'selected'>('selected');
   const [selectedBookIds, setSelectedBookIds] = useState<string[]>([]);
   const [bookFilterText, setBookFilterText] = useState('');
+  const [showAllBooks, setShowAllBooks] = useState(false);
 
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
@@ -295,16 +296,14 @@ export function GisterStudio() {
 
   const filteredBooks = useMemo(() => {
     const q = bookFilterText.trim().toLowerCase();
-    if (!q) return books.slice(0, 60);
-    return books
-      .filter(
-        (b) =>
-          b.title_ar.toLowerCase().includes(q) ||
-          b.title_en.toLowerCase().includes(q) ||
-          (b.author_name_ar || '').toLowerCase().includes(q)
-      )
-      .slice(0, 60);
-  }, [books, bookFilterText]);
+    if (!q) return showAllBooks ? books : books.slice(0, 120);
+    return books.filter(
+      (b) =>
+        b.title_ar.toLowerCase().includes(q) ||
+        b.title_en.toLowerCase().includes(q) ||
+        (b.author_name_ar || '').toLowerCase().includes(q)
+    );
+  }, [books, bookFilterText, showAllBooks]);
 
   const toggleBook = (id: string) => {
     setError(null);
@@ -902,6 +901,15 @@ export function GisterStudio() {
                   </button>
                 );
               })}
+              {!bookFilterText.trim() && !showAllBooks && books.length > 120 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllBooks(true)}
+                  className="w-full py-2 text-center text-[11px] font-semibold text-primary hover:underline"
+                >
+                  Show all {books.length} books
+                </button>
+              )}
             </div>
 
             <button
