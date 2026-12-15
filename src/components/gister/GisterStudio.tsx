@@ -534,8 +534,15 @@ export function GisterStudio() {
       });
 
       if (!res.ok) {
-        const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.error || 'Notebook chat request failed.');
+        const rawErr = await res.text().catch(() => '');
+        let errMsg = `Request failed (${res.status}).`;
+        try {
+          const parsed = JSON.parse(rawErr) as { error?: string };
+          if (parsed.error) errMsg = parsed.error;
+        } catch {
+          if (rawErr.trim()) errMsg = rawErr.trim().slice(0, 180);
+        }
+        throw new Error(errMsg);
       }
 
       const reader = res.body?.getReader();

@@ -189,14 +189,6 @@ export async function POST(request: Request, context: RouteContext) {
       }))
     : [];
 
-  const outputLang = body.outputLanguage || notebook.output_language || 'ml';
-  const langInstruction =
-    outputLang === 'ar'
-      ? 'Respond in Arabic.'
-      : outputLang === 'en'
-        ? 'Respond in English.'
-        : 'Respond in Malayalam (retaining verbatim Arabic quotes with harakat).';
-
   // Persist user message
   await supabase.from('notebook_messages').insert({
     notebook_id: notebookId,
@@ -206,18 +198,14 @@ export async function POST(request: Request, context: RouteContext) {
     model_used: modelChoice,
   });
 
-  // Retrieve strictly from selected books only
-  const prepared = await prepareScholarlyRagPrompt({
-    supabase,
-    question,
-    provider: 'gemini',
-    scope: 'selected_books',
-    bookIds,
-    history,
-    isAdmin: ctx.isAdmin,
-  });
+  const outputLang = body.outputLanguage || notebook.output_language || 'ml';
+  const langInstruction =
+    outputLang === 'ar'
+      ? 'Respond in Arabic.'
+      : outputLang === 'en'
+        ? 'Respond in English.'
+        : 'Respond in Malayalam (retaining verbatim Arabic quotes with harakat).';
 
-  const systemPrompt = `${prepared.systemPrompt}\n\nOUTPUT LANGUAGE OVERRIDE: ${langInstruction}\nStrict Rule: Answer ONLY using the selected notebook books in <SOURCES>. Include exact [Book Title, ج: X، ص: Y] citations.`;
   const maxTokens = clampNotebookMaxTokens(3000);
   const openRouterKey = (process.env.OPENROUTER_API_KEY || '').trim().replace(/^["']|["']$/g, '');
 
@@ -228,17 +216,30 @@ export async function POST(request: Request, context: RouteContext) {
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
       };
 
-      sendEvent({
-        type: 'meta',
-        citations: prepared.citations,
-        quota: quotaResult,
-        isPremium: isUserPremium(ctx),
-      });
-
       let fullText = '';
       let usedModel: string = modelChoice;
 
       try {
+        // Retrieve strictly from selected books only (inside stream so SSE starts immediately)
+        const prepared = await prepareScholarlyRagPrompt({
+          supabase,
+          question,
+          provider: 'gemini',
+          scope: 'selected_books',
+          bookIds,
+          history,
+          isAdmin: ctx.isAdmin,
+        });
+
+        sendEvent({
+          type: 'meta',
+          citations: prepared.citations,
+          quota: quotaResult,
+          isPremium: isUserPremium(ctx),
+        });
+
+        const systemPrompt = `${prepared.systemPrompt}\n\nOUTPUT LANGUAGE OVERRIDE: ${langInstruction}\nStrict Rule: Answer ONLY using the selected notebook books in <SOURCES>. Include exact [Book Title, ج: X، ص: Y] citations.`;
+
         if ((modelChoice === 'claude' || modelChoice === 'chatgpt') && openRouterKey) {
           const targetOpenRouterModel = OPENROUTER_MODEL_BY_CHOICE[modelChoice];
           usedModel = targetOpenRouterModel;
