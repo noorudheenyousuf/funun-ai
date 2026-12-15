@@ -245,6 +245,9 @@ export function GisterStudio() {
           if (Array.isArray(gisterData.books)) setBooks(gisterData.books);
           if (gisterData.credits) setCredits(gisterData.credits);
           setIsAdmin(Boolean(gisterData.isAdmin));
+          if (gisterData.isAdmin && !nbData?.limits?.maxBooks) {
+            setMaxBooks(50);
+          }
         }
         if (nbData) {
           if (Array.isArray(nbData.notebooks)) setNotebooks(nbData.notebooks);

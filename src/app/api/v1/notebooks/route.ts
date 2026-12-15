@@ -33,8 +33,26 @@ export async function GET() {
       .eq('user_id', ctx.user.id),
   ]);
 
+  const limits = {
+    isPremium,
+    isAdmin: ctx.isAdmin,
+    maxBooks: ctx.isAdmin
+      ? 50
+      : isPremium
+        ? NOTEBOOK_LIMITS.PREMIUM_MAX_BOOKS
+        : NOTEBOOK_LIMITS.FREE_MAX_BOOKS,
+  };
+
   if (nbErr) {
-    return NextResponse.json({ error: nbErr.message }, { status: 500 });
+    const msg = nbErr.message || '';
+    if (msg.includes('schema cache') || msg.includes('does not exist')) {
+      return NextResponse.json({
+        notebooks: [],
+        limits,
+        migrationRequired: true,
+      });
+    }
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 
   const sourcesByNotebook: Record<string, string[]> = {};
@@ -48,15 +66,7 @@ export async function GET() {
       ...nb,
       bookIds: sourcesByNotebook[nb.id] || [],
     })),
-    limits: {
-      isPremium,
-      isAdmin: ctx.isAdmin,
-      maxBooks: ctx.isAdmin
-        ? 50
-        : isPremium
-          ? NOTEBOOK_LIMITS.PREMIUM_MAX_BOOKS
-          : NOTEBOOK_LIMITS.FREE_MAX_BOOKS,
-    },
+    limits,
   });
 }
 
@@ -113,10 +123,17 @@ export async function POST(request: Request) {
     .single();
 
   if (createErr || !notebook) {
-    return NextResponse.json(
-      { error: createErr?.message || 'Failed to create notebook.' },
-      { status: 500 }
-    );
+    const msg = createErr?.message || 'Failed to create notebook.';
+    if (msg.includes('schema cache') || msg.includes('does not exist')) {
+      return NextResponse.json(
+        {
+          error:
+            'Notebooks database tables are not created yet. Please run supabase/migrations/0012_notebook_workspace.sql in Supabase SQL Editor.',
+        },
+        { status: 503 }
+      );
+    }
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 
   const sourceRows = bookIds.map((bookId) => ({
