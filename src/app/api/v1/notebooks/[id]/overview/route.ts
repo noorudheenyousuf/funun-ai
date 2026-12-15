@@ -3,7 +3,6 @@ import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { generateCompletion, getFlashGeminiModel } from '@/lib/ai/providers';
-import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 
 export const maxDuration = 60;
 
@@ -85,29 +84,6 @@ export async function POST(request: Request, context: RouteContext) {
 
   const missingBooks = (bookRows || []).filter((b) => !summaryByBookId.has(b.id));
 
-  // Fetch opening sample pages in parallel ONLY for books missing from book_summaries
-  const missingSamplesMap = new Map<string, string>();
-  if (missingBooks.length > 0) {
-    const sampleResults = await Promise.all(
-      missingBooks.map(async (book) => {
-        const { data: samplePages } = await supabase
-          .from('pages')
-          .select('page_number, content_text')
-          .eq('book_id', book.id)
-          .order('page_number', { ascending: true })
-          .limit(2);
-        const excerpt = (samplePages || [])
-          .map((p) => cleanShamelaPlainText(p.content_text || '').slice(0, 900))
-          .filter(Boolean)
-          .join(' | ');
-        return { id: book.id, excerpt };
-      })
-    );
-    for (const r of sampleResults) {
-      missingSamplesMap.set(r.id, r.excerpt);
-    }
-  }
-
   const outputLang = body.outputLanguage || notebook.output_language || 'ml';
   const langName =
     outputLang === 'ar' ? 'Arabic' : outputLang === 'en' ? 'English' : 'Malayalam';
@@ -118,12 +94,11 @@ export async function POST(request: Request, context: RouteContext) {
       if (cached) {
         return `- [CACHED] book_id="${b.id}" | Title: ${b.title_ar} | Summary: ${cached.summary_ar} | Topics: ${cached.key_topics.join(', ')}`;
       }
-      const excerpt = missingSamplesMap.get(b.id) || '';
-      return `- [NEEDS_SUMMARY] book_id="${b.id}" | Title: ${b.title_ar} (${b.title_en || ''}) | Subject: ${b.subject || ''} | Desc: ${b.description_ar || ''} | Excerpt: ${excerpt || 'Metadata only'}`;
+      return `- [NEEDS_SUMMARY] book_id="${b.id}" | Title: ${b.title_ar} (${b.title_en || ''}) | Subject: ${b.subject || ''} | Desc: ${(b.description_ar || '').slice(0, 400)}`;
     })
     .join('\n');
 
-  // Single fast batched Gemini Flash call: generates missing per-book summaries + Notebook Overview together
+  // Single fast batched Gemini Flash call with 6.5s hard timeout so Vercel Hobby 10s limit is NEVER hit
   let parsed: {
     missing_book_summaries?: Array<{
       book_id?: string;
@@ -138,13 +113,14 @@ export async function POST(request: Request, context: RouteContext) {
   let usedModel = getFlashGeminiModel();
 
   try {
-    const completion = await generateCompletion({
-      provider: 'gemini',
-      model: getFlashGeminiModel(),
-      isAdmin: ctx.isAdmin,
-      temperature: 0.15,
-      maxTokens: 1800,
-      systemPrompt: `You are Funun AI LLM. Given the selected classical books below:
+    const completion = await Promise.race([
+      generateCompletion({
+        provider: 'gemini',
+        model: getFlashGeminiModel(),
+        isAdmin: ctx.isAdmin,
+        temperature: 0.15,
+        maxTokens: 1200,
+        systemPrompt: `You are Funun AI LLM. Given the selected classical books below:
 1. For every book marked [NEEDS_SUMMARY], write a concise 2-sentence Arabic summary and up to 4 key topics.
 2. Synthesize a combined Notebook Overview in ${langName}.
 Return ONLY valid JSON (no markdown fences) with this exact shape:
@@ -157,8 +133,12 @@ Return ONLY valid JSON (no markdown fences) with this exact shape:
   "overview_topics": ["Topic 1", "Topic 2", "Topic 3", "Topic 4", "Topic 5"],
   "suggested_questions": ["Question 1 in ${langName}", "Question 2 in ${langName}", "Question 3 in ${langName}"]
 }`,
-      messages: [{ role: 'user', content: booksContext }],
-    });
+        messages: [{ role: 'user', content: booksContext }],
+      }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('Overview AI timeout (6.5s)')), 6500)
+      ),
+    ]);
     usedModel = completion.model;
     parsed = safeParseJson(completion.text, {});
   } catch {
