@@ -28,6 +28,10 @@ import {
   SelectedScopeBadges,
   type ScopeCategoryItem,
 } from '@/components/search/SearchScopeSheet';
+import {
+  RecentChatsModal,
+  type RecentChatItem,
+} from '@/components/research/RecentChatsModal';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 import type { AIProviderKey, ConversationRecord } from '@/types/database';
 
@@ -359,6 +363,23 @@ function UnifiedSearchInner({
 
   // Search Scope Bottom-Sheet state (Books, Authors, Categories)
   const [scopeSheetOpen, setScopeSheetOpen] = useState(false);
+  const [recentsModalOpen, setRecentsModalOpen] = useState(false);
+  const [recentChats, setRecentChats] = useState<RecentChatItem[]>([]);
+
+  const openRecentChatsModal = async () => {
+    setRecentsModalOpen(true);
+    try {
+      const res = await fetch('/api/v1/research/conversations');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.conversations)) {
+          setRecentChats(data.conversations);
+        }
+      }
+    } catch {
+      // Keep existing initial list
+    }
+  };
   const [filterBooks, setFilterBooks] = useState<FilterBookOption[]>([]);
   const [filterAuthors, setFilterAuthors] = useState<FilterAuthorOption[]>([]);
   const [filterCategories, setFilterCategories] = useState<ScopeCategoryItem[]>([]);
@@ -967,7 +988,7 @@ interface DisciplineOption {
                     <button
                       type="button"
                       data-haptic="selection"
-                      onClick={() => router.push('/research?drawer=recents')}
+                      onClick={() => void openRecentChatsModal()}
                       aria-label={locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
                       title={locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
                       className="w-9 h-9 rounded-xl border border-border bg-background hover:border-primary text-foreground flex items-center justify-center transition-colors shrink-0"
@@ -1320,6 +1341,22 @@ interface DisciplineOption {
           setSelectedAuthorIds([]);
           setSelectedCategoryIds([]);
         }}
+      />
+
+      <RecentChatsModal
+        open={recentsModalOpen}
+        onClose={() => setRecentsModalOpen(false)}
+        conversations={recentChats}
+        activeConversationId={null}
+        onSelectConversation={(id) => {
+          setRecentsModalOpen(false);
+          router.push(`/research?id=${encodeURIComponent(id)}`);
+        }}
+        onNewChat={() => {
+          setRecentsModalOpen(false);
+          setAiQuery('');
+        }}
+        locale={locale}
       />
     </section>
   );

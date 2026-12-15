@@ -1214,17 +1214,8 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         {/* Chat Sub-Header: Left 3-line Recents, Center Topic + New Chat, Right 3-Dot Hanging Menu */}
         <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] lg:static z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
           <div className="max-w-5xl xl:max-w-6xl mx-auto flex items-center justify-between gap-2">
-            {/* Left: 3-line Menu Button for Recent Chats */}
-            <button
-              type="button"
-              data-haptic="selection"
-              onClick={() => setDrawerOpen(true)}
-              aria-label="Open Recent Chats"
-              title={locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
-              className="w-9 h-9 rounded-xl border border-[#E8DFC8] bg-white hover:border-[#C49A3A] text-[#171717] flex items-center justify-center transition-colors shrink-0"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
+            {/* Left Spacer to keep Topic Centered without 3-line Menu */}
+            <div className="w-9 shrink-0" aria-hidden="true" />
 
             {/* Center: Current Topic Name + New Chat Button right beside it */}
             <div className="flex items-center justify-center gap-1.5 min-w-0 flex-1 px-1">
@@ -1527,8 +1518,8 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
           </div>
         </div>
 
-        {/* Bottom-Docked Unified AI Search Input (Fixed on Mobile, Docked Non-Overlapping Footer on Desktop) */}
-        <div className="fixed bottom-[60px] inset-x-0 z-30 bg-gradient-to-t from-[#FFFDF7] via-[#FFFDF7]/95 to-transparent pt-4 pb-3 px-4 sm:px-6 lg:static lg:inset-auto lg:z-auto lg:bg-none lg:bg-[#FFFDF7] lg:border-t lg:border-[#E8DFC8]/70 lg:pt-3 lg:pb-4 lg:px-8 shrink-0">
+        {/* Bottom-Docked Unified AI Search Input (Fixed on Mobile with breathing gap above Bottom Nav, Docked on Desktop) */}
+        <div className="fixed bottom-[74px] inset-x-0 z-30 bg-gradient-to-t from-[#FFFDF7] via-[#FFFDF7]/95 to-transparent pt-4 pb-2 px-4 sm:px-6 lg:static lg:inset-auto lg:z-auto lg:bg-none lg:bg-[#FFFDF7] lg:border-t lg:border-[#E8DFC8]/70 lg:pt-3 lg:pb-4 lg:px-8 shrink-0">
         <form
           onSubmit={handleSubmit}
           className="max-w-5xl xl:max-w-6xl mx-auto rounded-2xl border border-[#A77D24]/30 bg-white px-3.5 py-2.5 space-y-2.5 shadow-md focus-within:border-[#A77D24] transition-colors"
