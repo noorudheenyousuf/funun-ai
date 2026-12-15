@@ -9,6 +9,8 @@ import {
 } from '@/lib/ai/safety';
 import type { NotebookNoteType, NotebookOutputLanguage } from '@/types/database';
 
+export const maxDuration = 60;
+
 interface RouteContext {
   params: Promise<{ id: string }>;
 }

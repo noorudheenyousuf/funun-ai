@@ -5,6 +5,8 @@ import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { generateCompletion, getFlashGeminiModel } from '@/lib/ai/providers';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 
+export const maxDuration = 60;
+
 interface RouteContext {
   params: Promise<{ id: string }>;
 }
@@ -70,10 +72,7 @@ export async function POST(request: Request, context: RouteContext) {
       .from('books')
       .select('id, title_ar, title_en, subject, description_ar')
       .in('id', bookIds),
-    supabase
-      .from('book_summaries')
-      .select('*')
-      .in('book_id', bookIds),
+    supabase.from('book_summaries').select('*').in('book_id', bookIds),
   ]);
 
   const summaryByBookId = new Map<string, { summary_ar: string; key_topics: string[] }>();
@@ -84,68 +83,28 @@ export async function POST(request: Request, context: RouteContext) {
     });
   }
 
-  // Generate and cache missing per-book summaries ONCE (never sending whole books)
   const missingBooks = (bookRows || []).filter((b) => !summaryByBookId.has(b.id));
-  for (const book of missingBooks) {
-    const { data: samplePages } = await supabase
-      .from('pages')
-      .select('page_number, content_text')
-      .eq('book_id', book.id)
-      .order('page_number', { ascending: true })
-      .limit(3);
 
-    const sampleText = (samplePages || [])
-      .map((p) => cleanShamelaPlainText(p.content_text || '').slice(0, 1800))
-      .filter(Boolean)
-      .join('\n---\n');
-
-    const promptInput = `Book Title: ${book.title_ar} (${book.title_en || ''})
-Subject: ${book.subject || ''}
-Description: ${book.description_ar || ''}
-Opening Sample Excerpts:
-${sampleText || '(Metadata only)'}`;
-
-    try {
-      const res = await generateCompletion({
-        provider: 'gemini',
-        model: getFlashGeminiModel(),
-        isAdmin: ctx.isAdmin,
-        temperature: 0.1,
-        maxTokens: 700,
-        systemPrompt: `You are an Islamic bibliography expert. Summarize this classical book concisely in Arabic based on its title, metadata, and opening excerpts.
-Return ONLY valid JSON:
-{
-  "summary_ar": "2-3 sentence concise Arabic summary of the book's scope and methodology",
-  "key_topics": ["topic 1", "topic 2", "topic 3", "topic 4"]
-}`,
-        messages: [{ role: 'user', content: promptInput }],
-      });
-
-      const parsed = safeParseJson<{ summary_ar?: string; key_topics?: string[] }>(res.text, {});
-      const summaryAr = (parsed.summary_ar || book.description_ar || book.title_ar).trim();
-      const keyTopics = Array.isArray(parsed.key_topics)
-        ? parsed.key_topics.slice(0, 6).map(String)
-        : [];
-
-      summaryByBookId.set(book.id, { summary_ar: summaryAr, key_topics: keyTopics });
-
-      if (serviceClient) {
-        await serviceClient.from('book_summaries').upsert(
-          {
-            book_id: book.id,
-            summary_ar: summaryAr,
-            key_topics: keyTopics,
-            model_used: res.model,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'book_id' }
-        );
-      }
-    } catch {
-      summaryByBookId.set(book.id, {
-        summary_ar: book.description_ar || book.title_ar,
-        key_topics: [],
-      });
+  // Fetch opening sample pages in parallel ONLY for books missing from book_summaries
+  const missingSamplesMap = new Map<string, string>();
+  if (missingBooks.length > 0) {
+    const sampleResults = await Promise.all(
+      missingBooks.map(async (book) => {
+        const { data: samplePages } = await supabase
+          .from('pages')
+          .select('page_number, content_text')
+          .eq('book_id', book.id)
+          .order('page_number', { ascending: true })
+          .limit(2);
+        const excerpt = (samplePages || [])
+          .map((p) => cleanShamelaPlainText(p.content_text || '').slice(0, 900))
+          .filter(Boolean)
+          .join(' | ');
+        return { id: book.id, excerpt };
+      })
+    );
+    for (const r of sampleResults) {
+      missingSamplesMap.set(r.id, r.excerpt);
     }
   }
 
@@ -153,52 +112,91 @@ Return ONLY valid JSON:
   const langName =
     outputLang === 'ar' ? 'Arabic' : outputLang === 'en' ? 'English' : 'Malayalam';
 
-  const combinedBookNotes = (bookRows || [])
+  const booksContext = (bookRows || [])
     .map((b) => {
-      const s = summaryByBookId.get(b.id);
-      return `• ${b.title_ar}: ${s?.summary_ar || ''} | Topics: ${(s?.key_topics || []).join(', ')}`;
+      const cached = summaryByBookId.get(b.id);
+      if (cached) {
+        return `- [CACHED] book_id="${b.id}" | Title: ${b.title_ar} | Summary: ${cached.summary_ar} | Topics: ${cached.key_topics.join(', ')}`;
+      }
+      const excerpt = missingSamplesMap.get(b.id) || '';
+      return `- [NEEDS_SUMMARY] book_id="${b.id}" | Title: ${b.title_ar} (${b.title_en || ''}) | Subject: ${b.subject || ''} | Desc: ${b.description_ar || ''} | Excerpt: ${excerpt || 'Metadata only'}`;
     })
     .join('\n');
 
-  const overviewCompletion = await generateCompletion({
+  // Single fast batched Gemini Flash call: generates missing per-book summaries + Notebook Overview together
+  const completion = await generateCompletion({
     provider: 'gemini',
     model: getFlashGeminiModel(),
     isAdmin: ctx.isAdmin,
-    temperature: 0.2,
-    maxTokens: 1200,
-    systemPrompt: `You are Funun AI LLM preparing a Notebook Overview card in ${langName}.
-Return ONLY valid JSON (no markdown fences) with this exact structure:
+    temperature: 0.15,
+    maxTokens: 1800,
+    systemPrompt: `You are Funun AI LLM. Given the selected classical books below:
+1. For every book marked [NEEDS_SUMMARY], write a concise 2-sentence Arabic summary and up to 4 key topics.
+2. Synthesize a combined Notebook Overview in ${langName}.
+Return ONLY valid JSON (no markdown fences) with this exact shape:
 {
+  "missing_book_summaries": [
+    { "book_id": "uuid", "summary_ar": "...", "key_topics": ["...", "..."] }
+  ],
   "title": "Short scholarly notebook title in ${langName} (max 60 chars)",
-  "overview_summary": "3-4 sentence overview of what these selected books cover together in ${langName}",
+  "overview_summary": "3-4 sentence overview in ${langName}",
   "overview_topics": ["Topic 1", "Topic 2", "Topic 3", "Topic 4", "Topic 5"],
   "suggested_questions": ["Question 1 in ${langName}", "Question 2 in ${langName}", "Question 3 in ${langName}"]
 }`,
-    messages: [{ role: 'user', content: `Selected Books:\n${combinedBookNotes}` }],
+    messages: [{ role: 'user', content: booksContext }],
   });
 
-  const parsedOverview = safeParseJson<{
+  const parsed = safeParseJson<{
+    missing_book_summaries?: Array<{
+      book_id?: string;
+      summary_ar?: string;
+      key_topics?: string[];
+    }>;
     title?: string;
     overview_summary?: string;
     overview_topics?: string[];
     suggested_questions?: string[];
-  }>(overviewCompletion.text, {});
+  }>(completion.text, {});
+
+  // Persist newly generated book summaries once into shared book_summaries cache
+  if (serviceClient && missingBooks.length > 0) {
+    const generatedList = Array.isArray(parsed.missing_book_summaries)
+      ? parsed.missing_book_summaries
+      : [];
+    const upsertRows = missingBooks.map((b) => {
+      const match = generatedList.find((g) => g.book_id === b.id);
+      return {
+        book_id: b.id,
+        summary_ar: (match?.summary_ar || b.description_ar || b.title_ar).trim(),
+        key_topics: Array.isArray(match?.key_topics)
+          ? match!.key_topics.slice(0, 6).map(String)
+          : [],
+        model_used: completion.model,
+        updated_at: new Date().toISOString(),
+      };
+    });
+    if (upsertRows.length > 0) {
+      await serviceClient
+        .from('book_summaries')
+        .upsert(upsertRows, { onConflict: 'book_id' });
+    }
+  }
 
   const sourcesHash = [...bookIds].sort().join(',');
 
   // CRITICAL RULE: Never overwrite title or overview_summary if user_edited is true
   const nextTitle = notebook.user_edited
     ? notebook.title
-    : (parsedOverview.title || notebook.title).trim().slice(0, 120);
+    : (parsed.title || notebook.title).trim().slice(0, 120);
   const nextSummary = notebook.user_edited
     ? notebook.overview_summary
-    : (parsedOverview.overview_summary || combinedBookNotes).trim();
+    : (parsed.overview_summary || booksContext).trim();
 
-  const nextTopics = Array.isArray(parsedOverview.overview_topics)
-    ? parsedOverview.overview_topics.slice(0, 6).map(String)
+  const nextTopics = Array.isArray(parsed.overview_topics)
+    ? parsed.overview_topics.slice(0, 6).map(String)
     : notebook.overview_topics || [];
-  const nextQuestions = Array.isArray(parsedOverview.suggested_questions)
-    ? parsedOverview.suggested_questions.slice(0, 4).map(String)
+  const nextQuestions = Array.isArray(parsed.suggested_questions)
+    ? parsed.suggested_questions.slice(0, 4).map(String)
     : notebook.suggested_questions || [];
 
   const { data: updated, error: updErr } = await supabase

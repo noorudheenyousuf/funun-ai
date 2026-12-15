@@ -11,6 +11,8 @@ import {
   type NotebookModelChoice,
 } from '@/lib/ai/safety';
 
+export const maxDuration = 60;
+
 interface RouteContext {
   params: Promise<{ id: string }>;
 }
