@@ -1090,6 +1090,17 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
     }
   };
 
+  const handleRetryLastQuestion = () => {
+    if (loading) return;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i]?.role === 'user' && messages[i].content.trim()) {
+        haptic('medium');
+        void sendQuestion(messages[i].content);
+        return;
+      }
+    }
+  };
+
   const toggleFeedback = (id: string, vote: 'up' | 'down') => {
     haptic('selection');
     setFeedbackByMsgId((prev) => {
@@ -1542,9 +1553,93 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
               )}
 
             {error && (
-              <div className="rounded-xl border border-red-500/30 bg-red-50 px-4 py-3 text-xs text-red-700 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{error}</span>
+              <div className="space-y-2">
+                <div className="rounded-xl border border-red-500/30 bg-red-50 px-4 py-3 text-xs text-red-700 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+                {!loading && (
+                  <div dir="ltr" className="flex items-center justify-start gap-1 pt-0.5">
+                    <button
+                      type="button"
+                      data-haptic="selection"
+                      onClick={() => toggleFeedback('error-response', 'up')}
+                      title="Helpful"
+                      aria-label="Thumbs up"
+                      className={`p-1.5 rounded-lg transition-colors ${
+                        feedbackByMsgId['error-response'] === 'up'
+                          ? 'text-emerald-600 bg-emerald-50'
+                          : 'text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6]'
+                      }`}
+                    >
+                      <ThumbsUp className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      data-haptic="selection"
+                      onClick={() => toggleFeedback('error-response', 'down')}
+                      title="Not helpful"
+                      aria-label="Thumbs down"
+                      className={`p-1.5 rounded-lg transition-colors ${
+                        feedbackByMsgId['error-response'] === 'down'
+                          ? 'text-red-600 bg-red-50'
+                          : 'text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6]'
+                      }`}
+                    >
+                      <ThumbsDown className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      data-haptic="success"
+                      onClick={() => handleCopy('error-response', error)}
+                      title={locale === 'ar' ? 'نسخ' : 'Copy'}
+                      aria-label="Copy"
+                      className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
+                    >
+                      {copiedId === 'error-response' ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      data-haptic="light"
+                      onClick={() => void handleShare('error-response', error)}
+                      title={locale === 'ar' ? 'مشاركة' : 'Share'}
+                      aria-label="Share"
+                      className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      data-haptic="medium"
+                      onClick={handleRetryLastQuestion}
+                      disabled={loading}
+                      title={locale === 'ar' ? 'إعادة المحاولة' : 'Retry'}
+                      aria-label="Retry"
+                      className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors disabled:opacity-40"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled
+                      title={locale === 'ar' ? 'حفظ في ملاحظات AI' : 'Save to AI Notes'}
+                      aria-label="Save to AI Notes"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-[#737373] opacity-40 cursor-not-allowed"
+                    >
+                      <Bookmark className="w-3.5 h-3.5" />
+                      <span>{locale === 'ar' ? 'حفظ' : 'Save'}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
