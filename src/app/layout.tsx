@@ -12,6 +12,7 @@ import {
 import './globals.css';
 import { UIProvider } from '@/components/layout/UIProvider';
 import { getServerI18n } from '@/lib/i18n/server';
+import { getShowBookEnglishNames } from '@/lib/admin/displaySettings';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -102,7 +103,10 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { locale, dir } = await getServerI18n();
+  const [{ locale, dir }, { enabled: showBookEnglishNames }] = await Promise.all([
+    getServerI18n(),
+    getShowBookEnglishNames(),
+  ]);
 
   return (
     <html
@@ -116,7 +120,12 @@ export default async function RootLayout({
           locale === 'ar' ? 'font-arabic' : 'font-sans'
         }`}
       >
-        <UIProvider initialLocale={locale}>{children}</UIProvider>
+        <UIProvider
+          initialLocale={locale}
+          initialShowBookEnglishNames={showBookEnglishNames}
+        >
+          {children}
+        </UIProvider>
       </body>
     </html>
   );

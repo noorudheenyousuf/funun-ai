@@ -11,6 +11,15 @@ import {
   Bookmark,
   StickyNote,
   ChevronLeft,
+  Scale,
+  BookMarked,
+  ShieldCheck,
+  GitFork,
+  PenTool,
+  Feather,
+  Heart,
+  Landmark,
+  Library,
 } from 'lucide-react';
 import { BookRow } from '@/components/library/BookRow';
 import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
@@ -23,6 +32,20 @@ import type { AuthorRecord, BookRecord, CategoryRecord } from '@/types/database'
 
 type BrowseTab = 'books' | 'authors' | 'disciplines';
 type QuickChip = 'all' | 'bookmarks' | 'notes';
+
+function getDisciplineIcon(slug: string) {
+  const s = slug.toLowerCase();
+  if (s.includes('usul')) return GitFork;
+  if (s.includes('fiqh')) return Scale;
+  if (s.includes('tafsir') || s.includes('quran')) return BookOpen;
+  if (s.includes('hadith')) return BookMarked;
+  if (s.includes('aqeed') || s.includes('aqid')) return ShieldCheck;
+  if (s.includes('nahw') || s.includes('grammar') || s.includes('sarf')) return PenTool;
+  if (s.includes('adab') || s.includes('balagha')) return Feather;
+  if (s.includes('tasawwuf') || s.includes('tazki')) return Heart;
+  if (s.includes('history') || s.includes('tarikh') || s.includes('sirah')) return Landmark;
+  return Library;
+}
 
 export interface LibraryBookWithMeta extends BookRecord {
   authorNameAr?: string;
@@ -216,27 +239,27 @@ export function LibraryBrowser({
 
   return (
     <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-4 pb-24 lg:pb-12 space-y-5">
-      {/* 1. Compact Header & Non-Autofocused Search + Filter Trigger */}
-      <header className="space-y-3">
-        <div className="space-y-0.5">
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-primary-strong">
+      {/* 1. Header & Search Row (Matching funun-library-v2) */}
+      <header className="space-y-4">
+        <div className="space-y-1">
+          <h1 className="text-[26px] sm:text-[29px] font-bold tracking-tight text-[#947326] dark:text-primary-strong leading-tight">
             Book Library
           </h1>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-[#77766f] dark:text-muted-foreground">
             Explore verified classical Islamic texts, scholars, and sciences.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex-1 flex items-center gap-2.5 rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface px-3.5 min-h-[44px] shadow-xs focus-within:border-[#C49A3A] focus-within:ring-2 focus-within:ring-[#C49A3A]/15 transition-all">
-            <Search className="w-4 h-4 text-primary shrink-0" />
+        <div className="flex items-center gap-3">
+          <div className="flex-1 flex items-center gap-3 rounded-[18px] border border-[#e8dfc4] dark:border-border bg-white dark:bg-surface px-4 h-[54px] sm:h-[58px] shadow-2xs focus-within:border-[#bd9638] focus-within:ring-2 focus-within:ring-[#bd9638]/15 transition-all">
+            <Search className="w-5 h-5 text-[#bd9638] shrink-0" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search book title or author..."
               aria-label="Search books or authors"
-              className="flex-1 min-w-0 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+              className="flex-1 min-w-0 bg-transparent text-[15px] text-foreground placeholder:text-muted-foreground focus:outline-none"
             />
             {searchQuery && (
               <button
@@ -245,7 +268,7 @@ export function LibraryBrowser({
                 aria-label="Clear search"
                 className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             )}
           </div>
@@ -254,11 +277,11 @@ export function LibraryBrowser({
             type="button"
             onClick={() => setFilterSheetOpen(true)}
             aria-label="Open sort and filter options"
-            className="relative w-11 h-11 rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-[#C49A3A] flex items-center justify-center text-primary-strong shrink-0 transition-colors"
+            className="relative w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-[18px] border border-[#e8dfc4] dark:border-border bg-white dark:bg-surface hover:border-[#bd9638] flex items-center justify-center text-[#947326] dark:text-primary-strong shrink-0 transition-colors shadow-2xs"
           >
-            <SlidersHorizontal className="w-4 h-4" />
+            <SlidersHorizontal className="w-5 h-5" />
             {activeFilterCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#C49A3A] text-white text-[10px] font-bold flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#bd9638] text-white text-[10px] font-bold flex items-center justify-center">
                 {activeFilterCount}
               </span>
             )}
@@ -321,12 +344,12 @@ export function LibraryBrowser({
         </div>
       )}
 
-      {/* 3. Browse Section with Two-Line Segmented Tabs: Disciplines | Books | Authors */}
-      <section id="browse-section" className="space-y-3.5">
+      {/* 3. Browse Section with Pill Segmented Tabs: Disciplines | Books | Authors */}
+      <section id="browse-section" className="space-y-4">
         <div
           role="tablist"
           aria-label="Browse library by"
-          className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl border border-[#E8D5A5] dark:border-border bg-[#FAF4E4]/65 dark:bg-surface"
+          className="grid grid-cols-3 gap-[7px] p-[7px] rounded-[20px] border border-[#e8dfc4] dark:border-border bg-[#faf6e9] dark:bg-surface"
         >
           {(
             [
@@ -349,30 +372,48 @@ export function LibraryBrowser({
                 type="button"
                 aria-selected={selected}
                 onClick={() => setActiveTab(tab.id)}
-                className={`min-h-[54px] px-2 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all ${
+                className={`min-h-[68px] sm:min-h-[72px] px-2 py-2 rounded-[15px] flex flex-col items-center justify-center gap-1.5 transition-all ${
                   selected
-                    ? 'bg-[#C49A3A] text-white shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
+                    ? 'bg-[#bd9638] text-white shadow-sm'
+                    : 'text-[#69665e] dark:text-muted-foreground hover:text-foreground'
                 }`}
               >
-                <div className="flex items-center gap-1.5">
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                <div className="flex items-center gap-2">
+                  <Icon className="w-[18px] h-[18px] shrink-0" />
                   <span
-                    className={`text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded-full leading-none ${
+                    className={`text-[12px] font-bold tabular-nums px-2.5 py-0.5 rounded-full leading-tight ${
                       selected
-                        ? 'bg-white/20 text-white'
-                        : 'bg-[#C49A3A]/15 text-primary-strong'
+                        ? 'bg-white/25 text-white'
+                        : 'bg-[#eee4c8] dark:bg-muted text-[#947326] dark:text-primary-strong'
                     }`}
                   >
                     {tab.count.toLocaleString()}
                   </span>
                 </div>
-                <span className="text-xs font-bold leading-tight whitespace-nowrap">
+                <span className="text-[13px] sm:text-[14px] font-semibold leading-tight whitespace-nowrap">
                   {tab.label}
                 </span>
               </button>
             );
           })}
+        </div>
+
+        {/* Section Title Row */}
+        <div className="flex items-center justify-between px-0.5">
+          <h2 className="text-base font-bold text-[#292824] dark:text-foreground">
+            {activeTab === 'disciplines'
+              ? 'Browse disciplines'
+              : activeTab === 'books'
+                ? 'Browse books'
+                : 'Browse authors'}
+          </h2>
+          <span className="text-xs text-[#77766f] dark:text-muted-foreground">
+            {activeTab === 'disciplines'
+              ? `${filteredCategories.length} categories`
+              : activeTab === 'books'
+                ? `${filteredBooks.length} books`
+                : `${filteredAuthors.length} scholars`}
+          </span>
         </div>
 
         {/* Active Removable Filter Chips */}
@@ -508,12 +549,13 @@ export function LibraryBrowser({
           </div>
         )}
 
-        {/* DISCIPLINES TAB (Responsive Multi-Column Grid, Arabic Name Only + Book Count) */}
+        {/* DISCIPLINES TAB (Warm Ivory Gradient Cards with Discipline Icons) */}
         {activeTab === 'disciplines' && (
-          <div role="tabpanel" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-3">
+          <div role="tabpanel" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-3.5">
             {filteredCategories.length > 0 ? (
               filteredCategories.map((cat) => {
                 const count = books.filter((b) => b.category_id === cat.id).length;
+                const DiscIcon = getDisciplineIcon(cat.slug);
                 return (
                   <button
                     key={cat.slug}
@@ -522,24 +564,29 @@ export function LibraryBrowser({
                       setFilters((f) => ({ ...f, categorySlug: cat.slug }));
                       setActiveTab('books');
                     }}
-                    className="rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-gradient-to-br from-white via-[#FFFDF7] to-[#FAF3E0]/70 dark:from-surface dark:to-surface hover:border-[#C49A3A] p-3.5 min-h-[84px] flex flex-col justify-between gap-2 text-start transition-colors"
+                    className="rounded-[20px] border border-[#e8dfc4] dark:border-border bg-gradient-to-br from-white via-white to-[#fbf7eb] dark:from-surface dark:to-surface hover:-translate-y-0.5 hover:border-[#c7a34c] hover:shadow-md p-3.5 sm:p-4 min-h-[108px] flex flex-col items-end justify-between gap-1.5 text-right transition-all"
                   >
-                    <h3
-                      dir="rtl"
-                      lang="ar"
-                      className="w-full text-right font-arabic text-base font-bold text-foreground leading-loose tracking-normal line-clamp-2"
-                    >
-                      {cat.name_ar}
-                    </h3>
-                    <span className="inline-flex self-start px-2 py-0.5 rounded-full bg-[#C49A3A]/12 text-[11px] font-bold text-primary-strong">
-                      {count} {count === 1 ? 'Book' : 'Books'}
+                    <span className="w-[34px] h-[34px] rounded-[11px] bg-[#f5efde] dark:bg-[#2E2616] text-[#947326] dark:text-primary flex items-center justify-center shrink-0">
+                      <DiscIcon className="w-[18px] h-[18px]" strokeWidth={1.8} />
                     </span>
+                    <div className="w-full space-y-0.5">
+                      <h3
+                        dir="rtl"
+                        lang="ar"
+                        className="w-full text-right font-arabic text-[18px] sm:text-[19px] font-bold text-[#292824] dark:text-foreground leading-snug line-clamp-2"
+                      >
+                        {cat.name_ar}
+                      </h3>
+                      <p className="text-[13px] font-bold text-[#947326] dark:text-primary-strong">
+                        {count} {count === 1 ? 'Book' : 'Books'}
+                      </p>
+                    </div>
                   </button>
                 );
               })
             ) : (
-              <div className="col-span-full rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center">
-                <p className="text-sm font-bold text-foreground">No Disciplines Available</p>
+              <div className="col-span-full rounded-[20px] border border-[#e8dfc4] dark:border-border bg-white dark:bg-surface p-8 text-center">
+                <p className="text-sm font-bold text-foreground">No matching disciplines found.</p>
               </div>
             )}
           </div>

@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { ChevronLeft, Heart } from 'lucide-react';
 import { hasLatinText, transliterateArabicToLatin } from '@/lib/arabic/transliterate';
+import { useUI } from '@/components/layout/UIProvider';
 
 export interface BookRowProps {
   href: string;
@@ -67,17 +68,22 @@ export function BookRow({
   isFavorited = false,
   onToggleFavorite,
 }: BookRowProps) {
+  const { showBookEnglishNames } = useUI();
   const tileClass = pickTilePalette(disciplineKey || titleAr);
   const initial = getArabicInitial(titleAr);
   const hasPosition = typeof pageNumber === 'number' && pageNumber > 0;
-  const resolvedTitleEn = hasLatinText(titleEn)
-    ? titleEn!.trim()
-    : transliterateArabicToLatin(titleAr);
-  const resolvedAuthorEn = hasLatinText(authorEn)
-    ? authorEn!.trim()
-    : authorAr && !hasLatinText(authorAr)
-      ? transliterateArabicToLatin(authorAr)
-      : null;
+  const resolvedTitleEn = showBookEnglishNames
+    ? hasLatinText(titleEn)
+      ? titleEn!.trim()
+      : transliterateArabicToLatin(titleAr)
+    : null;
+  const resolvedAuthorEn = showBookEnglishNames
+    ? hasLatinText(authorEn)
+      ? authorEn!.trim()
+      : authorAr && !hasLatinText(authorAr)
+        ? transliterateArabicToLatin(authorAr)
+        : null
+    : null;
 
   if (variant === 'compact') {
     return (

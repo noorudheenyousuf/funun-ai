@@ -214,7 +214,7 @@ export function TabStateProvider({ children }: { children: React.ReactNode }) {
     readSessionJson<PersistedResearchState | null>(RESEARCH_STORAGE_KEY, null)
   );
   const [workspaceTab, setWorkspaceTabState] = useState<WorkspaceTabKey>(() =>
-    readSessionJson<WorkspaceTabKey>(WORKSPACE_STORAGE_KEY, 'favorites')
+    readSessionJson<WorkspaceTabKey>(WORKSPACE_STORAGE_KEY, 'recent')
   );
   const [responseLength, setResponseLengthState] = useState<ResponseLengthPref>(() =>
     readSessionJson<ResponseLengthPref>(RESPONSE_LENGTH_STORAGE_KEY, 'medium')

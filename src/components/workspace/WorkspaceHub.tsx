@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -135,6 +135,13 @@ export function WorkspaceHub({
   const router = useRouter();
   const { locale, dict } = useUI();
   const { workspaceTab, setWorkspaceTab } = useTabState();
+  const hasResetTabOnMount = useRef(false);
+  useEffect(() => {
+    if (!hasResetTabOnMount.current) {
+      hasResetTabOnMount.current = true;
+      setWorkspaceTab('recent');
+    }
+  }, [setWorkspaceTab]);
   const tab =
     workspaceTab === 'recent' ||
     workspaceTab === 'favorites' ||
