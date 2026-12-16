@@ -347,6 +347,230 @@ export async function* generateCompletionStream(
     : new Error('Gemini failed to stream a response.');
 }
 
+function getCerebrasApiKey(): string {
+  const key = cleanEnvKey(process.env.CEREBRAS_API_KEY);
+  if (!key || key.includes('your-')) return '';
+  return key;
+}
+
+function getGroqApiKey(): string {
+  const key = cleanEnvKey(process.env.GROQ_API_KEY);
+  if (!key || key.includes('your-')) return '';
+  return key;
+}
+
+function getCerebrasModel(): string {
+  return (process.env.CEREBRAS_MODEL || '').trim() || 'llama-3.3-70b';
+}
+
+function getGroqModel(): string {
+  return (process.env.GROQ_MODEL || '').trim() || 'llama-3.3-70b-versatile';
+}
+
+function buildContinuationMessages(messages: ChatTurn[], accumulatedText: string): ChatTurn[] {
+  return [
+    ...messages,
+    {
+      role: 'user',
+      content: `Continue seamlessly from the exact point where the previous assistant response stopped, without repeating what was already written. Previous partial response:\n\n${accumulatedText}`,
+    },
+  ];
+}
+
+async function* streamOpenAICompatible(params: {
+  url: string;
+  apiKey: string;
+  model: string;
+  systemPrompt: string;
+  messages: ChatTurn[];
+  temperature?: number;
+  maxTokens?: number;
+  providerLabel: string;
+}): AsyncGenerator<{ delta: string; model: string }> {
+  const response = await fetch(params.url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${params.apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: params.model,
+      messages: [
+        { role: 'system', content: params.systemPrompt },
+        ...params.messages,
+      ],
+      temperature: params.temperature ?? 0.0,
+      max_tokens: params.maxTokens ?? 4096,
+      stream: true,
+    }),
+  });
+
+  if (!response.ok || !response.body) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(
+      `${params.providerLabel} (${params.model}) HTTP ${response.status}: ${errText.slice(0, 240)}`
+    );
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let emitted = false;
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const payload = trimmed.slice(5).trim();
+        if (!payload || payload === '[DONE]') continue;
+
+        try {
+          const parsed = JSON.parse(payload) as {
+            choices?: Array<{ delta?: { content?: string } }>;
+          };
+          const delta = parsed.choices?.[0]?.delta?.content || '';
+          if (delta) {
+            emitted = true;
+            yield { delta, model: params.model };
+          }
+        } catch {
+          // Ignore malformed SSE keepalive frames
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (!emitted) {
+    throw new Error(`${params.providerLabel} (${params.model}) returned an empty stream.`);
+  }
+}
+
+export interface ThreeLayerStreamOptions {
+  systemPrompt: string;
+  geminiMessages: ChatTurn[];
+  cerebrasMessages: ChatTurn[];
+  groqMessages: ChatTurn[];
+  requestedModel?: string;
+  temperature?: number;
+  maxTokens?: number;
+  isAdmin?: boolean;
+}
+
+/**
+ * Smart 3-Layer AI Fallback & Mid-Stream Continuation pipeline:
+ * 1. Primary: Google Gemini (full context)
+ * 2. Backup 1: Cerebras (up to 12 truncated Qdrant chunks)
+ * 3. Backup 2: Groq (top 3 chunks to stay within 8,000 TPM free tier)
+ * Supports both Case A (pre-output failure) and Case B (mid-stream continuation).
+ */
+export async function* streamWithThreeLayerFallback(
+  options: ThreeLayerStreamOptions
+): AsyncGenerator<{ delta: string; model: string; provider: string }> {
+  const temperature = options.temperature ?? 0.0;
+  const maxTokens = options.maxTokens ?? 4096;
+  let accumulatedText = '';
+  let lastErr: unknown = null;
+
+  // Layer 1: Primary Gemini
+  try {
+    const geminiStream = generateCompletionStream({
+      provider: 'gemini',
+      model: options.requestedModel,
+      systemPrompt: options.systemPrompt,
+      messages: options.geminiMessages,
+      temperature,
+      maxTokens,
+      isAdmin: options.isAdmin,
+    });
+    for await (const part of geminiStream) {
+      accumulatedText += part.delta;
+      yield { delta: part.delta, model: part.model, provider: 'gemini' };
+    }
+    if (accumulatedText.length > 0) return;
+  } catch (err) {
+    lastErr = err;
+  }
+
+  // Layer 2: Backup 1 — Cerebras
+  const cerebrasKey = getCerebrasApiKey();
+  if (cerebrasKey) {
+    const cerebrasModel = getCerebrasModel();
+    const messagesForCerebras =
+      accumulatedText.length > 0
+        ? buildContinuationMessages(options.cerebrasMessages, accumulatedText)
+        : options.cerebrasMessages;
+    try {
+      const cerebrasStream = streamOpenAICompatible({
+        url: 'https://api.cerebras.ai/v1/chat/completions',
+        apiKey: cerebrasKey,
+        model: cerebrasModel,
+        systemPrompt: options.systemPrompt,
+        messages: messagesForCerebras,
+        temperature,
+        maxTokens,
+        providerLabel: 'Cerebras',
+      });
+      for await (const part of cerebrasStream) {
+        accumulatedText += part.delta;
+        yield { delta: part.delta, model: part.model, provider: 'cerebras' };
+      }
+      if (accumulatedText.length > 0) return;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+
+  // Layer 3: Backup 2 — Groq (Top 3 chunks only to stay within 8,000 TPM)
+  const groqKey = getGroqApiKey();
+  if (groqKey) {
+    const groqModel = getGroqModel();
+    const messagesForGroq =
+      accumulatedText.length > 0
+        ? buildContinuationMessages(options.groqMessages, accumulatedText)
+        : options.groqMessages;
+    try {
+      const groqStream = streamOpenAICompatible({
+        url: 'https://api.groq.com/openai/v1/chat/completions',
+        apiKey: groqKey,
+        model: groqModel,
+        systemPrompt: options.systemPrompt,
+        messages: messagesForGroq,
+        temperature,
+        maxTokens,
+        providerLabel: 'Groq',
+      });
+      for await (const part of groqStream) {
+        accumulatedText += part.delta;
+        yield { delta: part.delta, model: part.model, provider: 'groq' };
+      }
+      if (accumulatedText.length > 0) return;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+
+  const rawMsg = lastErr instanceof Error ? lastErr.message : String(lastErr || '');
+  if (/503|unavailable|high demand|429/i.test(rawMsg)) {
+    throw new Error(
+      'AI servers are temporarily busy due to high demand. Please try again in a few seconds.'
+    );
+  }
+
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error('All AI providers failed to stream a response.');
+}
+
 export interface DeepResearchSynthesisOptions {
   question: string;
   evidenceContext: string;

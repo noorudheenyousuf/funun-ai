@@ -28,6 +28,7 @@ import {
   generateDeepResearchSynthesis,
   getFlashGeminiModel,
   resolveModel,
+  streamWithThreeLayerFallback,
   type ChatTurn,
 } from '@/lib/ai/providers';
 import {
@@ -1651,6 +1652,8 @@ export interface PreparedScholarlyRag {
   searchTermsUsed: string;
   systemPrompt: string;
   messages: ChatTurn[];
+  cerebrasMessages: ChatTurn[];
+  groqMessages: ChatTurn[];
   maxOutputTokens: number;
   evidenceBlock: string;
   langLabel: string;
@@ -1773,6 +1776,24 @@ export async function prepareScholarlyRagPrompt(
     { role: 'user', content: userPromptWithSources },
   ];
 
+  const buildMessagesForTier = (
+    maxChunks: number,
+    maxEvidenceChars: number,
+    maxPassageChars: number
+  ): ChatTurn[] => {
+    const tierCitations = citations.slice(0, maxChunks);
+    const rawTierEvidence = buildEvidenceContext(tierCitations, maxPassageChars, promptQueryTokens);
+    const tierEvidence =
+      rawTierEvidence.length > maxEvidenceChars
+        ? `${rawTierEvidence.slice(0, maxEvidenceChars).trimEnd()}\n…`
+        : rawTierEvidence;
+    const tierUserPrompt =
+      tierCitations.length > 0
+        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). ${bookAttributionHint} Thoroughly examine BOTH the main texts ([المتن / الشرح]) AND all labeled Hashiyahs across <SOURCES>, and extract only the minimal verbatim Arabic phrase («العبارة الدقيقة») with exact square-bracket citations.`
+        : userPromptWithSources;
+    return [...recentHistory, { role: 'user', content: tierUserPrompt }];
+  };
+
   // 4. Return prepared prompt or run completion / stream
   const systemPrompt = isGister
     ? GISTER_RESEARCH_SYSTEM_INSTRUCTION
@@ -1783,6 +1804,8 @@ export async function prepareScholarlyRagPrompt(
     searchTermsUsed,
     systemPrompt,
     messages,
+    cerebrasMessages: buildMessagesForTier(12, 28000, 2200),
+    groqMessages: buildMessagesForTier(3, 10000, 1800),
     maxOutputTokens,
     evidenceBlock,
     langLabel,
@@ -1816,14 +1839,15 @@ export async function runScholarlyRagStream(options: RunScholarlyRagOptions): Pr
   citations: RagCitation[];
   searchTermsUsed: string;
   targetModel: string;
-  stream: AsyncGenerator<{ delta: string; model: string }>;
+  stream: AsyncGenerator<{ delta: string; model: string; provider: string }>;
 }> {
   const prepared = await prepareScholarlyRagPrompt(options);
-  const stream = generateCompletionStream({
-    provider: 'gemini',
-    model: prepared.targetModel,
+  const stream = streamWithThreeLayerFallback({
     systemPrompt: prepared.systemPrompt,
-    messages: prepared.messages,
+    geminiMessages: prepared.messages,
+    cerebrasMessages: prepared.cerebrasMessages,
+    groqMessages: prepared.groqMessages,
+    requestedModel: prepared.targetModel,
     temperature: 0.0,
     maxTokens: prepared.maxOutputTokens,
     isAdmin: options.isAdmin,
