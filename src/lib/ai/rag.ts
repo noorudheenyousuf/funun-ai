@@ -1328,7 +1328,7 @@ async function queryLibraryPassages(
       : undefined;
 
   const shouldScanExtendedHF = hasExplicitBooks
-    ? explicitUnindexedBookIds.length > 0
+    ? explicitUnindexedBookIds.length > 0 || strongQdrantMatchCount < 3
     : includeExtendedLibrary || strongQdrantMatchCount < 3;
 
   // Stage 2b: TOC-Guided HuggingFace Compressed Volume Search (.json.gz)
