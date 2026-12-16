@@ -1779,7 +1779,8 @@ export async function prepareScholarlyRagPrompt(
   const buildMessagesForTier = (
     maxChunks: number,
     maxEvidenceChars: number,
-    maxPassageChars: number
+    maxPassageChars: number,
+    maxHistoryTurns = recentHistory.length
   ): ChatTurn[] => {
     const tierCitations = citations.slice(0, maxChunks);
     const rawTierEvidence = buildEvidenceContext(tierCitations, maxPassageChars, promptQueryTokens);
@@ -1791,7 +1792,7 @@ export async function prepareScholarlyRagPrompt(
       tierCitations.length > 0
         ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). ${bookAttributionHint} Thoroughly examine BOTH the main texts ([المتن / الشرح]) AND all labeled Hashiyahs across <SOURCES>, and extract only the minimal verbatim Arabic phrase («العبارة الدقيقة») with exact square-bracket citations.`
         : userPromptWithSources;
-    return [...recentHistory, { role: 'user', content: tierUserPrompt }];
+    return [...recentHistory.slice(-maxHistoryTurns), { role: 'user', content: tierUserPrompt }];
   };
 
   // 4. Return prepared prompt or run completion / stream
@@ -1805,7 +1806,7 @@ export async function prepareScholarlyRagPrompt(
     systemPrompt,
     messages,
     cerebrasMessages: buildMessagesForTier(12, 28000, 2200),
-    groqMessages: buildMessagesForTier(3, 10000, 1800),
+    groqMessages: buildMessagesForTier(3, 3500, 1100, 2),
     maxOutputTokens,
     evidenceBlock,
     langLabel,

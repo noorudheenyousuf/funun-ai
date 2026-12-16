@@ -14,35 +14,69 @@ export function AppLaunchSplash() {
     let cancelled = false;
     let fadeTimer: number | null = null;
     let doneTimer: number | null = null;
+    let hiddenAt = 0;
 
-    const startFade = () => {
-      if (cancelled) return;
-      requestAnimationFrame(() => {
+    const clearTimers = () => {
+      if (fadeTimer !== null) {
+        window.clearTimeout(fadeTimer);
+        fadeTimer = null;
+      }
+      if (doneTimer !== null) {
+        window.clearTimeout(doneTimer);
+        doneTimer = null;
+      }
+    };
+
+    const runSplashCycle = (minDelayMs: number, maxFontWaitMs: number) => {
+      clearTimers();
+      setPhase('visible');
+
+      const minWait = new Promise<void>((resolve) => {
+        fadeTimer = window.setTimeout(resolve, minDelayMs);
+      });
+      const fontsReady =
+        typeof document !== 'undefined' && document.fonts?.ready
+          ? Promise.race([
+              document.fonts.ready.then(() => undefined),
+              new Promise<void>((resolve) => window.setTimeout(resolve, maxFontWaitMs)),
+            ])
+          : Promise.resolve();
+
+      Promise.all([minWait, fontsReady]).then(() => {
         if (cancelled) return;
-        setPhase('fading');
-        doneTimer = window.setTimeout(() => {
-          if (!cancelled) setPhase('done');
-        }, 200);
+        requestAnimationFrame(() => {
+          if (cancelled) return;
+          setPhase('fading');
+          doneTimer = window.setTimeout(() => {
+            if (!cancelled) setPhase('done');
+          }, 200);
+        });
       });
     };
 
-    const minWait = new Promise<void>((resolve) => {
-      fadeTimer = window.setTimeout(resolve, 180);
-    });
-    const fontsReady =
-      typeof document !== 'undefined' && document.fonts?.ready
-        ? Promise.race([
-            document.fonts.ready.then(() => undefined),
-            new Promise<void>((resolve) => window.setTimeout(resolve, 450)),
-          ])
-        : Promise.resolve();
+    runSplashCycle(180, 450);
 
-    Promise.all([minWait, fontsReady]).then(startFade);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+        return;
+      }
+      if (document.visibilityState === 'visible' && hiddenAt > 0) {
+        const awayMs = Date.now() - hiddenAt;
+        hiddenAt = 0;
+        // Cover briefly when returning from another app (>2s away) until paint/fonts settle (max 300ms)
+        if (awayMs > 2000) {
+          runSplashCycle(140, 300);
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       cancelled = true;
-      if (fadeTimer !== null) window.clearTimeout(fadeTimer);
-      if (doneTimer !== null) window.clearTimeout(doneTimer);
+      clearTimers();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, []);
 
