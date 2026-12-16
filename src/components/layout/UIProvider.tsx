@@ -24,6 +24,7 @@ interface UIContextValue {
   sidebarExpanded: boolean;
   hapticsEnabled: boolean;
   showBookEnglishNames: boolean;
+  setShowBookEnglishNames: (show: boolean) => void;
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
   setLocale: (locale: Locale) => void;
@@ -46,6 +47,7 @@ const UIContext = createContext<UIContextValue>({
   sidebarExpanded: false,
   hapticsEnabled: true,
   showBookEnglishNames: true,
+  setShowBookEnglishNames: () => {},
   toggleTheme: () => {},
   setTheme: () => {},
   setLocale: () => {},
@@ -85,6 +87,13 @@ export function UIProvider({
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
   const [sidebarExpanded, setSidebarExpandedState] = useState<boolean>(false);
   const [hapticsEnabled, setHapticsEnabledState] = useState<boolean>(true);
+  const [showBookEnglishNames, setShowBookEnglishNames] = useState<boolean>(
+    initialShowBookEnglishNames
+  );
+
+  useEffect(() => {
+    setShowBookEnglishNames(initialShowBookEnglishNames);
+  }, [initialShowBookEnglishNames]);
 
   const direction: DirectionMode = locale === 'ar' ? 'rtl' : 'ltr';
   const dict = useMemo(() => getDictionary(locale), [locale]);
@@ -252,7 +261,8 @@ export function UIProvider({
         dict,
         sidebarExpanded,
         hapticsEnabled,
-        showBookEnglishNames: initialShowBookEnglishNames,
+        showBookEnglishNames,
+        setShowBookEnglishNames,
         toggleTheme,
         setTheme,
         setLocale,

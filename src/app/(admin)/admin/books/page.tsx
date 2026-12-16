@@ -26,9 +26,9 @@ export default async function AdminBooksPage({
   if (ctx.isConfigured) {
     const supabase = await createServerSupabaseClient();
     const [booksRes, catsRes, authorsRes, bookAuthorsRes] = await Promise.all([
-      supabase.from('books').select('*').order('created_at', { ascending: false }).limit(200),
+      supabase.from('books').select('*').order('created_at', { ascending: false }).limit(2000),
       supabase.from('categories').select('id, name_en, name_ar').order('sort_order', { ascending: true }),
-      supabase.from('authors').select('id, name_ar').order('name_ar', { ascending: true }).limit(200),
+      supabase.from('authors').select('id, name_ar').order('name_ar', { ascending: true }).limit(1000),
       supabase.from('book_authors').select('book_id, author_id'),
     ]);
 

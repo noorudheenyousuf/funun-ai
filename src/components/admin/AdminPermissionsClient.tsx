@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Languages, CheckCircle2, AlertTriangle, Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { useUI } from '@/components/layout/UIProvider';
 
 interface AdminPermissionsClientProps {
   initialShowEnglish: boolean;
@@ -14,6 +15,7 @@ export function AdminPermissionsClient({
   tableMissing,
 }: AdminPermissionsClientProps) {
   const router = useRouter();
+  const { setShowBookEnglishNames } = useUI();
   const [enabled, setEnabled] = useState(initialShowEnglish);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -37,6 +39,7 @@ export function AdminPermissionsClient({
       if (!res.ok) {
         throw new Error(data.error || 'Failed to save permission setting.');
       }
+      setShowBookEnglishNames(nextValue);
       setNotice(
         nextValue
           ? 'English book & author names are now VISIBLE on cards.'
@@ -86,13 +89,13 @@ export function AdminPermissionsClient({
             aria-label="Toggle English names on book cards"
             disabled={saving}
             onClick={() => void handleToggle()}
-            className={`relative inline-flex h-7 w-13 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-60 ${
+            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-60 ${
               enabled ? 'bg-[#C29D3D]' : 'bg-[#E8E3D6]'
             }`}
           >
             <span
               className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                enabled ? 'translate-x-6' : 'translate-x-0'
+                enabled ? 'translate-x-5' : 'translate-x-0'
               }`}
             />
           </button>
