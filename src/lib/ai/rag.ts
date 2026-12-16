@@ -1328,7 +1328,8 @@ async function queryLibraryPassages(
       : undefined;
 
   const shouldScanExtendedHF = hasExplicitBooks
-    ? explicitUnindexedBookIds.length > 0 || strongQdrantMatchCount < 3
+    // ? explicitUnindexedBookIds.length > 0 || strongQdrantMatchCount < 3
+    ? true
     : includeExtendedLibrary || strongQdrantMatchCount < 3;
 
   // Stage 2b: TOC-Guided HuggingFace Compressed Volume Search (.json.gz)
@@ -1526,7 +1527,7 @@ async function queryLibraryPassages(
             combinedTokens,
             {
               maxResults: Math.max(options.limit * 2, 24),
-              timeBudgetMs: 4500,
+              timeBudgetMs: 9000,
               concurrency: 6,
             }
           );
