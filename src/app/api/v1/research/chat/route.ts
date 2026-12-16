@@ -5,6 +5,8 @@ import { resolveModel, type ChatTurn } from '@/lib/ai/providers';
 import { runScholarlyRag, runScholarlyRagStream } from '@/lib/ai/rag';
 import type { AIProviderKey } from '@/types/database';
 
+export const maxDuration = 60;
+
 interface ResearchChatBody {
   question?: string;
   conversationId?: string | null;

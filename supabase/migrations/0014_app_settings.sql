@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS public.app_settings (
 
 ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
 
+GRANT SELECT ON public.app_settings TO anon, authenticated;
+GRANT ALL ON public.app_settings TO service_role;
+
 DROP POLICY IF EXISTS "app_settings_public_read" ON public.app_settings;
 CREATE POLICY "app_settings_public_read"
   ON public.app_settings

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { SHOW_BOOK_ENGLISH_NAMES_KEY } from '@/lib/admin/displaySettings';
 
 export async function POST(request: Request) {
@@ -22,8 +23,9 @@ export async function POST(request: Request) {
 
   const nextValue = Boolean(body.showBookEnglishNames);
   const supabase = await createServerSupabaseClient();
+  const dbClient = createServiceRoleClient() ?? supabase;
 
-  const { error } = await supabase.from('app_settings').upsert(
+  const { error } = await dbClient.from('app_settings').upsert(
     {
       key: SHOW_BOOK_ENGLISH_NAMES_KEY,
       value: nextValue,

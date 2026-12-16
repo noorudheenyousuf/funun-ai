@@ -809,6 +809,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
           const streamingId = `stream-${Date.now()}`;
           let streamCitations: ScholarlyCitation[] = [];
           let streamSearchTerms: string | undefined;
+          let streamDoneReceived = false;
 
           const handleEvent = (eventName: string, payload: Record<string, unknown>) => {
             if (eventName === 'meta') {
@@ -865,6 +866,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                 )
               );
             } else if (eventName === 'done') {
+              streamDoneReceived = true;
               const finalMsg = payload.assistantMessage as ChatMessageItem;
               setLoading(false);
               setMessages((prev) =>
@@ -902,6 +904,26 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                 handleEvent(ev, parsed);
               }
             }
+          }
+          if (buffer.trim()) {
+            const lines = buffer.split('\n');
+            let ev = 'message';
+            let dataStr = '';
+            for (const line of lines) {
+              if (line.startsWith('event:')) ev = line.slice(6).trim();
+              else if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+            }
+            if (dataStr) {
+              try {
+                const parsed = JSON.parse(dataStr) as Record<string, unknown>;
+                handleEvent(ev, parsed);
+              } catch {
+                // Ignore incomplete trailing JSON
+              }
+            }
+          }
+          if (!streamDoneReceived) {
+            setError('Response was interrupted before completion. Please tap Retry.');
           }
           return;
         }

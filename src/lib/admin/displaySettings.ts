@@ -4,6 +4,7 @@
 // ============================================================================
 
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 
 export const SHOW_BOOK_ENGLISH_NAMES_KEY = 'show_book_english_names';
@@ -17,7 +18,7 @@ export async function getShowBookEnglishNames(): Promise<{
   }
 
   try {
-    const supabase = await createServerSupabaseClient();
+    const supabase = createServiceRoleClient() ?? (await createServerSupabaseClient());
     const { data, error } = await supabase
       .from('app_settings')
       .select('value')
