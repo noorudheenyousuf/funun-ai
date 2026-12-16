@@ -373,8 +373,17 @@ function getMistralModel(): string {
   return (process.env.MISTRAL_MODEL || '').trim() || 'mistral-small-latest';
 }
 
-function getGroqModel(): string {
-  return (process.env.GROQ_MODEL || '').trim() || 'llama-3.3-70b-versatile';
+function getGroqModels(): string[] {
+  const configured = (process.env.GROQ_MODEL || '').trim();
+  return Array.from(
+    new Set([
+      ...(configured ? [configured] : []),
+      'llama-3.1-8b-instant',
+      'llama-3.3-70b-versatile',
+      'meta-llama/llama-4-scout-17b-16e-instruct',
+      'qwen/qwen3-32b',
+    ])
+  );
 }
 
 const INITIAL_PROVIDER_TIMEOUT_MS = 8000;
@@ -643,43 +652,39 @@ export async function* streamWithFourLayerFallback(
   // Tier 4: Emergency Net — Groq (Top 3 chunks only to stay within 8,000 TPM)
   const groqKey = getGroqApiKey();
   if (groqKey) {
-    const groqModel = getGroqModel();
-    const messagesForGroq =
-      accumulatedText.length > 0
-        ? buildContinuationMessages(options.groqMessages, accumulatedText)
-        : options.groqMessages;
-    try {
-      const groqStream = streamOpenAICompatible({
-        url: 'https://api.groq.com/openai/v1/chat/completions',
-        apiKey: groqKey,
-        model: groqModel,
-        systemPrompt: options.systemPrompt,
-        messages: messagesForGroq,
-        temperature,
-        maxTokens,
-        providerLabel: 'Groq',
-        initialTimeoutMs: INITIAL_PROVIDER_TIMEOUT_MS,
-      });
-      for await (const part of groqStream) {
-        accumulatedText += part.delta;
-        yield { delta: part.delta, model: part.model, provider: 'groq' };
+    for (const groqModel of getGroqModels()) {
+      const messagesForGroq =
+        accumulatedText.length > 0
+          ? buildContinuationMessages(options.groqMessages, accumulatedText)
+          : options.groqMessages;
+      try {
+        const groqStream = streamOpenAICompatible({
+          url: 'https://api.groq.com/openai/v1/chat/completions',
+          apiKey: groqKey,
+          model: groqModel,
+          systemPrompt: options.systemPrompt,
+          messages: messagesForGroq,
+          temperature,
+          maxTokens,
+          providerLabel: 'Groq',
+          initialTimeoutMs: INITIAL_PROVIDER_TIMEOUT_MS,
+        });
+        for await (const part of groqStream) {
+          accumulatedText += part.delta;
+          yield { delta: part.delta, model: part.model, provider: 'groq' };
+        }
+        if (accumulatedText.length > 0) return;
+      } catch (err) {
+        lastErr = err;
       }
-      if (accumulatedText.length > 0) return;
-    } catch (err) {
-      lastErr = err;
     }
   }
 
   const rawMsg = lastErr instanceof Error ? lastErr.message : String(lastErr || '');
-  if (/503|unavailable|high demand|429/i.test(rawMsg)) {
-    throw new Error(
-      'AI servers are temporarily busy due to high demand. Please try again in a few seconds.'
-    );
-  }
-
-  throw lastErr instanceof Error
-    ? lastErr
-    : new Error('All AI providers failed to stream a response.');
+  console.error('[AI Fallback] All configured providers failed:', rawMsg);
+  throw new Error(
+    'AI servers are temporarily busy. Please tap Retry in a few seconds.'
+  );
 }
 
 export interface DeepResearchSynthesisOptions {
