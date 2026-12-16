@@ -436,7 +436,7 @@ async function expandScholarlyQuery(
       model: model || getFlashGeminiModel(),
       temperature: 0,
       maxTokens: 220,
-      timeoutMs: 2_500,
+      timeoutMs: 1_500,
       systemPrompt: `You are a classical Arabic Islamic jurisprudence (Fiqh) search query planner.
 Given a user question in Malayalam, English, or Arabic (and optionally recent conversation history):
 If the new question is a follow-up (e.g., "what did Nawawi say about that?", "അതിൽ...", "മുമ്പത്തെ ഉത്തരം...", "وما دليل ذلك؟"), resolve all pronouns/references using the conversation history so "standaloneQuery" is a complete, self-contained Arabic Fiqh search query.

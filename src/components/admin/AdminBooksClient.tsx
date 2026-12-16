@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { BookOpen, Search, Filter } from 'lucide-react';
+import { BookOpen, Search, Filter, Copy, Check, Terminal } from 'lucide-react';
 import { AdminEmptyState, AdminStatusBadge } from '@/components/admin/AdminPrimitives';
 import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
 import type { BookRecord, CategoryRecord } from '@/types/database';
@@ -32,6 +32,30 @@ export function AdminBooksClient({
   const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [authorFilter, setAuthorFilter] = useState<string>('all');
+  const [selectedSlugs, setSelectedSlugs] = useState<string[]>([]);
+  const [copiedCmd, setCopiedCmd] = useState(false);
+
+  const toggleSelectSlug = (slug: string) => {
+    setSelectedSlugs((prev) =>
+      prev.includes(slug) ? prev.filter((s) => s !== slug) : [...prev, slug]
+    );
+  };
+
+  const qdrantCommand =
+    selectedSlugs.length > 0
+      ? `python workers/importer/index_qdrant_vectors.py --book ${selectedSlugs.join(' ')} --resume`
+      : '';
+
+  const handleCopyQdrantCmd = async () => {
+    if (!qdrantCommand) return;
+    try {
+      await navigator.clipboard.writeText(qdrantCommand);
+      setCopiedCmd(true);
+      setTimeout(() => setCopiedCmd(false), 2000);
+    } catch {
+      // Ignore clipboard errors
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -116,13 +140,60 @@ export function AdminBooksClient({
         />
       </div>
 
-      {/* Results Count */}
-      <div className="flex items-center justify-between text-xs text-[#777777] px-1">
+      {/* Results Count + Qdrant Python Command Generator */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#777777] px-1">
         <span className="inline-flex items-center gap-1.5">
           <Filter className="w-3.5 h-3.5 text-[#C29D3D]" />
           Showing <strong className="text-[#292929] dark:text-foreground">{filtered.length}</strong> of {books.length} books
         </span>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const unindexed = filtered
+                .filter((b) => !b.is_indexed_in_qdrant)
+                .slice(0, 10)
+                .map((b) => b.slug);
+              setSelectedSlugs(unindexed);
+            }}
+            className="px-2.5 py-1.5 rounded-lg border border-[#E8E3D6] bg-white hover:border-[#C29D3D] text-[11px] font-semibold text-[#292929] transition-colors"
+          >
+            Select 10 Unindexed
+          </button>
+
+          {selectedSlugs.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => setSelectedSlugs([])}
+                className="px-2 py-1.5 text-[11px] font-semibold text-[#777777] hover:text-[#292929]"
+              >
+                Clear ({selectedSlugs.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopyQdrantCmd()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C29D3D] hover:bg-[#A77D24] text-white text-[11px] font-bold shadow-xs transition-colors"
+              >
+                {copiedCmd ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>
+                  {copiedCmd
+                    ? 'Copied Command!'
+                    : `Copy Qdrant Command (${selectedSlugs.length})`}
+                </span>
+              </button>
+            </>
+          )}
+        </div>
       </div>
+
+      {qdrantCommand && (
+        <div className="rounded-xl border border-[#C29D3D]/35 bg-[#FAF4E4]/70 dark:bg-surface px-3.5 py-2.5 flex items-center gap-2 text-[11px] font-mono text-[#292929] dark:text-foreground overflow-x-auto">
+          <Terminal className="w-3.5 h-3.5 text-[#C29D3D] shrink-0" />
+          <span className="whitespace-nowrap">{qdrantCommand}</span>
+        </div>
+      )}
 
       {/* Mobile Book Cards (md:hidden) */}
       <div className="md:hidden space-y-3">
@@ -132,7 +203,25 @@ export function AdminBooksClient({
             className="rounded-2xl border border-[#E8E3D6] bg-white p-4 space-y-3 shadow-2xs"
           >
             <div className="flex items-start justify-between gap-2">
-              <AdminStatusBadge status={book.publication_status} />
+              <div className="flex items-center gap-2 flex-wrap">
+                <input
+                  type="checkbox"
+                  checked={selectedSlugs.includes(book.slug)}
+                  onChange={() => toggleSelectSlug(book.slug)}
+                  aria-label={`Select ${book.title_ar}`}
+                  className="w-4 h-4 accent-[#C29D3D] rounded cursor-pointer"
+                />
+                <AdminStatusBadge status={book.publication_status} />
+                <span
+                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                    book.is_indexed_in_qdrant
+                      ? 'bg-emerald-500/12 text-emerald-700'
+                      : 'bg-muted text-muted-foreground'
+                  }`}
+                >
+                  {book.is_indexed_in_qdrant ? 'Qdrant ✓' : 'Not Indexed'}
+                </span>
+              </div>
               <Link
                 href={`/library/books/${book.slug}`}
                 dir="rtl"
@@ -182,6 +271,7 @@ export function AdminBooksClient({
         <table className="w-full text-left text-xs">
           <thead className="bg-[#FCFBF7] dark:bg-muted/60 border-b border-[#E8E3D6] dark:border-border text-[#777777] dark:text-muted-foreground">
             <tr>
+              <th className="px-3 py-3 font-semibold w-10">Qdrant</th>
               <th className="px-4 py-3 font-semibold">Arabic Title</th>
               <th className="px-4 py-3 font-semibold">Category / Madhhab</th>
               <th className="px-4 py-3 font-semibold">Source</th>
@@ -193,6 +283,26 @@ export function AdminBooksClient({
           <tbody className="divide-y divide-[#E8E3D6] dark:divide-border">
             {filtered.map((book) => (
               <tr key={book.id} className="hover:bg-[#FCFBF7] dark:hover:bg-muted/30 transition-colors">
+                <td className="px-3 py-3 align-middle">
+                  <div className="flex flex-col items-start gap-1">
+                    <input
+                      type="checkbox"
+                      checked={selectedSlugs.includes(book.slug)}
+                      onChange={() => toggleSelectSlug(book.slug)}
+                      aria-label={`Select ${book.title_ar}`}
+                      className="w-4 h-4 accent-[#C29D3D] rounded cursor-pointer"
+                    />
+                    <span
+                      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                        book.is_indexed_in_qdrant
+                          ? 'bg-emerald-500/12 text-emerald-700'
+                          : 'bg-muted text-muted-foreground'
+                      }`}
+                    >
+                      {book.is_indexed_in_qdrant ? 'Qdrant ✓' : 'Pending'}
+                    </span>
+                  </div>
+                </td>
                 <td className="px-4 py-3">
                   <Link
                     href={`/library/books/${book.slug}`}
