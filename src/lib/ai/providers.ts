@@ -1,6 +1,7 @@
 // ============================================================================
 // FUNUN AI (فنون AI) — Server-Only Google Gemini AI Engine
-// Sole AI Engine: Google Gemini (`gemini-4-hydrogen` + `gemini-2.5-flash`) via @google/genai.
+// Primary Engine: Google Gemini (`gemini-3.8-flash` -> `gemini-4-hydrogen`)
+// Single Fast Backup: Mistral AI (`mistral-small-latest`)
 // SECURITY: Never import this module in client components. Keys stay server-only.
 // ============================================================================
 
@@ -119,7 +120,7 @@ export function getProviderAvailability(): ProviderInfo[] {
 }
 
 /**
- * Generates a completion using Google Gemini (`gemini-4-hydrogen` or `gemini-2.5-flash`) via @google/genai.
+ * Generates a completion using Google Gemini (`gemini-3.8-flash` or `gemini-4-hydrogen`) via @google/genai.
  */
 export async function generateCompletion(
   options: GenerateCompletionOptions
@@ -146,10 +147,8 @@ export async function generateCompletion(
     new Set([
       requestedModel,
       getFlashGeminiModel(),
-      ...getFallbackGeminiModels(),
       getDefaultGeminiModel(),
-      'gemini-3.8-flash',
-      'gemini-4-hydrogen',
+      ...getFallbackGeminiModels(),
     ])
   );
 
@@ -225,7 +224,7 @@ export async function generateCompletion(
 }
 
 /**
- * Streams a completion in real time using Google Gemini (`generateContentStream`).
+ * Tier 1 Streamer: Strictly Gemini Flash -> Gemini 4 Hydrogen.
  */
 export async function* generateCompletionStream(
   options: GenerateCompletionOptions
@@ -247,28 +246,15 @@ export async function* generateCompletionStream(
     parts: [{ text: m.content }],
   }));
 
+  // Exact Order: 1. Requested/Flash -> 2. Gemini 4 Hydrogen
   const candidates = Array.from(
     new Set([
       requestedModel,
       getFlashGeminiModel(),
-      ...getFallbackGeminiModels(),
       getDefaultGeminiModel(),
-      'gemini-3.8-flash',
-      'gemini-4-hydrogen',
+      ...getFallbackGeminiModels(),
     ])
   );
-
-  const buildConfig = (modelName: string) => {
-    const base: Record<string, unknown> = {
-      systemInstruction: options.systemPrompt,
-      temperature,
-      maxOutputTokens,
-    };
-    if (modelName.toLowerCase().includes('flash')) {
-      base.thinkingConfig = { thinkingBudget: 0 };
-    }
-    return base;
-  };
 
   let lastErr: unknown;
   for (const candidateModel of candidates) {
@@ -309,36 +295,16 @@ export async function* generateCompletionStream(
         msg.includes('404') ||
         msg.includes('not_found') ||
         msg.includes('thinking') ||
+        msg.includes('empty stream') ||
         msg.includes('no longer available');
       if (!retryable) throw err;
-    }
-  }
-
-  // Emergency OpenRouter fallback if all Gemini candidates are busy/unavailable
-  const openRouterKey = getOpenRouterApiKey();
-  if (openRouterKey) {
-    try {
-      const text = await callOpenRouter({
-        apiKey: openRouterKey,
-        model: 'google/gemma-4-31b-it:free',
-        systemPrompt: options.systemPrompt,
-        messages: options.messages,
-        temperature,
-        maxTokens: maxOutputTokens,
-      });
-      if (text) {
-        yield { delta: text, model: 'google/gemma-4-31b-it:free' };
-        return;
-      }
-    } catch {
-      // Fall through to clean friendly error
     }
   }
 
   const rawMsg = lastErr instanceof Error ? lastErr.message : String(lastErr || '');
   if (/503|unavailable|high demand|429/i.test(rawMsg)) {
     throw new Error(
-      'AI servers are temporarily busy due to high demand. Please try again in a few seconds.'
+      'Gemini servers are temporarily busy due to high demand.'
     );
   }
 
@@ -347,50 +313,14 @@ export async function* generateCompletionStream(
     : new Error('Gemini failed to stream a response.');
 }
 
-function getCerebrasApiKey(): string {
-  const key = cleanEnvKey(process.env.CEREBRAS_API_KEY);
-  if (!key || key.includes('your-')) return '';
-  return key;
-}
-
 function getMistralApiKey(): string {
   const key = cleanEnvKey(process.env.MISTRAL_API_KEY);
   if (!key || key.includes('your-')) return '';
   return key;
 }
 
-function getGroqApiKey(): string {
-  const key = cleanEnvKey(process.env.GROQ_API_KEY);
-  if (!key || key.includes('your-')) return '';
-  return key;
-}
-
-function getCerebrasModel(): string {
-  return (process.env.CEREBRAS_MODEL || '').trim() || 'llama-3.3-70b';
-}
-
-function getMistralModels(): string[] {
-  const configured = (process.env.MISTRAL_MODEL || '').trim();
-  return Array.from(
-    new Set([
-      ...(configured ? [configured] : []),
-      'mistral-small-latest',
-      'open-mistral-nemo',
-    ])
-  );
-}
-
-function getGroqModels(): string[] {
-  const configured = (process.env.GROQ_MODEL || '').trim();
-  return Array.from(
-    new Set([
-      ...(configured ? [configured] : []),
-      'llama-3.1-8b-instant',
-      'llama-3.3-70b-versatile',
-      'meta-llama/llama-4-scout-17b-16e-instruct',
-      'qwen/qwen3-32b',
-    ])
-  );
+function getMistralModel(): string {
+  return (process.env.MISTRAL_MODEL || '').trim() || 'mistral-small-latest';
 }
 
 function summarizeTierError(err: unknown): string {
@@ -401,7 +331,7 @@ function summarizeTierError(err: unknown): string {
   if (/429|quota|rate limit|tpm/i.test(msg)) return '429 rate-limit';
   if (/413|too large|context|tokens/i.test(msg)) return '413 too-large';
   if (/401|403|unauthorized|invalid.*key/i.test(msg)) return '401 auth';
-  if (/empty stream/i.test(msg)) return 'empty';
+  if (/empty stream|premature/i.test(msg)) return 'interrupted';
   return msg.slice(0, 48) || 'error';
 }
 
@@ -415,22 +345,24 @@ function buildContinuationMessages(messages: ChatTurn[], accumulatedText: string
   ];
 }
 
-async function* streamOpenAICompatible(params: {
-  url: string;
+async function* streamMistral(params: {
   apiKey: string;
   model: string;
   systemPrompt: string;
   messages: ChatTurn[];
   temperature?: number;
   maxTokens?: number;
-  providerLabel: string;
 }): AsyncGenerator<{ delta: string; model: string }> {
-  const response = await fetch(params.url, {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+  const response = await fetch('https://api.mistral.ai/v1/chat/completions', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${params.apiKey}`,
       'Content-Type': 'application/json',
     },
+    signal: controller.signal,
     body: JSON.stringify({
       model: params.model,
       messages: [
@@ -443,10 +375,12 @@ async function* streamOpenAICompatible(params: {
     }),
   });
 
+  clearTimeout(timeoutId);
+
   if (!response.ok || !response.body) {
     const errText = await response.text().catch(() => '');
     throw new Error(
-      `${params.providerLabel} (${params.model}) HTTP ${response.status}: ${errText.slice(0, 240)}`
+      `Mistral AI (${params.model}) HTTP ${response.status}: ${errText.slice(0, 240)}`
     );
   }
 
@@ -454,6 +388,7 @@ async function* streamOpenAICompatible(params: {
   const decoder = new TextDecoder();
   let buffer = '';
   let emitted = false;
+  let receivedDone = false;
 
   try {
     while (true) {
@@ -468,16 +403,27 @@ async function* streamOpenAICompatible(params: {
         const trimmed = line.trim();
         if (!trimmed.startsWith('data:')) continue;
         const payload = trimmed.slice(5).trim();
-        if (!payload || payload === '[DONE]') continue;
+        if (!payload) continue;
+        if (payload === '[DONE]') {
+          receivedDone = true;
+          continue;
+        }
 
         try {
           const parsed = JSON.parse(payload) as {
-            choices?: Array<{ delta?: { content?: string } }>;
+            choices?: Array<{
+              delta?: { content?: string };
+              finish_reason?: string | null;
+            }>;
           };
-          const delta = parsed.choices?.[0]?.delta?.content || '';
+          const choice = parsed.choices?.[0];
+          const delta = choice?.delta?.content || '';
           if (delta) {
             emitted = true;
             yield { delta, model: params.model };
+          }
+          if (choice?.finish_reason) {
+            receivedDone = true;
           }
         } catch {
           // Ignore malformed SSE keepalive frames
@@ -489,16 +435,20 @@ async function* streamOpenAICompatible(params: {
   }
 
   if (!emitted) {
-    throw new Error(`${params.providerLabel} (${params.model}) returned an empty stream.`);
+    throw new Error(`Mistral AI (${params.model}) returned an empty stream.`);
+  }
+
+  if (!receivedDone) {
+    throw new Error(`Mistral AI (${params.model}) stream ended prematurely.`);
   }
 }
 
 export interface FourLayerStreamOptions {
   systemPrompt: string;
   geminiMessages: ChatTurn[];
-  cerebrasMessages: ChatTurn[];
+  cerebrasMessages?: ChatTurn[];
   mistralMessages: ChatTurn[];
-  groqMessages: ChatTurn[];
+  groqMessages?: ChatTurn[];
   requestedModel?: string;
   temperature?: number;
   maxTokens?: number;
@@ -506,12 +456,11 @@ export interface FourLayerStreamOptions {
 }
 
 /**
- * Smart 4-Tier AI Fallback & Mid-Stream Continuation pipeline (no artificial timeouts):
- * 1. Tier 1 (Primary): Google Gemini (full context: 12 Qdrant chunks + HF fallback)
- * 2. Tier 2 (Backup 1): Cerebras (up to 12 truncated Qdrant chunks)
- * 3. Tier 3 (Backup 2): Mistral AI (`mistral-small-latest` -> `open-mistral-nemo`, full 12 chunks + HF fallback)
- * 4. Tier 4 (Emergency Net): Groq (top 3 chunks trimmed to stay under 6,000 TPM free tier)
- * Supports Case A (pre-output failure) & Case B (mid-stream continuation).
+ * Clean 3-Step AI Pipeline:
+ * 1. Gemini Flash (`gemini-3.8-flash`)
+ * 2. Gemini 4 Hydrogen (`gemini-4-hydrogen`)
+ * 3. Single Backup: Mistral AI (`mistral-small-latest`)
+ * Supports seamless Mid-Stream Continuation if Gemini drops mid-response.
  */
 export async function* streamWithFourLayerFallback(
   options: FourLayerStreamOptions
@@ -522,7 +471,7 @@ export async function* streamWithFourLayerFallback(
   let lastErr: unknown = null;
   const diagnostics: string[] = [];
 
-  // Tier 1: Primary Gemini
+  // Step 1 & 2: Gemini Flash -> Gemini 4 Hydrogen
   try {
     const geminiStream = generateCompletionStream({
       provider: 'gemini',
@@ -541,110 +490,42 @@ export async function* streamWithFourLayerFallback(
   } catch (err) {
     lastErr = err;
     diagnostics.push(`Gemini: ${summarizeTierError(err)}`);
-    console.error('[AI Fallback] Tier 1 (Gemini) failed:', err instanceof Error ? err.message : err);
+    console.error('[AI Fallback] Gemini (Flash/Hydrogen) failed:', err instanceof Error ? err.message : err);
   }
 
-  // Tier 2: Backup 1 — Cerebras
-  const cerebrasKey = getCerebrasApiKey();
-  if (cerebrasKey) {
-    const cerebrasModel = getCerebrasModel();
-    const messagesForCerebras =
+  // Step 3: Single Backup — Mistral AI
+  const mistralKey = getMistralApiKey();
+  if (mistralKey) {
+    const mistralModel = getMistralModel();
+    const messagesForMistral =
       accumulatedText.length > 0
-        ? buildContinuationMessages(options.cerebrasMessages, accumulatedText)
-        : options.cerebrasMessages;
+        ? buildContinuationMessages(options.mistralMessages, accumulatedText)
+        : options.mistralMessages;
     try {
-      const cerebrasStream = streamOpenAICompatible({
-        url: 'https://api.cerebras.ai/v1/chat/completions',
-        apiKey: cerebrasKey,
-        model: cerebrasModel,
+      const mistralStream = streamMistral({
+        apiKey: mistralKey,
+        model: mistralModel,
         systemPrompt: options.systemPrompt,
-        messages: messagesForCerebras,
+        messages: messagesForMistral,
         temperature,
         maxTokens,
-        providerLabel: 'Cerebras',
       });
-      for await (const part of cerebrasStream) {
+      for await (const part of mistralStream) {
         accumulatedText += part.delta;
-        yield { delta: part.delta, model: part.model, provider: 'cerebras' };
+        yield { delta: part.delta, model: part.model, provider: 'mistral' };
       }
       if (accumulatedText.length > 0) return;
     } catch (err) {
       lastErr = err;
-      diagnostics.push(`Cerebras: ${summarizeTierError(err)}`);
-      console.error('[AI Fallback] Tier 2 (Cerebras) failed:', err instanceof Error ? err.message : err);
-    }
-  }
-
-  // Tier 3: Backup 2 — Mistral AI (full 12 Qdrant chunks + HF fallback)
-  const mistralKey = getMistralApiKey();
-  if (mistralKey) {
-    for (const mistralModel of getMistralModels()) {
-      const messagesForMistral =
-        accumulatedText.length > 0
-          ? buildContinuationMessages(options.mistralMessages, accumulatedText)
-          : options.mistralMessages;
-      try {
-        const mistralStream = streamOpenAICompatible({
-          url: 'https://api.mistral.ai/v1/chat/completions',
-          apiKey: mistralKey,
-          model: mistralModel,
-          systemPrompt: options.systemPrompt,
-          messages: messagesForMistral,
-          temperature,
-          maxTokens,
-          providerLabel: 'Mistral AI',
-        });
-        for await (const part of mistralStream) {
-          accumulatedText += part.delta;
-          yield { delta: part.delta, model: part.model, provider: 'mistral' };
-        }
-        if (accumulatedText.length > 0) return;
-      } catch (err) {
-        lastErr = err;
-        diagnostics.push(`Mistral(${mistralModel}): ${summarizeTierError(err)}`);
-        console.error(`[AI Fallback] Tier 3 (Mistral ${mistralModel}) failed:`, err instanceof Error ? err.message : err);
-      }
+      diagnostics.push(`Mistral(${mistralModel}): ${summarizeTierError(err)}`);
+      console.error(`[AI Fallback] Mistral (${mistralModel}) failed:`, err instanceof Error ? err.message : err);
     }
   } else {
-    diagnostics.push('Mistral: no key');
-  }
-
-  // Tier 4: Emergency Net — Groq (Top 3 chunks trimmed to stay under 6,000 TPM)
-  const groqKey = getGroqApiKey();
-  if (groqKey) {
-    for (const groqModel of getGroqModels()) {
-      const messagesForGroq =
-        accumulatedText.length > 0
-          ? buildContinuationMessages(options.groqMessages, accumulatedText)
-          : options.groqMessages;
-      try {
-        const groqStream = streamOpenAICompatible({
-          url: 'https://api.groq.com/openai/v1/chat/completions',
-          apiKey: groqKey,
-          model: groqModel,
-          systemPrompt: options.systemPrompt,
-          messages: messagesForGroq,
-          temperature,
-          maxTokens,
-          providerLabel: 'Groq',
-        });
-        for await (const part of groqStream) {
-          accumulatedText += part.delta;
-          yield { delta: part.delta, model: part.model, provider: 'groq' };
-        }
-        if (accumulatedText.length > 0) return;
-      } catch (err) {
-        lastErr = err;
-        diagnostics.push(`Groq(${groqModel}): ${summarizeTierError(err)}`);
-        console.error(`[AI Fallback] Tier 4 (Groq ${groqModel}) failed:`, err instanceof Error ? err.message : err);
-      }
-    }
-  } else {
-    diagnostics.push('Groq: no key');
+    diagnostics.push('Mistral: no key configured');
   }
 
   const rawMsg = lastErr instanceof Error ? lastErr.message : String(lastErr || '');
-  console.error('[AI Fallback] All configured providers failed:', diagnostics.join(' | '), rawMsg);
+  console.error('[AI Fallback] All steps failed:', diagnostics.join(' | '), rawMsg);
   const summary = diagnostics.length > 0 ? ` (${diagnostics.join(' | ')})` : '';
   throw new Error(
     `AI servers are temporarily busy. Please tap Retry in a few seconds.${summary}`
