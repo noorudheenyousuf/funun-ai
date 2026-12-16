@@ -776,6 +776,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       abortControllerRef.current = controller;
 
       try {
+        for (let attempt = 1; attempt <= 2; attempt++) {
         const res = await fetch('/api/v1/research/chat', {
           method: 'POST',
           headers: {
@@ -799,7 +800,11 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         const contentType = res.headers.get('content-type') || '';
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error || 'AI research request failed.');
+          const errMsg = errData.error || 'AI research request failed.';
+          if (attempt === 1 && (res.status >= 500 || /busy|high demand|unavailable/i.test(errMsg))) {
+            continue;
+          }
+          throw new Error(errMsg);
         }
 
         if (contentType.includes('text/event-stream') && res.body) {
@@ -810,6 +815,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
           let streamCitations: ScholarlyCitation[] = [];
           let streamSearchTerms: string | undefined;
           let streamDoneReceived = false;
+          let streamHasText = false;
 
           const handleEvent = (eventName: string, payload: Record<string, unknown>) => {
             if (eventName === 'meta') {
@@ -860,6 +866,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
             } else if (eventName === 'chunk') {
               const delta = String(payload.delta || '');
               if (!delta) return;
+              streamHasText = true;
               setMessages((prev) =>
                 prev.map((m) =>
                   m.id === streamingId ? { ...m, content: `${m.content}${delta}` } : m
@@ -922,6 +929,10 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
               }
             }
           }
+          if (!streamDoneReceived && !streamHasText && attempt === 1) {
+            setMessages((prev) => prev.filter((m) => m.id !== streamingId));
+            continue;
+          }
           if (!streamDoneReceived) {
             setError('Response was interrupted before completion. Please tap Retry.');
           }
@@ -964,6 +975,8 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
           const filtered = prev.filter((c) => c.id !== newConvId);
           return [updatedEntry, ...filtered].slice(0, 20);
         });
+        return;
+        }
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') {
           return;

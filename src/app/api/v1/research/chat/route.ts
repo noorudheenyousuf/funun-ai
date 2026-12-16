@@ -251,6 +251,9 @@ export async function POST(request: Request) {
     const streamBody = new ReadableStream({
       async start(controller) {
         try {
+          // Immediate 0ms first-byte heartbeat so Vercel never aborts pre-stream
+          controller.enqueue(sse('status', { stage: 'searching' }));
+
           const ragStream = await runScholarlyRagStream({
             supabase,
             question,
