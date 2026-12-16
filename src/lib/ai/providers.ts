@@ -353,6 +353,12 @@ function getCerebrasApiKey(): string {
   return key;
 }
 
+function getMistralApiKey(): string {
+  const key = cleanEnvKey(process.env.MISTRAL_API_KEY);
+  if (!key || key.includes('your-')) return '';
+  return key;
+}
+
 function getGroqApiKey(): string {
   const key = cleanEnvKey(process.env.GROQ_API_KEY);
   if (!key || key.includes('your-')) return '';
@@ -363,9 +369,15 @@ function getCerebrasModel(): string {
   return (process.env.CEREBRAS_MODEL || '').trim() || 'llama-3.3-70b';
 }
 
+function getMistralModel(): string {
+  return (process.env.MISTRAL_MODEL || '').trim() || 'mistral-small-latest';
+}
+
 function getGroqModel(): string {
   return (process.env.GROQ_MODEL || '').trim() || 'llama-3.3-70b-versatile';
 }
+
+const INITIAL_PROVIDER_TIMEOUT_MS = 8000;
 
 function buildContinuationMessages(messages: ChatTurn[], accumulatedText: string): ChatTurn[] {
   return [
@@ -377,6 +389,32 @@ function buildContinuationMessages(messages: ChatTurn[], accumulatedText: string
   ];
 }
 
+async function* streamWithInitialTimeout<T>(
+  source: AsyncGenerator<T>,
+  timeoutMs: number,
+  providerLabel: string
+): AsyncGenerator<T> {
+  const iterator = source[Symbol.asyncIterator]();
+  const firstResult = await Promise.race([
+    iterator.next(),
+    new Promise<never>((_, reject) =>
+      setTimeout(
+        () => reject(new Error(`${providerLabel} initial response timeout (${timeoutMs}ms)`)),
+        timeoutMs
+      )
+    ),
+  ]);
+
+  if (firstResult.done) return;
+  yield firstResult.value;
+
+  while (true) {
+    const nextResult = await iterator.next();
+    if (nextResult.done) break;
+    yield nextResult.value;
+  }
+}
+
 async function* streamOpenAICompatible(params: {
   url: string;
   apiKey: string;
@@ -386,26 +424,54 @@ async function* streamOpenAICompatible(params: {
   temperature?: number;
   maxTokens?: number;
   providerLabel: string;
+  initialTimeoutMs?: number;
 }): AsyncGenerator<{ delta: string; model: string }> {
-  const response = await fetch(params.url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${params.apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: params.model,
-      messages: [
-        { role: 'system', content: params.systemPrompt },
-        ...params.messages,
-      ],
-      temperature: params.temperature ?? 0.0,
-      max_tokens: params.maxTokens ?? 4096,
-      stream: true,
-    }),
-  });
+  const timeoutMs = params.initialTimeoutMs ?? INITIAL_PROVIDER_TIMEOUT_MS;
+  const abortController = new AbortController();
+  let timerCleared = false;
+  const timeoutId = setTimeout(() => {
+    if (!timerCleared) {
+      abortController.abort();
+    }
+  }, timeoutMs);
+
+  const clearInitialTimer = () => {
+    if (!timerCleared) {
+      timerCleared = true;
+      clearTimeout(timeoutId);
+    }
+  };
+
+  let response: Response;
+  try {
+    response = await fetch(params.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${params.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: params.model,
+        messages: [
+          { role: 'system', content: params.systemPrompt },
+          ...params.messages,
+        ],
+        temperature: params.temperature ?? 0.0,
+        max_tokens: params.maxTokens ?? 4096,
+        stream: true,
+      }),
+      signal: abortController.signal,
+    });
+  } catch (err) {
+    clearInitialTimer();
+    if (abortController.signal.aborted) {
+      throw new Error(`${params.providerLabel} (${params.model}) initial response timeout (${timeoutMs}ms)`);
+    }
+    throw err;
+  }
 
   if (!response.ok || !response.body) {
+    clearInitialTimer();
     const errText = await response.text().catch(() => '');
     throw new Error(
       `${params.providerLabel} (${params.model}) HTTP ${response.status}: ${errText.slice(0, 240)}`
@@ -438,6 +504,7 @@ async function* streamOpenAICompatible(params: {
           };
           const delta = parsed.choices?.[0]?.delta?.content || '';
           if (delta) {
+            clearInitialTimer();
             emitted = true;
             yield { delta, model: params.model };
           }
@@ -446,7 +513,13 @@ async function* streamOpenAICompatible(params: {
         }
       }
     }
+  } catch (err) {
+    if (abortController.signal.aborted && !emitted) {
+      throw new Error(`${params.providerLabel} (${params.model}) initial response timeout (${timeoutMs}ms)`);
+    }
+    throw err;
   } finally {
+    clearInitialTimer();
     reader.releaseLock();
   }
 
@@ -455,10 +528,11 @@ async function* streamOpenAICompatible(params: {
   }
 }
 
-export interface ThreeLayerStreamOptions {
+export interface FourLayerStreamOptions {
   systemPrompt: string;
   geminiMessages: ChatTurn[];
   cerebrasMessages: ChatTurn[];
+  mistralMessages: ChatTurn[];
   groqMessages: ChatTurn[];
   requestedModel?: string;
   temperature?: number;
@@ -467,31 +541,36 @@ export interface ThreeLayerStreamOptions {
 }
 
 /**
- * Smart 3-Layer AI Fallback & Mid-Stream Continuation pipeline:
- * 1. Primary: Google Gemini (full context)
- * 2. Backup 1: Cerebras (up to 12 truncated Qdrant chunks)
- * 3. Backup 2: Groq (top 3 chunks to stay within 8,000 TPM free tier)
- * Supports both Case A (pre-output failure) and Case B (mid-stream continuation).
+ * Smart 4-Tier AI Fallback & Mid-Stream Continuation pipeline:
+ * 1. Tier 1 (Primary): Google Gemini (full context: 12 Qdrant chunks + HF fallback)
+ * 2. Tier 2 (Backup 1): Cerebras (up to 12 truncated Qdrant chunks)
+ * 3. Tier 3 (Backup 2): Mistral AI (`mistral-small-latest`, full 12 chunks + HF fallback)
+ * 4. Tier 4 (Emergency Net): Groq (top 3 chunks to stay within 8,000 TPM free tier)
+ * Applies an 8s initial response timeout per provider and supports Case A (pre-output) & Case B (mid-stream continuation).
  */
-export async function* streamWithThreeLayerFallback(
-  options: ThreeLayerStreamOptions
+export async function* streamWithFourLayerFallback(
+  options: FourLayerStreamOptions
 ): AsyncGenerator<{ delta: string; model: string; provider: string }> {
   const temperature = options.temperature ?? 0.0;
   const maxTokens = options.maxTokens ?? 4096;
   let accumulatedText = '';
   let lastErr: unknown = null;
 
-  // Layer 1: Primary Gemini
+  // Tier 1: Primary Gemini (with 8s initial response timeout)
   try {
-    const geminiStream = generateCompletionStream({
-      provider: 'gemini',
-      model: options.requestedModel,
-      systemPrompt: options.systemPrompt,
-      messages: options.geminiMessages,
-      temperature,
-      maxTokens,
-      isAdmin: options.isAdmin,
-    });
+    const geminiStream = streamWithInitialTimeout(
+      generateCompletionStream({
+        provider: 'gemini',
+        model: options.requestedModel,
+        systemPrompt: options.systemPrompt,
+        messages: options.geminiMessages,
+        temperature,
+        maxTokens,
+        isAdmin: options.isAdmin,
+      }),
+      INITIAL_PROVIDER_TIMEOUT_MS,
+      'Gemini'
+    );
     for await (const part of geminiStream) {
       accumulatedText += part.delta;
       yield { delta: part.delta, model: part.model, provider: 'gemini' };
@@ -501,7 +580,7 @@ export async function* streamWithThreeLayerFallback(
     lastErr = err;
   }
 
-  // Layer 2: Backup 1 — Cerebras
+  // Tier 2: Backup 1 — Cerebras
   const cerebrasKey = getCerebrasApiKey();
   if (cerebrasKey) {
     const cerebrasModel = getCerebrasModel();
@@ -519,6 +598,7 @@ export async function* streamWithThreeLayerFallback(
         temperature,
         maxTokens,
         providerLabel: 'Cerebras',
+        initialTimeoutMs: INITIAL_PROVIDER_TIMEOUT_MS,
       });
       for await (const part of cerebrasStream) {
         accumulatedText += part.delta;
@@ -530,7 +610,37 @@ export async function* streamWithThreeLayerFallback(
     }
   }
 
-  // Layer 3: Backup 2 — Groq (Top 3 chunks only to stay within 8,000 TPM)
+  // Tier 3: Backup 2 — Mistral AI (full 12 Qdrant chunks + HF fallback)
+  const mistralKey = getMistralApiKey();
+  if (mistralKey) {
+    const mistralModel = getMistralModel();
+    const messagesForMistral =
+      accumulatedText.length > 0
+        ? buildContinuationMessages(options.mistralMessages, accumulatedText)
+        : options.mistralMessages;
+    try {
+      const mistralStream = streamOpenAICompatible({
+        url: 'https://api.mistral.ai/v1/chat/completions',
+        apiKey: mistralKey,
+        model: mistralModel,
+        systemPrompt: options.systemPrompt,
+        messages: messagesForMistral,
+        temperature,
+        maxTokens,
+        providerLabel: 'Mistral AI',
+        initialTimeoutMs: INITIAL_PROVIDER_TIMEOUT_MS,
+      });
+      for await (const part of mistralStream) {
+        accumulatedText += part.delta;
+        yield { delta: part.delta, model: part.model, provider: 'mistral' };
+      }
+      if (accumulatedText.length > 0) return;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+
+  // Tier 4: Emergency Net — Groq (Top 3 chunks only to stay within 8,000 TPM)
   const groqKey = getGroqApiKey();
   if (groqKey) {
     const groqModel = getGroqModel();
@@ -548,6 +658,7 @@ export async function* streamWithThreeLayerFallback(
         temperature,
         maxTokens,
         providerLabel: 'Groq',
+        initialTimeoutMs: INITIAL_PROVIDER_TIMEOUT_MS,
       });
       for await (const part of groqStream) {
         accumulatedText += part.delta;
