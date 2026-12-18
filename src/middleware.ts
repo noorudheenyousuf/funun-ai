@@ -15,6 +15,8 @@ const USER_PROTECTED_PREFIXES = [
   '/history',
   '/profile',
   '/settings',
+  '/read',
+  '/premium',
 ];
 
 export async function middleware(request: NextRequest) {

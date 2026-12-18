@@ -40,7 +40,7 @@ export default async function BookReaderPage({
             .eq('edition_id', edition.id)
             .gte('page_number', pageNumber)
             .order('page_number', { ascending: true })
-            .limit(3)
+            .limit(6)
         ).data
       : [];
 
@@ -85,11 +85,17 @@ export default async function BookReaderPage({
           .sort((a, b) => a - b);
 
         if (sortedPageNums.length > 0) {
-          // Snap cleanly to the requested page or the nearest available real page (never 404 on blank opening pages!)
           let startIdx = sortedPageNums.findIndex((n) => n >= pageNumber);
-          if (startIdx === -1) startIdx = sortedPageNums.length - 1;
+          // If requested page is past this volume's max page and more volumes exist, try the next volume first
+          if (startIdx === -1) {
+            const hasHigherVol = volCandidates.some(
+              (v) => v.id !== matchingVol.id && (v.end_page || 0) >= pageNumber
+            );
+            if (hasHigherVol) continue;
+            startIdx = sortedPageNums.length - 1;
+          }
 
-          const windowPages = sortedPageNums.slice(startIdx, startIdx + 5);
+          const windowPages = sortedPageNums.slice(startIdx, startIdx + 6);
           const synthList: typeof effectiveInitialPages = [];
 
           for (const pNum of windowPages) {

@@ -1,7 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { getAuthContext } from '@/lib/auth/guards';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { loadPageBlocksFromStorage } from '@/lib/library/compressedStorage';
+
+export const maxDuration = 30;
 
 /**
  * GET /api/v1/books/[slug]/pages?start=2&limit=5
@@ -13,6 +16,11 @@ export async function GET(
 ) {
   if (!isSupabaseConfigured()) {
     return NextResponse.json({ pages: [], hasMore: false }, { status: 503 });
+  }
+
+  const ctx = await getAuthContext();
+  if (!ctx.user || ctx.profile?.is_active === false) {
+    return NextResponse.json({ error: 'Authentication required.', pages: [] }, { status: 401 });
   }
 
   const { slug } = await context.params;
@@ -123,7 +131,7 @@ export async function GET(
       },
       {
         headers: {
-          'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600',
+          'Cache-Control': 'private, max-age=300, stale-while-revalidate=3600',
         },
       }
     );

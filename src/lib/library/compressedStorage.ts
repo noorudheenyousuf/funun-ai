@@ -67,7 +67,9 @@ function getNormalizedVolumePages(
 export async function loadCompressedVolume(
   storagePath: string
 ): Promise<CompressedVolumePayload | null> {
-  if (!storagePath) return null;
+  if (!storagePath || storagePath.includes('..') || !/^[a-zA-Z0-9._/-]+$/.test(storagePath)) {
+    return null;
+  }
 
   const cached = volumeCache.get(storagePath);
   if (cached) return cached;
@@ -328,7 +330,7 @@ export async function searchCompressedVolumesGrouped(
   const concurrency = Math.min(options.concurrency ?? 16, 20);
   const deadline = Date.now() + timeBudgetMs;
 
-  const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
+  const tokens = normalizedQuery.split(/\s+/).filter(Boolean).slice(0, 12);
   const tokenVariants = tokens.map((t) => {
     const bare = t.replace(/^(وال|بال|كال|فال|ال|لل)/, '');
     const stem = bare.length >= 3 ? bare : t;

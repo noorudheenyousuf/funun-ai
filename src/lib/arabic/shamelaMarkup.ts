@@ -13,6 +13,8 @@ export interface ParsedBookLayer {
   key: string;
   /** Classical Arabic label (e.g., 'تحفة المحتاج — المتن والشرح', 'حاشية الشرواني') */
   labelAr: string;
+  /** True when book.shorts explicitly names this Hashiyah layer */
+  hasExplicitLabel?: boolean;
   isHashiyah: boolean;
   segments: ParsedSegment[];
   plainText: string;
@@ -20,7 +22,9 @@ export interface ParsedBookLayer {
 
 const TITLE_SPAN_RE = /<span\s+data-type=["']title["'][^>]*>([\s\S]*?)<\/span>/gi;
 const ANY_HTML_TAG_RE = /<[^>]+>/g;
-const LAYER_SPLIT_RE = /<hr\s*\/?>\s*(?:<s(\d+)>)?|<s(\d+)>/gi;
+// Matches Shamela <hr>, <s0>/<s1>, OR standalone horizontal divider lines (e.g. `\rــ\r` in Fath al-Mu'in & I'anat al-Talibin)
+const LAYER_SPLIT_RE =
+  /<hr\s*\/?>\s*(?:<s(\d+)>)?|<s(\d+)>|(?:^|[\r\n])[ \t]*(?:[\u0640]{2,}|_{3,}|[─━—–-]{3,})[ \t]*(?=[\r\n]|$)/gi;
 
 function cleanLabel(raw: string): string {
   return raw.replace(/^\[|\]$/g, '').trim();
@@ -76,6 +80,7 @@ export function parseShamelaPage(
   const layers: ParsedBookLayer[] = [];
   let currentKey = 'matn';
   let lastIndex = 0;
+  let untaggedLayerCounter = 0;
 
   const pushLayer = (key: string, chunk: string) => {
     const segments = parseTitleSegments(chunk);
@@ -84,17 +89,22 @@ export function parseShamelaPage(
     const plainText = segments.map((s) => s.text).join('\n').trim();
     const isHashiyah = key !== 'matn';
     let labelAr = mainBookLabelAr;
+    let hasExplicitLabel = false;
 
     if (isHashiyah) {
       const idx = key.replace(/^s/, '');
       const fromShorts = shorts?.[idx];
-      labelAr = fromShorts
-        ? cleanLabel(fromShorts)
-        : idx === '0'
-        ? 'الحاشية الأولى'
-        : idx === '1'
-        ? 'الحاشية الثانية'
-        : `حاشية ${Number(idx) + 1}`;
+      if (fromShorts) {
+        labelAr = cleanLabel(fromShorts);
+        hasExplicitLabel = true;
+      } else {
+        labelAr =
+          idx === '0'
+            ? 'الشرح / الحاشية'
+            : idx === '1'
+              ? 'الحاشية الثانية'
+              : `حاشية ${Number(idx) + 1}`;
+      }
     }
 
     // Merge if same layer appears consecutively
@@ -103,7 +113,7 @@ export function parseShamelaPage(
       prev.segments.push(...segments);
       prev.plainText = `${prev.plainText}\n${plainText}`.trim();
     } else {
-      layers.push({ key, labelAr, isHashiyah, segments, plainText });
+      layers.push({ key, labelAr, hasExplicitLabel, isHashiyah, segments, plainText });
     }
   };
 
@@ -114,7 +124,8 @@ export function parseShamelaPage(
     if (chunk.trim()) {
       pushLayer(currentKey, chunk);
     }
-    const shortIdx = match[1] ?? match[2] ?? '0';
+    const explicitIdx = match[1] ?? match[2];
+    const shortIdx = explicitIdx ?? String(untaggedLayerCounter++);
     currentKey = `s${shortIdx}`;
     lastIndex = match.index + match[0].length;
   }
@@ -128,13 +139,14 @@ export function parseShamelaPage(
 }
 
 /**
- * Strips all raw Shamela HTML markup (<span ...>, <hr>, <s0>, <s1>) cleanly
+ * Strips all raw Shamela HTML markup (<span ...>, <hr>, <s0>, <s1>, standalone `ــ` rules) cleanly
  * while preserving 100% of original Arabic letters and Harakat (diacritics).
  */
 export function cleanShamelaPlainText(rawText: string): string {
   if (!rawText) return '';
   return rawText
     .replace(/<hr\s*\/?>\s*(?:<s\d+>)?/gi, '\n──────────\n')
+    .replace(/(?:^|[\r\n])[ \t]*(?:[\u0640]{2,}|_{3,}|[─━—–-]{3,})[ \t]*(?=[\r\n]|$)/g, '\n──────────\n')
     .replace(ANY_HTML_TAG_RE, '')
     .replace(/\r\n?/g, '\n')
     .replace(/\n{3,}/g, '\n\n')

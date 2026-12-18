@@ -148,7 +148,8 @@ export async function registerAccountAction(formData: FormData) {
     const matchesEnvCode =
       envBetaCode.length > 0 && inviteCode.toUpperCase() === envBetaCode.toUpperCase();
     if (!matchesEnvCode) {
-      const { data: consumed } = await supabase.rpc('consume_beta_invite', {
+      const adminClient = createServiceRoleClient() ?? supabase;
+      const { data: consumed } = await adminClient.rpc('consume_beta_invite', {
         p_code: inviteCode,
       });
       if (!consumed) {
@@ -233,19 +234,6 @@ export async function requestPasswordResetAction(formData: FormData) {
 
   const siteUrl = await getRequestOrigin();
   const supabase = await createServerSupabaseClient();
-
-  const maxBetaUsers = Math.max(0, Number(process.env.MAX_BETA_USERS ?? 20) || 0);
-  if (maxBetaUsers > 0) {
-    const adminClient = createServiceRoleClient();
-    if (adminClient) {
-      const { count } = await adminClient
-        .from('profiles')
-        .select('id', { count: 'exact', head: true });
-      if (typeof count === 'number' && count >= maxBetaUsers) {
-        redirect(`/register?error=${encodeURIComponent(`Beta tester limit (${maxBetaUsers} users) reached.`)}`);
-      }
-    }
-  }
 
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${siteUrl}/auth/callback?next=/profile`,

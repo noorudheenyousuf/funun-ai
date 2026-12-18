@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -390,7 +390,11 @@ function renderReaderHighlightedText(
           fontFamily: 'amiri' | 'markazi' | 'lateef' | 'scheherazade' | 'naskh';
           showHarakat: boolean;
           readerTheme: 'white' | 'cream' | 'dark' | 'light' | 'parchment';
+          pageMode: 'single' | 'scrollable';
         }>;
+        if (parsed.pageMode === 'single' || parsed.pageMode === 'scrollable') {
+          setPageMode(parsed.pageMode);
+        }
         if (typeof parsed.customFontSize === 'number' && parsed.customFontSize >= 12 && parsed.customFontSize <= 36) {
           setCustomFontSize(parsed.customFontSize);
         }
@@ -438,13 +442,14 @@ function renderReaderHighlightedText(
       fontFamily,
       showHarakat,
       readerTheme,
+      pageMode,
     };
     try {
       localStorage.setItem(prefsStorageKey, JSON.stringify(payload));
     } catch {
       // Ignore storage errors
     }
-  }, [customFontSize, customLineHeight, fontFamily, showHarakat, readerTheme, prefsStorageKey]);
+  }, [customFontSize, customLineHeight, fontFamily, showHarakat, readerTheme, pageMode, prefsStorageKey]);
 
   // Sync loadedPages, horizontalPages & selectedIndexVol when route page changes
   useEffect(() => {
@@ -519,16 +524,28 @@ function renderReaderHighlightedText(
     (targetPageNum: number, instant = false) => {
       const container = horizontalCarouselRef.current;
       if (!container) return;
-      const slide = container.querySelector<HTMLElement>(
+      let slide = container.querySelector<HTMLElement>(
         `[data-page-num="${targetPageNum}"]`
       );
+      if (!slide) {
+        const allSlides = Array.from(
+          container.querySelectorAll<HTMLElement>('[data-covered-pages]')
+        );
+        slide =
+          allSlides.find((el) =>
+            (el.dataset.coveredPages || '')
+              .split(',')
+              .some((n) => Number(n) === targetPageNum)
+          ) ?? null;
+      }
       if (!slide) return;
       slide.scrollIntoView({
         behavior: instant ? 'auto' : 'smooth',
         inline: 'start',
         block: 'nearest',
       });
-      setActiveHorizPageNum(targetPageNum);
+      const resolvedNum = Number(slide.dataset.pageNum);
+      setActiveHorizPageNum(Number.isFinite(resolvedNum) ? resolvedNum : targetPageNum);
     },
     []
   );
@@ -658,23 +675,55 @@ function renderReaderHighlightedText(
     return () => observer.disconnect();
   }, [pageMode, hasMoreScroll, loadMorePages]);
 
+  // Proactively preload first next batch in Scrollable mode so initial scrolling & heading coalescing never lag
+  const prefetchedFirstBatchRef = useRef<string>('');
+  useEffect(() => {
+    const key = `${book.slug}:${page.page_number}`;
+    if (
+      pageMode === 'scrollable' &&
+      hasMoreScroll &&
+      !loadingMoreScroll &&
+      loadedPages.length <= 6 &&
+      prefetchedFirstBatchRef.current !== key
+    ) {
+      prefetchedFirstBatchRef.current = key;
+      void loadMorePages();
+    }
+  }, [book.slug, page.page_number, pageMode, hasMoreScroll, loadingMoreScroll, loadedPages.length, loadMorePages]);
+
   const phraseHighlightsKey = `funun_phrase_highlights_v1_${book.slug}_${page.page_number}`;
+  const [allBookAnnotations, setAllBookAnnotations] = useState<
+    Array<{ id: string; text: string; hex: string; pageNumber: number | null }>
+  >([]);
+
+  // Fetch user annotations ONCE per book (never refetch on every horizontal swipe!)
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    void getBookAnnotationsAction(book.id).then((items) => {
+      if (!active) return;
+      setAllBookAnnotations(items);
+    });
+    return () => {
+      active = false;
+    };
+  }, [book.id, userId]);
 
   useEffect(() => {
     if (userId) {
-      let active = true;
       const activePageNum = pageMode === 'single' ? activeHorizPageNum : page.page_number;
-      void getBookAnnotationsAction(book.id).then((items) => {
-        if (!active) return;
-        setPhraseHighlights(
-          items
-            .filter((it) => it.pageNumber === activePageNum || it.pageNumber === page.page_number)
-            .map((it) => ({ id: it.id, text: it.text, hex: it.hex }))
-        );
-      });
-      return () => {
-        active = false;
-      };
+      setPhraseHighlights(
+        allBookAnnotations
+          .filter(
+            (it) =>
+              it.pageNumber === null ||
+              it.pageNumber === activePageNum ||
+              it.pageNumber === page.page_number ||
+              pageMode === 'scrollable'
+          )
+          .map((it) => ({ id: it.id, text: it.text, hex: it.hex }))
+      );
+      return;
     }
     try {
       const raw = localStorage.getItem(phraseHighlightsKey);
@@ -683,7 +732,7 @@ function renderReaderHighlightedText(
     } catch {
       setPhraseHighlights([]);
     }
-  }, [activeHorizPageNum, book.id, page.page_number, pageMode, phraseHighlightsKey, userId]);
+  }, [activeHorizPageNum, allBookAnnotations, page.page_number, pageMode, phraseHighlightsKey, userId]);
 
   // Temporary yellow discovery highlight + smooth scroll when jumping from Text Search
   useEffect(() => {
@@ -849,18 +898,31 @@ function renderReaderHighlightedText(
     }
 
     const activePageNum = pageMode === 'single' ? activeHorizPageNum : page.page_number;
+    const activeEntry =
+      (pageMode === 'single' ? horizontalPages : loadedPages).find(
+        (p) => p.page.page_number === activePageNum
+      ) ?? { page, blocks };
+    const activeVolLabel =
+      activeEntry.page.volume_label || String(activeEntry.page.volume_number);
+    const activePrinted =
+      activeEntry.page.printed_page_number ?? activeEntry.page.page_number;
     const res = await saveAnnotationAction({
       bookId: book.id,
-      pageId: page.id,
+      pageId: activeEntry.page.id.startsWith('gz-page-') ? null : activeEntry.page.id,
       slug: book.slug,
       pageNumber: activePageNum,
-      title: `${book.title_ar} — ج ${volDisplay} / ص ${pageDisplay}`,
+      title: `${book.title_ar} — ج ${activeVolLabel} / ص ${activePrinted}`,
       text: textToHighlight,
       hex,
     });
     if (res.ok && res.id) {
+      const savedId = res.id as string;
+      setAllBookAnnotations((prev) => [
+        ...prev,
+        { id: savedId, text: textToHighlight, hex, pageNumber: activePageNum },
+      ]);
       setPhraseHighlights((prev) =>
-        prev.map((item) => (item.id === tempId ? { ...item, id: res.id as string } : item))
+        prev.map((item) => (item.id === tempId ? { ...item, id: savedId } : item))
       );
       setAnnotateToast(
         locale === 'ar'
@@ -955,6 +1017,7 @@ function renderReaderHighlightedText(
     setCustomLineHeight(null);
     setReaderTheme('cream');
     setShowHarakat(true);
+    setPageMode('scrollable');
   };
 
   const copyQuoteWithCitation = async (blockId: string, rawText: string, layerLabel?: string) => {
@@ -971,13 +1034,21 @@ function renderReaderHighlightedText(
   };
 
   const handleBookmarkPage = async () => {
+    const activePageNum = pageMode === 'single' ? activeHorizPageNum : page.page_number;
+    const activeEntry =
+      (pageMode === 'single' ? horizontalPages : loadedPages).find(
+        (p) => p.page.page_number === activePageNum
+      )?.page ?? page;
+    const activeVolLabel = activeEntry.volume_label || String(activeEntry.volume_number);
+    const activePrinted = activeEntry.printed_page_number ?? activeEntry.page_number;
     const res = await saveBookmarkAction({
       bookId: book.id,
       editionId: book.edition_id,
-      volumeId: page.volume_id,
-      pageId: page.id,
+      volumeId: activeEntry.volume_id,
+      pageId: activeEntry.id.startsWith('gz-page-') ? null : activeEntry.id,
       bookmarkType: 'page',
-      label: `${book.title_ar} — ج ${volDisplay} / ص ${pageDisplay}`,
+      label: `${book.title_ar} — ج ${activeVolLabel} / ص ${activePrinted}`,
+      note: `page:${activeEntry.page_number}`,
     });
     if (res.ok) setBookmarked(true);
   };
@@ -1021,69 +1092,161 @@ function renderReaderHighlightedText(
     itemKey: string;
   };
 
-  const buildLayeredItems = (pageBlocks: ReaderBlock[]) => {
-    const items: LayeredBlockItem[] = [];
-    for (const block of pageBlocks) {
-      const parsedLayers = parseShamelaPage(block.original_text, mainBookLabel, book.shorts);
-      if (parsedLayers.length === 0) {
-        items.push({
-          block,
-          itemKey: `${block.id}-matn`,
-          layer: {
-            key: 'matn',
-            labelAr: mainBookLabel,
-            isHashiyah: false,
-            segments: [{ type: 'text', text: block.original_text }],
-            plainText: block.original_text,
-          },
-        });
-      } else {
-        for (const layer of parsedLayers) {
+  const buildLayeredItems = useCallback(
+    (pageBlocks: ReaderBlock[]) => {
+      const items: LayeredBlockItem[] = [];
+      for (const block of pageBlocks) {
+        const parsedLayers = parseShamelaPage(block.original_text, mainBookLabel, book.shorts);
+        if (parsedLayers.length === 0) {
           items.push({
             block,
-            layer,
-            itemKey: `${block.id}-${layer.key}`,
+            itemKey: `${block.id}-matn`,
+            layer: {
+              key: 'matn',
+              labelAr: mainBookLabel,
+              isHashiyah: false,
+              segments: [{ type: 'text', text: block.original_text }],
+              plainText: block.original_text,
+            },
+          });
+        } else {
+          for (const layer of parsedLayers) {
+            items.push({
+              block,
+              layer,
+              itemKey: `${block.id}-${layer.key}`,
+            });
+          }
+        }
+      }
+      return items;
+    },
+    [book.shorts, mainBookLabel]
+  );
+
+  const rawSourcePages = pageMode === 'scrollable' ? loadedPages : horizontalPages;
+
+  // Coalesce standalone heading/title-only Shamela pages (e.g., Sahih al-Bukhari chapter/bab pages)
+  // directly onto the top of the immediately following content page so there is no blank page or forced break.
+  const pagesToRender = useMemo(() => {
+    const isHeadingOnlyEntry = (blocksList: ReaderBlock[]): boolean => {
+      if (blocksList.length === 0) return false;
+      const layered = buildLayeredItems(blocksList);
+      if (layered.length === 0 || layered.some((it) => it.layer.isHashiyah)) return false;
+      let titleCount = 0;
+      let bodyTextChars = 0;
+      for (const it of layered) {
+        for (const seg of it.layer.segments) {
+          if (seg.type === 'title') {
+            titleCount += 1;
+          } else {
+            const stripped = seg.text
+              .replace(/﷽|بسم\s+الله\s+الرحمن\s+الرحيم/g, '')
+              .replace(/[\s.،؛:ـ\-_*()[\]«»]+/g, '')
+              .trim();
+            bodyTextChars += stripped.length;
+          }
+        }
+      }
+      return titleCount > 0 && bodyTextChars <= 45;
+    };
+
+    type CoalescedPageEntry = {
+      page: ReaderPageData;
+      blocks: ReaderBlock[];
+      coveredPageNumbers: number[];
+      layeredItems: LayeredBlockItem[];
+    };
+
+    const result: CoalescedPageEntry[] = [];
+    let pendingHeadings: Array<{ page: ReaderPageData; blocks: ReaderBlock[] }> = [];
+
+    for (let i = 0; i < rawSourcePages.length; i++) {
+      const curr = rawSourcePages[i];
+      const next = rawSourcePages[i + 1];
+
+      if (
+        next &&
+        next.page.volume_number === curr.page.volume_number &&
+        isHeadingOnlyEntry(curr.blocks)
+      ) {
+        pendingHeadings.push(curr);
+        continue;
+      }
+
+      if (pendingHeadings.length > 0) {
+        const mergedBlocks = [
+          ...pendingHeadings.flatMap((h) => h.blocks),
+          ...curr.blocks,
+        ];
+        const covered = [
+          ...pendingHeadings.map((h) => h.page.page_number),
+          curr.page.page_number,
+        ];
+        pendingHeadings = [];
+        result.push({
+          page: curr.page,
+          blocks: mergedBlocks,
+          coveredPageNumbers: covered,
+          layeredItems: buildLayeredItems(mergedBlocks),
+        });
+      } else {
+        result.push({
+          page: curr.page,
+          blocks: curr.blocks,
+          coveredPageNumbers: [curr.page.page_number],
+          layeredItems: buildLayeredItems(curr.blocks),
+        });
+      }
+    }
+
+    // Flush any trailing heading-only page at the end of the currently loaded window
+    for (const trailing of pendingHeadings) {
+      result.push({
+        page: trailing.page,
+        blocks: trailing.blocks,
+        coveredPageNumbers: [trailing.page.page_number],
+        layeredItems: buildLayeredItems(trailing.blocks),
+      });
+    }
+
+    return result;
+  }, [rawSourcePages, buildLayeredItems]);
+
+  // Universal layer discovery across ALL rendered pages + book.shorts metadata (memoized)
+  const availableLayers = useMemo(() => {
+    const layersList: Array<{ key: string; labelAr: string }> = [
+      { key: 'matn', labelAr: 'المتن' },
+    ];
+    const seenLayerKeys = new Set<string>(['matn']);
+
+    if (book.shorts) {
+      const sortedShortKeys = Object.keys(book.shorts).sort(
+        (a, b) => Number(a) - Number(b)
+      );
+      for (const idx of sortedShortKeys) {
+        const layerKey = `s${idx}`;
+        const rawShort = book.shorts[idx];
+        if (!seenLayerKeys.has(layerKey) && rawShort) {
+          seenLayerKeys.add(layerKey);
+          layersList.push({
+            key: layerKey,
+            labelAr: rawShort.replace(/^\[|\]$/g, '').trim(),
           });
         }
       }
     }
-    return items;
-  };
 
-  const pagesToRender =
-    pageMode === 'scrollable' ? loadedPages : horizontalPages;
-
-  // Universal layer discovery across ALL rendered pages + book.shorts metadata
-  const availableLayers: Array<{ key: string; labelAr: string }> = [
-    { key: 'matn', labelAr: 'المتن' },
-  ];
-  const seenLayerKeys = new Set<string>(['matn']);
-
-  if (book.shorts) {
-    const sortedShortKeys = Object.keys(book.shorts).sort(
-      (a, b) => Number(a) - Number(b)
-    );
-    for (const idx of sortedShortKeys) {
-      const layerKey = `s${idx}`;
-      const rawShort = book.shorts[idx];
-      if (!seenLayerKeys.has(layerKey) && rawShort) {
-        seenLayerKeys.add(layerKey);
-        availableLayers.push({
-          key: layerKey,
-          labelAr: rawShort.replace(/^\[|\]$/g, '').trim(),
-        });
+    for (const entry of pagesToRender) {
+      for (const item of entry.layeredItems) {
+        if (!seenLayerKeys.has(item.layer.key)) {
+          seenLayerKeys.add(item.layer.key);
+          layersList.push({ key: item.layer.key, labelAr: item.layer.labelAr });
+        }
       }
     }
-  }
-
-  for (const entry of pagesToRender) {
-    for (const item of buildLayeredItems(entry.blocks)) {
-      if (!seenLayerKeys.has(item.layer.key)) {
-        seenLayerKeys.add(item.layer.key);
-        availableLayers.push({ key: item.layer.key, labelAr: item.layer.labelAr });
-      }
-    }
-  }
+    return layersList;
+  }, [book.shorts, pagesToRender]);
 
   const hasMultipleLayers = availableLayers.length > 1;
   const activeLayerFilter =
@@ -1318,8 +1481,8 @@ function renderReaderHighlightedText(
             >
               {pagesToRender.map((entry, pageIdx) => {
                 const isActiveSlide =
-                  pageMode !== 'single' || entry.page.page_number === activeHorizPageNum;
-                const entryItems = buildLayeredItems(entry.blocks);
+                  pageMode !== 'single' || entry.coveredPageNumbers.includes(activeHorizPageNum);
+                const entryItems = entry.layeredItems;
                 const matnItems = entryItems.filter(
                   (item) =>
                     !item.layer.isHashiyah &&
@@ -1339,12 +1502,13 @@ function renderReaderHighlightedText(
                   <div
                     key={entry.page.id}
                     data-page-num={entry.page.page_number}
+                    data-covered-pages={entry.coveredPageNumbers.join(',')}
                     className={
                       pageMode === 'single'
                         ? `w-full shrink-0 snap-start snap-always overflow-y-auto h-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-2 sm:px-4 pt-2 pb-20 transition-[opacity,transform] duration-300 ease-out ${
                             isActiveSlide ? 'opacity-100 scale-100' : 'opacity-75 scale-[0.985]'
                           }`
-                        : '[content-visibility:auto] [contain-intrinsic-size:auto_700px]'
+                        : '[content-visibility:auto] [contain-intrinsic-size:auto_160px]'
                     }
                   >
                     {pageMode === 'scrollable' && pageIdx > 0 && (
@@ -1466,15 +1630,26 @@ function renderReaderHighlightedText(
                                   key={itemKey}
                                   className="group relative rounded-xl px-1 py-0.5"
                                 >
-                                  {showLayerHeading && (
-                                    <div className="flex items-center gap-3 my-3">
-                                      <span className="h-px flex-1 bg-[#C49A3A]/35" />
-                                      <h3 className="font-bold text-primary-strong text-center px-2 leading-snug max-w-[85%]">
-                                        [{cleanHeading}]
-                                      </h3>
-                                      <span className="h-px flex-1 bg-[#C49A3A]/35" />
-                                    </div>
-                                  )}
+                                  {showLayerHeading &&
+                                    (layer.hasExplicitLabel ? (
+                                      <div className="flex items-center gap-3 my-3.5">
+                                        <span className="h-[1.5px] flex-1 bg-[#C49A3A]/50" />
+                                        <h3 className="font-bold text-primary-strong text-center px-2 leading-snug max-w-[85%]">
+                                          [{cleanHeading}]
+                                        </h3>
+                                        <span className="h-[1.5px] flex-1 bg-[#C49A3A]/50" />
+                                      </div>
+                                    ) : (
+                                      <div
+                                        role="separator"
+                                        aria-label={cleanHeading}
+                                        className="flex items-center gap-2.5 my-4 select-none"
+                                      >
+                                        <span className="h-[1.5px] flex-1 bg-[#C49A3A]/55" />
+                                        <span className="w-1.5 h-1.5 rotate-45 bg-[#C49A3A]/75 shrink-0" />
+                                        <span className="h-[1.5px] flex-1 bg-[#C49A3A]/55" />
+                                      </div>
+                                    ))}
 
                                   <div className="space-y-[0.6em]">
                                     {layer.segments.map((seg, sIdx) => {
@@ -1583,15 +1758,16 @@ function renderReaderHighlightedText(
             ) : (
               /* Instant Horizontal RTL Page Navigation (No Page Reload) */
               (() => {
-                const curIdx = horizontalPages.findIndex(
-                  (p) => p.page.page_number === activeHorizPageNum
+                const curIdx = pagesToRender.findIndex((p) =>
+                  p.coveredPageNumbers.includes(activeHorizPageNum)
                 );
-                const prevTarget = curIdx > 0 ? horizontalPages[curIdx - 1].page.page_number : null;
+                const prevTarget =
+                  curIdx > 0 ? pagesToRender[curIdx - 1].page.page_number : null;
                 const nextTarget =
-                  curIdx >= 0 && curIdx < horizontalPages.length - 1
-                    ? horizontalPages[curIdx + 1].page.page_number
+                  curIdx >= 0 && curIdx < pagesToRender.length - 1
+                    ? pagesToRender[curIdx + 1].page.page_number
                     : null;
-                const currentEntry = curIdx >= 0 ? horizontalPages[curIdx].page : page;
+                const currentEntry = curIdx >= 0 ? pagesToRender[curIdx].page : page;
                 const activeDisplay =
                   currentEntry.printed_page_number ?? currentEntry.page_number;
 
@@ -1728,6 +1904,37 @@ function renderReaderHighlightedText(
                     }`}
                   />
                 </button>
+              </div>
+
+              {/* 2b. Reading Mode (Vertical Scroll vs Horizontal Page Flip) */}
+              <div className="space-y-1.5">
+                <span className="block text-xs font-semibold opacity-80">
+                  {locale === 'ar' ? 'وضع القراءة' : 'Reading Mode'}
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={pageMode === 'scrollable'}
+                    onClick={() => setPageMode('scrollable')}
+                    className={`rounded-xl px-3 py-2.5 flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors ${
+                      pageMode === 'scrollable' ? 'gold-glass-item-active' : 'gold-glass-item'
+                    }`}
+                  >
+                    {pageMode === 'scrollable' && <Check className="w-3.5 h-3.5 shrink-0 text-primary-strong" />}
+                    <span>{locale === 'ar' ? 'تمرير عمودي' : 'Scrollable'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={pageMode === 'single'}
+                    onClick={() => setPageMode('single')}
+                    className={`rounded-xl px-3 py-2.5 flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors ${
+                      pageMode === 'single' ? 'gold-glass-item-active' : 'gold-glass-item'
+                    }`}
+                  >
+                    {pageMode === 'single' && <Check className="w-3.5 h-3.5 shrink-0 text-primary-strong" />}
+                    <span>{locale === 'ar' ? 'تقليب أفقي' : 'Horizontal Flip'}</span>
+                  </button>
+                </div>
               </div>
 
               {/* 3. Font picker (Dropdown) */}

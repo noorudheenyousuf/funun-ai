@@ -5,6 +5,8 @@ import { getCachedLibraryCatalog } from '@/lib/library/catalogCache';
 import { runGisterDeepResearch } from '@/lib/ai/rag';
 import type { ChatTurn } from '@/lib/ai/providers';
 
+export const maxDuration = 60;
+
 interface GisterPostBody {
   question?: string;
   bookIds?: string[];
@@ -18,6 +20,9 @@ export async function GET() {
   }
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  }
+  if (!ctx.isAdmin) {
+    return NextResponse.json({ error: 'Admin access required during Phase 1 beta.' }, { status: 403 });
   }
 
   const supabase = await createServerSupabaseClient();
@@ -70,6 +75,9 @@ export async function POST(request: Request) {
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
+  if (!ctx.isAdmin) {
+    return NextResponse.json({ error: 'Admin access required during Phase 1 beta.' }, { status: 403 });
+  }
 
   let body: GisterPostBody;
   try {
@@ -79,18 +87,19 @@ export async function POST(request: Request) {
   }
 
   const question = (body.question || '').trim();
-  if (question.length < 2) {
+  if (question.length < 2 || question.length > 2000) {
     return NextResponse.json(
-      { error: 'Please enter a research question (at least 2 characters).' },
+      { error: 'Please enter a research question between 2 and 2,000 characters.' },
       { status: 400 }
     );
   }
 
-  const bookIds = Array.isArray(body.bookIds) ? body.bookIds.filter(Boolean) : [];
+  const bookIds = Array.isArray(body.bookIds) ? body.bookIds.filter(Boolean).slice(0, 50) : [];
   const history = Array.isArray(body.history)
     ? body.history
         .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
         .slice(-8)
+        .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }))
     : [];
 
   const supabase = await createServerSupabaseClient();
@@ -145,7 +154,10 @@ export async function POST(request: Request) {
       credits: creditResult || null,
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Gister Deep Research failed.';
-    return NextResponse.json({ error: msg }, { status: 500 });
+    console.error('[Gister API] Deep research failed:', err);
+    return NextResponse.json(
+      { error: 'Deep research temporarily unavailable. Please try again shortly.' },
+      { status: 500 }
+    );
   }
 }
