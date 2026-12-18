@@ -47,11 +47,11 @@ export interface GenerateCompletionResult {
 }
 
 export function getDefaultGeminiModel(): string {
-  return (process.env.GEMINI_MODEL || '').trim() || 'gemini-4-hydrogen';
+  return (process.env.GEMINI_MODEL || '').trim() || 'gemini-2.5-pro';
 }
 
 export function getFlashGeminiModel(): string {
-  return (process.env.GEMINI_FLASH_MODEL || '').trim() || 'gemini-3.8-flash';
+  return (process.env.GEMINI_FLASH_MODEL || '').trim() || 'gemini-2.5-flash';
 }
 
 export function getFallbackGeminiModels(): string[] {
@@ -246,15 +246,14 @@ export async function* generateCompletionStream(
     parts: [{ text: m.content }],
   }));
 
-  // Exact Order: 1. Requested/Flash -> 2. Gemini 4 Hydrogen
+  // Exact Order: 1. Gemini Flash (`gemini-2.5-flash`) -> 2. Gemini Pro (`gemini-2.5-pro`)
   const candidates = Array.from(
     new Set([
       requestedModel,
       getFlashGeminiModel(),
       getDefaultGeminiModel(),
-      ...getFallbackGeminiModels(),
     ])
-  );
+  ).slice(0, 2);
 
   let lastErr: unknown;
   for (const candidateModel of candidates) {
@@ -313,14 +312,21 @@ export async function* generateCompletionStream(
     : new Error('Gemini failed to stream a response.');
 }
 
-function getMistralApiKey(): string {
-  const key = cleanEnvKey(process.env.MISTRAL_API_KEY);
+function getGroqApiKey(): string {
+  const key = cleanEnvKey(process.env.GROQ_API_KEY);
   if (!key || key.includes('your-')) return '';
   return key;
 }
 
-function getMistralModel(): string {
-  return (process.env.MISTRAL_MODEL || '').trim() || 'mistral-small-latest';
+function getGroqModels(): string[] {
+  const configured = (process.env.GROQ_MODEL || '').trim();
+  return Array.from(
+    new Set([
+      ...(configured ? [configured] : []),
+      'llama-3.1-8b-instant',
+      'llama-3.3-70b-versatile',
+    ])
+  );
 }
 
 function summarizeTierError(err: unknown): string {
@@ -345,7 +351,7 @@ function buildContinuationMessages(messages: ChatTurn[], accumulatedText: string
   ];
 }
 
-async function* streamMistral(params: {
+async function* streamGroq(params: {
   apiKey: string;
   model: string;
   systemPrompt: string;
@@ -353,16 +359,12 @@ async function* streamMistral(params: {
   temperature?: number;
   maxTokens?: number;
 }): AsyncGenerator<{ delta: string; model: string }> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
-
-  const response = await fetch('https://api.mistral.ai/v1/chat/completions', {
+  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${params.apiKey}`,
       'Content-Type': 'application/json',
     },
-    signal: controller.signal,
     body: JSON.stringify({
       model: params.model,
       messages: [
@@ -375,12 +377,10 @@ async function* streamMistral(params: {
     }),
   });
 
-  clearTimeout(timeoutId);
-
   if (!response.ok || !response.body) {
     const errText = await response.text().catch(() => '');
     throw new Error(
-      `Mistral AI (${params.model}) HTTP ${response.status}: ${errText.slice(0, 240)}`
+      `Groq (${params.model}) HTTP ${response.status}: ${errText.slice(0, 240)}`
     );
   }
 
@@ -435,20 +435,18 @@ async function* streamMistral(params: {
   }
 
   if (!emitted) {
-    throw new Error(`Mistral AI (${params.model}) returned an empty stream.`);
+    throw new Error(`Groq (${params.model}) returned an empty stream.`);
   }
 
   if (!receivedDone) {
-    throw new Error(`Mistral AI (${params.model}) stream ended prematurely.`);
+    throw new Error(`Groq (${params.model}) stream ended prematurely.`);
   }
 }
 
 export interface FourLayerStreamOptions {
   systemPrompt: string;
   geminiMessages: ChatTurn[];
-  cerebrasMessages?: ChatTurn[];
-  mistralMessages: ChatTurn[];
-  groqMessages?: ChatTurn[];
+  groqMessages: ChatTurn[];
   requestedModel?: string;
   temperature?: number;
   maxTokens?: number;
@@ -456,13 +454,13 @@ export interface FourLayerStreamOptions {
 }
 
 /**
- * Clean 3-Step AI Pipeline:
- * 1. Gemini Flash (`gemini-3.8-flash`)
- * 2. Gemini 4 Hydrogen (`gemini-4-hydrogen`)
- * 3. Single Backup: Mistral AI (`mistral-small-latest`)
- * Supports seamless Mid-Stream Continuation if Gemini drops mid-response.
+ * Clean 2-Provider AI Pipeline (Fast & Real Models Only):
+ * 1. Gemini 2.5 Flash (`gemini-2.5-flash`)
+ * 2. Gemini 2.5 Pro (`gemini-2.5-pro`)
+ * 3. Backup: Groq (`llama-3.1-8b-instant` -> `llama-3.3-70b-versatile`) with Top 3 chunks (< 6,000 TPM)
+ * Supports both Case A (pre-output fallback) and Case B (seamless mid-stream continuation).
  */
-export async function* streamWithFourLayerFallback(
+export async function* streamWithGeminiAndGroqFallback(
   options: FourLayerStreamOptions
 ): AsyncGenerator<{ delta: string; model: string; provider: string }> {
   const temperature = options.temperature ?? 0.0;
@@ -471,7 +469,7 @@ export async function* streamWithFourLayerFallback(
   let lastErr: unknown = null;
   const diagnostics: string[] = [];
 
-  // Step 1 & 2: Gemini Flash -> Gemini 4 Hydrogen
+  // Step 1 & 2: Gemini 2.5 Flash -> Gemini 2.5 Pro
   try {
     const geminiStream = generateCompletionStream({
       provider: 'gemini',
@@ -490,38 +488,39 @@ export async function* streamWithFourLayerFallback(
   } catch (err) {
     lastErr = err;
     diagnostics.push(`Gemini: ${summarizeTierError(err)}`);
-    console.error('[AI Fallback] Gemini (Flash/Hydrogen) failed:', err instanceof Error ? err.message : err);
+    console.error('[AI Fallback] Gemini (Flash/Pro) failed:', err instanceof Error ? err.message : err);
   }
 
-  // Step 3: Single Backup — Mistral AI
-  const mistralKey = getMistralApiKey();
-  if (mistralKey) {
-    const mistralModel = getMistralModel();
-    const messagesForMistral =
-      accumulatedText.length > 0
-        ? buildContinuationMessages(options.mistralMessages, accumulatedText)
-        : options.mistralMessages;
-    try {
-      const mistralStream = streamMistral({
-        apiKey: mistralKey,
-        model: mistralModel,
-        systemPrompt: options.systemPrompt,
-        messages: messagesForMistral,
-        temperature,
-        maxTokens,
-      });
-      for await (const part of mistralStream) {
-        accumulatedText += part.delta;
-        yield { delta: part.delta, model: part.model, provider: 'mistral' };
+  // Step 3: Groq Backup (Top 3 chunks trimmed under 6,000 TPM)
+  const groqKey = getGroqApiKey();
+  if (groqKey) {
+    for (const groqModel of getGroqModels()) {
+      const messagesForGroq =
+        accumulatedText.length > 0
+          ? buildContinuationMessages(options.groqMessages, accumulatedText)
+          : options.groqMessages;
+      try {
+        const groqStream = streamGroq({
+          apiKey: groqKey,
+          model: groqModel,
+          systemPrompt: options.systemPrompt,
+          messages: messagesForGroq,
+          temperature,
+          maxTokens,
+        });
+        for await (const part of groqStream) {
+          accumulatedText += part.delta;
+          yield { delta: part.delta, model: part.model, provider: 'groq' };
+        }
+        if (accumulatedText.length > 0) return;
+      } catch (err) {
+        lastErr = err;
+        diagnostics.push(`Groq(${groqModel}): ${summarizeTierError(err)}`);
+        console.error(`[AI Fallback] Groq (${groqModel}) failed:`, err instanceof Error ? err.message : err);
       }
-      if (accumulatedText.length > 0) return;
-    } catch (err) {
-      lastErr = err;
-      diagnostics.push(`Mistral(${mistralModel}): ${summarizeTierError(err)}`);
-      console.error(`[AI Fallback] Mistral (${mistralModel}) failed:`, err instanceof Error ? err.message : err);
     }
   } else {
-    diagnostics.push('Mistral: no key configured');
+    diagnostics.push('Groq: no key configured');
   }
 
   const rawMsg = lastErr instanceof Error ? lastErr.message : String(lastErr || '');
@@ -531,6 +530,8 @@ export async function* streamWithFourLayerFallback(
     `AI servers are temporarily busy. Please tap Retry in a few seconds.${summary}`
   );
 }
+
+export const streamWithFourLayerFallback = streamWithGeminiAndGroqFallback;
 
 export interface DeepResearchSynthesisOptions {
   question: string;

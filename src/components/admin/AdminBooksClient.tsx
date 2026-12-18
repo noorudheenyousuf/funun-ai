@@ -2,9 +2,11 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { BookOpen, Search, Filter, Copy, Check, Terminal } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { BookOpen, Search, Filter, Copy, Check, Terminal, FolderInput, Loader2 } from 'lucide-react';
 import { AdminEmptyState, AdminStatusBadge } from '@/components/admin/AdminPrimitives';
 import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
+import { adminMoveBooksCategoryAction } from '@/lib/library/actions';
 import type { BookRecord, CategoryRecord } from '@/types/database';
 
 export interface AdminBookRow extends BookRecord {
@@ -28,12 +30,15 @@ export function AdminBooksClient({
   initialStatus = 'all',
   toggleStatusAction,
 }: AdminBooksClientProps) {
+  const router = useRouter();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [authorFilter, setAuthorFilter] = useState<string>('all');
   const [selectedSlugs, setSelectedSlugs] = useState<string[]>([]);
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const [moveTargetCatId, setMoveTargetCatId] = useState<string>(categories[0]?.id || '');
+  const [movingCategory, setMovingCategory] = useState(false);
 
   const toggleSelectSlug = (slug: string) => {
     setSelectedSlugs((prev) =>
@@ -45,6 +50,22 @@ export function AdminBooksClient({
     selectedSlugs.length > 0
       ? `python workers/importer/index_qdrant_vectors.py --book ${selectedSlugs.join(' ')} --resume`
       : '';
+
+  const handleMoveToCategory = async () => {
+    if (!moveTargetCatId || selectedSlugs.length === 0 || movingCategory) return;
+    const selectedIds = books.filter((b) => selectedSlugs.includes(b.slug)).map((b) => b.id);
+    if (selectedIds.length === 0) return;
+    setMovingCategory(true);
+    const res = await adminMoveBooksCategoryAction({
+      bookIds: selectedIds,
+      categoryId: moveTargetCatId,
+    });
+    setMovingCategory(false);
+    if (res.ok) {
+      setSelectedSlugs([]);
+      router.refresh();
+    }
+  };
 
   const handleCopyQdrantCmd = async () => {
     if (!qdrantCommand) return;
@@ -164,6 +185,30 @@ export function AdminBooksClient({
 
           {selectedSlugs.length > 0 && (
             <>
+              <div className="inline-flex items-center gap-1.5 bg-white border border-[#E8E3D6] rounded-lg px-2 py-1">
+                <FolderInput className="w-3.5 h-3.5 text-[#C29D3D]" />
+                <select
+                  value={moveTargetCatId}
+                  onChange={(e) => setMoveTargetCatId(e.target.value)}
+                  className="text-[11px] font-medium text-[#292929] bg-transparent outline-none max-w-[160px]"
+                  aria-label="Target Category"
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name_en} ({c.name_ar})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => void handleMoveToCategory()}
+                  disabled={movingCategory || !moveTargetCatId}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#292929] text-white text-[10px] font-semibold hover:bg-[#404040] disabled:opacity-50"
+                >
+                  {movingCategory && <Loader2 className="w-3 h-3 animate-spin" />}
+                  <span>Move</span>
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={() => setSelectedSlugs([])}

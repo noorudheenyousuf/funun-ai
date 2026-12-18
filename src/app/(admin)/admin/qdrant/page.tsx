@@ -1,6 +1,7 @@
 import { Sparkles, ExternalLink, AlertCircle, BookOpen, Cpu, HardDrive } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { fetchAllRows } from '@/lib/supabase/pagination';
 import { getQdrantBookVectorCounts, getQdrantCollectionStatus } from '@/lib/search/qdrant';
 import { AdminPageHeader, AdminStatCard } from '@/components/admin/AdminPrimitives';
 import { AdminQdrantClient, type QdrantBookRow } from '@/components/admin/AdminQdrantClient';
@@ -21,16 +22,15 @@ export default async function AdminQdrantPage() {
 
   if (ctx.isConfigured) {
     const supabase = await createServerSupabaseClient();
-    const { data: booksData } = await supabase
-      .from('books')
-      .select('id, slug, title_ar, title_en, publication_status')
-      .order('created_at', { ascending: false })
-      .limit(200);
-
-    const books = (booksData as Pick<
-      BookRecord,
-      'id' | 'slug' | 'title_ar' | 'title_en' | 'publication_status'
-    >[]) ?? [];
+    const books = await fetchAllRows<
+      Pick<BookRecord, 'id' | 'slug' | 'title_ar' | 'title_en' | 'publication_status'>
+    >((from, to) =>
+      supabase
+        .from('books')
+        .select('id, slug, title_ar, title_en, publication_status')
+        .order('created_at', { ascending: false })
+        .range(from, to)
+    );
 
     const bookIds = books.map((b) => b.id);
     const [vectorCounts, pagesRes] = await Promise.all([

@@ -1,6 +1,7 @@
 import { unstable_cache } from 'next/cache';
 import { createClient } from '@supabase/supabase-js';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
+import { fetchAllRows } from '@/lib/supabase/pagination';
 import { hasLatinText, transliterateArabicToLatin } from '@/lib/arabic/transliterate';
 import type { AuthorRecord, BookRecord, CategoryRecord } from '@/types/database';
 import type {
@@ -30,38 +31,38 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-  const [catsRes, booksRes, authorsRes, bookAuthorsRes] = await Promise.all([
+  const [catsRes, rawBooks, rawAuthors, joins] = await Promise.all([
     supabase
       .from('categories')
       .select('id, slug, name_ar, name_en, description_ar, description_en, parent_id, sort_order')
       .order('sort_order', { ascending: true }),
-    supabase
-      .from('books')
-      .select(
-        'id, slug, title_ar, title_en, category_id, madhhab, subject, language, original_source, publication_status, total_volumes, is_indexed_in_qdrant, cover_image_url, created_at'
-      )
-      .eq('publication_status', 'published')
-      .order('created_at', { ascending: false }),
-    supabase
-      .from('authors')
-      .select('id, name_ar, name_en, death_year_hijri, madhhab')
-      .order('name_ar', { ascending: true })
-      .limit(200),
-    supabase
-      .from('book_authors')
-      .select('book_id, author_id, author_order')
-      .order('author_order', { ascending: true }),
+    fetchAllRows<BookRecord>((from, to) =>
+      supabase
+        .from('books')
+        .select(
+          'id, slug, title_ar, title_en, category_id, madhhab, subject, language, original_source, publication_status, total_volumes, is_indexed_in_qdrant, cover_image_url, created_at'
+        )
+        .eq('publication_status', 'published')
+        .order('created_at', { ascending: false })
+        .range(from, to)
+    ),
+    fetchAllRows<AuthorRecord>((from, to) =>
+      supabase
+        .from('authors')
+        .select('id, name_ar, name_en, death_year_hijri, madhhab')
+        .order('name_ar', { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllRows<{ book_id: string; author_id: string; author_order: number }>((from, to) =>
+      supabase
+        .from('book_authors')
+        .select('book_id, author_id, author_order')
+        .order('author_order', { ascending: true })
+        .range(from, to)
+    ),
   ]);
 
   const categories = (catsRes.data as CategoryRecord[]) || [];
-  const rawBooks = (booksRes.data as BookRecord[]) || [];
-  const rawAuthors = (authorsRes.data as AuthorRecord[]) || [];
-  const joins =
-    (bookAuthorsRes.data as Array<{
-      book_id: string;
-      author_id: string;
-      author_order: number;
-    }>) || [];
 
   const catById = new Map(categories.map((c) => [c.id, c]));
   const authorById = new Map(rawAuthors.map((a) => [a.id, a]));

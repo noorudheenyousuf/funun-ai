@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { BookOpen, History } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { fetchAllRows } from '@/lib/supabase/pagination';
 import { adminSetBookStatusAction } from '@/lib/library/actions';
 import { AdminPageHeader } from '@/components/admin/AdminPrimitives';
 import { AdminBooksClient, type AdminBookRow } from '@/components/admin/AdminBooksClient';
@@ -25,21 +26,33 @@ export default async function AdminBooksPage({
 
   if (ctx.isConfigured) {
     const supabase = await createServerSupabaseClient();
-    const [booksRes, catsRes, authorsRes, bookAuthorsRes] = await Promise.all([
-      supabase.from('books').select('*').order('created_at', { ascending: false }).limit(2000),
+    const [rawBooks, catsRes, authors, bookAuthors] = await Promise.all([
+      fetchAllRows<BookRecord>((from, to) =>
+        supabase
+          .from('books')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .range(from, to)
+      ),
       supabase.from('categories').select('id, name_en, name_ar').order('sort_order', { ascending: true }),
-      supabase.from('authors').select('id, name_ar').order('name_ar', { ascending: true }).limit(1000),
-      supabase.from('book_authors').select('book_id, author_id'),
+      fetchAllRows<{ id: string; name_ar: string }>((from, to) =>
+        supabase
+          .from('authors')
+          .select('id, name_ar')
+          .order('name_ar', { ascending: true })
+          .range(from, to)
+      ),
+      fetchAllRows<{ book_id: string; author_id: string }>((from, to) =>
+        supabase.from('book_authors').select('book_id, author_id').range(from, to)
+      ),
     ]);
 
-    const rawBooks = (booksRes.data as BookRecord[]) ?? [];
     categories = (catsRes.data as Pick<CategoryRecord, 'id' | 'name_en' | 'name_ar'>[]) ?? [];
-    authors = (authorsRes.data as { id: string; name_ar: string }[]) ?? [];
 
     const catMap = new Map(categories.map((c) => [c.id, c.name_en]));
     const authorMap = new Map(authors.map((a) => [a.id, a.name_ar]));
     const bookToAuthors = new Map<string, string[]>();
-    for (const rel of bookAuthorsRes.data || []) {
+    for (const rel of bookAuthors) {
       const list = bookToAuthors.get(rel.book_id) || [];
       list.push(rel.author_id);
       bookToAuthors.set(rel.book_id, list);

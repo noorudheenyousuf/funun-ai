@@ -28,7 +28,7 @@ import {
   generateDeepResearchSynthesis,
   getFlashGeminiModel,
   resolveModel,
-  streamWithFourLayerFallback,
+  streamWithGeminiAndGroqFallback,
   type ChatTurn,
 } from '@/lib/ai/providers';
 import {
@@ -1653,7 +1653,6 @@ export interface PreparedScholarlyRag {
   searchTermsUsed: string;
   systemPrompt: string;
   messages: ChatTurn[];
-  cerebrasMessages: ChatTurn[];
   groqMessages: ChatTurn[];
   maxOutputTokens: number;
   evidenceBlock: string;
@@ -1806,7 +1805,6 @@ export async function prepareScholarlyRagPrompt(
     searchTermsUsed,
     systemPrompt,
     messages,
-    cerebrasMessages: buildMessagesForTier(12, 28000, 2200),
     groqMessages: buildMessagesForTier(3, 3500, 1100, 2),
     maxOutputTokens,
     evidenceBlock,
@@ -1844,11 +1842,9 @@ export async function runScholarlyRagStream(options: RunScholarlyRagOptions): Pr
   stream: AsyncGenerator<{ delta: string; model: string; provider: string }>;
 }> {
   const prepared = await prepareScholarlyRagPrompt(options);
-  const stream = streamWithFourLayerFallback({
+  const stream = streamWithGeminiAndGroqFallback({
     systemPrompt: prepared.systemPrompt,
     geminiMessages: prepared.messages,
-    cerebrasMessages: prepared.cerebrasMessages,
-    mistralMessages: prepared.messages,
     groqMessages: prepared.groqMessages,
     requestedModel: prepared.targetModel,
     temperature: 0.0,
