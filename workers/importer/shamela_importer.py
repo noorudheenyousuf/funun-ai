@@ -39,6 +39,9 @@ if hasattr(sys.stdout, "reconfigure"):
 _orig_getaddrinfo = socket.getaddrinfo
 
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from category_map import map_shamela_category  # noqa: E402
+
 def _ipv4_first_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
     res = _orig_getaddrinfo(host, port, family, type, proto, flags)
     ipv4 = [r for r in res if r[0] == socket.AF_INET]
@@ -69,34 +72,8 @@ def load_env_file(env_path: Path) -> None:
 # Category & Madhhab mapping (Shamela Arabic category -> Funun root slug)
 # ---------------------------------------------------------------------------
 def infer_category_and_madhhab(category_name_ar: str) -> Tuple[str, str]:
-    name = (category_name_ar or "").strip()
-    if "شافعي" in name or "الشافعي" in name:
-        return ("fiqh", "Shafii")
-    if "حنفي" in name or "الحنفي" in name:
-        return ("fiqh", "Hanafi")
-    if "مالكي" in name or "المالكي" in name:
-        return ("fiqh", "Maliki")
-    if "حنبلي" in name or "الحنبلي" in name:
-        return ("fiqh", "Hanbali")
-    if "فقه" in name and "أصول" not in name:
-        return ("fiqh", "General")
-    if "أصول الفقه" in name or "القواعد" in name:
-        return ("usul-al-fiqh", "General")
-    if "تفسير" in name or "قرآن" in name or "القرآن" in name:
-        return ("tafsir", "General")
-    if "حديث" in name or "الحديث" in name or "شروح" in name:
-        return ("hadith", "General")
-    if "عقيدة" in name or "العقيدة" in name or "فرق" in name:
-        return ("aqeedah", "General")
-    if "نحو" in name or "صرف" in name or "لغة" in name:
-        return ("arabic-grammar", "General")
-    if "أدب" in name or "بلاغة" in name or "شعر" in name:
-        return ("arabic-literature", "General")
-    if "رقائق" in name or "تصوف" in name or "آداب" in name or "أخلاق" in name:
-        return ("tasawwuf", "General")
-    if "تاريخ" in name or "تراجم" in name or "سيرة" in name or "أنساب" in name:
-        return ("islamic-history", "General")
-    return ("other-sciences", "General")
+    """Explicit Shamela-category map (category_map.py); unknown names -> 'needs-review' for manual triage."""
+    return map_shamela_category(category_name_ar)
 
 
 # ---------------------------------------------------------------------------
@@ -388,6 +365,9 @@ def cmd_import(
     try:
         # 2. Resolve Funun root category
         cat_rows = sb.select("categories", f"slug=eq.{cat_slug}&select=id")
+        if not cat_rows and cat_slug == "needs-review":
+            # migration 0018 not applied yet: park in other-sciences rather than failing the import
+            cat_rows = sb.select("categories", "slug=eq.other-sciences&select=id")
         if not cat_rows:
             raise RuntimeError(f"Funun category '{cat_slug}' missing. Run supabase/apply_all_migrations.sql first.")
         category_id = cat_rows[0]["id"]

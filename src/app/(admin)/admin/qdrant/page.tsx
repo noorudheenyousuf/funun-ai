@@ -29,6 +29,7 @@ export default async function AdminQdrantPage() {
         .from('books')
         .select('id, slug, title_ar, title_en, publication_status')
         .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
         .range(from, to)
     );
 

@@ -141,5 +141,5 @@ async function fetchBookStaticBundle(slug: string): Promise<CachedBookStaticBund
 export const getCachedBookStaticBundle = unstable_cache(
   fetchBookStaticBundle,
   ['book-static-bundle-v1'],
-  { revalidate: 3600, tags: ['library-catalog'] }
+  { revalidate: 600, tags: ['library-catalog'] }
 );

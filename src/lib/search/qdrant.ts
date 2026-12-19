@@ -96,6 +96,7 @@ export async function searchQdrantVectors(
     );
 
     if (!res.ok) {
+      console.error(`[Qdrant] vector search HTTP ${res.status}`);
       return [];
     }
 
@@ -133,7 +134,8 @@ export async function searchQdrantVectors(
     return Array.from(deduped.values())
       .sort((a, b) => b.score - a.score)
       .slice(0, limit);
-  } catch {
+  } catch (err) {
+    console.error(`[Qdrant] vector search failed:`, err instanceof Error ? err.message : err);
     return [];
   } finally {
     clearTimeout(timer);
@@ -189,7 +191,10 @@ export async function searchQdrantByArabicTerm(
       }
     );
 
-    if (!res.ok) return [];
+    if (!res.ok) {
+      console.error(`[Qdrant] keyword scroll HTTP ${res.status}`);
+      return [];
+    }
     const data = (await res.json().catch(() => ({}))) as {
       result?: {
         points?: Array<{
@@ -219,7 +224,8 @@ export async function searchQdrantByArabicTerm(
       });
     }
     return Array.from(deduped.values()).slice(0, limit);
-  } catch {
+  } catch (err) {
+    console.error(`[Qdrant] keyword scroll failed:`, err instanceof Error ? err.message : err);
     return [];
   } finally {
     clearTimeout(timer);

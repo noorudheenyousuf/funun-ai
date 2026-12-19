@@ -16,7 +16,7 @@ export default async function AdminCategoriesPage() {
     const [catsRes, allBookCats] = await Promise.all([
       supabase.from('categories').select('*').order('sort_order', { ascending: true }),
       fetchAllRows<{ category_id: string | null }>((from, to) =>
-        supabase.from('books').select('category_id').range(from, to)
+        supabase.from('books').select('category_id').order('id', { ascending: true }).range(from, to)
       ),
     ]);
     categories = (catsRes.data as CategoryRecord[]) ?? [];

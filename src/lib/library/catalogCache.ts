@@ -44,6 +44,7 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
         )
         .eq('publication_status', 'published')
         .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
         .range(from, to)
     ),
     fetchAllRows<AuthorRecord>((from, to) =>
@@ -51,6 +52,7 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
         .from('authors')
         .select('id, name_ar, name_en, death_year_hijri, madhhab')
         .order('name_ar', { ascending: true })
+        .order('id', { ascending: true })
         .range(from, to)
     ),
     fetchAllRows<{ book_id: string; author_id: string; author_order: number }>((from, to) =>
@@ -58,10 +60,15 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
         .from('book_authors')
         .select('book_id, author_id, author_order')
         .order('author_order', { ascending: true })
+        .order('book_id', { ascending: true })
+        .order('author_id', { ascending: true })
         .range(from, to)
     ),
   ]);
 
+  if (catsRes.error) {
+    throw new Error(`Library catalog: categories query failed: ${catsRes.error.message}`);
+  }
   const categories = (catsRes.data as CategoryRecord[]) || [];
 
   const catById = new Map(categories.map((c) => [c.id, c]));
@@ -126,6 +133,6 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
 
 export const getCachedLibraryCatalog = unstable_cache(
   fetchLibraryCatalogFromSupabase,
-  ['library-catalog-v2'],
-  { revalidate: 3600, tags: ['library-catalog'] }
+  ['library-catalog-v3'],
+  { revalidate: 600, tags: ['library-catalog'] }
 );

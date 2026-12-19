@@ -32,6 +32,7 @@ export default async function AdminBooksPage({
           .from('books')
           .select('*')
           .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
           .range(from, to)
       ),
       supabase.from('categories').select('id, name_en, name_ar').order('sort_order', { ascending: true }),
@@ -40,10 +41,16 @@ export default async function AdminBooksPage({
           .from('authors')
           .select('id, name_ar')
           .order('name_ar', { ascending: true })
+          .order('id', { ascending: true })
           .range(from, to)
       ),
       fetchAllRows<{ book_id: string; author_id: string }>((from, to) =>
-        supabase.from('book_authors').select('book_id, author_id').range(from, to)
+        supabase
+          .from('book_authors')
+          .select('book_id, author_id')
+          .order('book_id', { ascending: true })
+          .order('author_id', { ascending: true })
+          .range(from, to)
       ),
     ]);
 

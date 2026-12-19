@@ -1,10 +1,19 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, updateTag } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { fetchAllRows } from '@/lib/supabase/pagination';
 import { requireAdminUser, requireAuthenticatedUser } from '@/lib/auth/guards';
+
+/** Invalidates the cached library catalog / book bundles immediately (admin edits must show at once). */
+function invalidateLibraryCatalog() {
+  try {
+    updateTag('library-catalog');
+  } catch {
+    // updateTag is only valid inside Server Actions; ignore if called elsewhere
+  }
+}
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -49,6 +58,7 @@ export async function adminSetBookStatusAction(formData: FormData) {
   });
 
   revalidatePath('/admin/books');
+  invalidateLibraryCatalog();
   revalidatePath('/library');
   redirect('/admin/books?message=book_status_updated');
 }
@@ -400,7 +410,7 @@ export async function toggleFavoriteBookAction(params: {
       .eq('user_id', ctx.user.id);
     if (error) return { ok: false, favorited: true, error: error.message };
     revalidatePath('/workspace');
-    revalidatePath('/library');
+  revalidatePath('/library');
     return { ok: true, favorited: false };
   }
 
@@ -553,6 +563,7 @@ export async function adminCreateCategoryAction(params: {
 
   revalidatePath('/admin/categories');
   revalidatePath('/admin/books');
+  invalidateLibraryCatalog();
   revalidatePath('/library');
   revalidatePath('/categories');
   return { ok: true };
@@ -586,6 +597,7 @@ export async function adminUpdateCategoryAction(params: {
 
   revalidatePath('/admin/categories');
   revalidatePath('/admin/books');
+  invalidateLibraryCatalog();
   revalidatePath('/library');
   revalidatePath('/categories');
   return { ok: true };
@@ -608,6 +620,7 @@ export async function adminDeleteCategoryAction(id: string): Promise<{ ok: boole
 
   revalidatePath('/admin/categories');
   revalidatePath('/admin/books');
+  invalidateLibraryCatalog();
   revalidatePath('/library');
   revalidatePath('/categories');
   return { ok: true };
@@ -633,13 +646,25 @@ export async function adminMoveBooksCategoryAction(params: {
   const supabase = await createServerSupabaseClient();
   const { error } = await supabase
     .from('books')
-    .update({ category_id: params.categoryId })
+    .update({ category_id: params.categoryId, category_locked: true })
     .in('id', validIds);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) {
+    // Migration 0018 (category_locked) may not be applied yet: retry without the lock flag
+    if (/category_locked/i.test(error.message)) {
+      const retry = await supabase
+        .from('books')
+        .update({ category_id: params.categoryId })
+        .in('id', validIds);
+      if (retry.error) return { ok: false, error: retry.error.message };
+    } else {
+      return { ok: false, error: error.message };
+    }
+  }
 
   revalidatePath('/admin/books');
   revalidatePath('/admin/categories');
+  invalidateLibraryCatalog();
   revalidatePath('/library');
   revalidatePath('/categories');
   return { ok: true, movedCount: validIds.length };
@@ -672,18 +697,34 @@ export async function adminAutoOrganizeCategoriesAction(): Promise<{
 
   const [catsRes, allBooks] = await Promise.all([
     supabase.from('categories').select('id, slug, name_ar, name_en').order('sort_order', { ascending: true }),
-    fetchAllRows<{
-      id: string;
-      title_ar: string;
-      madhhab: string | null;
-      category_id: string | null;
-      source_metadata: Record<string, unknown> | null;
-    }>((from, to) =>
-      supabase
-        .from('books')
-        .select('id, title_ar, madhhab, category_id, source_metadata')
-        .range(from, to)
-    ),
+    (async () => {
+      type AutoBook = {
+        id: string;
+        title_ar: string;
+        madhhab: string | null;
+        category_id: string | null;
+        category_locked?: boolean | null;
+        source_metadata: Record<string, unknown> | null;
+      };
+      try {
+        return await fetchAllRows<AutoBook>((from, to) =>
+          supabase
+            .from('books')
+            .select('id, title_ar, madhhab, category_id, category_locked, source_metadata')
+            .order('id', { ascending: true })
+            .range(from, to)
+        );
+      } catch {
+        // Migration 0018 (category_locked) not applied yet
+        return await fetchAllRows<AutoBook>((from, to) =>
+          supabase
+            .from('books')
+            .select('id, title_ar, madhhab, category_id, source_metadata')
+            .order('id', { ascending: true })
+            .range(from, to)
+        );
+      }
+    })(),
   ]);
 
   const categories = (catsRes.data || []) as Array<{
@@ -717,14 +758,23 @@ export async function adminAutoOrganizeCategoriesAction(): Promise<{
     { slug: 'hadith', re: /(صحيح البخاري|صحيح مسلم|سنن |مسند |فتح الباري|شرح النووي|رياض الصالحين|بلوغ المرام|الأربعون|الترمذي|النسائي|ابن ماجه|أبي داود|موطأ)/ },
     { slug: 'aqeedah', re: /(العقيدة|التوحيد|أم البراهين|جوهرة التوحيد|الطحاوية|الواسطية|أصول الدين|المواقف|المقاصد|السنوسية)/ },
     { slug: 'tasawwuf', re: /(إحياء علوم الدين|التصوف|الحكم العطائية|الرسالة القشيرية|الأذكار|مدارج السالكين|منهاج العابدين)/ },
-    { slug: 'sirah', re: /(السيرة|تاريخ|البداية والنهاية|الرحيق المختوم|الشفا بتعريف|مغازي|وفيات الأعيان|سير أعلام)/ },
-    { slug: 'lughah', re: /(النحو|الصرف|البلاغة|الألفية|ابن عقيل|الآجرومية|قطر الندى|لسان العرب|القاموس|المعجم|شرح شذور)/ },
+    { slug: 'islamic-history', re: /(السيرة|تاريخ|البداية والنهاية|الرحيق المختوم|الشفا بتعريف|مغازي|وفيات الأعيان|سير أعلام)/ },
+    { slug: 'arabic-grammar', re: /(النحو|الصرف|البلاغة|الألفية|ابن عقيل|الآجرومية|قطر الندى|لسان العرب|القاموس|المعجم|شرح شذور)/ },
   ];
 
-  let createdCategories = 0;
+  // Safety: only books that still need triage are touched. Books the admin moved by hand
+  // (category_locked) or that already sit in a specific, correct category are left alone.
+  const triageIds = new Set(
+    [bySlug.get('other-sciences'), bySlug.get('needs-review'), bySlug.get('fiqh')].filter(
+      (x): x is string => Boolean(x)
+    )
+  );
+  const createdCategories = 0; // categories are NEVER auto-created any more (no more auto-<hex> junk)
   const updatesByTarget = new Map<string, string[]>();
 
   for (const book of allBooks) {
+    if (book.category_locked) continue;
+    if (book.category_id && !triageIds.has(book.category_id)) continue;
     let targetCategoryId: string | undefined;
 
     if (book.madhhab === 'Shafii') targetCategoryId = bySlug.get('shafii-fiqh');
@@ -747,28 +797,8 @@ export async function adminAutoOrganizeCategoriesAction(): Promise<{
         (typeof book.source_metadata.cat_name === 'string' && book.source_metadata.cat_name.trim()) ||
         '';
       if (metaCat && metaCat.length >= 2) {
+        // Only match an EXISTING category by its exact Arabic name; unknown names stay for manual review
         targetCategoryId = byArabicName.get(metaCat);
-        if (!targetCategoryId) {
-          const newSlug = `auto-${Buffer.from(metaCat).toString('hex').slice(0, 12)}`;
-          const { data: created } = await supabase
-            .from('categories')
-            .upsert(
-              {
-                slug: newSlug,
-                name_ar: metaCat,
-                name_en: metaCat,
-                sort_order: 40 + createdCategories,
-              },
-              { onConflict: 'slug' }
-            )
-            .select('id')
-            .single();
-          if (created?.id) {
-            targetCategoryId = created.id as string;
-            byArabicName.set(metaCat, targetCategoryId);
-            createdCategories += 1;
-          }
-        }
       }
     }
 
@@ -790,6 +820,7 @@ export async function adminAutoOrganizeCategoriesAction(): Promise<{
 
   revalidatePath('/admin/categories');
   revalidatePath('/admin/books');
+  invalidateLibraryCatalog();
   revalidatePath('/library');
   revalidatePath('/categories');
 

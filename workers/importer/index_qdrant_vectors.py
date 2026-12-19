@@ -232,6 +232,26 @@ def mark_book_qdrant_status(sb_url: str, sb_key: str, book_id: str, is_indexed: 
         return False
 
 
+def mark_volume_qdrant_status(
+    sb_url: str, sb_key: str, book_id: str, volume_number: int, is_indexed: bool
+) -> bool:
+    """Updates public.volumes.is_indexed_in_qdrant (migration 0018). The AI router uses this
+    per-volume flag so a PARTIALLY indexed book (e.g. Tuhfa vol 1-2 of 10) is still fully searchable."""
+    base = sb_url.rstrip("/")
+    try:
+        http_json(
+            f"{base}/rest/v1/volumes?book_id=eq.{urllib.parse.quote(book_id)}&volume_number=eq.{int(volume_number)}",
+            "PATCH",
+            headers={**sb_headers(sb_key), "Prefer": "return=minimal"},
+            payload={"is_indexed_in_qdrant": bool(is_indexed)},
+        )
+        return True
+    except Exception as e:
+        print(f"  [WARN] Could not update volumes.is_indexed_in_qdrant for {book_id} v{volume_number}: {e}")
+        print("         (Did you run supabase/migrations/0018_volume_index_status.sql?)")
+        return False
+
+
 def sync_qdrant_status_to_supabase(
     sb_url: str,
     sb_key: str,
@@ -355,6 +375,16 @@ def ensure_qdrant_collection(qdrant_url: str, qdrant_key: str, collection: str):
             )
         except Exception:
             pass
+
+    try:
+        http_json(
+            f"{base}/collections/{collection}/index",
+            "PUT",
+            headers=headers,
+            payload={"field_name": "volume_number", "field_schema": "integer"},
+        )
+    except Exception:
+        pass
 
     try:
         http_json(
@@ -500,12 +530,24 @@ def fetch_target_books(
     category_ids: list[str] | None,
 ) -> list[dict]:
     base = sb_url.rstrip("/")
-    _, all_books = http_json(
-        f"{base}/rest/v1/books?select=id,slug,title_ar,category_id&publication_status=eq.published&order=created_at.asc",
-        "GET",
-        headers=sb_headers(sb_key),
-    )
-    if not isinstance(all_books, list):
+    # PostgREST caps a response at 1000 rows -> paginate (stable order) or 200+ books are silently skipped
+    all_books: list[dict] = []
+    page_size = 1000
+    offset = 0
+    while True:
+        _, rows = http_json(
+            f"{base}/rest/v1/books?select=id,slug,title_ar,category_id&publication_status=eq.published"
+            f"&order=created_at.asc,id.asc&limit={page_size}&offset={offset}",
+            "GET",
+            headers=sb_headers(sb_key),
+        )
+        if not isinstance(rows, list) or not rows:
+            break
+        all_books.extend(rows)
+        if len(rows) < page_size:
+            break
+        offset += page_size
+    if not all_books:
         return []
 
     if book_inputs:
@@ -608,8 +650,31 @@ def run_indexing(
     batch_size: int,
     delay: float,
     max_volumes: int,
+    dry_run: bool = False,
+    max_chunks: int = 0,
+    tpm_limit: int = 25000,
 ):
     done_volumes: set[str] = set()
+    dry_totals = {"chunks": 0, "tokens": 0, "bytes": 0}
+    window: list[tuple[float, int]] = []  # (timestamp, tokens) for the TPM throttle
+
+    def est_tokens(text: str) -> int:
+        # Arabic text: ~2.5 characters per token on average (conservative)
+        return max(1, int(len(text) / 2.5))
+
+    def throttle(tokens: int):
+        if tpm_limit <= 0:
+            return
+        now = time.time()
+        window[:] = [(t, n) for (t, n) in window if now - t < 60]
+        used = sum(n for _, n in window)
+        if used + tokens > tpm_limit and window:
+            wait = 60 - (now - window[0][0]) + 1
+            if wait > 0:
+                print(f"    [Throttle] {used} tokens used in the last minute; sleeping {wait:.0f}s")
+                time.sleep(wait)
+        window.append((time.time(), tokens))
+
     if resume and vol_checkpoint_path.exists():
         try:
             done_volumes = set(json.loads(vol_checkpoint_path.read_text(encoding="utf-8")))
@@ -617,8 +682,12 @@ def run_indexing(
         except Exception:
             done_volumes = set()
 
-    ensure_qdrant_collection(qdrant_url, qdrant_key, collection)
-    print(f"[Target] Selected {len(books)} book(s) for Qdrant sub-page indexing.")
+    if not dry_run:
+        ensure_qdrant_collection(qdrant_url, qdrant_key, collection)
+    print(f"[Target] Selected {len(books)} book(s) for Qdrant sub-page indexing."
+          + (" (DRY RUN: nothing is embedded or written)" if dry_run else ""))
+    if max_chunks > 0:
+        print(f"[Budget] Stopping after about {max_chunks} chunks in this run (resumable).")
 
     total_chunks_upserted = 0
     volumes_processed = 0
@@ -642,6 +711,8 @@ def run_indexing(
 
                 if resume and vol_key in done_volumes:
                     print(f"  [Skip] {vol_key} already indexed.")
+                    if not dry_run:
+                        mark_volume_qdrant_status(sb_url, sb_key, book_id, vol_num, True)
                     continue
 
                 try:
@@ -681,11 +752,42 @@ def run_indexing(
                             }
                         )
 
-                print(f"  [{vol_key}] {len(pages_map)} pages -> {len(chunk_records)} sub-page chunks")
+                vol_tokens = sum(est_tokens(r["embed_input"]) for r in chunk_records)
+                vol_bytes = sum(3072 + len(r["norm_text"].encode("utf-8")) for r in chunk_records)
+                print(
+                    f"  [{vol_key}] {len(pages_map)} pages -> {len(chunk_records)} sub-page chunks "
+                    f"(~{vol_tokens:,} tokens, ~{vol_bytes / 1e6:.1f} MB in Qdrant)"
+                )
+
+                if dry_run:
+                    dry_totals["chunks"] += len(chunk_records)
+                    dry_totals["tokens"] += vol_tokens
+                    dry_totals["bytes"] += vol_bytes
+                    continue
+
+                if max_chunks > 0 and total_chunks_upserted > 0 and total_chunks_upserted + len(chunk_records) > max_chunks:
+                    print(
+                        f"\nDaily chunk budget reached ({total_chunks_upserted}/{max_chunks}); "
+                        f"{vol_key} ({len(chunk_records)} chunks) would exceed it. Stopping cleanly - run again with --resume tomorrow."
+                    )
+                    print(f"Total sub-page chunks indexed in this run: {total_chunks_upserted}")
+                    return
 
                 for i in range(0, len(chunk_records), batch_size):
                     batch = chunk_records[i : i + batch_size]
-                    vectors = embed_batch_gemini(gemini_key, [r["embed_input"] for r in batch])
+                    throttle(sum(est_tokens(r["embed_input"]) for r in batch))
+                    try:
+                        vectors = embed_batch_gemini(gemini_key, [r["embed_input"] for r in batch])
+                    except RuntimeError as emb_err:
+                        if "429" in str(emb_err):
+                            print(
+                                f"\n[QUOTA] Gemini embedding quota exhausted while indexing {vol_key}. "
+                                f"Progress is saved; the unfinished volume is NOT marked as indexed. "
+                                f"Run again later with --resume (points are idempotent)."
+                            )
+                            print(f"Total sub-page chunks indexed in this run: {total_chunks_upserted}")
+                            return
+                        raise
                     points = [
                         {
                             "id": r["point_id"],
@@ -718,13 +820,14 @@ def run_indexing(
                 vol_checkpoint_path.write_text(
                     json.dumps(sorted(done_volumes), indent=2), encoding="utf-8"
                 )
+                mark_volume_qdrant_status(sb_url, sb_key, book_id, vol_num, True)
                 volumes_processed += 1
                 if max_volumes > 0 and volumes_processed >= max_volumes:
                     print(f"\nReached --max-volumes={max_volumes}. Stopping cleanly (resumable).")
                     print(f"Total sub-page chunks indexed in this run: {total_chunks_upserted}")
                     return
 
-            if book_indexed_ok:
+            if book_indexed_ok and not dry_run:
                 if mark_book_qdrant_status(sb_url, sb_key, book_id, True):
                     print(f"  [Supabase] Marked {slug} is_indexed_in_qdrant = true")
         else:
@@ -760,6 +863,12 @@ def run_indexing(
                         }
                     )
 
+            if dry_run:
+                dry_totals["chunks"] += len(chunk_records)
+                dry_totals["tokens"] += sum(est_tokens(r["embed_input"]) for r in chunk_records)
+                dry_totals["bytes"] += sum(3072 + len(r["norm_text"].encode("utf-8")) for r in chunk_records)
+                continue
+
             for i in range(0, len(chunk_records), batch_size):
                 batch = chunk_records[i : i + batch_size]
                 vectors = embed_batch_gemini(gemini_key, [r["embed_input"] for r in batch])
@@ -793,6 +902,14 @@ def run_indexing(
             if mark_book_qdrant_status(sb_url, sb_key, book_id, True):
                 print(f"  [Supabase] Marked {slug} is_indexed_in_qdrant = true")
 
+    if dry_run:
+        days = dry_totals["chunks"] / 900 if dry_totals["chunks"] else 0
+        print("\n===== DRY RUN SUMMARY =====")
+        print(f"Chunks to embed : {dry_totals['chunks']:,}")
+        print(f"Est. tokens     : {dry_totals['tokens']:,}  (~{dry_totals['tokens'] / 25000:.0f} min at 25k TPM)")
+        print(f"Est. Qdrant size: ~{dry_totals['bytes'] / 1e6:.0f} MB (free cluster: 1 GB RAM / 4 GB disk)")
+        print(f"Free-key days   : ~{days:.1f} day(s) at ~900 chunks/day (--max-chunks-per-run 900)")
+        return
     print(f"\nDONE! Total newly indexed sub-page chunks in Qdrant '{collection}': {total_chunks_upserted}")
 
 
@@ -986,6 +1103,12 @@ def run_interactive_menu(
 
 
 def main():
+    # Arabic titles crash print() on Windows cp1252 consoles
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     parser = argparse.ArgumentParser(
         description="Index or manage Funun AI compressed (.json.gz) books in Qdrant Cloud (int8 sub-page chunks)"
     )
@@ -1043,6 +1166,28 @@ def main():
         "--resume",
         action="store_true",
         help="Skip volumes already recorded in .qdrant_indexed_volumes.json",
+    )
+    parser.add_argument(
+        "--priority-file",
+        default="",
+        help="JSON list of book slugs (e.g. [\"shamela-9059\"]) - indexes ONLY these, in this order",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Estimate chunks / tokens / Qdrant size per book and exit (nothing is embedded or written)",
+    )
+    parser.add_argument(
+        "--max-chunks-per-run",
+        type=int,
+        default=0,
+        help="Daily budget: stop cleanly before a volume that would exceed this many chunks (free key ~900)",
+    )
+    parser.add_argument(
+        "--tpm-limit",
+        type=int,
+        default=25000,
+        help="Embedding tokens-per-minute throttle (free tier ~30k; 0 disables)",
     )
     args = parser.parse_args()
 
@@ -1114,12 +1259,21 @@ def main():
         )
         for bid in book_ids:
             mark_book_qdrant_status(sb_url, sb_key, bid, False)
+            try:
+                http_json(
+                    f"{sb_url.rstrip('/')}/rest/v1/volumes?book_id=eq.{urllib.parse.quote(bid)}",
+                    "PATCH",
+                    headers={**sb_headers(sb_key), "Prefer": "return=minimal"},
+                    payload={"is_indexed_in_qdrant": False},
+                )
+            except Exception as e:
+                print(f"  [WARN] Could not reset volume flags for {bid}: {e}")
         prune_checkpoint_for_books(vol_checkpoint_path, {b["slug"] for b in books})
         print(f"[Deleted] Removed Qdrant vectors for {len(books)} book(s).")
         show_qdrant_stats(qdrant_url, qdrant_key, collection)
         return
 
-    if args.interactive or (not args.book and not args.category and not args.all):
+    if args.interactive or (not args.book and not args.category and not args.all and not args.priority_file):
         run_interactive_menu(
             repo_root=repo_root,
             sb_url=sb_url,
@@ -1142,6 +1296,19 @@ def main():
         sys.exit(1)
 
     books = fetch_target_books(sb_url, sb_key, args.book, cat_ids)
+    if args.priority_file:
+        order = json.loads(Path(args.priority_file).read_text(encoding="utf-8"))
+        by_slug = {str(b.get("slug", "")).lower(): b for b in books}
+        if not args.book and not cat_ids:
+            by_slug = {str(b.get("slug", "")).lower(): b for b in fetch_target_books(sb_url, sb_key, None, None)}
+        picked = []
+        for slug in order:
+            b = by_slug.get(str(slug).lower())
+            if b:
+                picked.append(b)
+            else:
+                print(f"[Priority] Unknown or unpublished slug skipped: {slug}")
+        books = picked
     if not books:
         print("No matching published books found.")
         sys.exit(0)
@@ -1162,6 +1329,9 @@ def main():
         batch_size=batch_size,
         delay=args.delay,
         max_volumes=args.max_volumes,
+        dry_run=args.dry_run,
+        max_chunks=args.max_chunks_per_run,
+        tpm_limit=args.tpm_limit,
     )
 
 

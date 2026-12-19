@@ -10,8 +10,14 @@ export interface QueryEmbeddingResult {
   provider: 'gemini' | 'none';
 }
 
-export async function embedSearchQuery(query: string): Promise<QueryEmbeddingResult> {
-  const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+export async function embedSearchQuery(
+  query: string,
+  isAdmin = false
+): Promise<QueryEmbeddingResult> {
+  // Admins use their own key (separate Google project) so testing never eats the users' quota.
+  const adminKey = isAdmin ? (process.env.GEMINI_ADMIN_API_KEY || '').trim() : '';
+  const geminiKey =
+    adminKey && !adminKey.includes('your-') ? adminKey : (process.env.GEMINI_API_KEY || '').trim();
   if (geminiKey && !geminiKey.includes('your-')) {
     try {
       const res = await fetch(
@@ -27,6 +33,9 @@ export async function embedSearchQuery(query: string): Promise<QueryEmbeddingRes
           }),
         }
       );
+      if (!res.ok) {
+        console.error(`[Embed] gemini-embedding-001 HTTP ${res.status}`);
+      }
       if (res.ok) {
         const data = (await res.json()) as { embedding?: { values?: number[] } };
         if (data.embedding?.values && data.embedding.values.length === 768) {
@@ -37,8 +46,8 @@ export async function embedSearchQuery(query: string): Promise<QueryEmbeddingRes
           };
         }
       }
-    } catch {
-      // Keyword-only fallback
+    } catch (err) {
+      console.error('[Embed] failed, using keyword-only retrieval:', err instanceof Error ? err.message : err);
     }
   }
 

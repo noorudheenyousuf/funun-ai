@@ -29,6 +29,9 @@ from pathlib import Path
 _orig_getaddrinfo = socket.getaddrinfo
 
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from category_map import NEEDS_REVIEW_SLUG, map_shamela_category  # noqa: E402
+
 def _ipv4_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
     try:
         return _orig_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
@@ -311,41 +314,9 @@ def extract_book_volumes_to_gzip(
 def map_shamela_category_and_madhhab(
     shamela_cat_name: str, sb_cat_by_slug: dict[str, str], fallback_cat_id: str | None
 ) -> tuple[str | None, str]:
-    c = (shamela_cat_name or "").strip()
-
-    # Determine Madhhab
-    madhhab = "General"
-    if "الشافعي" in c or "شافعي" in c:
-        madhhab = "Shafii"
-    elif "الحنفي" in c or "حنفي" in c:
-        madhhab = "Hanafi"
-    elif "المالكي" in c or "مالكي" in c:
-        madhhab = "Maliki"
-    elif "الحنبلي" in c or "حنبلي" in c:
-        madhhab = "Hanbali"
-
-    # Determine Funun AI Discipline Slug
-    slug = "other-sciences"
-    if any(k in c for k in ("التفسير", "القرآن", "القراءات", "التجويد")):
-        slug = "tafsir"
-    elif any(k in c for k in ("السنة", "الحديث", "العلل", "الأجزاء الحديثية", "المصطلح", "التخريج")):
-        slug = "hadith"
-    elif any(k in c for k in ("أصول الفقه", "القواعد الفقهية", "الأصول")):
-        slug = "usul-al-fiqh"
-    elif any(k in c for k in ("الفقه", "الفتاوى", "الفرائض", "السياسة الشرعية")):
-        slug = "fiqh"
-    elif any(k in c for k in ("العقيدة", "التوحيد", "الفرق", "الأديان")):
-        slug = "aqeedah"
-    elif any(k in c for k in ("النحو", "الصرف", "اللغة", "المعاجم", "الغريب")):
-        slug = "arabic-grammar"
-    elif any(k in c for k in ("الأدب", "البلاغة", "الشعر", "الدواوين")):
-        slug = "arabic-literature"
-    elif any(k in c for k in ("الرقائق", "التصوف", "الأذكار", "الآداب", "الأخلاق", "التزكية")):
-        slug = "tasawwuf"
-    elif any(k in c for k in ("التاريخ", "التراجم", "السيرة", "الطبقات", "البلدان", "الأنساب")):
-        slug = "islamic-history"
-
-    return sb_cat_by_slug.get(slug) or fallback_cat_id, madhhab
+    """Explicit Shamela-category -> Funun-category map (see category_map.py). Unknown -> needs-review."""
+    slug, madhhab = map_shamela_category(shamela_cat_name)
+    return sb_cat_by_slug.get(slug) or sb_cat_by_slug.get(NEEDS_REVIEW_SLUG) or fallback_cat_id, madhhab
 
 
 def upsert_author_and_link(

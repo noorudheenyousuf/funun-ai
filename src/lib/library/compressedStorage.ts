@@ -17,7 +17,10 @@ export interface CompressedVolumePayload {
 }
 
 // Lightweight server-side LRU cache (max 300 volumes in RAM) for instant page turns & text search
-const MAX_CACHED_VOLUMES = 300;
+// Each parsed volume is ~7 MB of Arabic text (x2 with the normalized copy). Keep this small so a
+// serverless instance never runs out of memory.
+const MAX_CACHED_VOLUMES = 8;
+const inflightVolumeLoads = new Map<string, Promise<CompressedVolumePayload | null>>();
 const volumeCache = new Map<string, CompressedVolumePayload>();
 const normalizedVolumeCache = new Map<
   string,
@@ -74,6 +77,18 @@ export async function loadCompressedVolume(
   const cached = volumeCache.get(storagePath);
   if (cached) return cached;
 
+  // De-duplicate concurrent loads of the same volume (parallel searches in one request)
+  const inflight = inflightVolumeLoads.get(storagePath);
+  if (inflight) return inflight;
+
+  const promise = fetchAndParseVolume(storagePath).finally(() => {
+    inflightVolumeLoads.delete(storagePath);
+  });
+  inflightVolumeLoads.set(storagePath, promise);
+  return promise;
+}
+
+async function fetchAndParseVolume(storagePath: string): Promise<CompressedVolumePayload | null> {
   try {
     let compressedBuffer: Buffer | null = null;
 
@@ -116,7 +131,8 @@ export async function loadCompressedVolume(
     const parsed = JSON.parse(jsonStr) as CompressedVolumePayload;
     setCachedVolume(storagePath, parsed);
     return parsed;
-  } catch {
+  } catch (err) {
+    console.error(`[HF] Failed to load volume ${storagePath}:`, err instanceof Error ? err.message : err);
     return null;
   }
 }
@@ -179,6 +195,8 @@ export async function searchCompressedVolumes(
     maxResults?: number;
     timeBudgetMs?: number;
     concurrency?: number;
+    /** Called after a volume was actually downloaded and scanned (skipped/timed-out volumes never fire). */
+    onVolumeScanned?: (volume: CompressedVolumeDescriptor) => void;
   } = {}
 ): Promise<CompressedSearchHit[]> {
   if (volumes.length === 0 || (normalizedPhrase.length < 2 && normalizedTokens.length === 0)) {
@@ -275,6 +293,7 @@ export async function searchCompressedVolumes(
           score,
         });
       }
+      options.onVolumeScanned?.(vol);
     }
   };
 

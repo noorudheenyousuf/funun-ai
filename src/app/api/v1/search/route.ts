@@ -303,7 +303,7 @@ export async function POST(request: Request) {
   let queryVector: string | null = null;
   let embeddingModel = 'gemini-embedding-001';
   if (mode === 'semantic' || mode === 'hybrid') {
-    const emb = await embedSearchQuery(query);
+    const emb = await embedSearchQuery(query, ctx.isAdmin);
     embeddingModel = emb.model;
     if (emb.vector) {
       queryVector = `[${emb.vector.join(',')}]`;
