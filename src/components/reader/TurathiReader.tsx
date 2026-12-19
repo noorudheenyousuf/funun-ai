@@ -1048,7 +1048,6 @@ function renderReaderHighlightedText(
       pageId: activeEntry.id.startsWith('gz-page-') ? null : activeEntry.id,
       bookmarkType: 'page',
       label: `${book.title_ar} — ج ${activeVolLabel} / ص ${activePrinted}`,
-      note: `page:${activeEntry.page_number}`,
     });
     if (res.ok) setBookmarked(true);
   };

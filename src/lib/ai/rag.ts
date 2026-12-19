@@ -1,6 +1,6 @@
 // ============================================================================
 // FUNUN AI (فنون AI) — Shared Zero-Hallucination Scholarly RAG Engine
-// Powered exclusively by Google Gemini (`gemini-4-hydrogen`) & Qdrant Cloud.
+// Powered by Google Gemini (with Groq fallback) & Qdrant Cloud.
 // Strictly grounded in verified passages from public.text_blocks (RLS-enforced).
 // ============================================================================
 
@@ -27,6 +27,7 @@ import {
   generateCompletionStream,
   generateDeepResearchSynthesis,
   getFlashGeminiModel,
+  getUtilityGeminiModel,
   resolveModel,
   streamWithGeminiAndGroqFallback,
   type ChatTurn,
@@ -434,10 +435,13 @@ async function expandScholarlyQuery(
   try {
     const result = await generateCompletion({
       provider,
-      model: model || getFlashGeminiModel(),
+      model: model || getUtilityGeminiModel(),
       temperature: 0,
       maxTokens: 220,
-      timeoutMs: 1_500,
+      // Lite models answer in ~1s; give one retry on the next model, never Groq.
+      timeoutMs: 3_000,
+      maxModels: 2,
+      allowGroqFallback: false,
       systemPrompt: `You are a classical Arabic Islamic jurisprudence (Fiqh) search query planner.
 Given a user question in Malayalam, English, or Arabic (and optionally recent conversation history):
 If the new question is a follow-up (e.g., "what did Nawawi say about that?", "അതിൽ...", "മുമ്പത്തെ ഉത്തരം...", "وما دليل ذلك؟"), resolve all pronouns/references using the conversation history so "standaloneQuery" is a complete, self-contained Arabic Fiqh search query.
@@ -1680,7 +1684,7 @@ export async function prepareScholarlyRagPrompt(
     (!bookIds || bookIds.length === 0) && (!categoryIds || categoryIds.length === 0);
 
   const [expanded, intent] = await Promise.all([
-    expandScholarlyQuery(options.question, recentHistory, 'gemini', getFlashGeminiModel()),
+    expandScholarlyQuery(options.question, recentHistory, 'gemini', getUtilityGeminiModel()),
     needsIntentDetection
       ? detectQueryIntentFilters(options.question)
       : Promise.resolve({ detectedBookIds: [] as string[], detectedCategoryIds: [] as string[] }),

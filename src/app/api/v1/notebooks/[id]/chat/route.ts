@@ -1,7 +1,11 @@
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { prepareScholarlyRagPrompt } from '@/lib/ai/rag';
-import { generateCompletionStream, type ChatTurn } from '@/lib/ai/providers';
+import {
+  getOpenRouterApiKey,
+  streamWithGeminiAndGroqFallback,
+  type ChatTurn,
+} from '@/lib/ai/providers';
 import {
   assertPremiumModelAllowed,
   clampNotebookMaxTokens,
@@ -103,8 +107,11 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const question = (body.question || '').trim();
-  if (question.length < 2) {
-    return Response.json({ error: 'Please enter a question (at least 2 characters).' }, { status: 400 });
+  if (question.length < 2 || question.length > 2000) {
+    return Response.json(
+      { error: 'Please enter a question between 2 and 2,000 characters.' },
+      { status: 400 }
+    );
   }
 
   const modelChoice: NotebookModelChoice =
@@ -207,7 +214,8 @@ export async function POST(request: Request, context: RouteContext) {
         : 'Respond in Malayalam (retaining verbatim Arabic quotes with harakat).';
 
   const maxTokens = clampNotebookMaxTokens(3000);
-  const openRouterKey = (process.env.OPENROUTER_API_KEY || '').trim().replace(/^["']|["']$/g, '');
+  // Paid OpenRouter models are only used when OPENROUTER_ENABLED=true
+  const openRouterKey = getOpenRouterApiKey();
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
@@ -254,11 +262,11 @@ export async function POST(request: Request, context: RouteContext) {
             sendEvent({ type: 'delta', delta, model: usedModel });
           }
         } else {
-          for await (const chunk of generateCompletionStream({
-            provider: 'gemini',
-            model: prepared.targetModel,
+          for await (const chunk of streamWithGeminiAndGroqFallback({
+            requestedModel: prepared.targetModel,
             systemPrompt,
-            messages: prepared.messages,
+            geminiMessages: prepared.messages,
+            groqMessages: prepared.groqMessages,
             temperature: 0.0,
             maxTokens,
             isAdmin: ctx.isAdmin,

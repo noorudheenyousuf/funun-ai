@@ -64,9 +64,9 @@ export async function POST(request: Request) {
   }
 
   const question = (body.question || '').trim();
-  if (question.length < 2) {
+  if (question.length < 2 || question.length > 2000) {
     return NextResponse.json(
-      { error: 'Please enter a scholarly question (at least 2 characters).' },
+      { error: 'Please enter a scholarly question between 2 and 2,000 characters.' },
       { status: 400 }
     );
   }

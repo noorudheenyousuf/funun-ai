@@ -87,6 +87,20 @@ export async function POST(request: Request, context: RouteContext) {
   const { id: notebookId } = await context.params;
   const supabase = await createServerSupabaseClient();
 
+  if (!ctx.isAdmin) {
+    const { data: rlOk } = await supabase.rpc('consume_rate_limit', {
+      p_scope: 'notebook_studio',
+      p_limit: 4,
+      p_window_seconds: 60,
+    });
+    if (rlOk === false) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Please wait a minute and try again.' },
+        { status: 429 }
+      );
+    }
+  }
+
   try {
     await consumeNotebookQuotaOrThrow(supabase, ctx, false);
   } catch (err) {

@@ -62,6 +62,17 @@ export const getAuthContext = cache(async (): Promise<AuthenticatedContext> => {
     supabase.from('user_roles').select('role').eq('user_id', user.id),
   ]);
 
+  // Deactivated accounts lose access to every page AND API route (routes check ctx.user)
+  if (profileData && profileData.is_active === false) {
+    return {
+      isConfigured: true,
+      user: null,
+      profile: profileData as ProfileRecord,
+      roles: [],
+      isAdmin: false,
+    };
+  }
+
   const roles: UserRole[] =
     rolesData && rolesData.length > 0
       ? (rolesData.map((r) => r.role as UserRole) ?? ['USER'])
@@ -119,11 +130,11 @@ export async function requireAuthenticatedUser(): Promise<AuthenticatedContext> 
   if (!ctx.isConfigured) {
     return ctx;
   }
+  if (ctx.profile && !ctx.profile.is_active) {
+    redirect('/login?error=account_deactivated');
+  }
   if (!ctx.user || !ctx.profile) {
     redirect('/login');
-  }
-  if (!ctx.profile.is_active) {
-    redirect('/login?error=account_deactivated');
   }
   return ctx;
 }
@@ -137,11 +148,11 @@ export async function requireAdminUser(): Promise<AuthenticatedContext> {
   if (!ctx.isConfigured) {
     return ctx;
   }
+  if (ctx.profile && !ctx.profile.is_active) {
+    redirect('/login?error=account_deactivated');
+  }
   if (!ctx.user || !ctx.profile) {
     redirect('/login?next=/admin');
-  }
-  if (!ctx.profile.is_active) {
-    redirect('/login?error=account_deactivated');
   }
   if (!ctx.isAdmin) {
     redirect('/dashboard?error=admin_access_required');

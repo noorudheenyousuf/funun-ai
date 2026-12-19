@@ -1,7 +1,10 @@
 // ============================================================================
-// FUNUN AI (فنون AI) — Server-Only Google Gemini AI Engine
-// Primary Engine: Google Gemini (`gemini-3.8-flash` -> `gemini-4-hydrogen`)
-// Single Fast Backup: Mistral AI (`mistral-small-latest`)
+// FUNUN AI (فنون AI) — Server-Only AI Engine
+// Chain: Gemini primary (`gemini-3.5-flash-lite`) -> Gemini secondary
+// (`gemini-3.1-flash-lite`) -> Groq (`llama-3.3-70b-versatile` -> `llama-3.1-8b-instant`).
+// An optional slower "deep" Gemini model (`gemini-3.8-flash`) is used only for admins.
+// Every hop supports mid-stream continuation: if a model dies after emitting text,
+// the next model continues from that exact point instead of restarting.
 // SECURITY: Never import this module in client components. Keys stay server-only.
 // ============================================================================
 
@@ -38,6 +41,10 @@ export interface GenerateCompletionOptions {
   maxTokens?: number;
   timeoutMs?: number;
   isAdmin?: boolean;
+  /** Fall back to Groq when every Gemini model fails (default true). */
+  allowGroqFallback?: boolean;
+  /** Try at most this many Gemini models (default: all). */
+  maxModels?: number;
 }
 
 export interface GenerateCompletionResult {
@@ -46,12 +53,41 @@ export interface GenerateCompletionResult {
   model: string;
 }
 
-export function getDefaultGeminiModel(): string {
-  return (process.env.GEMINI_MODEL || '').trim() || 'gemini-2.5-pro';
+// ---------------------------------------------------------------------------
+// Model configuration (all overridable from env)
+// ---------------------------------------------------------------------------
+
+function envModel(name: string, fallback: string): string {
+  return (process.env[name] || '').trim() || fallback;
 }
 
+/** Fast primary model used for every normal request. */
+export function getPrimaryGeminiModel(): string {
+  return envModel('GEMINI_PRIMARY_MODEL', 'gemini-3.5-flash-lite');
+}
+
+/** Second Gemini model (separate free-tier quota) used when the primary fails. */
+export function getSecondaryGeminiModel(): string {
+  return envModel('GEMINI_SECONDARY_MODEL', 'gemini-3.1-flash-lite');
+}
+
+/** Slower, stronger model. Only admins may use it (free-tier latency is high). */
+export function getDeepGeminiModel(): string {
+  return envModel('GEMINI_DEEP_MODEL', 'gemini-3.8-flash');
+}
+
+/** Small/fast model for query planning and other short utility calls. */
+export function getUtilityGeminiModel(): string {
+  return envModel('GEMINI_UTILITY_MODEL', getSecondaryGeminiModel());
+}
+
+/** Back-compat aliases used across the app. */
 export function getFlashGeminiModel(): string {
-  return (process.env.GEMINI_FLASH_MODEL || '').trim() || 'gemini-2.5-flash';
+  return getPrimaryGeminiModel();
+}
+
+export function getDefaultGeminiModel(): string {
+  return getPrimaryGeminiModel();
 }
 
 export function getFallbackGeminiModels(): string[] {
@@ -64,16 +100,17 @@ export function getFallbackGeminiModels(): string[] {
 }
 
 export function getGeminiModelOptions(): ProviderModelOption[] {
-  const hydrogen = getDefaultGeminiModel();
-  const flash = getFlashGeminiModel();
-  const options: ProviderModelOption[] = [
-    { id: flash, label: 'Gemini Flash', tier: 'fast' },
-  ];
-  if (hydrogen !== flash) {
-    options.push({ id: hydrogen, label: 'Gemini 4 Hydrogen', tier: 'deep' });
+  const primary = getPrimaryGeminiModel();
+  const deep = getDeepGeminiModel();
+  const options: ProviderModelOption[] = [{ id: primary, label: 'Gemini Flash Lite', tier: 'fast' }];
+  if (deep !== primary) {
+    options.push({ id: deep, label: 'Gemini Flash (Deep)', tier: 'deep' });
   }
   return options;
 }
+
+/** Legacy/UI model ids that mean "the deep model". */
+const DEEP_MODEL_ALIASES = new Set(['gemini-4-hydrogen', 'gemini-2.5-pro', 'deep']);
 
 function cleanEnvKey(raw?: string): string {
   return (raw || '').trim().replace(/^["']|["']$/g, '').trim();
@@ -94,14 +131,17 @@ export function isProviderConfigured(_provider: AIProviderKey = 'gemini'): boole
 }
 
 export function resolveModel(_provider: AIProviderKey = 'gemini', requested?: string): string {
-  const models = getGeminiModelOptions();
   const trimmed = (requested || '').trim();
-  if (trimmed === 'gemini-2.5-flash') return getFlashGeminiModel();
-  if (trimmed === 'gemini-2.5-pro') return getDefaultGeminiModel();
-  if (trimmed && models.some((m) => m.id === trimmed)) {
-    return trimmed;
-  }
-  return models[0].id;
+  if (DEEP_MODEL_ALIASES.has(trimmed)) return getDeepGeminiModel();
+  const known = new Set([
+    getPrimaryGeminiModel(),
+    getSecondaryGeminiModel(),
+    getDeepGeminiModel(),
+    getUtilityGeminiModel(),
+    ...getFallbackGeminiModels(),
+  ]);
+  if (trimmed && known.has(trimmed)) return trimmed;
+  return getPrimaryGeminiModel();
 }
 
 export function getProviderAvailability(): ProviderInfo[] {
@@ -109,7 +149,7 @@ export function getProviderAvailability(): ProviderInfo[] {
   return [
     {
       key: 'gemini',
-      label: 'Gemini Flash',
+      label: 'Gemini',
       vendor: 'Google',
       configured: isProviderConfigured('gemini'),
       requiresPremium: false,
@@ -120,197 +160,300 @@ export function getProviderAvailability(): ProviderInfo[] {
 }
 
 /**
- * Generates a completion using Google Gemini (`gemini-3.8-flash` or `gemini-4-hydrogen`) via @google/genai.
+ * Ordered list of Gemini models to try. The deep model is only honoured for admins;
+ * everyone else is silently moved to the fast chain.
  */
+function buildGeminiCandidates(requested: string | undefined, isAdmin?: boolean): string[] {
+  const resolved = resolveModel('gemini', requested);
+  const deep = getDeepGeminiModel();
+  const first = resolved === deep && !isAdmin ? getPrimaryGeminiModel() : resolved;
+  return Array.from(
+    new Set([first, getPrimaryGeminiModel(), getSecondaryGeminiModel(), ...getFallbackGeminiModels()])
+  );
+}
+
+/**
+ * Thinking config is model-specific: `gemini-3.5-flash-lite` rejects `thinkingBudget`
+ * with HTTP 400, and newer flash models are not faster with it. Only legacy 2.5 flash
+ * models get `thinkingBudget: 0`.
+ */
+function buildGeminiConfig(
+  model: string,
+  systemPrompt: string,
+  temperature: number,
+  maxOutputTokens: number,
+  abortSignal?: AbortSignal
+): Record<string, unknown> {
+  const config: Record<string, unknown> = { systemInstruction: systemPrompt, temperature, maxOutputTokens };
+  if (/^gemini-2\.5-flash/i.test(model)) {
+    config.thinkingConfig = { thinkingBudget: 0 };
+  }
+  if (abortSignal) config.abortSignal = abortSignal;
+  return config;
+}
+
+function toGeminiContents(messages: ChatTurn[]) {
+  return messages.map((m) => ({
+    role: m.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: m.content }],
+  }));
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err || '');
+}
+
+function isBusyError(msg: string): boolean {
+  return /503|unavailable|high demand|429|quota|resource_exhausted|rate limit/i.test(msg);
+}
+
+/** Time (ms) we wait for the first token before moving on to the next model. */
+function firstTokenTimeoutMs(model: string): number {
+  if (model === getDeepGeminiModel()) return Number(process.env.GEMINI_DEEP_FIRST_TOKEN_MS) || 30_000;
+  return Number(process.env.GEMINI_FIRST_TOKEN_MS) || 12_000;
+}
+
+/** Max silence (ms) between chunks once streaming has started. */
+const STREAM_IDLE_TIMEOUT_MS = 20_000;
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string, onTimeout?: () => void): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          onTimeout?.();
+          reject(new Error(`${label} timeout (${ms}ms)`));
+        }, ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function buildContinuationMessages(messages: ChatTurn[], accumulatedText: string): ChatTurn[] {
+  return [
+    ...messages,
+    { role: 'assistant', content: accumulatedText },
+    {
+      role: 'user',
+      content:
+        'Your previous answer (above) was cut off mid-way. Continue seamlessly from the exact character where it stopped. Do NOT repeat any earlier text, do NOT add a preface, and keep the same language, format and citation style.',
+    },
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// Non-streaming completion
+// ---------------------------------------------------------------------------
+
 export async function generateCompletion(
   options: GenerateCompletionOptions
 ): Promise<GenerateCompletionResult> {
   const apiKey = getGeminiApiKey(options.isAdmin);
-  if (!apiKey) {
-    throw new Error(
-      'GEMINI is not configured yet. Add GEMINI_API_KEY in your server environment variables.'
-    );
-  }
-
-  const requestedModel = resolveModel('gemini', options.model);
   const temperature = options.temperature ?? 0.0;
   const maxOutputTokens = options.maxTokens ?? 4096;
+  const perAttemptTimeout = options.timeoutMs && options.timeoutMs > 0 ? options.timeoutMs : 45_000;
+  const diagnostics: string[] = [];
+  let lastErr: unknown = null;
 
-  const ai = new GoogleGenAI({ apiKey });
+  if (apiKey) {
+    const ai = new GoogleGenAI({ apiKey });
+    const contents = toGeminiContents(options.messages);
 
-  const contents = options.messages.map((m) => ({
-    role: m.role === 'assistant' ? 'model' : 'user',
-    parts: [{ text: m.content }],
-  }));
-
-  const candidates = Array.from(
-    new Set([
-      requestedModel,
-      getFlashGeminiModel(),
-      getDefaultGeminiModel(),
-      ...getFallbackGeminiModels(),
-    ])
-  );
-
-  const buildConfig = (modelName: string) => {
-    const base: Record<string, unknown> = {
-      systemInstruction: options.systemPrompt,
-      temperature,
-      maxOutputTokens,
-    };
-    if (modelName.toLowerCase().includes('flash')) {
-      base.thinkingConfig = { thinkingBudget: 0 };
-    }
-    return base;
-  };
-
-  const perAttemptTimeout = options.timeoutMs && options.timeoutMs > 0 ? options.timeoutMs : 0;
-
-  let lastErr: unknown;
-  for (let i = 0; i < candidates.length; i++) {
-    const candidateModel = candidates[i];
-    try {
-      const callPromise = ai.models.generateContent({
-        model: candidateModel,
-        contents,
-        config: buildConfig(candidateModel),
-      });
-      const response = perAttemptTimeout
-        ? await Promise.race([
-            callPromise,
-            new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error(`Gemini timeout (${perAttemptTimeout}ms)`)), perAttemptTimeout)
-            ),
-          ])
-        : await callPromise;
-
-      const text = (response.text || '').trim();
-      if (!text) {
-        throw new Error('Gemini returned an empty response.');
-      }
-
-      return { text, provider: 'gemini', model: candidateModel };
-    } catch (err) {
-      lastErr = err;
-      const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
-      const isTransientLoad =
-        msg.includes('high demand') ||
-        msg.includes('503') ||
-        msg.includes('unavailable') ||
-        msg.includes('429') ||
-        msg.includes('timeout');
-      const retryable =
-        isTransientLoad ||
-        msg.includes('404') ||
-        msg.includes('not_found') ||
-        msg.includes('no longer available');
-
-      if (!retryable) {
-        throw err;
-      }
-    }
-  }
-
-  const rawMsg = lastErr instanceof Error ? lastErr.message : String(lastErr || '');
-  if (/503|unavailable|high demand|429/i.test(rawMsg)) {
-    throw new Error(
-      'AI servers are temporarily busy due to high demand. Please try again in a few seconds.'
+    const candidates = buildGeminiCandidates(options.model, options.isAdmin).slice(
+      0,
+      options.maxModels && options.maxModels > 0 ? options.maxModels : undefined
     );
+    for (const candidateModel of candidates) {
+      const controller = new AbortController();
+      try {
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: candidateModel,
+            contents,
+            config: buildGeminiConfig(
+              candidateModel,
+              options.systemPrompt,
+              temperature,
+              maxOutputTokens,
+              controller.signal
+            ),
+          }),
+          perAttemptTimeout,
+          `Gemini ${candidateModel}`,
+          () => controller.abort()
+        );
+        const text = (response.text || '').trim();
+        if (!text) throw new Error('Gemini returned an empty response.');
+        return { text, provider: 'gemini', model: candidateModel };
+      } catch (err) {
+        lastErr = err;
+        diagnostics.push(`${candidateModel}: ${summarizeTierError(err)}`);
+        console.error(`[AI] Gemini ${candidateModel} failed:`, errorMessage(err));
+      }
+    }
+  } else {
+    diagnostics.push('Gemini: no key configured');
   }
 
-  throw lastErr instanceof Error
-    ? lastErr
-    : new Error('Gemini failed to generate a response.');
+  const groqKey = getGroqApiKey();
+  if (options.allowGroqFallback !== false && groqKey) {
+    for (const groqModel of getGroqModels()) {
+      try {
+        let text = '';
+        for await (const part of streamGroq({
+          apiKey: groqKey,
+          model: groqModel,
+          systemPrompt: options.systemPrompt,
+          messages: options.messages,
+          temperature,
+          maxTokens: Math.min(maxOutputTokens, 4096),
+        })) {
+          text += part.delta;
+        }
+        if (text.trim()) return { text: text.trim(), provider: 'groq', model: groqModel };
+      } catch (err) {
+        lastErr = err;
+        diagnostics.push(`Groq(${groqModel}): ${summarizeTierError(err)}`);
+      }
+    }
+  }
+
+  console.error('[AI] generateCompletion: all models failed:', diagnostics.join(' | '));
+  if (isBusyError(errorMessage(lastErr))) {
+    throw new Error('AI servers are temporarily busy due to high demand. Please try again in a few seconds.');
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('AI failed to generate a response.');
+}
+
+// ---------------------------------------------------------------------------
+// Streaming (Gemini chain with mid-stream continuation)
+// ---------------------------------------------------------------------------
+
+interface StreamState {
+  /** Full text emitted to the client so far, across every model. */
+  text: string;
+  diagnostics: string[];
+  lastErr: unknown;
 }
 
 /**
- * Tier 1 Streamer: Strictly Gemini Flash -> Gemini 4 Hydrogen.
+ * Streams through the Gemini candidates. If a model fails BEFORE emitting text the next
+ * model starts fresh; if it fails AFTER emitting text the next model receives a
+ * continuation prompt, so the user never sees duplicated text.
+ * Returns true when a model finished cleanly.
+ */
+async function* streamGeminiChain(
+  options: GenerateCompletionOptions,
+  state: StreamState
+): AsyncGenerator<{ delta: string; model: string }, boolean> {
+  const apiKey = getGeminiApiKey(options.isAdmin);
+  if (!apiKey) {
+    state.diagnostics.push('Gemini: no key configured');
+    return false;
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
+  const temperature = options.temperature ?? 0.0;
+  const maxOutputTokens = options.maxTokens ?? 4096;
+
+  for (const candidateModel of buildGeminiCandidates(options.model, options.isAdmin)) {
+    const messages =
+      state.text.length > 0 ? buildContinuationMessages(options.messages, state.text) : options.messages;
+    const controller = new AbortController();
+    let emittedThisAttempt = false;
+
+    try {
+      const stream = await withTimeout(
+        ai.models.generateContentStream({
+          model: candidateModel,
+          contents: toGeminiContents(messages),
+          config: buildGeminiConfig(
+            candidateModel,
+            options.systemPrompt,
+            temperature,
+            maxOutputTokens,
+            controller.signal
+          ),
+        }),
+        firstTokenTimeoutMs(candidateModel),
+        `Gemini ${candidateModel}`,
+        () => controller.abort()
+      );
+
+      const iterator = stream[Symbol.asyncIterator]();
+      while (true) {
+        const next = await withTimeout(
+          iterator.next(),
+          emittedThisAttempt ? STREAM_IDLE_TIMEOUT_MS : firstTokenTimeoutMs(candidateModel),
+          `Gemini ${candidateModel} stream`,
+          () => controller.abort()
+        );
+        if (next.done) break;
+        const delta = next.value.text || '';
+        if (delta) {
+          emittedThisAttempt = true;
+          state.text += delta;
+          yield { delta, model: candidateModel };
+        }
+      }
+
+      if (emittedThisAttempt) return true;
+      throw new Error('Gemini returned an empty stream.');
+    } catch (err) {
+      controller.abort();
+      state.lastErr = err;
+      state.diagnostics.push(
+        `${candidateModel}${emittedThisAttempt ? ' (mid-stream)' : ''}: ${summarizeTierError(err)}`
+      );
+      console.error(`[AI Fallback] Gemini ${candidateModel} failed:`, errorMessage(err));
+    }
+  }
+  return false;
+}
+
+/**
+ * Gemini-only streamer (primary -> secondary, with mid-stream continuation).
+ * Prefer `streamWithGeminiAndGroqFallback` when Groq messages are available.
  */
 export async function* generateCompletionStream(
   options: GenerateCompletionOptions
 ): AsyncGenerator<{ delta: string; model: string }> {
-  const apiKey = getGeminiApiKey(options.isAdmin);
-  if (!apiKey) {
-    throw new Error(
-      'GEMINI is not configured yet. Add GEMINI_API_KEY in your server environment variables.'
+  const state: StreamState = { text: '', diagnostics: [], lastErr: null };
+  const finished = yield* streamGeminiChain(options, state);
+  if (finished) return;
+
+  // Groq as last resort (same messages; continuation if Gemini emitted partial text)
+  const groqKey = getGroqApiKey();
+  if (groqKey && options.allowGroqFallback !== false) {
+    const groqFinished = yield* streamGroqChain(
+      {
+        apiKey: groqKey,
+        systemPrompt: options.systemPrompt,
+        messages: options.messages,
+        temperature: options.temperature,
+        maxTokens: options.maxTokens,
+      },
+      state
     );
+    if (groqFinished) return;
   }
 
-  const requestedModel = resolveModel('gemini', options.model);
-  const temperature = options.temperature ?? 0.0;
-  const maxOutputTokens = options.maxTokens ?? 4096;
-
-  const ai = new GoogleGenAI({ apiKey });
-  const contents = options.messages.map((m) => ({
-    role: m.role === 'assistant' ? 'model' : 'user',
-    parts: [{ text: m.content }],
-  }));
-
-  // Exact Order: 1. Gemini Flash (`gemini-2.5-flash`) -> 2. Gemini Pro (`gemini-2.5-pro`)
-  const candidates = Array.from(
-    new Set([
-      requestedModel,
-      getFlashGeminiModel(),
-      getDefaultGeminiModel(),
-    ])
-  ).slice(0, 2);
-
-  let lastErr: unknown;
-  for (const candidateModel of candidates) {
-    try {
-      const config: Record<string, unknown> = {
-        systemInstruction: options.systemPrompt,
-        temperature,
-        maxOutputTokens,
-      };
-      if (candidateModel.toLowerCase().includes('flash')) {
-        config.thinkingConfig = { thinkingBudget: 0 };
-      }
-
-      const stream = await ai.models.generateContentStream({
-        model: candidateModel,
-        contents,
-        config,
-      });
-
-      let emitted = false;
-      for await (const chunk of stream) {
-        const delta = chunk.text || '';
-        if (delta) {
-          emitted = true;
-          yield { delta, model: candidateModel };
-        }
-      }
-      if (emitted) return;
-      throw new Error('Gemini returned an empty stream.');
-    } catch (err) {
-      lastErr = err;
-      const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
-      const retryable =
-        msg.includes('high demand') ||
-        msg.includes('503') ||
-        msg.includes('unavailable') ||
-        msg.includes('429') ||
-        msg.includes('404') ||
-        msg.includes('not_found') ||
-        msg.includes('thinking') ||
-        msg.includes('empty stream') ||
-        msg.includes('no longer available');
-      if (!retryable) throw err;
-    }
-  }
-
-  const rawMsg = lastErr instanceof Error ? lastErr.message : String(lastErr || '');
-  if (/503|unavailable|high demand|429/i.test(rawMsg)) {
-    throw new Error(
-      'Gemini servers are temporarily busy due to high demand.'
-    );
-  }
-
-  throw lastErr instanceof Error
-    ? lastErr
-    : new Error('Gemini failed to stream a response.');
+  throw buildAllFailedError(state);
 }
+
+function buildAllFailedError(state: StreamState): Error {
+  console.error('[AI Fallback] All steps failed:', state.diagnostics.join(' | '));
+  const summary = state.diagnostics.length > 0 ? ` (${state.diagnostics.join(' | ')})` : '';
+  return new Error(`AI servers are temporarily busy. Please tap Retry in a few seconds.${summary}`);
+}
+
+// ---------------------------------------------------------------------------
+// Groq
+// ---------------------------------------------------------------------------
 
 function getGroqApiKey(): string {
   const key = cleanEnvKey(process.env.GROQ_API_KEY);
@@ -323,32 +466,25 @@ function getGroqModels(): string[] {
   return Array.from(
     new Set([
       ...(configured ? [configured] : []),
-      'llama-3.1-8b-instant',
       'llama-3.3-70b-versatile',
+      'llama-3.1-8b-instant',
     ])
   );
 }
 
 function summarizeTierError(err: unknown): string {
-  const msg = err instanceof Error ? err.message : String(err || '');
+  const msg = errorMessage(err);
   const httpMatch = msg.match(/HTTP\s+(\d{3})/i);
   if (httpMatch) return `HTTP ${httpMatch[1]}`;
+  if (/timeout/i.test(msg)) return 'timeout';
   if (/503|high demand|unavailable/i.test(msg)) return '503 busy';
-  if (/429|quota|rate limit|tpm/i.test(msg)) return '429 rate-limit';
+  if (/429|quota|rate limit|tpm|resource_exhausted/i.test(msg)) return '429 rate-limit';
+  if (/404|not_found|no longer available/i.test(msg)) return '404 model-unavailable';
   if (/413|too large|context|tokens/i.test(msg)) return '413 too-large';
-  if (/401|403|unauthorized|invalid.*key/i.test(msg)) return '401 auth';
+  if (/401|403|unauthorized|invalid.*key|api key/i.test(msg)) return '401 auth';
+  if (/400|invalid argument/i.test(msg)) return '400 bad-request';
   if (/empty stream|premature/i.test(msg)) return 'interrupted';
   return msg.slice(0, 48) || 'error';
-}
-
-function buildContinuationMessages(messages: ChatTurn[], accumulatedText: string): ChatTurn[] {
-  return [
-    ...messages,
-    {
-      role: 'user',
-      content: `Continue seamlessly from the exact point where the previous assistant response stopped, without repeating what was already written. Previous partial response:\n\n${accumulatedText}`,
-    },
-  ];
 }
 
 async function* streamGroq(params: {
@@ -359,29 +495,32 @@ async function* streamGroq(params: {
   temperature?: number;
   maxTokens?: number;
 }): AsyncGenerator<{ delta: string; model: string }> {
-  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${params.apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: params.model,
-      messages: [
-        { role: 'system', content: params.systemPrompt },
-        ...params.messages,
-      ],
-      temperature: params.temperature ?? 0.0,
-      max_tokens: params.maxTokens ?? 4096,
-      stream: true,
-    }),
-  });
+  const controller = new AbortController();
+  const connectTimer = setTimeout(() => controller.abort(), 20_000);
+  let response: Response;
+  try {
+    response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${params.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: params.model,
+        messages: [{ role: 'system', content: params.systemPrompt }, ...params.messages],
+        temperature: params.temperature ?? 0.0,
+        max_tokens: params.maxTokens ?? 4096,
+        stream: true,
+      }),
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(connectTimer);
+  }
 
   if (!response.ok || !response.body) {
     const errText = await response.text().catch(() => '');
-    throw new Error(
-      `Groq (${params.model}) HTTP ${response.status}: ${errText.slice(0, 240)}`
-    );
+    throw new Error(`Groq (${params.model}) HTTP ${response.status}: ${errText.slice(0, 240)}`);
   }
 
   const reader = response.body.getReader();
@@ -443,6 +582,46 @@ async function* streamGroq(params: {
   }
 }
 
+/** Streams through the Groq models with the same mid-stream continuation rules. */
+async function* streamGroqChain(
+  params: {
+    apiKey: string;
+    systemPrompt: string;
+    messages: ChatTurn[];
+    temperature?: number;
+    maxTokens?: number;
+  },
+  state: StreamState
+): AsyncGenerator<{ delta: string; model: string }, boolean> {
+  for (const groqModel of getGroqModels()) {
+    const messages =
+      state.text.length > 0 ? buildContinuationMessages(params.messages, state.text) : params.messages;
+    let emittedThisAttempt = false;
+    try {
+      for await (const part of streamGroq({
+        apiKey: params.apiKey,
+        model: groqModel,
+        systemPrompt: params.systemPrompt,
+        messages,
+        temperature: params.temperature,
+        maxTokens: Math.min(params.maxTokens ?? 4096, 4096),
+      })) {
+        emittedThisAttempt = true;
+        state.text += part.delta;
+        yield part;
+      }
+      return true;
+    } catch (err) {
+      state.lastErr = err;
+      state.diagnostics.push(
+        `Groq(${groqModel})${emittedThisAttempt ? ' (mid-stream)' : ''}: ${summarizeTierError(err)}`
+      );
+      console.error(`[AI Fallback] Groq (${groqModel}) failed:`, errorMessage(err));
+    }
+  }
+  return false;
+}
+
 export interface FourLayerStreamOptions {
   systemPrompt: string;
   geminiMessages: ChatTurn[];
@@ -454,84 +633,65 @@ export interface FourLayerStreamOptions {
 }
 
 /**
- * Clean 2-Provider AI Pipeline (Fast & Real Models Only):
- * 1. Gemini 2.5 Flash (`gemini-2.5-flash`)
- * 2. Gemini 2.5 Pro (`gemini-2.5-pro`)
- * 3. Backup: Groq (`llama-3.1-8b-instant` -> `llama-3.3-70b-versatile`) with Top 3 chunks (< 6,000 TPM)
- * Supports both Case A (pre-output fallback) and Case B (seamless mid-stream continuation).
+ * Full AI pipeline with seamless mid-stream continuation at every hop:
+ * 1. Gemini primary (`gemini-3.5-flash-lite`)  [admins may request the deep model first]
+ * 2. Gemini secondary (`gemini-3.1-flash-lite`)
+ * 3. Groq `llama-3.3-70b-versatile` -> `llama-3.1-8b-instant` with trimmed context (< 6,000 TPM)
  */
 export async function* streamWithGeminiAndGroqFallback(
   options: FourLayerStreamOptions
 ): AsyncGenerator<{ delta: string; model: string; provider: string }> {
-  const temperature = options.temperature ?? 0.0;
-  const maxTokens = options.maxTokens ?? 4096;
-  let accumulatedText = '';
-  let lastErr: unknown = null;
-  const diagnostics: string[] = [];
+  const state: StreamState = { text: '', diagnostics: [], lastErr: null };
 
-  // Step 1 & 2: Gemini 2.5 Flash -> Gemini 2.5 Pro
-  try {
-    const geminiStream = generateCompletionStream({
+  const geminiChain = streamGeminiChain(
+    {
       provider: 'gemini',
       model: options.requestedModel,
       systemPrompt: options.systemPrompt,
       messages: options.geminiMessages,
-      temperature,
-      maxTokens,
+      temperature: options.temperature,
+      maxTokens: options.maxTokens,
       isAdmin: options.isAdmin,
-    });
-    for await (const part of geminiStream) {
-      accumulatedText += part.delta;
-      yield { delta: part.delta, model: part.model, provider: 'gemini' };
-    }
-    if (accumulatedText.length > 0) return;
-  } catch (err) {
-    lastErr = err;
-    diagnostics.push(`Gemini: ${summarizeTierError(err)}`);
-    console.error('[AI Fallback] Gemini (Flash/Pro) failed:', err instanceof Error ? err.message : err);
+    },
+    state
+  );
+  let step = await geminiChain.next();
+  while (!step.done) {
+    yield { ...step.value, provider: 'gemini' };
+    step = await geminiChain.next();
   }
+  if (step.value) return;
 
-  // Step 3: Groq Backup (Top 3 chunks trimmed under 6,000 TPM)
   const groqKey = getGroqApiKey();
   if (groqKey) {
-    for (const groqModel of getGroqModels()) {
-      const messagesForGroq =
-        accumulatedText.length > 0
-          ? buildContinuationMessages(options.groqMessages, accumulatedText)
-          : options.groqMessages;
-      try {
-        const groqStream = streamGroq({
-          apiKey: groqKey,
-          model: groqModel,
-          systemPrompt: options.systemPrompt,
-          messages: messagesForGroq,
-          temperature,
-          maxTokens,
-        });
-        for await (const part of groqStream) {
-          accumulatedText += part.delta;
-          yield { delta: part.delta, model: part.model, provider: 'groq' };
-        }
-        if (accumulatedText.length > 0) return;
-      } catch (err) {
-        lastErr = err;
-        diagnostics.push(`Groq(${groqModel}): ${summarizeTierError(err)}`);
-        console.error(`[AI Fallback] Groq (${groqModel}) failed:`, err instanceof Error ? err.message : err);
-      }
+    const groqChain = streamGroqChain(
+      {
+        apiKey: groqKey,
+        systemPrompt: options.systemPrompt,
+        messages: options.groqMessages,
+        temperature: options.temperature,
+        maxTokens: options.maxTokens,
+      },
+      state
+    );
+    let groqStep = await groqChain.next();
+    while (!groqStep.done) {
+      yield { ...groqStep.value, provider: 'groq' };
+      groqStep = await groqChain.next();
     }
+    if (groqStep.value) return;
   } else {
-    diagnostics.push('Groq: no key configured');
+    state.diagnostics.push('Groq: no key configured');
   }
 
-  const rawMsg = lastErr instanceof Error ? lastErr.message : String(lastErr || '');
-  console.error('[AI Fallback] All steps failed:', diagnostics.join(' | '), rawMsg);
-  const summary = diagnostics.length > 0 ? ` (${diagnostics.join(' | ')})` : '';
-  throw new Error(
-    `AI servers are temporarily busy. Please tap Retry in a few seconds.${summary}`
-  );
+  throw buildAllFailedError(state);
 }
 
 export const streamWithFourLayerFallback = streamWithGeminiAndGroqFallback;
+
+// ---------------------------------------------------------------------------
+// Gister deep research (2-stage)
+// ---------------------------------------------------------------------------
 
 export interface DeepResearchSynthesisOptions {
   question: string;
@@ -549,7 +709,12 @@ export interface DeepResearchSynthesisResult {
   usedFallback: boolean;
 }
 
-function getOpenRouterApiKey(): string {
+/**
+ * OpenRouter calls paid models (Claude / GPT). They are OFF unless
+ * `OPENROUTER_ENABLED=true` is set explicitly, so a free beta never incurs cost by accident.
+ */
+export function getOpenRouterApiKey(): string {
+  if ((process.env.OPENROUTER_ENABLED || '').trim().toLowerCase() !== 'true') return '';
   const key = cleanEnvKey(process.env.OPENROUTER_API_KEY);
   if (!key || key.includes('your-')) return '';
   return key;
@@ -599,8 +764,8 @@ async function callOpenRouter(params: {
 
 /**
  * Two-stage Gister Studio synthesis:
- * Stage 1: Wide Context Extraction with Gemini Flash across 30-35 chunks.
- * Stage 2: Deep Scholarly Synthesis via OpenRouter (or Gemini Hydrogen fallback).
+ * Stage 1: Wide Context Extraction with the primary Gemini model.
+ * Stage 2: Deep Scholarly Synthesis via OpenRouter (only when enabled) or Gemini.
  */
 export async function generateDeepResearchSynthesis(
   options: DeepResearchSynthesisOptions
@@ -611,7 +776,7 @@ Do NOT summarize away details or drop Hashiyah distinctions. Output clean, struc
 
   const stage1Extraction = await generateCompletion({
     provider: 'gemini',
-    model: getFlashGeminiModel(),
+    model: getPrimaryGeminiModel(),
     systemPrompt: stage1Prompt,
     messages: [
       {
@@ -622,6 +787,7 @@ Do NOT summarize away details or drop Hashiyah distinctions. Output clean, struc
     temperature: 0.0,
     maxTokens: 6000,
     isAdmin: options.isAdmin,
+    allowGroqFallback: false,
   });
 
   const stage2Messages: ChatTurn[] = [
@@ -657,24 +823,25 @@ Do NOT summarize away details or drop Hashiyah distinctions. Output clean, struc
           usedFallback: i > 0,
         };
       } catch {
-        // Try next OpenRouter candidate, then fall back to Gemini Hydrogen
+        // Try next OpenRouter candidate, then fall back to Gemini
       }
     }
   }
 
   const geminiFallback = await generateCompletion({
     provider: 'gemini',
-    model: getDefaultGeminiModel(),
+    model: options.isAdmin ? getDeepGeminiModel() : getPrimaryGeminiModel(),
     systemPrompt: options.systemPrompt,
     messages: stage2Messages,
     temperature: 0.1,
     maxTokens: 6000,
+    isAdmin: options.isAdmin,
   });
 
   return {
     text: geminiFallback.text,
     stage1Model: stage1Extraction.model,
     stage2Model: geminiFallback.model,
-    usedFallback: true,
+    usedFallback: openRouterKey.length > 0,
   };
 }

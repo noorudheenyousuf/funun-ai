@@ -29,3 +29,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# python / importer working state (never commit)
+__pycache__/
+*.pyc
+workers/importer/hf_staging/
+workers/importer/.hf_uploaded_books.json
+workers/importer/.qdrant_indexed_ids.json
+workers/importer/.qdrant_indexed_volumes.json

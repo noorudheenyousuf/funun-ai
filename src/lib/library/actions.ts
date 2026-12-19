@@ -60,7 +60,7 @@ export async function saveBookmarkAction(params: {
   bookId: string;
   editionId: string;
   volumeId: string;
-  pageId: string;
+  pageId: string | null;
   textBlockId?: string | null;
   bookmarkType: 'page' | 'quotation';
   quotedOriginalText?: string | null;
@@ -204,7 +204,7 @@ export interface AnnotationItem {
  */
 export async function saveAnnotationAction(params: {
   bookId: string;
-  pageId: string;
+  pageId: string | null;
   slug: string;
   pageNumber: number;
   title: string;

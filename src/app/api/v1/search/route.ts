@@ -94,9 +94,9 @@ export async function POST(request: Request) {
   }
 
   const query = (body.query || '').trim();
-  if (query.length < 2) {
+  if (query.length < 2 || query.length > 500) {
     return NextResponse.json(
-      { error: 'Please enter at least 2 characters to search.' },
+      { error: 'Please enter between 2 and 500 characters to search.' },
       { status: 400 }
     );
   }
