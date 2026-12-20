@@ -223,7 +223,13 @@ export function AdminTextReportsClient({ reports }: { reports: AdminTextReportRo
                         {detail.page.after}
                       </div>
                     ) : (
-                      <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                      <div
+                        className={`flex items-start gap-2 rounded-2xl border p-3 text-xs ${
+                          detail.pageLoaded && status !== 'new'
+                            ? 'border-[#E8E3D6] bg-[#FCFBF7] text-[#777777]'
+                            : 'border-amber-200 bg-amber-50 text-amber-800'
+                        }`}
+                      >
                         <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                         <span>
                           {!detail.pageLoaded
