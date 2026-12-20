@@ -22,6 +22,7 @@ interface AnswerFeedbackModalProps {
   open: boolean;
   locale: 'en' | 'ar';
   submitting: boolean;
+  error?: string | null;
   onClose: () => void;
   onSubmit: (reason: FeedbackReason, comment: string) => void;
 }
@@ -30,6 +31,7 @@ export function AnswerFeedbackModal({
   open,
   locale,
   submitting,
+  error,
   onClose,
   onSubmit,
 }: AnswerFeedbackModalProps) {
@@ -87,6 +89,12 @@ export function AnswerFeedbackModal({
           placeholder={isAr ? 'تعليق (اختياري)' : 'Comment (optional)'}
           className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground font-arabic resize-none"
         />
+
+        {error && (
+          <p role="alert" className="text-xs font-semibold text-red-600">
+            {error}
+          </p>
+        )}
 
         <p className="text-[11px] text-muted-foreground leading-relaxed">
           {isAr ? FEEDBACK_NOTICE.ar : FEEDBACK_NOTICE.en}

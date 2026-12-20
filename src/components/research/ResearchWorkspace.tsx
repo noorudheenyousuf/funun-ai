@@ -468,6 +468,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const [feedbackByMsgId, setFeedbackByMsgId] = useState<Record<string, 'up' | 'down'>>({});
   const [feedbackModalMsgId, setFeedbackModalMsgId] = useState<string | null>(null);
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackNoticeMsgId, setFeedbackNoticeMsgId] = useState<string | null>(null);
   const [savedNoteIdByMsgId, setSavedNoteIdByMsgId] = useState<Record<string, string>>({});
   const [savingNoteMsgId, setSavingNoteMsgId] = useState<string | null>(null);
@@ -1121,16 +1122,18 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
     rating: 'up' | 'down',
     reason?: FeedbackReason,
     comment?: string
-  ): Promise<boolean> => {
+  ): Promise<string | null> => {
     try {
       const res = await fetch('/api/v1/feedback/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messageId, rating, reason, comment }),
       });
-      return res.ok;
+      if (res.ok) return null;
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      return data.error || `HTTP ${res.status}`;
     } catch {
-      return false;
+      return locale === 'ar' ? 'تعذّر الاتصال بالخادم.' : 'Could not reach the server.';
     }
   };
 
@@ -1168,16 +1171,19 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
 
     if (vote === 'down') {
       // Thumbs down is saved after the user picks a reason.
+      setFeedbackError(null);
       setFeedbackModalMsgId(id);
       return;
     }
 
     const previous = feedbackByMsgId[id];
     setFeedbackByMsgId((prev) => ({ ...prev, [id]: 'up' }));
-    void sendFeedback(id, 'up').then((ok) => {
-      if (ok) {
+    void sendFeedback(id, 'up').then((err) => {
+      if (!err) {
         showFeedbackNotice(id);
       } else {
+        setFeedbackError(err);
+        setTimeout(() => setFeedbackError(null), 5000);
         setFeedbackByMsgId((prev) => {
           const next = { ...prev };
           if (previous) next[id] = previous;
@@ -1192,13 +1198,16 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
     const id = feedbackModalMsgId;
     if (!id) return;
     setFeedbackSubmitting(true);
-    const ok = await sendFeedback(id, 'down', reason, comment);
+    setFeedbackError(null);
+    const err = await sendFeedback(id, 'down', reason, comment);
     setFeedbackSubmitting(false);
-    if (ok) {
-      setFeedbackByMsgId((prev) => ({ ...prev, [id]: 'down' }));
-      setFeedbackModalMsgId(null);
-      showFeedbackNotice(id);
+    if (err) {
+      setFeedbackError(err);
+      return;
     }
+    setFeedbackByMsgId((prev) => ({ ...prev, [id]: 'down' }));
+    setFeedbackModalMsgId(null);
+    showFeedbackNotice(id);
   };
 
   const handleToggleSaveNote = async (msg: ChatMessageItem, assistantIndex: number) => {
@@ -1631,6 +1640,12 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                     </div>
                   )}
 
+                  {feedbackError && !feedbackModalMsgId && feedbackByMsgId[msg.id] !== 'down' && msgIdx === messages.length - 1 && (
+                    <p role="alert" className="text-[11px] font-semibold text-red-600">
+                      {feedbackError}
+                    </p>
+                  )}
+
                   {feedbackNoticeMsgId === msg.id && (
                     <p
                       dir={locale === 'ar' ? 'rtl' : 'ltr'}
@@ -1981,6 +1996,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         open={feedbackModalMsgId !== null}
         locale={locale === 'ar' ? 'ar' : 'en'}
         submitting={feedbackSubmitting}
+        error={feedbackError}
         onClose={() => setFeedbackModalMsgId(null)}
         onSubmit={(reason, comment) => void handleSubmitDownFeedback(reason, comment)}
       />
