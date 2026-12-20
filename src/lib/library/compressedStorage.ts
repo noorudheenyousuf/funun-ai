@@ -75,17 +75,77 @@ export async function loadCompressedVolume(
   }
 
   const cached = volumeCache.get(storagePath);
-  if (cached) return cached;
+  if (cached) {
+    await applyPageOverrides(storagePath, cached);
+    return cached;
+  }
 
   // De-duplicate concurrent loads of the same volume (parallel searches in one request)
   const inflight = inflightVolumeLoads.get(storagePath);
   if (inflight) return inflight;
 
-  const promise = fetchAndParseVolume(storagePath).finally(() => {
-    inflightVolumeLoads.delete(storagePath);
-  });
+  const promise = fetchAndParseVolume(storagePath)
+    .then(async (payload) => {
+      if (payload) await applyPageOverrides(storagePath, payload);
+      return payload;
+    })
+    .finally(() => {
+      inflightVolumeLoads.delete(storagePath);
+    });
   inflightVolumeLoads.set(storagePath, promise);
   return promise;
+}
+
+// ---------------------------------------------------------------------------
+// Admin text corrections (page_text_overrides). The volume files on HuggingFace are
+// read-only for the server, so an accepted correction lives in Supabase and is merged
+// into the in-memory volume here. This one place covers the reader, the pages API,
+// the RAG page loader and the keyword search. Re-checked at most every 30 s per
+// volume per server instance so a new correction shows up quickly.
+// ---------------------------------------------------------------------------
+const OVERRIDE_RECHECK_MS = 30_000;
+const overrideCheckedAt = new Map<string, number>();
+
+async function applyPageOverrides(
+  storagePath: string,
+  payload: CompressedVolumePayload
+): Promise<void> {
+  const now = Date.now();
+  const last = overrideCheckedAt.get(storagePath);
+  if (last !== undefined && now - last < OVERRIDE_RECHECK_MS) return;
+  overrideCheckedAt.set(storagePath, now);
+
+  try {
+    const admin = createServiceRoleClient();
+    if (!admin || !payload.pages || !payload.book_slug) return;
+
+    const { data: book } = await admin
+      .from('books')
+      .select('id')
+      .eq('slug', payload.book_slug)
+      .maybeSingle();
+    if (!book?.id) return;
+
+    const { data: rows } = await admin
+      .from('page_text_overrides')
+      .select('page_number, text')
+      .eq('book_id', book.id)
+      .eq('volume_number', payload.volume_number);
+    if (!rows || rows.length === 0) return;
+
+    let changed = false;
+    for (const row of rows) {
+      const key = String(row.page_number);
+      if (typeof row.text === 'string' && payload.pages[key] !== row.text) {
+        payload.pages[key] = row.text;
+        changed = true;
+      }
+    }
+    // the normalized search copy was built from the old text
+    if (changed) normalizedVolumeCache.delete(storagePath);
+  } catch (err) {
+    console.error('[Overrides] could not apply page corrections:', err instanceof Error ? err.message : err);
+  }
 }
 
 async function fetchAndParseVolume(storagePath: string): Promise<CompressedVolumePayload | null> {
