@@ -78,6 +78,26 @@ async function qdrantFetch<T>(path: string, init: { method: string; body?: unkno
   }
 }
 
+// Qdrant (strict mode) refuses to filter on a payload field that has no index. The page filter below
+// needs these three; creating an index that already exists is a harmless no-op.
+let payloadIndexesEnsured = false;
+
+async function ensurePayloadIndexes(collection: string): Promise<void> {
+  if (payloadIndexesEnsured) return;
+  const fields: Array<[string, string]> = [
+    ['book_id', 'keyword'],
+    ['volume_number', 'integer'],
+    ['page_number', 'integer'],
+  ];
+  for (const [field, schema] of fields) {
+    await qdrantFetch(`/collections/${encodeURIComponent(collection)}/index?wait=true`, {
+      method: 'PUT',
+      body: { field_name: field, field_schema: schema },
+    });
+  }
+  payloadIndexesEnsured = true;
+}
+
 async function embedDocuments(texts: string[]): Promise<number[][]> {
   const key = resolveEmbeddingKey();
   const out: number[][] = [];
@@ -133,6 +153,8 @@ export async function reindexPage(input: ReindexPageInput): Promise<ReindexPageR
     pageNumber: input.pageNumber,
     rawPage: input.rawText,
   });
+
+  await ensurePayloadIndexes(collection);
 
   // 1. Remember backfilled payload fields of the current points of this page
   const existing = await qdrantFetch<{
