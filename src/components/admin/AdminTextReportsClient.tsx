@@ -226,9 +226,11 @@ export function AdminTextReportsClient({ reports }: { reports: AdminTextReportRo
                       <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
                         <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                         <span>
-                          {detail.pageLoaded
-                            ? 'The reported text was not found on the page any more (it may already be corrected). Accepting is disabled.'
-                            : 'The page text could not be loaded.'}
+                          {!detail.pageLoaded
+                            ? 'The page text could not be loaded.'
+                            : status === 'new'
+                              ? 'The reported text was not found on the page any more (it may already be corrected). Accepting is disabled.'
+                              : 'This report is already handled, so the page text has changed and the original selection can no longer be highlighted. The columns below show the text as it was reported.'}
                         </span>
                       </div>
                     )}
@@ -238,7 +240,7 @@ export function AdminTextReportsClient({ reports }: { reports: AdminTextReportRo
                   <section className="grid sm:grid-cols-2 gap-3">
                     <div className="space-y-1.5">
                       <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#777777]">
-                        Current text
+                        {status === 'new' ? 'Current text' : 'Text as reported'}
                       </h3>
                       <p
                         dir="rtl"
