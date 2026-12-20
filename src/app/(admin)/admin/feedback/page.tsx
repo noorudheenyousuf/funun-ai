@@ -271,7 +271,7 @@ export default async function AdminFeedbackPage({
                     <span dir="auto" className="text-sm font-semibold text-[#292929] line-clamp-1 flex-1 min-w-[160px]">
                       {f.question}
                     </span>
-                    <span>{new Date(f.created_at).toLocaleString()}</span>
+                    <span>{`${f.created_at.slice(0, 16).replace('T', ' ')} UTC`}</span>
                   </summary>
                   <div className="mt-3 space-y-3 text-xs text-[#292929]">
                     {f.comment && (

@@ -124,7 +124,8 @@ export function AdminTextReportsClient({ reports }: { reports: AdminTextReportRo
   };
 
   const status = detail?.report.status;
-  const fmt = (iso: string) => new Date(iso).toLocaleString();
+  // Fixed format (UTC): toLocaleString differs between server and browser and breaks hydration
+  const fmt = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 
   return (
     <>
