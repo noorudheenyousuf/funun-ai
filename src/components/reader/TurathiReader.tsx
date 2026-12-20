@@ -25,7 +25,9 @@ import {
   Heart,
   Share2,
   RotateCcw,
+  Flag,
 } from 'lucide-react';
+import { TextReportModal } from '@/components/reader/TextReportModal';
 import { prepareArabicReaderText } from '@/lib/arabic/normalize';
 import {
   parseShamelaPage,
@@ -211,7 +213,21 @@ export function TurathiReader({
     text: string;
     top: number;
     left: number;
+    pageNum: number | null;
   } | null>(null);
+  // "Report text error": draft being edited in the modal + mobile tap-a-line chip
+  const [reportDraft, setReportDraft] = useState<{
+    text: string;
+    pageNum: number | null;
+  } | null>(null);
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [lineReportChip, setLineReportChip] = useState<{
+    text: string;
+    top: number;
+    left: number;
+    pageNum: number | null;
+  } | null>(null);
+  const lineChipTimerRef = useRef<number | undefined>(undefined);
   const [jumpHighlightQuery, setJumpHighlightQuery] = useState<string>(
     () => searchParams.get('q') || ''
   );
@@ -839,7 +855,15 @@ function renderReaderHighlightedText(
       window.innerWidth - 125
     );
     const clampedTop = Math.min(rect.bottom + 10, window.innerHeight - 135);
-    setSelectionPopover({ text: sel, top: clampedTop, left: clampedLeft });
+    // Which rendered page the selection started in (used by "Report error")
+    const startEl =
+      range.startContainer instanceof Element
+        ? range.startContainer
+        : range.startContainer.parentElement;
+    const pageAttr = startEl?.closest('[data-page-num]')?.getAttribute('data-page-num');
+    const pageNum = pageAttr ? Number.parseInt(pageAttr, 10) || null : null;
+    setLineReportChip(null);
+    setSelectionPopover({ text: sel, top: clampedTop, left: clampedLeft, pageNum });
   }, []);
 
   useEffect(() => {
@@ -1212,6 +1236,78 @@ function renderReaderHighlightedText(
     return result;
   }, [rawSourcePages, buildLayeredItems]);
 
+  // ---- Report a text error (selection popover + mobile tap-a-line) ----------------------------
+  const openTextReport = (text: string, pageNum: number | null) => {
+    setReportDraft({ text, pageNum });
+    setSelectionPopover(null);
+    setLineReportChip(null);
+    window.getSelection()?.removeAllRanges();
+  };
+
+  const handleArticleLineTap = (e: React.MouseEvent<HTMLElement>) => {
+    if (!userId) return;
+    // Phones only: native selection menus can conflict, so a plain tap offers to report that line.
+    if (!window.matchMedia('(pointer: coarse)').matches) return;
+    if ((window.getSelection()?.toString().trim() || '').length > 0) return;
+    const target = e.target instanceof Element ? e.target : null;
+    const para = target?.closest('p');
+    if (!para || !e.currentTarget.contains(para)) return;
+    const text = (para.textContent || '').replace(/\s+/g, ' ').trim();
+    if (text.length < 2) return;
+
+    const pageAttr = para.closest('[data-page-num]')?.getAttribute('data-page-num');
+    const rect = para.getBoundingClientRect();
+    window.clearTimeout(lineChipTimerRef.current);
+    setLineReportChip({
+      text: text.slice(0, 4000),
+      top: Math.min(Math.max(rect.bottom + 8, 70), window.innerHeight - 120),
+      left: Math.min(Math.max(90, window.innerWidth / 2), window.innerWidth - 90),
+      pageNum: pageAttr ? Number.parseInt(pageAttr, 10) || null : null,
+    });
+    lineChipTimerRef.current = window.setTimeout(() => setLineReportChip(null), 5000);
+  };
+
+  const handleSubmitReport = async (values: { suggestedText: string; note: string }) => {
+    if (!reportDraft) return;
+    const entry =
+      pagesToRender.find((p) => p.page.page_number === reportDraft.pageNum) ??
+      pagesToRender.find((p) => p.page.page_number === page.page_number) ??
+      pagesToRender[0];
+    const targetPage = entry?.page ?? page;
+    setReportSubmitting(true);
+    let ok = false;
+    try {
+      const res = await fetch('/api/v1/reports/text', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bookId: book.id,
+          volumeNumber: targetPage.volume_number,
+          pageNumber: targetPage.page_number,
+          candidatePages: entry?.coveredPageNumbers ?? [],
+          selectedText: reportDraft.text,
+          suggestedText: values.suggestedText,
+          note: values.note,
+        }),
+      });
+      ok = res.ok;
+    } catch {
+      ok = false;
+    }
+    setReportSubmitting(false);
+    if (ok) setReportDraft(null);
+    setAnnotateToast(
+      ok
+        ? locale === 'ar'
+          ? 'شكرًا، تم إرسال البلاغ'
+          : 'Thanks, your report was sent'
+        : locale === 'ar'
+          ? 'تعذّر إرسال البلاغ'
+          : 'Could not send the report'
+    );
+    setTimeout(() => setAnnotateToast(null), 2500);
+  };
+
   // Universal layer discovery across ALL rendered pages + book.shorts metadata (memoized)
   const availableLayers = useMemo(() => {
     const layersList: Array<{ key: string; labelAr: string }> = [
@@ -1445,12 +1541,49 @@ function renderReaderHighlightedText(
                     <Copy className="w-4 h-4" />
                   )}
                 </button>
+                {userId && (
+                  <button
+                    type="button"
+                    onClick={() => openTextReport(selectionPopover.text, selectionPopover.pageNum)}
+                    aria-label="Report error"
+                    title={locale === 'ar' ? 'إبلاغ عن خطأ' : 'Report error'}
+                    className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg text-[11px] font-semibold text-muted-foreground hover:text-primary-strong"
+                  >
+                    <Flag className="w-3.5 h-3.5" />
+                    <span>{locale === 'ar' ? 'إبلاغ عن خطأ' : 'Report error'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
                     setSelectionPopover(null);
                   }}
                   aria-label="Close highlight bar"
+                  className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Mobile: tap a line -> offer to report that line */}
+            {lineReportChip && !selectionPopover && (
+              <div
+                style={{ top: `${lineReportChip.top}px`, left: `${lineReportChip.left}px` }}
+                className="fixed z-40 -translate-x-1/2 flex items-center gap-1 px-2 py-1.5 rounded-2xl bg-surface/95 backdrop-blur-md border border-[#C49A3A]/50 shadow-lg"
+              >
+                <button
+                  type="button"
+                  onClick={() => openTextReport(lineReportChip.text, lineReportChip.pageNum)}
+                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-semibold text-primary-strong"
+                >
+                  <Flag className="w-3.5 h-3.5" />
+                  <span>{locale === 'ar' ? 'إبلاغ عن خطأ في هذا السطر' : 'Report this line'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLineReportChip(null)}
+                  aria-label="Dismiss"
                   className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -1466,6 +1599,7 @@ function renderReaderHighlightedText(
               lang="ar"
               onMouseUp={handleTextSelectionCapture}
               onTouchEnd={handleTextSelectionCapture}
+              onClick={handleArticleLineTap}
               style={{
                 fontFamily: fontFamilyStack,
                 fontSize: `${activeFontSize}px`,
@@ -2228,6 +2362,15 @@ function renderReaderHighlightedText(
           </aside>
         </div>
       )}
+
+      <TextReportModal
+        open={reportDraft !== null}
+        locale={locale === 'ar' ? 'ar' : 'en'}
+        selectedText={reportDraft?.text ?? ''}
+        submitting={reportSubmitting}
+        onClose={() => setReportDraft(null)}
+        onSubmit={(values) => void handleSubmitReport(values)}
+      />
 
       {/* ================================================================== */}
       {/* GOLD GLASSMORPHISM MODALS: In-Book Search, AI Search, Note, Info   */}

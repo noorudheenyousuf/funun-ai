@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/lib/arabic/__tests__/normalize.test.mjs"
+    "test": "node --test src/lib/arabic/__tests__/normalize.test.mjs src/lib/arabic/__tests__/textMatch.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",
