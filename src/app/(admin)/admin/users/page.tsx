@@ -6,6 +6,7 @@ import { getPerUserStorageMap } from '@/lib/admin/telemetry';
 import { AdminPageHeader } from '@/components/admin/AdminPrimitives';
 import { AdminUsersClient, type AdminUserRow } from '@/components/admin/AdminUsersClient';
 import type { ProfileRecord } from '@/types/database';
+import { AreaChart, BarList, CHART_COLORS, Donut, Gauge } from '@/components/admin/charts';
 
 export default async function AdminUsersPage({
   searchParams,
@@ -51,6 +52,26 @@ export default async function AdminUsersPage({
     }));
   }
 
+  // 30-day signups, account status and beta seats, all from the loaded profiles
+  const signupDays: { label: string; key: string; n: number }[] = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date();
+    d.setUTCHours(0, 0, 0, 0);
+    d.setUTCDate(d.getUTCDate() - i);
+    signupDays.push({
+      key: d.toISOString().slice(0, 10),
+      label: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }),
+      n: 0,
+    });
+  }
+  for (const u of userRows) {
+    const day = signupDays.find((d) => d.key === String(u.created_at).slice(0, 10));
+    if (day) day.n += 1;
+  }
+  const activeCount = userRows.filter((u) => u.is_active).length;
+  const premiumCount = userRows.filter((u) => u.subscription_tier === 'premium').length;
+  const maxBeta = Number(process.env.MAX_BETA_USERS) || 20;
+
   return (
     <div className="space-y-6">
       <AdminPageHeader
@@ -71,6 +92,39 @@ export default async function AdminUsersPage({
           <ShieldAlert className="w-4 h-4" />
           <span>{params.error}</span>
         </div>
+      )}
+
+      {userRows.length > 0 && (
+        <section className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+          <div className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs p-4 sm:p-5 lg:col-span-2">
+            <h2 className="text-sm font-bold text-[#292929] mb-3">New sign-ups, last 30 days</h2>
+            <AreaChart
+              height={150}
+              labels={signupDays.map((d) => d.label)}
+              series={[{ name: 'Sign-ups', color: CHART_COLORS.green, values: signupDays.map((d) => d.n) }]}
+            />
+          </div>
+          <div className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs p-4 sm:p-5 space-y-4">
+            <h2 className="text-sm font-bold text-[#292929]">Accounts</h2>
+            <Donut
+              size={110}
+              centerValue={String(userRows.length)}
+              centerLabel="users"
+              segments={[
+                { label: 'Active', value: activeCount, color: CHART_COLORS.gold },
+                { label: 'Suspended', value: userRows.length - activeCount, color: CHART_COLORS.red },
+              ]}
+            />
+            <div className="flex items-center justify-between text-xs text-[#777777] border-t border-[#E8E3D6] pt-3">
+              <span>Beta seats</span>
+              <b className="text-[#292929] tabular-nums">{userRows.length} / {maxBeta}</b>
+            </div>
+            <div className="flex items-center justify-between text-xs text-[#777777]">
+              <span>Premium</span>
+              <b className="text-[#292929] tabular-nums">{premiumCount}</b>
+            </div>
+          </div>
+        </section>
       )}
 
       <AdminUsersClient

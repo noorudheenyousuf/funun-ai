@@ -4,6 +4,7 @@ import { getAuthContext } from '@/lib/auth/guards';
 import { getAdminTelemetry } from '@/lib/admin/telemetry';
 import { StorageMonitor } from '@/components/admin/StorageMonitor';
 import { AdminPageHeader, AdminStatusBadge } from '@/components/admin/AdminPrimitives';
+import { BarList } from '@/components/admin/charts';
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 B';
@@ -101,6 +102,23 @@ export default async function AdminStatisticsPage() {
 
       {/* 1. VERY TOP: Pie / Circular Gauge & Capacity Estimator */}
       <StorageMonitor stats={db} rpcMissing={storage.databaseRpcMissing} />
+
+      {db && db.tables.length > 0 && (
+        <section className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs p-4 sm:p-5 space-y-3">
+          <h2 className="text-sm font-bold text-[#292929]">Largest tables</h2>
+          <BarList
+            rows={[...db.tables]
+              .sort((a, b) => b.total_bytes - a.total_bytes)
+              .slice(0, 8)
+              .map((t) => ({
+                label: t.table_name,
+                value: t.total_bytes,
+                display: formatBytes(t.total_bytes),
+                hint: `${totalDbBytes > 0 ? ((t.total_bytes / totalDbBytes) * 100).toFixed(1) : '0'}%`,
+              }))}
+          />
+        </section>
+      )}
 
       {/* 2. User Feature Storage Table (Total Share from Database) */}
       {db && (

@@ -6,6 +6,7 @@ import { getQdrantBookVectorCounts, getQdrantCollectionStatus } from '@/lib/sear
 import { AdminPageHeader, AdminStatCard } from '@/components/admin/AdminPrimitives';
 import { AdminQdrantClient, type QdrantBookRow } from '@/components/admin/AdminQdrantClient';
 import type { BookRecord } from '@/types/database';
+import { AreaChart, BarList, CHART_COLORS, Donut, Gauge } from '@/components/admin/charts';
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 B';
@@ -58,6 +59,12 @@ export default async function AdminQdrantPage() {
   const estRawVectorBytes = totalVectors * vectorSize * 4;
   const indexedBookCount = qdrantBooks.filter((b) => b.qdrantVectors > 0).length;
 
+  const notIndexed = qdrantBooks.filter((b) => b.dbPages > 0 && b.qdrantVectors === 0);
+  const topIndexed = [...qdrantBooks]
+    .filter((b) => b.qdrantVectors > 0)
+    .sort((a, b) => b.qdrantVectors - a.qdrantVectors)
+    .slice(0, 6);
+
   return (
     <div className="space-y-6">
       <AdminPageHeader
@@ -103,6 +110,38 @@ export default async function AdminQdrantPage() {
           icon={Cpu}
         />
       </div>
+
+      {qdrantBooks.length > 0 && (
+        <section className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+          <div className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs p-4 sm:p-5 space-y-3">
+            <h2 className="text-sm font-bold text-[#292929]">Search coverage</h2>
+            <Donut
+              size={110}
+              centerValue={`${Math.round((indexedBookCount / qdrantBooks.length) * 100)}%`}
+              centerLabel="indexed"
+              segments={[
+                { label: 'Searchable', value: indexedBookCount, color: CHART_COLORS.gold },
+                { label: 'Not indexed', value: qdrantBooks.length - indexedBookCount, color: '#e1dccb' },
+              ]}
+            />
+          </div>
+          <div className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs p-4 sm:p-5 space-y-3">
+            <h2 className="text-sm font-bold text-[#292929]">Largest in the index</h2>
+            <BarList
+              rows={topIndexed.map((b) => ({ label: b.title_ar, value: b.qdrantVectors }))}
+              emptyText="Nothing indexed yet."
+            />
+          </div>
+          <div className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs p-4 sm:p-5 space-y-3">
+            <h2 className="text-sm font-bold text-[#292929]">Waiting to be indexed</h2>
+            <BarList
+              color={CHART_COLORS.red}
+              rows={notIndexed.slice(0, 6).map((b) => ({ label: b.title_ar, value: b.dbPages, hint: 'pages' }))}
+              emptyText="Every book with pages is indexed."
+            />
+          </div>
+        </section>
+      )}
 
       <div className="rounded-2xl border border-[#E8E3D6] bg-white px-4 py-3 text-[11px] text-[#777777] flex items-start gap-2 shadow-2xs">
         <AlertCircle className="w-4 h-4 text-[#C29D3D] shrink-0 mt-0.5" />

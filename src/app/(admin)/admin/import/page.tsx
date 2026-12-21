@@ -7,6 +7,7 @@ import {
   AdminStatusBadge,
 } from '@/components/admin/AdminPrimitives';
 import type { ImportJobRecord } from '@/types/database';
+import { AreaChart, BarList, CHART_COLORS, Donut, Gauge } from '@/components/admin/charts';
 
 export default async function AdminImportPage() {
   const ctx = await getAuthContext();
@@ -22,6 +23,36 @@ export default async function AdminImportPage() {
     jobs = (data as ImportJobRecord[]) ?? [];
   }
 
+  const statusCounts = new Map<string, number>();
+  for (const j of jobs) statusCounts.set(j.status, (statusCounts.get(j.status) || 0) + 1);
+  const statusColor: Record<string, string> = {
+    completed: CHART_COLORS.green,
+    running: CHART_COLORS.gold,
+    validating: CHART_COLORS.gold,
+    queued: '#d6c28a',
+    failed: CHART_COLORS.red,
+    cancelled: '#bdb8a8',
+    skipped_duplicate: '#bdb8a8',
+  };
+  // last 14 days: jobs per day
+  const jobDays: { key: string; label: string; n: number }[] = [];
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date();
+    d.setUTCHours(0, 0, 0, 0);
+    d.setUTCDate(d.getUTCDate() - i);
+    jobDays.push({
+      key: d.toISOString().slice(0, 10),
+      label: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }),
+      n: 0,
+    });
+  }
+  for (const j of jobs) {
+    const day = jobDays.find((d) => d.key === String(j.created_at).slice(0, 10));
+    if (day) day.n += 1;
+  }
+  const totalFailedItems = jobs.reduce((n, j) => n + (j.failed_items || 0), 0);
+  const totalProcessed = jobs.reduce((n, j) => n + (j.processed_items || 0), 0);
+
   return (
     <div className="space-y-6">
       <AdminPageHeader
@@ -29,6 +60,40 @@ export default async function AdminImportPage() {
         subtitle="Track Shamela 4 SQLite batch imports, page progress, and failure reports from public.import_jobs."
         icon={History}
       />
+
+      {jobs.length > 0 && (
+        <section className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+          <div className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs p-4 sm:p-5 space-y-3">
+            <h2 className="text-sm font-bold text-[#292929]">Jobs by status</h2>
+            <Donut
+              size={110}
+              centerValue={String(jobs.length)}
+              centerLabel="jobs"
+              segments={Array.from(statusCounts.entries()).map(([k, v]) => ({
+                label: k.replace('_', ' '),
+                value: v,
+                color: statusColor[k] || '#bdb8a8',
+              }))}
+            />
+          </div>
+          <div className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs p-4 sm:p-5 lg:col-span-2">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-sm font-bold text-[#292929]">Imports, last 14 days</h2>
+              <span className="text-[11px] text-[#777777]">
+                {totalProcessed.toLocaleString()} items done ·{' '}
+                <b className={totalFailedItems > 0 ? 'text-red-700' : 'text-[#292929]'}>
+                  {totalFailedItems.toLocaleString()} failed
+                </b>
+              </span>
+            </div>
+            <AreaChart
+              height={140}
+              labels={jobDays.map((d) => d.label)}
+              series={[{ name: 'Jobs', color: CHART_COLORS.gold, values: jobDays.map((d) => d.n) }]}
+            />
+          </div>
+        </section>
+      )}
 
       {jobs.length === 0 ? (
         <AdminEmptyState

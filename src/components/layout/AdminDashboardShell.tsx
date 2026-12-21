@@ -21,7 +21,6 @@ import {
   X,
   LogOut,
   ArrowLeft,
-  ChevronRight,
   ChevronDown,
   type LucideIcon,
 } from 'lucide-react';
@@ -48,49 +47,49 @@ const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
   {
     id: 'overview',
     label: 'Overview',
-    subtitle: 'Dashboard · Storage · Usage · Statistics',
+    subtitle: 'Dashboard and live status',
     icon: LayoutDashboard,
     href: '/admin',
   },
   {
     id: 'books',
     label: 'Books',
-    subtitle: 'All Books · Import History',
+    subtitle: 'Catalogue and imports',
     icon: BookOpen,
     items: [
-      { href: '/admin/books', label: 'All Books', icon: BookOpen },
-      { href: '/admin/import', label: 'Import History', icon: History },
+      { href: '/admin/books', label: 'All books', icon: BookOpen },
+      { href: '/admin/import', label: 'Import history', icon: History },
     ],
   },
   {
     id: 'library-setup',
-    label: 'Library Setup',
-    subtitle: 'Authors · Categories',
+    label: 'Library',
+    subtitle: 'Authors and disciplines',
     icon: Layers,
     items: [
-      { href: '/admin/authors', label: 'Authors Manager', icon: UsersRound },
-      { href: '/admin/categories', label: 'Categories Manager', icon: Layers },
+      { href: '/admin/authors', label: 'Authors', icon: UsersRound },
+      { href: '/admin/categories', label: 'Disciplines', icon: Layers },
     ],
   },
   {
     id: 'users',
     label: 'Users',
-    subtitle: 'User Management · Storage Usage',
+    subtitle: 'Accounts and usage',
     icon: UserRoundCog,
     href: '/admin/users',
   },
   {
     id: 'system',
     label: 'System',
-    subtitle: 'AI Config · Storage · Qdrant · Logs',
+    subtitle: 'AI, search, feedback, logs',
     icon: Settings,
     items: [
-      { href: '/admin/ai-config', label: 'AI Configuration', icon: Cpu },
-      { href: '/admin/statistics', label: 'Storage & Service Status', icon: Database },
-      { href: '/admin/qdrant', label: 'Qdrant Vector DB', icon: Sparkles },
-      { href: '/admin/feedback', label: 'Feedback & Reports', icon: Flag },
-      { href: '/admin/permissions', label: 'Permissions & Display', icon: SlidersHorizontal },
-      { href: '/admin/settings', label: 'Activity & Audit Logs', icon: ShieldCheck },
+      { href: '/admin/ai-config', label: 'AI models', icon: Cpu },
+      { href: '/admin/qdrant', label: 'Search index', icon: Sparkles },
+      { href: '/admin/feedback', label: 'Feedback and reports', icon: Flag },
+      { href: '/admin/statistics', label: 'Storage and services', icon: Database },
+      { href: '/admin/permissions', label: 'Display settings', icon: SlidersHorizontal },
+      { href: '/admin/settings', label: 'Activity log', icon: ShieldCheck },
     ],
   },
 ];
@@ -101,6 +100,8 @@ interface AdminDashboardShellProps {
   fullName: string;
   email: string;
   isSupabaseConnected: boolean;
+  /** Count badges keyed by nav href, e.g. { '/admin/feedback': 3 } */
+  badges?: Record<string, number>;
 }
 
 export function AdminDashboardShell({
@@ -109,6 +110,7 @@ export function AdminDashboardShell({
   fullName,
   email,
   isSupabaseConnected,
+  badges = {},
 }: AdminDashboardShellProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -143,14 +145,10 @@ export function AdminDashboardShell({
     setExpandedGroup(activeSection ? activeSection.id : null);
   }, [pathname, currentTab]);
 
-  const renderFiveCardNav = (isMobile: boolean) => (
-    <div className="rounded-2xl border border-[#E8E3D6] bg-white p-2.5 space-y-2 shadow-2xs">
-      <div className="px-2 pt-1 pb-0.5 flex items-center justify-between">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-[#777777]">
-          ADMIN CONSOLE
-        </span>
-      </div>
+  const badgeFor = (href: string) => badges[href] ?? 0;
 
+  const renderNav = (isMobile: boolean) => (
+    <ul className="space-y-1">
       {ADMIN_NAV_SECTIONS.map((section) => {
         const Icon = section.icon;
         const isDirectActive =
@@ -161,137 +159,142 @@ export function AdminDashboardShell({
               ? pathname === '/admin'
               : pathname === section.href || pathname.startsWith(`${section.href}/`));
         const hasActiveChild = section.items?.some((item) => isSubItemActive(item)) ?? false;
+        const isActive = isDirectActive || hasActiveChild;
         const isOpen = expandedGroup === section.id;
+        const sectionBadge = section.href
+          ? badgeFor(section.href)
+          : (section.items ?? []).reduce((n, it) => n + badgeFor(it.href), 0);
 
-        if (section.href) {
-          return (
-            <Link
-              key={section.id}
-              href={section.href}
-              prefetch={true}
-              onClick={() => {
-                setPendingHref(section.href!);
-                if (isMobile) setMobileOpen(false);
-              }}
-              className={`flex items-center justify-between gap-2.5 px-3 py-3 rounded-xl transition-all duration-150 ${
-                isDirectActive
-                  ? 'bg-gradient-to-r from-[#C29D3D] to-[#D6B45F] text-white shadow-xs'
-                  : 'bg-[#FCFBF7] hover:bg-[#F7F0DE]/60 text-[#292929]'
+        const rowCls = `group relative flex items-center gap-3 w-full text-start px-2.5 py-2.5 rounded-xl transition-colors duration-200 motion-reduce:transition-none ${
+          isActive ? 'bg-[#F7F0DE]' : 'hover:bg-[#F7F0DE]/60'
+        }`;
+
+        const rowInner = (
+          <>
+            <span
+              aria-hidden
+              className={`absolute start-0 top-1/2 -translate-y-1/2 w-1 rounded-full bg-[#C29D3D] transition-all duration-300 ease-out motion-reduce:transition-none ${
+                isActive ? 'h-6 opacity-100' : 'h-0 opacity-0'
+              }`}
+            />
+            <span
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 motion-reduce:transition-none group-hover:scale-105 ${
+                isActive
+                  ? 'bg-gradient-to-br from-[#C29D3D] to-[#D6B45F] text-white shadow-sm'
+                  : 'bg-white border border-[#E8E3D6] text-[#967323]'
               }`}
             >
-              <div className="flex items-center gap-3 min-w-0">
-                <span
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                    isDirectActive ? 'bg-white/20 text-white' : 'bg-[#F7F0DE] text-[#967323]'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" strokeWidth={2} />
-                </span>
-                <div className="min-w-0">
-                  <span className="block text-sm font-bold truncate leading-tight">
-                    {section.label}
-                  </span>
-                  <span
-                    className={`block text-[10px] truncate mt-0.5 ${
-                      isDirectActive ? 'text-white/90' : 'text-[#777777]'
-                    }`}
-                  >
-                    {section.subtitle}
-                  </span>
-                </div>
-              </div>
-              <ChevronRight
-                className={`w-4 h-4 shrink-0 ${
-                  isDirectActive ? 'text-white' : 'text-[#777777]'
+              <Icon className="w-4 h-4" strokeWidth={2} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span
+                className={`block text-sm font-bold truncate leading-tight ${
+                  isActive ? 'text-[#7a5c17]' : 'text-[#292929]'
+                }`}
+              >
+                {section.label}
+              </span>
+              <span className="block text-[11px] text-[#777777] truncate mt-0.5">
+                {section.subtitle}
+              </span>
+            </span>
+            {sectionBadge > 0 && !isOpen && (
+              <span className="min-w-5 h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">
+                {sectionBadge > 99 ? '99+' : sectionBadge}
+              </span>
+            )}
+            {section.items && (
+              <ChevronDown
+                className={`w-4 h-4 shrink-0 text-[#777777] transition-transform duration-300 ease-out motion-reduce:transition-none ${
+                  isOpen ? 'rotate-180 text-[#967323]' : ''
                 }`}
               />
-            </Link>
-          );
-        }
+            )}
+          </>
+        );
 
         return (
-          <div key={section.id} className="space-y-1">
-            <button
-              type="button"
-              onClick={() => setExpandedGroup((prev) => (prev === section.id ? null : section.id))}
-              aria-expanded={isOpen}
-              className={`w-full text-start flex items-center justify-between gap-2.5 px-3 py-3 rounded-xl transition-all duration-150 ${
-                hasActiveChild
-                  ? 'bg-gradient-to-r from-[#C29D3D] to-[#D6B45F] text-white shadow-xs'
-                  : 'bg-[#FCFBF7] hover:bg-[#F7F0DE]/60 text-[#292929]'
-              }`}
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <span
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                    hasActiveChild ? 'bg-white/20 text-white' : 'bg-[#F7F0DE] text-[#967323]'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" strokeWidth={2} />
-                </span>
-                <div className="min-w-0">
-                  <span className="block text-sm font-bold truncate leading-tight">
-                    {section.label}
-                  </span>
-                  <span
-                    className={`block text-[10px] truncate mt-0.5 ${
-                      hasActiveChild ? 'text-white/90' : 'text-[#777777]'
-                    }`}
-                  >
-                    {section.subtitle}
-                  </span>
+          <li key={section.id}>
+            {section.href ? (
+              <Link
+                href={section.href}
+                prefetch={true}
+                onClick={() => {
+                  setPendingHref(section.href!);
+                  if (isMobile) setMobileOpen(false);
+                }}
+                className={rowCls}
+              >
+                {rowInner}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setExpandedGroup((prev) => (prev === section.id ? null : section.id))}
+                aria-expanded={isOpen}
+                className={rowCls}
+              >
+                {rowInner}
+              </button>
+            )}
+
+            {section.items && (
+              <div
+                className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${
+                  isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <div className="ms-[1.35rem] ps-4 border-s border-[#E8E3D6] space-y-0.5 py-1.5">
+                    {section.items.map((item, idx) => {
+                      const SubIcon = item.icon;
+                      const active = isSubItemActive(item);
+                      const count = badgeFor(item.href);
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          prefetch={true}
+                          tabIndex={isOpen ? 0 : -1}
+                          onClick={() => {
+                            setPendingHref(item.href);
+                            if (isMobile) setMobileOpen(false);
+                          }}
+                          style={{ transitionDelay: isOpen ? `${idx * 40}ms` : '0ms' }}
+                          className={`relative flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-semibold transition-all duration-300 motion-reduce:transition-none ${
+                            isOpen ? 'translate-x-0 opacity-100' : '-translate-x-2 opacity-0'
+                          } ${
+                            active
+                              ? 'bg-white text-[#7a5c17] shadow-xs border border-[#E8E3D6]'
+                              : 'text-[#555555] hover:bg-white hover:text-[#292929] border border-transparent'
+                          }`}
+                        >
+                          <span
+                            aria-hidden
+                            className={`absolute -start-[1.18rem] top-1/2 -translate-y-1/2 rounded-full transition-all duration-300 motion-reduce:transition-none ${
+                              active ? 'w-2 h-2 bg-[#C29D3D] ring-4 ring-[#F7F0DE]' : 'w-1 h-1 bg-[#E8E3D6]'
+                            }`}
+                          />
+                          <SubIcon
+                            className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#C29D3D]' : 'text-[#999999]'}`}
+                          />
+                          <span className="truncate flex-1">{item.label}</span>
+                          {count > 0 && (
+                            <span className="min-w-5 h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">
+                              {count > 99 ? '99+' : count}
+                            </span>
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-              {isOpen ? (
-                <ChevronDown
-                  className={`w-4 h-4 shrink-0 ${
-                    hasActiveChild ? 'text-white' : 'text-[#777777]'
-                  }`}
-                />
-              ) : (
-                <ChevronRight
-                  className={`w-4 h-4 shrink-0 ${
-                    hasActiveChild ? 'text-white' : 'text-[#777777]'
-                  }`}
-                />
-              )}
-            </button>
-
-            {isOpen && section.items && (
-              <div className="ms-4 ps-3 border-s-2 border-[#E8E3D6] space-y-1 py-1">
-                {section.items.map((item) => {
-                  const SubIcon = item.icon;
-                  const active = isSubItemActive(item);
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      prefetch={true}
-                      onClick={() => {
-                        setPendingHref(item.href);
-                        if (isMobile) setMobileOpen(false);
-                      }}
-                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
-                        active
-                          ? 'bg-[#F7F0DE] text-[#967323]'
-                          : 'text-[#777777] hover:bg-[#FCFBF7] hover:text-[#292929]'
-                      }`}
-                    >
-                      <SubIcon
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          active ? 'text-[#967323]' : 'text-[#777777]'
-                        }`}
-                      />
-                      <span className="truncate">{item.label}</span>
-                    </Link>
-                  );
-                })}
-              </div>
             )}
-          </div>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 
   return (
@@ -326,8 +329,8 @@ export function AdminDashboardShell({
           </div>
         </div>
 
-        <nav className="flex-1 p-3 overflow-y-auto" aria-label="Admin Navigation">
-          {renderFiveCardNav(false)}
+        <nav className="flex-1 px-3 py-4 overflow-y-auto" aria-label="Admin Navigation">
+          {renderNav(false)}
         </nav>
 
         <div className="p-3.5 border-t border-[#E8E3D6] bg-white shrink-0">
@@ -377,7 +380,7 @@ export function AdminDashboardShell({
           </div>
 
           <nav className="flex-1 p-4 overflow-y-auto pb-10">
-            {renderFiveCardNav(true)}
+            {renderNav(true)}
           </nav>
 
           <div className="p-4 border-t border-[#E8E3D6] bg-white shrink-0">
@@ -431,7 +434,7 @@ export function AdminDashboardShell({
           </div>
         )}
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">{children}</main>
+        <main key={pathname} className="admin-page-in flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">{children}</main>
       </div>
     </div>
   );

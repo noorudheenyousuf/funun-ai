@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Flag, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { AdminPageHeader, AdminStatusBadge } from '@/components/admin/AdminPrimitives';
+import { BarList, CHART_COLORS, Donut } from '@/components/admin/charts';
 import {
   AdminTextReportsClient,
   type AdminTextReportRow,
@@ -58,6 +59,21 @@ export default async function AdminFeedbackPage({
   const openTotal = Array.from(perBook.values()).reduce((n, e) => n + e.open, 0);
 
   const filterParams = { status, book: bookFilter, rating, reason };
+
+  // ---- summary charts (all ratings, not just the filtered page) ----
+  const { data: fbAll } = await supabase.from('ai_feedback').select('rating, reason').limit(5000);
+  const fbUp = (fbAll || []).filter((f) => f.rating === 'up').length;
+  const fbDown = (fbAll || []).filter((f) => f.rating === 'down').length;
+  const reasonCounts = new Map<string, number>();
+  for (const f of fbAll || []) {
+    if (f.rating === 'down' && f.reason) {
+      reasonCounts.set(f.reason as string, (reasonCounts.get(f.reason as string) || 0) + 1);
+    }
+  }
+  const statusCounts = new Map<string, number>();
+  for (const r of allReports || []) {
+    statusCounts.set(r.status as string, (statusCounts.get(r.status as string) || 0) + 1);
+  }
 
   // ---- tab data ----
   let reportRows: AdminTextReportRow[] = [];
@@ -132,6 +148,45 @@ export default async function AdminFeedbackPage({
         subtitle="AI answer ratings from readers and text-error reports. Accepting a report corrects the page and re-indexes it in Qdrant."
         icon={Flag}
       />
+
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+        <div className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs p-4 sm:p-5 space-y-3">
+          <h2 className="text-sm font-bold text-[#292929]">Answer ratings</h2>
+          {fbUp + fbDown === 0 ? (
+            <p className="text-xs text-[#777777]">No ratings yet.</p>
+          ) : (
+            <Donut
+              size={110}
+              centerValue={`${Math.round((fbUp / (fbUp + fbDown)) * 100)}%`}
+              centerLabel="helpful"
+              segments={[
+                { label: 'Helpful', value: fbUp, color: CHART_COLORS.green },
+                { label: 'Not helpful', value: fbDown, color: CHART_COLORS.red },
+              ]}
+            />
+          )}
+        </div>
+        <div className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs p-4 sm:p-5 space-y-3">
+          <h2 className="text-sm font-bold text-[#292929]">Why answers were rated down</h2>
+          <BarList
+            color={CHART_COLORS.red}
+            emptyText="No down-votes with a reason yet."
+            rows={Array.from(reasonCounts.entries())
+              .sort((a, b) => b[1] - a[1])
+              .map(([k, v]) => ({ label: k.replace('_', ' '), value: v }))}
+          />
+        </div>
+        <div className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs p-4 sm:p-5 space-y-3">
+          <h2 className="text-sm font-bold text-[#292929]">Text reports by status</h2>
+          <BarList
+            emptyText="No text reports yet."
+            rows={STATUSES.filter((s) => statusCounts.get(s)).map((s) => ({
+              label: s.replace('_', ' '),
+              value: statusCounts.get(s) || 0,
+            }))}
+          />
+        </div>
+      </section>
 
       <div className="flex flex-wrap items-center gap-2">
         <Link

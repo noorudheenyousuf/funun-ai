@@ -466,3 +466,26 @@ html[data-reader-mode='single'] .reader-canvas {
     0 50%
   );
 }
+
+
+/* Admin console: short fade when moving between pages (answers a click) */
+@keyframes adminPageIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.admin-page-in { animation: adminPageIn 220ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .admin-page-in { animation: none; }
+}
+
+/* Admin charts: lines draw in once, bars and rings grow from zero */
+@keyframes adminDraw { from { stroke-dasharray: 0 1; } to { stroke-dasharray: 1 0; } }
+.admin-draw { stroke-dasharray: 1 0; animation: adminDraw 900ms ease-out both; }
+@keyframes adminGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.admin-grow { transform-origin: left center; animation: adminGrow 700ms cubic-bezier(.2,.7,.2,1) both; }
+[dir='rtl'] .admin-grow { transform-origin: right center; }
+.admin-gauge { transition: stroke-dasharray 900ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .admin-draw, .admin-grow { animation: none; }
+  .admin-gauge { transition: none; }
+}

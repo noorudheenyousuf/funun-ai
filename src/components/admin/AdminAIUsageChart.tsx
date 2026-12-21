@@ -27,7 +27,7 @@ export function AdminAIUsageChart({
   textSearchesLast30Days,
   dailySeries,
 }: AdminAIUsageChartProps) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const maxAi = Math.max(1, ...dailySeries.map((d) => d.aiRequests));
 
   return (

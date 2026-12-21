@@ -24,8 +24,6 @@ export default async function AdminAIConfigPage() {
 
   const defaultModel = getDefaultGeminiModel();
   const hasGeminiKey = isProviderConfigured('gemini');
-  const hasOpenAiKey = Boolean(process.env.OPENAI_API_KEY?.trim());
-  const hasAnthropicKey = Boolean(process.env.ANTHROPIC_API_KEY?.trim());
 
   const providers = [
     {
@@ -38,37 +36,17 @@ export default async function AdminAIConfigPage() {
       envVar: 'GEMINI_API_KEY',
       note: 'Primary active provider for Scholarly RAG & Qdrant retrieval.',
     },
-    {
-      key: 'openai',
-      name: 'OpenAI (ChatGPT)',
-      nameAr: 'أوبن إيه آي',
-      active: false,
-      configured: hasOpenAiKey,
-      model: 'gpt-4o (future)',
-      envVar: 'OPENAI_API_KEY',
-      note: 'Supported in ai_provider_settings schema for future multi-model routing.',
-    },
-    {
-      key: 'anthropic',
-      name: 'Anthropic (Claude)',
-      nameAr: 'أنثروبيك كلود',
-      active: false,
-      configured: hasAnthropicKey,
-      model: 'claude-3.5-sonnet (future)',
-      envVar: 'ANTHROPIC_API_KEY',
-      note: 'Supported in ai_provider_settings schema for future multi-model routing.',
-    },
   ];
 
   return (
     <div className="space-y-6">
       <AdminPageHeader
         title="AI Configuration"
-        subtitle="Manage active and future AI providers (Gemini, ChatGPT, Claude) and monitor live AI activity."
+        subtitle="The model that answers readers, and how much it was used over the last week."
         icon={Cpu}
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4">
         {providers.map((p) => (
           <div
             key={p.key}
@@ -78,7 +56,7 @@ export default async function AdminAIConfigPage() {
               <span className="text-xs font-bold uppercase text-[#967323]">{p.key}</span>
               <AdminStatusBadge
                 status={p.active && p.configured ? 'active' : p.configured ? 'gold' : 'neutral'}
-                label={p.active ? (p.configured ? 'ACTIVE' : 'KEY PENDING') : 'FUTURE READY'}
+                label={p.configured ? 'ACTIVE' : 'KEY MISSING'}
               />
             </div>
             <div>
