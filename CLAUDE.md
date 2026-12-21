@@ -59,5 +59,6 @@ Migrations are in `supabase/migrations/` (0001–0019). Apply them in order; nev
 - **Keep `lib/admin/reindex/chunker.ts` in sync with `workers/importer/index_qdrant_vectors.py`** (chunk size, overlap, layer split, normalization, point id). `npm test` checks the TypeScript version against the Python outputs.
 - **Indexing, import and Qdrant management routes are admin-only.** Guard them with `requireAdminUser()` or `ctx.isAdmin`, and rely on RLS and `is_admin`, never on UI hiding alone.
 - **Match the existing UI style.** Reuse `components/ui` and the current Tailwind tokens, gold accent, cream and dark surfaces, RTL support and the mobile-first layout. Don't introduce new UI libraries or a new look.
+- **Keep this file current, in the same commit as the change.** When you add a feature, folder or route, a table or migration, an RPC, an env var name, a Qdrant payload or chunking change, a command, or a rule or gotcha that cost time, update the matching section here. Don't record bug fixes, UI tweaks or anything obvious from the code, and keep it short.
 - Never commit `.env*`, `hf_staging/`, `__pycache__/` or `.next/`. Stage only the relevant source files.
 - Remind the user to revisit the free-beta limits (20 users, `FREE_DAILY_AI_LIMIT`) when the beta ends.
