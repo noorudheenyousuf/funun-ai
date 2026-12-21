@@ -50,7 +50,59 @@ export function extractQuotesByRef(content: string): Map<number, string[]> {
       pending = [];
     }
   }
+  // Also give every reference the quotes written on the same line (the model sometimes puts the
+  // number before the quote or far from it). Only text that really exists in that source gets marked.
+  for (const line of content.split('\n')) {
+    const lineQuotes = Array.from(line.matchAll(/«([^»]{3,800})»/g)).map((x) => x[1]);
+    if (lineQuotes.length === 0) continue;
+    for (const ref of line.matchAll(NUMERIC_REF_RE)) {
+      for (const n of ref[1].split(/[,،]/).map((x) => Number.parseInt(x.trim(), 10))) {
+        if (Number.isNaN(n)) continue;
+        const have = new Set(out.get(n) || []);
+        const extra = lineQuotes.filter((q) => !have.has(q));
+        if (extra.length > 0) out.set(n, [...(out.get(n) || []), ...extra]);
+      }
+    }
+  }
   return out;
+}
+
+/**
+ * Finds a quote fragment inside a normalised passage: exact match first, otherwise the longest run of
+ * consecutive matching words (tolerates footnote numbers, a changed particle or a small slip).
+ */
+function locateFragment(
+  norm: string,
+  idx: number[],
+  fragNorm: string
+): [number, number] | null {
+  const exact = norm.indexOf(fragNorm);
+  if (exact >= 0) return [idx[exact], idx[exact + fragNorm.length - 1] + 1];
+
+  const qWords = fragNorm.split(' ').filter(Boolean);
+  if (qWords.length < 3) return null;
+  const pWords: Array<{ w: string; start: number; end: number }> = [];
+  const re = /\S+/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(norm))) pWords.push({ w: m[0], start: m.index, end: m.index + m[0].length });
+
+  let bestLen = 0;
+  let bestStart = -1;
+  for (let i = 0; i < pWords.length; i++) {
+    for (let j = 0; j < qWords.length; j++) {
+      let k = 0;
+      while (i + k < pWords.length && j + k < qWords.length && pWords[i + k].w === qWords[j + k]) k++;
+      if (k > bestLen) {
+        bestLen = k;
+        bestStart = i;
+      }
+    }
+  }
+  const need = Math.max(3, Math.ceil(qWords.length * 0.5));
+  if (bestLen < need || bestStart < 0) return null;
+  const start = pWords[bestStart].start;
+  const end = pWords[bestStart + bestLen - 1].end;
+  return [idx[start], idx[end - 1] + 1];
 }
 
 /** Reference numbers actually cited in an answer (sorted, limited to existing citations). */
@@ -77,8 +129,8 @@ export function splitPassageByQuotes(
     for (const frag of q.split(/…|\.{3}/)) {
       const nf = normalizeWithIndex(frag).norm.trim();
       if (nf.length < 6) continue;
-      const pos = norm.indexOf(nf);
-      if (pos >= 0) ranges.push([idx[pos], idx[pos + nf.length - 1] + 1]);
+      const found = locateFragment(norm, idx, nf);
+      if (found) ranges.push(found);
     }
   }
   if (ranges.length === 0) return [{ text: passage, hit: false }];
@@ -93,8 +145,10 @@ export function splitPassageByQuotes(
   let cursor = 0;
   for (const [a, b] of merged) {
     if (a > cursor) segs.push({ text: passage.slice(cursor, a), hit: false });
-    segs.push({ text: passage.slice(a, b), hit: true });
-    cursor = b;
+    let end = b;
+    while (end < passage.length && ARABIC_MARKS_RE.test(passage[end])) end++; // keep trailing harakat
+    segs.push({ text: passage.slice(a, end), hit: true });
+    cursor = end;
   }
   if (cursor < passage.length) segs.push({ text: passage.slice(cursor), hit: false });
   return segs;
@@ -110,8 +164,8 @@ export function findFirstQuoteRange(passage: string, quotes: string[]): [number,
     for (const frag of q.split(/…|\.{3}/)) {
       const nf = normalizeWithIndex(frag).norm.trim();
       if (nf.length < 6) continue;
-      const pos = norm.indexOf(nf);
-      if (pos >= 0 && (!best || idx[pos] < best[0])) best = [idx[pos], idx[pos + nf.length - 1] + 1];
+      const found = locateFragment(norm, idx, nf);
+      if (found && (!best || found[0] < best[0])) best = found;
     }
   }
   return best;
