@@ -187,7 +187,7 @@ export function TurathiReader({
   const [readerStyle, setReaderStyle] = useState<ReaderStyle>('digital');
   const [readerTone, setReaderTone] = useState<'auto' | 'light' | 'dark'>('auto');
   const [appIsDark, setAppIsDark] = useState(false);
-  // Starts hidden so the text begins at the very top; a tap or scrolling up brings the bars over it
+  // Starts hidden so the text begins at the very top; only a tap on the text toggles the bars (scrolling never does)
   const [chromeHidden, setChromeHidden] = useState(true);
   const [goToPageInput, setGoToPageInput] = useState<string>(String(page.page_number));
   const [goToPageError, setGoToPageError] = useState<string | null>(null);
@@ -507,60 +507,6 @@ function renderReaderHighlightedText(
   useEffect(() => {
     if (leftDrawerOpen || rightIndexOpen || activeModal !== 'none') setChromeHidden(false);
   }, [leftDrawerOpen, rightIndexOpen, activeModal]);
-
-  useEffect(() => {
-    let lastUserInput = 0;
-    const markInput = () => {
-      lastUserInput = Date.now();
-    };
-    // Only react to scrolling the reader's own hands caused (not the prev/next buttons or jumps)
-    const isUserDriven = () => Date.now() - lastUserInput < 900;
-    const applyDelta = (pos: number, last: number): number => {
-      const dy = pos - last;
-      if (Math.abs(dy) < 10) return last;
-      if (isUserDriven()) setChromeHidden(dy > 0);
-      return pos;
-    };
-
-    window.addEventListener('touchstart', markInput, { passive: true });
-    window.addEventListener('wheel', markInput, { passive: true });
-    window.addEventListener('keydown', markInput);
-
-    let cleanupScroll: () => void = () => {};
-    if (pageMode === 'scrollable') {
-      let last = window.scrollY;
-      const onScroll = () => {
-        last = applyDelta(window.scrollY, last);
-      };
-      window.addEventListener('scroll', onScroll, { passive: true });
-      cleanupScroll = () => window.removeEventListener('scroll', onScroll);
-    } else {
-      const el = horizontalCarouselRef.current;
-      if (el) {
-        const tops = new WeakMap<EventTarget, number>();
-        const onScroll = (e: Event) => {
-          const t = e.target;
-          if (t === el) {
-            if (isUserDriven()) setChromeHidden(true); // swiping to another page
-            return;
-          }
-          if (t instanceof HTMLElement) {
-            const last = tops.get(t) ?? t.scrollTop;
-            tops.set(t, applyDelta(t.scrollTop, last));
-          }
-        };
-        el.addEventListener('scroll', onScroll, { capture: true, passive: true });
-        cleanupScroll = () => el.removeEventListener('scroll', onScroll, { capture: true });
-      }
-    }
-
-    return () => {
-      cleanupScroll();
-      window.removeEventListener('touchstart', markInput);
-      window.removeEventListener('wheel', markInput);
-      window.removeEventListener('keydown', markInput);
-    };
-  }, [pageMode]);
 
   // Sync loadedPages, horizontalPages & selectedIndexVol when route page changes
   useEffect(() => {
