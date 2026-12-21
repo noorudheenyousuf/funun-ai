@@ -1188,7 +1188,9 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   );
 
   useEffect(() => {
-    if (urlConversationId) {
+    // After "New Chat" the URL still holds the old ?id= until router.replace('/') finishes.
+    // Re-loading it here (loadConversation changes identity when the chat is cleared) brought the old chat back.
+    if (urlConversationId && !newSessionRequestedRef.current) {
       void loadConversation(urlConversationId);
     }
   }, [urlConversationId, loadConversation]);
