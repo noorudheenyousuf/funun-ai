@@ -7,6 +7,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { normalizeArabicForSearch } from '@/lib/arabic/normalize';
 import { cleanShamelaPlainText, parseShamelaPage } from '@/lib/arabic/shamelaMarkup';
+import { normalizeWithIndex } from '@/lib/arabic/quoteMatch';
 import { embedSearchQuery } from '@/lib/search/embed';
 import {
   DEFAULT_QDRANT_LIMIT,
@@ -67,7 +68,7 @@ export interface RunScholarlyRagOptions {
   previouslyCitedKeys?: string[];
   isAdmin?: boolean;
   /** Optional progress hook (used by the SSE route to show loading stages). */
-  onStatus?: (stage: 'analyzing' | 'retrieving' | 'writing', info?: { sources?: number; books?: number }) => void;
+  onStatus?: (stage: 'analyzing' | 'retrieving' | 'reading' | 'writing', info?: { sources?: number; books?: number }) => void;
 }
 
 export interface RunScholarlyRagResult {
@@ -677,6 +678,110 @@ async function rerankPassages(
     return [...picked, ...rest];
   } catch {
     return rows;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Stance map: one focused LLM reading of every source before the answer is written
+// ---------------------------------------------------------------------------------------------
+interface StanceEntry {
+  ref: number;
+  line: string;
+}
+
+const STANCE_SYSTEM_PROMPT = `You are a meticulous reader of classical Shafi'i fiqh books. For EACH numbered source decide what it says about the point the user asked.
+Return ONLY a JSON array with one object per source:
+{"ref":N,"subject":"exact"|"generic"|"other","stance":"states_permitted"|"states_forbidden"|"quotes_then_silent"|"quotes_then_endorses"|"quotes_then_opposes"|"explains_authors_intent"|"no_ruling","quote":"ONE continuous sentence copied EXACTLY from the source (max 250 chars) that shows the stance, or an empty string","note":"max 25 words in English: whose view is quoted, any exception or condition"}
+Rules:
+- subject "exact" only if the source is about the exact subject of the question (e.g. the SEA turtle); "generic" if it only speaks about the general word or kind; "other" if unrelated.
+- The speaker (book author vs Hashiyah commentator) is given in each header: never change it and never credit a Hashiyah's words to the author.
+- "وإن قال في المجموع كذا" / "وإن كان فيه كذا" = the author REJECTS the quoted view: use quotes_then_opposes and the stance is the OPPOSITE of the quoted view.
+- A source that quotes a view (قال في المجموع، نقله عن، كما في) and adds nothing = quotes_then_silent; adds "صحيح/المعتمد/أقره/اعتمده" = quotes_then_endorses.
+- "ظاهر صنيعه / ظاهر كلامه / يُفهم من" = explains_authors_intent (the commentator's inference, not an explicit statement).
+- Never invent. If a source has no ruling on the exact subject use no_ruling. The quote must be copied character-for-character from the source.`;
+
+const STANCE_LABELS: Record<string, string> = {
+  states_permitted: 'states: PERMITTED',
+  states_forbidden: 'states: FORBIDDEN',
+  quotes_then_silent: 'quotes another view and stays silent',
+  quotes_then_endorses: 'quotes another view and ENDORSES it',
+  quotes_then_opposes: 'quotes another view and holds the OPPOSITE',
+  explains_authors_intent: "explains the author's intent (inference)",
+  no_ruling: 'no ruling on the asked subject',
+};
+
+async function extractStanceMap(
+  question: string,
+  citations: RagCitation[],
+  queryTokens: string[],
+  isAdmin?: boolean
+): Promise<StanceEntry[]> {
+  try {
+    const subset = citations.slice(0, 14);
+    const snippets = subset.map((c, i) => {
+      const raw = c.raw_original_text || c.original_arabic_passage;
+      const text = c.layer_label
+        ? extractQueryCenteredLayerText(raw, 1700, queryTokens)
+        : preparePassageForPrompt(raw, 1700, queryTokens, c.book_title_ar, c.book_shorts);
+      const speaker = c.layer_label
+        ? c.layer_is_hashiyah
+          ? `Hashiyah by ${c.layer_label} (commentator)`
+          : 'main text of the book (the author)'
+        : 'page (author and/or commentators)';
+      return { ref: i + 1, c, text, speaker };
+    });
+    const body = snippets
+      .map((s) => `[${s.ref}] ${s.c.book_title_ar} — ${s.speaker}\n${s.text}`)
+      .join('\n\n---\n\n');
+    const res = await generateCompletion({
+      provider: 'gemini',
+      model: getUtilityGeminiModel(),
+      systemPrompt: STANCE_SYSTEM_PROMPT,
+      messages: [{ role: 'user', content: `Question: ${question.trim()}\n\nSources:\n${body}` }],
+      temperature: 0,
+      maxTokens: 2500,
+      timeoutMs: 14000,
+      isAdmin,
+      maxModels: 2,
+    });
+    const match = res.text.match(/\[[\s\S]*\]/);
+    if (!match) return [];
+    const parsed = JSON.parse(match[0]) as Array<{
+      ref?: number;
+      subject?: string;
+      stance?: string;
+      quote?: string;
+      note?: string;
+    }>;
+    const out: StanceEntry[] = [];
+    for (const item of parsed) {
+      const ref = Math.trunc(Number(item.ref));
+      const snip = snippets.find((s) => s.ref === ref);
+      if (!snip || !item.stance || !STANCE_LABELS[item.stance]) continue;
+      // The quote must really be in the source text (no invented or stitched quotes)
+      let quote = (item.quote || '').trim();
+      if (quote) {
+        const q = normalizeWithIndex(quote).norm.trim();
+        const src = normalizeWithIndex(snip.text).norm;
+        if (q.length < 6 || !src.includes(q)) quote = '';
+      }
+      const speaker = snip.c.layer_label
+        ? snip.c.layer_is_hashiyah
+          ? `Hashiyah ${snip.c.layer_label}`
+          : 'main text (author)'
+        : 'page';
+      out.push({
+        ref,
+        line:
+          `[${ref}] ${snip.c.book_title_ar} — ${speaker} — subject: ${item.subject || '?'} — ${STANCE_LABELS[item.stance]}` +
+          (quote ? ` — «${quote}»` : '') +
+          (item.note ? ` — ${String(item.note).slice(0, 200)}` : ''),
+      });
+    }
+    return out;
+  } catch (err) {
+    console.error('[RAG] stance map failed:', err instanceof Error ? err.message : err);
+    return [];
   }
 }
 
@@ -2058,11 +2163,6 @@ export async function prepareScholarlyRagPrompt(
     citations.push(mapRowToCitation(row));
   }
 
-  options.onStatus?.('writing', {
-    sources: citations.length,
-    books: new Set(citations.map((c) => c.book_id)).size,
-  });
-
   // 3. Build grounded prompt with recent history & explicit language matching
   const promptQueryTokens = normalizeArabicForSearch(expanded.primaryQuery)
     .split(/\s+/)
@@ -2106,6 +2206,30 @@ export async function prepareScholarlyRagPrompt(
     }
     citations.splice(0, citations.length, ...expandedCitations.slice(0, isGister ? 60 : 24));
   }
+  // Stage 2 of the answer: a focused "who says what" reading of every source (stance map).
+  let stanceMap: StanceEntry[] = [];
+  if (!isGister && citations.length > 0) {
+    options.onStatus?.('reading');
+    stanceMap = await extractStanceMap(
+      options.question,
+      citations,
+      promptQueryTokens,
+      options.isAdmin
+    );
+  }
+  options.onStatus?.('writing', {
+    sources: citations.length,
+    books: new Set(citations.map((c) => c.book_id)).size,
+  });
+  const buildAnalysisBlock = (maxRef: number): string => {
+    const lines = stanceMap.filter((e) => e.ref <= maxRef).map((e) => e.line);
+    return lines.length > 0
+      ? `\n<ANALYSIS>\n${lines.join('\n')}\n</ANALYSIS>`
+      : '';
+  };
+  const analysisInstruction = stanceMap.length > 0
+    ? ' <ANALYSIS> is a verified map of who says what in each source (speaker, subject match, stance). Your answer MUST follow it: report every book and Hashiyah separately with its stance as given, never contradict it, never credit a Hashiyah\'s words to the author, and take quotes only from the «quote» fields of <ANALYSIS> or from one continuous sentence of a single source.'
+    : '';
   const rawEvidenceBlock = buildEvidenceContext(citations, maxCharsPerPassage, promptQueryTokens);
   const evidenceBlock =
     !isGister && rawEvidenceBlock.length > 50000
@@ -2145,7 +2269,7 @@ export async function prepareScholarlyRagPrompt(
 
   const userPromptWithSources =
     citations.length > 0
-      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). ${bookAttributionHint} Thoroughly examine BOTH the main texts ([المتن / الشرح]) AND all labeled Hashiyahs across <SOURCES>, and extract only the minimal verbatim Arabic phrase («العبارة الدقيقة»). Cite ONLY with the source number in square brackets, e.g. [1] or [2][5], matching the "ഉദ്ധരണി N" numbers in <SOURCES>. Never put a book name, volume, page or quote inside the brackets.`
+      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${buildAnalysisBlock(citations.length)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). ${bookAttributionHint} Thoroughly examine BOTH the main texts ([المتن / الشرح]) AND all labeled Hashiyahs across <SOURCES>, and extract only the minimal verbatim Arabic phrase («العبارة الدقيقة»). Cite ONLY with the source number in square brackets, e.g. [1] or [2][5], matching the "ഉദ്ധരണി N" numbers in <SOURCES>. Never put a book name, volume, page or quote inside the brackets.${analysisInstruction}`
       : `<SOURCES>\n(No new matching passages were found in the selected Funun AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}**. If this is a follow-up request analyzing or summarizing the previous conversation turn, answer directly using the verified facts from the previous assistant message. Otherwise, clearly inform the user in ${langLabel} that no matching passages were found in the selected books, and suggest refined Arabic search terms.`;
 
   const messages: ChatTurn[] = [
@@ -2167,7 +2291,7 @@ export async function prepareScholarlyRagPrompt(
         : rawTierEvidence;
     const tierUserPrompt =
       tierCitations.length > 0
-        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). ${bookAttributionHint} Thoroughly examine BOTH the main texts ([المتن / الشرح]) AND all labeled Hashiyahs across <SOURCES>, and extract only the minimal verbatim Arabic phrase («العبارة الدقيقة»). Cite ONLY with the source number in square brackets, e.g. [1] or [2][5], matching the "ഉദ്ധരണി N" numbers in <SOURCES>. Never put a book name, volume, page or quote inside the brackets.`
+        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${buildAnalysisBlock(tierCitations.length)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). ${bookAttributionHint} Thoroughly examine BOTH the main texts ([المتن / الشرح]) AND all labeled Hashiyahs across <SOURCES>, and extract only the minimal verbatim Arabic phrase («العبارة الدقيقة»). Cite ONLY with the source number in square brackets, e.g. [1] or [2][5], matching the "ഉദ്ധരണി N" numbers in <SOURCES>. Never put a book name, volume, page or quote inside the brackets.${analysisInstruction}`
         : userPromptWithSources;
     return [...recentHistory.slice(-maxHistoryTurns), { role: 'user', content: tierUserPrompt }];
   };
