@@ -43,7 +43,6 @@ import {
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
-import { deleteAiNoteAction, saveAiNoteAction } from '@/lib/library/actions';
 import {
   SearchScopeSheet,
   SelectedScopeBadges,
@@ -652,14 +651,16 @@ export function ResearchWorkspace({
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackNoticeMsgId, setFeedbackNoticeMsgId] = useState<string | null>(null);
-  const [savedNoteIdByMsgId, setSavedNoteIdByMsgId] = useState<Record<string, string>>({});
-  const [savingNoteMsgId, setSavingNoteMsgId] = useState<string | null>(null);
   const [activeCitationModal, setActiveCitationModal] = useState<ActiveCitationModalState | null>(
     null
   );
 
   const autoRanQueryRef = useRef<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  // Id of a just-sent question that should be scrolled to the top of the screen
+  const scrollToMsgRef = useRef<string | null>(null);
+  // True once the user sent a question in this chat view (then we never jump to the page end)
+  const sentInViewRef = useRef(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const chatMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -877,6 +878,7 @@ export function ResearchWorkspace({
   const loadConversation = useCallback(
     async (convId: string) => {
       newSessionRequestedRef.current = false;
+      sentInViewRef.current = false;
       setDrawerOpen(false);
       setError(null);
       if (typeof window !== 'undefined' && convId) {
@@ -943,7 +945,11 @@ export function ResearchWorkspace({
   }, []);
 
   const sendQuestion = useCallback(
-    async (rawQuestion: string, overrideConvId?: string | null) => {
+    async (
+      rawQuestion: string,
+      overrideConvId?: string | null,
+      retryOpts?: { userMsgId: string; replaceMessageId?: string }
+    ) => {
       const trimmed = rawQuestion.trim();
       if (trimmed.length < 2 || loading) return;
 
@@ -951,18 +957,27 @@ export function ResearchWorkspace({
 
       const convIdToUse = overrideConvId !== undefined ? overrideConvId : activeConversationId;
       const optimisticId = `temp-user-${Date.now()}`;
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: optimisticId,
-          role: 'user',
-          content: trimmed,
-          provider,
-          model: selectedModel,
-          citations: [],
-          created_at: new Date().toISOString(),
-        },
-      ]);
+      scrollToMsgRef.current = retryOpts ? retryOpts.userMsgId : optimisticId;
+      sentInViewRef.current = true;
+      if (retryOpts) {
+        // Retry: keep the existing question bubble, drop only the old answer that is being redone
+        if (retryOpts.replaceMessageId) {
+          setMessages((prev) => prev.filter((m) => m.id !== retryOpts.replaceMessageId));
+        }
+      } else {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: optimisticId,
+            role: 'user',
+            content: trimmed,
+            provider,
+            model: selectedModel,
+            citations: [],
+            created_at: new Date().toISOString(),
+          },
+        ]);
+      }
       if (convIdToUse) convCacheRef.current.delete(convIdToUse);
       setPrompt('');
       setLoading(true);
@@ -989,6 +1004,8 @@ export function ResearchWorkspace({
           signal: controller.signal,
           body: JSON.stringify({
             question: trimmed,
+            retry: Boolean(retryOpts) || attempt > 1,
+            replaceMessageId: retryOpts?.replaceMessageId,
             conversationId: convIdToUse,
             provider,
             model: selectedModel,
@@ -1237,7 +1254,18 @@ export function ResearchWorkspace({
   }, [activeCitationModal]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // A new question goes to the TOP of the screen (earlier chat scrolls up); the answer then fills
+    // in below it without the page jumping. Reopened chats still open at the end.
+    const targetId = scrollToMsgRef.current;
+    if (targetId) {
+      const el = document.querySelector(`[data-msg-id="${targetId}"]`);
+      if (el) {
+        scrollToMsgRef.current = null;
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      return;
+    }
+    if (!loading && !sentInViewRef.current) chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [messages, loading]);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -1247,6 +1275,7 @@ export function ResearchWorkspace({
 
   const handleNewSession = () => {
     newSessionRequestedRef.current = true;
+    sentInViewRef.current = false;
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
@@ -1315,7 +1344,11 @@ export function ResearchWorkspace({
     for (let i = assistantIndex - 1; i >= 0; i--) {
       if (messages[i]?.role === 'user' && messages[i].content.trim()) {
         haptic('medium');
-        void sendQuestion(messages[i].content);
+        const oldId = messages[assistantIndex]?.id;
+        void sendQuestion(messages[i].content, undefined, {
+          userMsgId: messages[i].id,
+          replaceMessageId: oldId && !oldId.startsWith('stream-') && !oldId.startsWith('temp-') ? oldId : undefined,
+        });
         return;
       }
     }
@@ -1326,7 +1359,7 @@ export function ResearchWorkspace({
     for (let i = messages.length - 1; i >= 0; i--) {
       if (messages[i]?.role === 'user' && messages[i].content.trim()) {
         haptic('medium');
-        void sendQuestion(messages[i].content);
+        void sendQuestion(messages[i].content, undefined, { userMsgId: messages[i].id });
         return;
       }
     }
@@ -1430,53 +1463,6 @@ export function ResearchWorkspace({
     setFeedbackByMsgId((prev) => ({ ...prev, [id]: 'down' }));
     setFeedbackModalMsgId(null);
     showFeedbackNotice(id);
-  };
-
-  const handleToggleSaveNote = async (msg: ChatMessageItem, assistantIndex: number) => {
-    if (savingNoteMsgId === msg.id) return;
-    setSavingNoteMsgId(msg.id);
-    const existingNoteId = savedNoteIdByMsgId[msg.id];
-    if (existingNoteId) {
-      const res = await deleteAiNoteAction(existingNoteId);
-      if (res.ok) {
-        haptic('selection');
-        setSavedNoteIdByMsgId((prev) => {
-          const next = { ...prev };
-          delete next[msg.id];
-          return next;
-        });
-      }
-      setSavingNoteMsgId(null);
-      return;
-    }
-
-    let question = '';
-    for (let i = assistantIndex - 1; i >= 0; i--) {
-      if (messages[i]?.role === 'user' && messages[i].content.trim()) {
-        question = messages[i].content.trim();
-        break;
-      }
-    }
-
-    const res = await saveAiNoteAction({
-      question,
-      answer: msg.content,
-      model: msg.model || provider,
-      msgId: msg.id,
-    });
-    if (res.ok && res.id) {
-      haptic('success');
-      setSavedNoteIdByMsgId((prev) => ({ ...prev, [msg.id]: res.id as string }));
-    } else if (res.error) {
-      setError(
-        res.error === 'Sign in required.'
-          ? locale === 'ar'
-            ? 'سجّل الدخول لحفظ الملاحظات في المحفوظات.'
-            : 'Please sign in to save AI Notes to Saved.'
-          : res.error
-      );
-    }
-    setSavingNoteMsgId(null);
   };
 
   const toggleBookSelection = (bookId: string) => {
@@ -1740,7 +1726,7 @@ export function ResearchWorkspace({
 
               if (isUser) {
                 return (
-                  <div key={msg.id} className="flex justify-end">
+                  <div key={msg.id} data-msg-id={msg.id} className="flex justify-end scroll-mt-24">
                     <div
                       dir={isArabicMsg ? 'rtl' : 'ltr'}
                       className={`max-w-[88%] rounded-2xl rounded-ee-sm bg-[#C49A3A] text-white px-4 py-3 text-sm font-arabic leading-relaxed shadow-sm ${
@@ -1864,45 +1850,6 @@ export function ResearchWorkspace({
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                       </button>
-
-                      <button
-                        type="button"
-                        data-haptic="success"
-                        onClick={() => void handleToggleSaveNote(msg, msgIdx)}
-                        disabled={savingNoteMsgId === msg.id}
-                        title={
-                          savedNoteIdByMsgId[msg.id]
-                            ? locale === 'ar'
-                              ? 'محفوظ في ملاحظات AI'
-                              : 'Saved to AI Notes'
-                            : locale === 'ar'
-                              ? 'حفظ في ملاحظات AI'
-                              : 'Save to AI Notes'
-                        }
-                        aria-label="Save to AI Notes"
-                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ${
-                          savedNoteIdByMsgId[msg.id]
-                            ? 'text-[#A67C2E] bg-[#FAF3E0]'
-                            : 'text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6]'
-                        }`}
-                      >
-                        {savingNoteMsgId === msg.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : savedNoteIdByMsgId[msg.id] ? (
-                          <BookmarkCheck className="w-3.5 h-3.5" />
-                        ) : (
-                          <Bookmark className="w-3.5 h-3.5" />
-                        )}
-                        <span>
-                          {savedNoteIdByMsgId[msg.id]
-                            ? locale === 'ar'
-                              ? 'تم الحفظ'
-                              : 'Saved'
-                            : locale === 'ar'
-                              ? 'حفظ'
-                              : 'Save'}
-                        </span>
-                      </button>
                     </div>
                   )}
 
@@ -2010,22 +1957,13 @@ export function ResearchWorkspace({
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                     </button>
-
-                    <button
-                      type="button"
-                      disabled
-                      title={locale === 'ar' ? 'حفظ في ملاحظات AI' : 'Save to AI Notes'}
-                      aria-label="Save to AI Notes"
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-[#737373] opacity-40 cursor-not-allowed"
-                    >
-                      <Bookmark className="w-3.5 h-3.5" />
-                      <span>{locale === 'ar' ? 'حفظ' : 'Save'}</span>
-                    </button>
                   </div>
                 )}
               </div>
             )}
 
+            {/* Room below the last answer so a new question can sit at the very top */}
+            <div aria-hidden className="min-h-[40vh]" />
             <div ref={chatEndRef} />
           </div>
         )}

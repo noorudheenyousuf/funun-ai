@@ -19,6 +19,10 @@ interface ResearchChatBody {
   categoryIds?: string[];
   bookIds?: string[];
   stream?: boolean;
+  /** Re-asking an already saved question: reuse its saved row instead of adding a duplicate. */
+  retry?: boolean;
+  /** Old answer being replaced by this retry (deleted so the chat keeps one answer). */
+  replaceMessageId?: string;
 }
 
 function normalizeProvider(_raw?: string): AIProviderKey {
@@ -244,19 +248,45 @@ export async function POST(request: Request) {
       });
   }
 
-  // Persist user's question
-  const { data: userMsgRow, error: userMsgErr } = await supabase
-    .from('messages')
-    .insert({
-      conversation_id: conversationId,
-      role: 'user',
-      content: question,
-      provider,
-      model,
-      citations: [],
-    })
-    .select('*')
-    .single();
+  // Persist user's question (a retry reuses the saved question instead of duplicating it)
+  let userMsgRow: Record<string, unknown> | null = null;
+  let userMsgErr: { message?: string } | null = null;
+  if (body.retry) {
+    if (typeof body.replaceMessageId === 'string' && body.replaceMessageId) {
+      await supabase
+        .from('messages')
+        .delete()
+        .eq('id', body.replaceMessageId)
+        .eq('conversation_id', conversationId)
+        .eq('role', 'assistant');
+    }
+    const { data: lastSame } = await supabase
+      .from('messages')
+      .select('*')
+      .eq('conversation_id', conversationId)
+      .eq('role', 'user')
+      .eq('content', question)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    userMsgRow = (lastSame as Record<string, unknown> | null) ?? null;
+  }
+  if (!userMsgRow) {
+    const inserted = await supabase
+      .from('messages')
+      .insert({
+        conversation_id: conversationId,
+        role: 'user',
+        content: question,
+        provider,
+        model,
+        citations: [],
+      })
+      .select('*')
+      .single();
+    userMsgRow = inserted.data as Record<string, unknown> | null;
+    userMsgErr = inserted.error;
+  }
 
   if (userMsgErr) {
     return NextResponse.json(
