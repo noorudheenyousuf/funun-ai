@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import {
   BookOpen,
   Users,
@@ -32,6 +32,37 @@ const LibraryFilterSheet = dynamic(
 );
 import { getFavoriteBooksAction, toggleFavoriteBookAction } from '@/lib/library/actions';
 import type { AuthorRecord, BookRecord, CategoryRecord } from '@/types/database';
+
+const PAGE_SIZE = 48;
+const arCollator = new Intl.Collator('ar');
+
+/** Renders a "load more" sentinel: grows the visible count when scrolled near, or on tap. */
+function LoadMore({ shown, total, onMore }: { shown: number; total: number; onMore: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || shown >= total) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) onMore();
+      },
+      { rootMargin: '600px' }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [shown, total, onMore]);
+  if (shown >= total) return null;
+  return (
+    <button
+      ref={ref}
+      type="button"
+      onClick={onMore}
+      className="w-full py-3 text-sm font-semibold text-primary-strong"
+    >
+      Show more ({shown.toLocaleString()} / {total.toLocaleString()})
+    </button>
+  );
+}
 
 type BrowseTab = 'books' | 'authors' | 'disciplines';
 type QuickChip = 'all' | 'bookmarks' | 'notes';
@@ -89,7 +120,11 @@ export function LibraryBrowser({
         ? 'books'
         : 'disciplines';
 
-  const [activeTab, setActiveTab] = useState<BrowseTab>(initialTab);
+  const [activeTab, setActiveTabRaw] = useState<BrowseTab>(initialTab);
+  const [, startTransition] = useTransition();
+  const setActiveTab = (tab: BrowseTab) => startTransition(() => setActiveTabRaw(tab));
+  const [visibleBooks, setVisibleBooks] = useState(PAGE_SIZE);
+  const [visibleAuthors, setVisibleAuthors] = useState(PAGE_SIZE);
   const [quickChip, setQuickChip] = useState<QuickChip>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
@@ -155,6 +190,13 @@ export function LibraryBrowser({
     };
   }, [bookmarkedBookIds.length, notedBookIds.length]);
 
+  useEffect(() => {
+    setVisibleBooks(PAGE_SIZE);
+  }, [searchQuery, quickChip, filters]);
+  useEffect(() => {
+    setVisibleAuthors(PAGE_SIZE);
+  }, [searchQuery]);
+
   const bookmarkedSet = useMemo(() => new Set(liveBookmarkedIds), [liveBookmarkedIds]);
   const notedSet = useMemo(() => new Set(liveNotedIds), [liveNotedIds]);
 
@@ -194,17 +236,19 @@ export function LibraryBrowser({
       });
     });
 
+    const ts = new Map<string, number>();
+    if (filters.sort === 'recent') for (const b of list) ts.set(b.id, new Date(b.created_at).getTime());
     return [...list].sort((a, b) => {
       switch (filters.sort) {
         case 'title':
-          return a.title_ar.localeCompare(b.title_ar, 'ar');
+          return arCollator.compare(a.title_ar, b.title_ar);
         case 'author':
-          return (a.authorNameAr || '').localeCompare(b.authorNameAr || '', 'ar');
+          return arCollator.compare(a.authorNameAr || '', b.authorNameAr || '');
         case 'death_year':
           return (a.authorDeathHijri ?? 9999) - (b.authorDeathHijri ?? 9999);
         case 'recent':
         default:
-          return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+          return (ts.get(b.id) ?? 0) - (ts.get(a.id) ?? 0);
       }
     });
   }, [books, searchQuery, quickChip, bookmarkedSet, notedSet, filters, authorBookIdSet]);
@@ -229,6 +273,12 @@ export function LibraryBrowser({
         (c.name_en || '').toLowerCase().includes(q)
     );
   }, [categories, searchQuery]);
+
+  const categoryCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const b of books) m.set(b.category_id, (m.get(b.category_id) ?? 0) + 1);
+    return m;
+  }, [books]);
 
   const activeFilterCount =
     (filters.categorySlug ? 1 : 0) +
@@ -471,7 +521,7 @@ export function LibraryBrowser({
             {filteredBooks.length > 0 ? (
               <>
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
-                  {filteredBooks.map((book) => (
+                  {filteredBooks.slice(0, visibleBooks).map((book) => (
                     <BookRow
                       key={book.id}
                       href={`/library/books/${book.slug}`}
@@ -489,6 +539,11 @@ export function LibraryBrowser({
                     />
                   ))}
                 </div>
+                <LoadMore
+                  shown={Math.min(visibleBooks, filteredBooks.length)}
+                  total={filteredBooks.length}
+                  onMore={() => setVisibleBooks((n) => n + PAGE_SIZE)}
+                />
               </>
             ) : (
               <div className="col-span-full rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center space-y-2">
@@ -505,7 +560,8 @@ export function LibraryBrowser({
         {activeTab === 'authors' && (
           <div role="tabpanel" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
             {filteredAuthors.length > 0 ? (
-              filteredAuthors.map((author) => (
+              <>
+              {filteredAuthors.slice(0, visibleAuthors).map((author) => (
                 <button
                   key={author.id}
                   type="button"
@@ -540,7 +596,15 @@ export function LibraryBrowser({
                   </div>
                   <ChevronLeft className="w-4 h-4 text-muted-foreground shrink-0" />
                 </button>
-              ))
+              ))}
+              <div className="col-span-full">
+                <LoadMore
+                  shown={Math.min(visibleAuthors, filteredAuthors.length)}
+                  total={filteredAuthors.length}
+                  onMore={() => setVisibleAuthors((n) => n + PAGE_SIZE)}
+                />
+              </div>
+              </>
             ) : (
               <div className="col-span-full rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center space-y-2">
                 <p className="text-sm font-bold text-foreground">No Authors Found</p>
@@ -557,7 +621,7 @@ export function LibraryBrowser({
           <div role="tabpanel" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-3.5">
             {filteredCategories.length > 0 ? (
               filteredCategories.map((cat) => {
-                const count = books.filter((b) => b.category_id === cat.id).length;
+                const count = categoryCounts.get(cat.id) ?? 0;
                 const DiscIcon = getDisciplineIcon(cat.slug);
                 return (
                   <button
