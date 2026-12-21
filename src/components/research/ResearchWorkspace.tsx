@@ -2166,7 +2166,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                     <mark
                       key={i}
                       data-cit-hit="1"
-                      className="bg-transparent text-red-600 font-bold"
+                      className="bg-transparent text-red-600"
                     >
                       {seg.text}
                     </mark>

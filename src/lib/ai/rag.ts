@@ -782,6 +782,18 @@ function scorePassageRelevance(
     score += 120;
   }
 
+  // 1b. Compound term from the question (e.g. السلحفاة البحرية): two query words side by side.
+  // A page that only has the generic word (السلحفاة) is a different subject, so adjacency is rewarded.
+  for (let i = 0; i + 1 < queryTokens.length; i++) {
+    const a = stripArabicPrefix(queryTokens[i]);
+    const b = stripArabicPrefix(queryTokens[i + 1]);
+    if (a.length < 3 || b.length < 3) continue;
+    if (new RegExp(`${a}\\S{0,3}\\s+(?:ال)?${b}`).test(normText)) {
+      score += 140;
+      break;
+    }
+  }
+
   // 2. Came directly from a matching TOC chapter (e.g., [باب الوضوء] or [كتاب الأطعمة])
   if (fromTocMatch) {
     score += 90;

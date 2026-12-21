@@ -35,14 +35,18 @@ export function extractQuotesByRef(content: string): Map<number, string[]> {
   const out = new Map<number, string[]>();
   const re = /«([^»]{3,800})»|\[(\d+(?:\s*[,،]\s*\d+)*)\]/g;
   let pending: string[] = [];
+  // Adjacent badges such as [1] [2] [3] after one quote all point at that quote.
+  let lastGroup: string[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(content))) {
     if (m[1]) {
       pending.push(m[1]);
     } else if (m[2]) {
+      const group = pending.length > 0 ? pending : lastGroup;
       for (const n of m[2].split(/[,،]/).map((x) => Number.parseInt(x.trim(), 10))) {
-        if (!Number.isNaN(n)) out.set(n, [...(out.get(n) || []), ...pending]);
+        if (!Number.isNaN(n)) out.set(n, [...(out.get(n) || []), ...group]);
       }
+      if (pending.length > 0) lastGroup = pending;
       pending = [];
     }
   }
