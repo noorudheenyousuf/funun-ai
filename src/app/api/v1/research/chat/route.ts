@@ -4,6 +4,7 @@ import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { extractQuotesByRef, findFirstQuoteRange } from '@/lib/arabic/quoteMatch';
 import { resolveModel, type ChatTurn } from '@/lib/ai/providers';
 import { runScholarlyRag, runScholarlyRagStream } from '@/lib/ai/rag';
+import { findUnsupportedNames, unsupportedNamesNote } from '@/lib/ai/nameGuard';
 import type { AIProviderKey } from '@/types/database';
 
 export const maxDuration = 60;
@@ -331,7 +332,18 @@ export async function POST(request: Request) {
             controller.enqueue(sse('chunk', { delta: part.delta }));
           }
 
-          const trimmedAnswer = stripInvalidRefNumbers(fullText, ragStream.citations.length).trim();
+          const strippedAnswer = stripInvalidRefNumbers(fullText, ragStream.citations.length).trim();
+          // Warn when the answer names a commentator that none of the retrieved sources contain
+          const unsupported = findUnsupportedNames(
+            strippedAnswer,
+            ragStream.citations.flatMap((c) => [
+              c.raw_original_text || c.original_arabic_passage,
+              c.book_title_ar || '',
+              c.author_name_ar || '',
+              c.layer_label || '',
+            ])
+          );
+          const trimmedAnswer = `${strippedAnswer}${unsupportedNamesNote(unsupported)}`;
           const { data: assistantMsgRow, error: assistantErr } = await supabase
             .from('messages')
             .insert({

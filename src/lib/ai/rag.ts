@@ -222,6 +222,11 @@ export function preparePassageForPrompt(
 /**
  * Formats retrieved citations into a structured scholarly reference block for the LLM.
  */
+/** A Hashiyah label that carries no real author name (the page had no explicit label). */
+function isGenericLayerLabel(label: string): boolean {
+  return /^(الشرح \/ الحاشية|الحاشية الثانية|حاشية \d+)$/.test(label.trim());
+}
+
 export function buildEvidenceContext(
   citations: RagCitation[],
   maxCharsPerPassage: number,
@@ -243,7 +248,9 @@ export function buildEvidenceContext(
       if (c.layer_label) {
         const layerSnippet = extractQueryCenteredLayerText(rawSource, maxCharsPerPassage, queryTokens);
         const who = c.layer_is_hashiyah
-          ? `ഹാഷിയ: ${c.layer_label} (വ്യാഖ്യാതാവിൻ്റെ വാക്ക്; മത്ൻ ഗ്രന്ഥകാരൻ്റെ വാക്കല്ല)`
+          ? isGenericLayerLabel(c.layer_label)
+            ? `ഹാഷിയ: ${c.book_title_ar}-ൻ്റെ ഒരു ഹാഷിയ (വ്യാഖ്യാതാവിൻ്റെ പേര് ഈ ഉറവിടത്തിൽ ഇല്ല; പേര് ഊഹിച്ച് എഴുതരുത്, "ഹാഷിയ" എന്ന് മാത്രം പറയുക; മത്ൻ ഗ്രന്ഥകാരൻ്റെ വാക്കല്ല)`
+            : `ഹാഷിയ: ${c.layer_label} — ${c.book_title_ar}-ൻ്റെ ഹാഷിയ (വ്യാഖ്യാതാവിൻ്റെ വാക്ക്; മത്ൻ ഗ്രന്ഥകാരൻ്റെ വാക്കല്ല)`
           : 'ഭാഗം: മത്ൻ/ശർഹ് (ഗ്രന്ഥകാരൻ്റെ വാക്ക്)';
         return `[ഉദ്ധരണി ${refNum} | കിതാബ്: ${bookName}, വാല്യം: ${volume}, പേജ്: ${page} | ${who}] \n ${layerSnippet}`;
       }
@@ -729,7 +736,9 @@ async function extractStanceMap(
         : preparePassageForPrompt(raw, 1700, queryTokens, c.book_title_ar, c.book_shorts);
       const speaker = c.layer_label
         ? c.layer_is_hashiyah
-          ? `Hashiyah by ${c.layer_label} (commentator)`
+          ? isGenericLayerLabel(c.layer_label)
+            ? `a Hashiyah on ${c.book_title_ar} (commentator's name not given in the source)`
+            : `Hashiyah by ${c.layer_label} on ${c.book_title_ar} (commentator)`
           : 'main text of the book (the author)'
         : 'page (author and/or commentators)';
       return { ref: i + 1, c, text, speaker };
