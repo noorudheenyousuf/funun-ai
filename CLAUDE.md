@@ -17,6 +17,7 @@ An Islamic scholarly research platform and classical Arabic digital library. Use
 - Auth and roles: `lib/auth/guards.ts` (`requireAuthenticatedUser`, `requireAdminUser`), `lib/supabase/{client,server,admin}.ts`
 - Admin: `app/(admin)/admin/*` (books, import, qdrant, ai-config, users, categories, statistics and more), `components/admin/*`, `app/api/v1/admin/*`, `lib/admin/`
 - Other: `lib/i18n/` (dictionaries), `components/ui` and `components/layout` (shared UI), `types/database.ts`, `app/api/v1/feedback`
+- Feedback and text corrections: AI answer 👍/👎 (`components/research/AnswerFeedbackModal.tsx`, `app/api/v1/feedback/ai`), reader "Report error" (`components/reader/TextReportModal.tsx`, `app/api/v1/reports/text`, matching in `lib/arabic/textMatch.ts`), admin review page `app/(admin)/admin/feedback` with routes `app/api/v1/admin/text-reports/[id]/{,accept,reject,retry}`. Accepting a report goes through `lib/admin/textCorrections.ts`: old page saved to `page_text_versions`, corrected page saved to `page_text_overrides`, then the page's Qdrant points are rebuilt by `lib/admin/reindex/reindexPage.ts` (status `pending_reindex` plus a retry if Qdrant fails).
 - Indexing and import: `workers/importer/*.py` (`index_qdrant_vectors.py`, `backfill_qdrant_text.py`, `sync_qdrant_volume_status.py`, `shamela_importer.py`, `bulk_shamela_to_hf.py`), `scripts/*.mjs`, and the `index_qdrant.bat` and `Import_Shamela_Books.bat` launchers
 
 ## Supabase
@@ -54,6 +55,8 @@ Migrations are in `supabase/migrations/` (0001–0019). Apply them in order; nev
 ## Rules
 - **Never touch the fixed prev/next bar in the reader** (`TurathiReader.tsx`, the `fixed bottom-… inset-x-0 z-30` page navigation). Don't change its position, size, z-index or behavior, and don't put new elements over it.
 - **API keys come from server env only.** Never use `NEXT_PUBLIC_` for secrets, never import `lib/supabase/admin.ts` or the AI, Qdrant and embed helpers into client components, and never send keys to the browser or into logs.
+- **Book text is corrected through overrides, never by editing the HuggingFace files.** `page_text_overrides` is merged into each volume in `lib/library/compressedStorage.ts` (`applyPageOverrides`, re-checked every 30 s), so the reader, pages API, RAG and keyword search all see the correction. The server cannot write to HuggingFace.
+- **Keep `lib/admin/reindex/chunker.ts` in sync with `workers/importer/index_qdrant_vectors.py`** (chunk size, overlap, layer split, normalization, point id). `npm test` checks the TypeScript version against the Python outputs.
 - **Indexing, import and Qdrant management routes are admin-only.** Guard them with `requireAdminUser()` or `ctx.isAdmin`, and rely on RLS and `is_admin`, never on UI hiding alone.
 - **Match the existing UI style.** Reuse `components/ui` and the current Tailwind tokens, gold accent, cream and dark surfaces, RTL support and the mobile-first layout. Don't introduce new UI libraries or a new look.
 - Never commit `.env*`, `hf_staging/`, `__pycache__/` or `.next/`. Stage only the relevant source files.
