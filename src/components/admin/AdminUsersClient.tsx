@@ -49,7 +49,7 @@ interface Bucket {
 function buckets(s: UserStorageBreakdown): Bucket[] {
   return [
     { key: 'bookmarks', label: 'Favorites and bookmarks', color: '#C29D3D', icon: Bookmark, count: s.bookmarksCount, bytes: s.bookmarksBytes },
-    { key: 'notes', label: 'Notes', color: '#10B981', icon: StickyNote, count: s.notesCount + s.annotationsCount, bytes: s.notesBytes + s.annotationsBytes },
+    { key: 'notes', label: 'Notes and highlights', color: '#10B981', icon: StickyNote, count: s.annotationsCount, bytes: s.annotationsBytes },
     { key: 'chats', label: 'AI chats', color: '#3B82F6', icon: MessageSquare, count: s.aiChatsCount, bytes: s.aiChatsBytes },
     { key: 'searches', label: 'Search history', color: '#8B5CF6', icon: History, count: s.searchesCount, bytes: s.searchesBytes },
     { key: 'recent', label: 'Recent books', color: '#F43F5E', icon: BookOpen, count: s.favoritesCount, bytes: s.favoritesCount * 180 },

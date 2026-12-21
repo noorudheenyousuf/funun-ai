@@ -420,19 +420,18 @@ export async function getPerUserStorageMap(
     entry.totalBytes += bytes;
   }
 
+  // personal_notes now holds only favourite books and page notes (AI notes were removed)
   for (const row of notesRes.data || []) {
     const entry = result[row.user_id as string];
     if (!entry) continue;
     const tags = Array.isArray(row.tags) ? (row.tags as string[]) : [];
-    const isAnnotation =
-      tags.includes('annotation') || tags.includes('highlight') || tags.includes('notebook');
     const bytes = 160 + estimateJsonBytes(row);
-    if (isAnnotation) {
+    if (tags.includes('favorite_book')) {
+      entry.bookmarksCount += 1;
+      entry.bookmarksBytes += bytes;
+    } else {
       entry.annotationsCount += 1;
       entry.annotationsBytes += bytes;
-    } else {
-      entry.notesCount += 1;
-      entry.notesBytes += bytes;
     }
     entry.totalBytes += bytes;
   }
