@@ -605,7 +605,7 @@ async function* streamGroqChain(
         systemPrompt: params.systemPrompt,
         messages,
         temperature: params.temperature,
-        maxTokens: Math.min(params.maxTokens ?? 4096, 6000),
+        maxTokens: Math.min(params.maxTokens ?? 4096, 1800),
       })) {
         emittedThisAttempt = true;
         state.text += part.delta;
@@ -627,6 +627,8 @@ export interface FourLayerStreamOptions {
   systemPrompt: string;
   geminiMessages: ChatTurn[];
   groqMessages: ChatTurn[];
+  /** Optional shorter system prompt used only for Groq (free plan has a small per-request cap). */
+  groqSystemPrompt?: string;
   requestedModel?: string;
   temperature?: number;
   maxTokens?: number;
@@ -668,7 +670,7 @@ export async function* streamWithGeminiAndGroqFallback(
     const groqChain = streamGroqChain(
       {
         apiKey: groqKey,
-        systemPrompt: options.systemPrompt,
+        systemPrompt: options.groqSystemPrompt || options.systemPrompt,
         messages: options.groqMessages,
         temperature: options.temperature,
         maxTokens: options.maxTokens,

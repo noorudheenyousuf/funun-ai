@@ -36,6 +36,7 @@ import {
 } from '@/lib/ai/providers';
 import {
   buildScholarlySystemPrompt,
+  FIQH_COMPACT_SYSTEM_INSTRUCTION,
   GISTER_RESEARCH_SYSTEM_INSTRUCTION,
   type ResponseLengthMode,
 } from '@/lib/ai/constitution';
@@ -2038,6 +2039,8 @@ export interface PreparedScholarlyRag {
   systemPrompt: string;
   messages: ChatTurn[];
   groqMessages: ChatTurn[];
+  /** Compact system prompt for the Groq backup (free plan: ~8K tokens per request). */
+  groqSystemPrompt?: string;
   maxOutputTokens: number;
   evidenceBlock: string;
   langLabel: string;
@@ -2221,11 +2224,13 @@ export async function prepareScholarlyRagPrompt(
     sources: citations.length,
     books: new Set(citations.map((c) => c.book_id)).size,
   });
-  const buildAnalysisBlock = (maxRef: number): string => {
-    const lines = stanceMap.filter((e) => e.ref <= maxRef).map((e) => e.line);
-    return lines.length > 0
-      ? `\n<ANALYSIS>\n${lines.join('\n')}\n</ANALYSIS>`
-      : '';
+  const buildAnalysisBlock = (maxRef: number, maxChars = 100000): string => {
+    let text = stanceMap
+      .filter((e) => e.ref <= maxRef)
+      .map((e) => e.line)
+      .join('\n');
+    if (text.length > maxChars) text = `${text.slice(0, maxChars).trimEnd()}\n…`;
+    return text ? `\n<ANALYSIS>\n${text}\n</ANALYSIS>` : '';
   };
   const analysisInstruction = stanceMap.length > 0
     ? ' <ANALYSIS> is a verified map of who says what in each source (speaker, subject match, stance). Your answer MUST follow it: report every book and Hashiyah separately with its stance as given, never contradict it, never credit a Hashiyah\'s words to the author, and take quotes only from the «quote» fields of <ANALYSIS> or from one continuous sentence of a single source.'
@@ -2281,7 +2286,8 @@ export async function prepareScholarlyRagPrompt(
     maxChunks: number,
     maxEvidenceChars: number,
     maxPassageChars: number,
-    maxHistoryTurns = recentHistory.length
+    maxHistoryTurns = recentHistory.length,
+    maxAnalysisChars = 100000
   ): ChatTurn[] => {
     const tierCitations = citations.slice(0, maxChunks);
     const rawTierEvidence = buildEvidenceContext(tierCitations, maxPassageChars, promptQueryTokens);
@@ -2291,7 +2297,7 @@ export async function prepareScholarlyRagPrompt(
         : rawTierEvidence;
     const tierUserPrompt =
       tierCitations.length > 0
-        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${buildAnalysisBlock(tierCitations.length)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). ${bookAttributionHint} Thoroughly examine BOTH the main texts ([المتن / الشرح]) AND all labeled Hashiyahs across <SOURCES>, and extract only the minimal verbatim Arabic phrase («العبارة الدقيقة»). Cite ONLY with the source number in square brackets, e.g. [1] or [2][5], matching the "ഉദ്ധരണി N" numbers in <SOURCES>. Never put a book name, volume, page or quote inside the brackets.${analysisInstruction}`
+        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${buildAnalysisBlock(tierCitations.length, maxAnalysisChars)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). ${bookAttributionHint} Thoroughly examine BOTH the main texts ([المتن / الشرح]) AND all labeled Hashiyahs across <SOURCES>, and extract only the minimal verbatim Arabic phrase («العبارة الدقيقة»). Cite ONLY with the source number in square brackets, e.g. [1] or [2][5], matching the "ഉദ്ധരണി N" numbers in <SOURCES>. Never put a book name, volume, page or quote inside the brackets.${analysisInstruction}`
         : userPromptWithSources;
     return [...recentHistory.slice(-maxHistoryTurns), { role: 'user', content: tierUserPrompt }];
   };
@@ -2306,8 +2312,9 @@ export async function prepareScholarlyRagPrompt(
     searchTermsUsed,
     systemPrompt,
     messages,
-    // gpt-oss on Groq has a 131K context and 250K TPM, so the backup gets real evidence (not 3 snippets)
-    groqMessages: buildMessagesForTier(10, 30000, 3000, 3),
+    // Groq FREE plan rejects requests above ~8K tokens (HTTP 413): keep the backup small but useful
+    groqMessages: buildMessagesForTier(6, 7000, 1300, 2, 2200),
+    groqSystemPrompt: isGister ? undefined : FIQH_COMPACT_SYSTEM_INSTRUCTION,
     maxOutputTokens,
     evidenceBlock,
     langLabel,
@@ -2348,6 +2355,7 @@ export async function runScholarlyRagStream(options: RunScholarlyRagOptions): Pr
     systemPrompt: prepared.systemPrompt,
     geminiMessages: prepared.messages,
     groqMessages: prepared.groqMessages,
+    groqSystemPrompt: prepared.groqSystemPrompt,
     requestedModel: prepared.targetModel,
     temperature: 0.0,
     maxTokens: prepared.maxOutputTokens,
