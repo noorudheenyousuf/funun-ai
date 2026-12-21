@@ -171,10 +171,10 @@ export function TurathiReader({
   );
   const [layerFilter, setLayerFilter] = useState<string>('all');
   const [showHarakat, setShowHarakat] = useState<boolean>(true);
-  // 3 reading fonts only. Default = Noto Naskh Arabic (even strokes, clear harakat).
-  // Text weight: normal (default) or "heavier text" (the bolder Nuqayah/Turath look), same for all 3 fonts.
-  const [fontFamily, setFontFamily] = useState<'naskh' | 'amiri' | 'scheherazade'>('naskh');
-  const [heavierText, setHeavierText] = useState(false);
+  // 3 reading fonts only. Default = Scheherazade New with "heavier text" on (the bolder Nuqayah/Turath
+  // look). Readers can change both; the choice is always saved (localStorage) and restored.
+  const [fontFamily, setFontFamily] = useState<'naskh' | 'amiri' | 'scheherazade'>('scheherazade');
+  const [heavierText, setHeavierText] = useState(true);
   const minFontSize = 12;
   const maxFontSize = 36;
   const defaultFontSize = 16;
@@ -415,6 +415,7 @@ function renderReaderHighlightedText(
           customLineHeight: number | null;
           fontFamily: 'amiri' | 'markazi' | 'lateef' | 'scheherazade' | 'naskh';
           heavyText: boolean;
+          prefsVersion: number;
           showHarakat: boolean;
           readerTheme: 'white' | 'cream' | 'dark' | 'light' | 'parchment';
           readerStyle: 'digital' | 'book';
@@ -434,17 +435,20 @@ function renderReaderHighlightedText(
         ) {
           setCustomLineHeight(Number(parsed.customLineHeight.toFixed(1)));
         }
-        // Removed fonts (markazi, lateef) fall back to the default
-        if (
-          parsed.fontFamily === 'amiri' ||
-          parsed.fontFamily === 'scheherazade' ||
-          parsed.fontFamily === 'naskh'
-        ) {
-          setFontFamily(parsed.fontFamily);
-        }
-        // New key: an earlier build saved the then-default "heavier" as true; that is now the normal weight
-        if (typeof parsed.heavyText === 'boolean') {
-          setHeavierText(parsed.heavyText);
+        // Font choice is restored only from saves made after the new defaults (prefsVersion 2), so
+        // everyone starts once on Scheherazade New + heavier text and keeps their own choice from then on.
+        // Removed fonts (markazi, lateef) fall back to the default.
+        if (parsed.prefsVersion === 2) {
+          if (
+            parsed.fontFamily === 'amiri' ||
+            parsed.fontFamily === 'scheherazade' ||
+            parsed.fontFamily === 'naskh'
+          ) {
+            setFontFamily(parsed.fontFamily);
+          }
+          if (typeof parsed.heavyText === 'boolean') {
+            setHeavierText(parsed.heavyText);
+          }
         }
         if (typeof parsed.showHarakat === 'boolean') {
           setShowHarakat(parsed.showHarakat);
@@ -477,6 +481,7 @@ function renderReaderHighlightedText(
     const payload = {
       customFontSize,
       customLineHeight,
+      prefsVersion: 2,
       fontFamily,
       heavyText: heavierText,
       showHarakat,
@@ -1150,8 +1155,8 @@ function renderReaderHighlightedText(
   };
 
   const handleResetDefaults = () => {
-    setFontFamily('naskh');
-    setHeavierText(false);
+    setFontFamily('scheherazade');
+    setHeavierText(true);
     setCustomFontSize(null);
     setCustomLineHeight(null);
     setReaderStyle('digital');
@@ -2117,9 +2122,9 @@ function renderReaderHighlightedText(
                   value={fontFamily}
                   onChange={(val) => setFontFamily(val as 'naskh' | 'amiri' | 'scheherazade')}
                   options={[
+                    { value: 'scheherazade', label: 'Scheherazade New' },
                     { value: 'naskh', label: 'Noto Naskh Arabic' },
                     { value: 'amiri', label: 'Amiri (Classical)' },
-                    { value: 'scheherazade', label: 'Scheherazade New' },
                   ]}
                 />
               </div>
