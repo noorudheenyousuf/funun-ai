@@ -106,6 +106,8 @@ interface ChatMessageItem {
 
 interface ResearchWorkspaceProps {
   conversations: ConversationRecord[];
+  /** Admins see which AI model wrote each answer. */
+  isAdmin?: boolean;
 }
 
 interface ActiveCitationModalState {
@@ -215,14 +217,17 @@ function ReferencesPanel({
   citations,
   locale,
   onOpen,
+  modelLabel,
 }: {
   refs: number[];
   citations: CitationItem[];
   locale: string;
   onOpen: (refNumber: number, citation: CitationItem) => void;
+  /** Admin only: which AI wrote this answer. */
+  modelLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
-  if (refs.length === 0) return null;
+  if (refs.length === 0 && !modelLabel) return null;
   return (
     <div className="rounded-xl border border-[#E8DFC8] bg-white overflow-hidden">
       <button
@@ -273,6 +278,12 @@ function ReferencesPanel({
               </li>
             );
           })}
+          {modelLabel && (
+            <li dir="ltr" className="px-4 py-2.5 text-[11px] text-[#737373] bg-[#FAF3E0]/50">
+              {locale === 'ar' ? 'النموذج: ' : 'AI model: '}
+              <span className="font-semibold text-[#84611B]">{modelLabel}</span>
+            </li>
+          )}
         </ul>
       )}
     </div>
@@ -524,7 +535,10 @@ function ThreeSquareDotsLoader() {
   );
 }
 
-export function ResearchWorkspace({ conversations: initialConversations }: ResearchWorkspaceProps) {
+export function ResearchWorkspace({
+  conversations: initialConversations,
+  isAdmin = false,
+}: ResearchWorkspaceProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const newSessionRequestedRef = useRef(false);
@@ -1713,6 +1727,8 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
               const citations = Array.isArray(msg.citations) ? msg.citations : [];
               const isArabicMsg = isPredominantlyArabic(msg.content);
               const quoteMap = isUser ? null : extractQuotesByRef(msg.content);
+              const isBackupModel =
+                !isUser && (msg.provider === 'groq' || (!!msg.model && !/^gemini/i.test(msg.model)));
               const openCitation = (refNum: number, cit: CitationItem) =>
                 setActiveCitationModal({
                   refNumber: refNum,
@@ -1756,7 +1772,24 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                       citations={citations}
                       locale={locale}
                       onOpen={openCitation}
+                      modelLabel={
+                        isAdmin && msg.model
+                          ? `${msg.model}${isBackupModel ? ' (Groq backup)' : ''}`
+                          : undefined
+                      }
                     />
+                  )}
+
+                  {/* Everyone: a short note when the backup model answered (less accurate than Gemini) */}
+                  {isBackupModel && !(loading && msg.id.startsWith('stream-')) && (
+                    <p
+                      dir={locale === 'ar' ? 'rtl' : 'ltr'}
+                      className="text-[11px] leading-relaxed text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"
+                    >
+                      {locale === 'ar'
+                        ? 'بسبب الازدحام أجاب نموذج بديل، وقد تكون الدقة أقل. أعد المحاولة بعد قليل للحصول على جواب أفضل.'
+                        : 'Because the main AI is busy, a backup model answered, so accuracy may be lower. Tap Retry in a little while for a better answer.'}
+                    </p>
                   )}
 
                   {/* Compact Left-Aligned Action Bar (shown once reply finishes streaming) */}

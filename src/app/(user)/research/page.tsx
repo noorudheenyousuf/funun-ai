@@ -32,7 +32,7 @@ export default async function UserAIResearchPage() {
         </div>
       }
     >
-      <ResearchWorkspace conversations={conversations} />
+      <ResearchWorkspace conversations={conversations} isAdmin={Boolean(ctx.isAdmin)} />
     </Suspense>
   );
 }

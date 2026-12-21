@@ -323,9 +323,11 @@ export async function POST(request: Request) {
 
           let fullText = '';
           let finalModel = ragStream.targetModel;
+          let finalProvider: 'gemini' | 'groq' = 'gemini';
           for await (const part of ragStream.stream) {
             fullText += part.delta;
             finalModel = part.model;
+            finalProvider = part.provider === 'groq' ? 'groq' : 'gemini';
             controller.enqueue(sse('chunk', { delta: part.delta }));
           }
 
@@ -336,7 +338,7 @@ export async function POST(request: Request) {
               conversation_id: conversationId,
               role: 'assistant',
               content: trimmedAnswer,
-              provider: 'gemini',
+              provider: finalProvider,
               model: finalModel,
               citations: compactCitationsForStorage(ragStream.citations, trimmedAnswer),
             })
@@ -355,7 +357,8 @@ export async function POST(request: Request) {
             .from('conversations')
             .update({
               selected_provider: 'gemini',
-              selected_model: finalModel,
+              // Keep the model the user picked (a one-off Groq backup must not become the chat's model)
+              selected_model: ragStream.targetModel,
               search_scope: scope,
               scope_filter_ids: scopeFilterIds,
               updated_at: new Date().toISOString(),
@@ -366,7 +369,7 @@ export async function POST(request: Request) {
           controller.enqueue(
             sse('done', {
               assistantMessage: assistantMsgRow,
-              provider: 'gemini',
+              provider: finalProvider,
               model: finalModel,
             })
           );
