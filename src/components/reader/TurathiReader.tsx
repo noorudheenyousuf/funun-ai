@@ -171,9 +171,10 @@ export function TurathiReader({
   );
   const [layerFilter, setLayerFilter] = useState<string>('all');
   const [showHarakat, setShowHarakat] = useState<boolean>(true);
-  // 3 reading fonts only. Default = Noto Naskh Arabic (even strokes, clear harakat) with "heavier text" on.
+  // 3 reading fonts only. Default = Noto Naskh Arabic (even strokes, clear harakat).
+  // Text weight: normal (default) or "heavier text" (the bolder Nuqayah/Turath look), same for all 3 fonts.
   const [fontFamily, setFontFamily] = useState<'naskh' | 'amiri' | 'scheherazade'>('naskh');
-  const [heavierText, setHeavierText] = useState(true);
+  const [heavierText, setHeavierText] = useState(false);
   const minFontSize = 12;
   const maxFontSize = 36;
   const defaultFontSize = 16;
@@ -413,7 +414,7 @@ function renderReaderHighlightedText(
           customFontSize: number | null;
           customLineHeight: number | null;
           fontFamily: 'amiri' | 'markazi' | 'lateef' | 'scheherazade' | 'naskh';
-          heavierText: boolean;
+          heavyText: boolean;
           showHarakat: boolean;
           readerTheme: 'white' | 'cream' | 'dark' | 'light' | 'parchment';
           readerStyle: 'digital' | 'book';
@@ -441,8 +442,9 @@ function renderReaderHighlightedText(
         ) {
           setFontFamily(parsed.fontFamily);
         }
-        if (typeof parsed.heavierText === 'boolean') {
-          setHeavierText(parsed.heavierText);
+        // New key: an earlier build saved the then-default "heavier" as true; that is now the normal weight
+        if (typeof parsed.heavyText === 'boolean') {
+          setHeavierText(parsed.heavyText);
         }
         if (typeof parsed.showHarakat === 'boolean') {
           setShowHarakat(parsed.showHarakat);
@@ -476,7 +478,7 @@ function renderReaderHighlightedText(
       customFontSize,
       customLineHeight,
       fontFamily,
-      heavierText,
+      heavyText: heavierText,
       showHarakat,
       readerStyle,
       readerTone,
@@ -1067,6 +1069,12 @@ function renderReaderHighlightedText(
       ? 'var(--font-amiri), var(--font-noto-naskh), var(--font-scheherazade), "Traditional Arabic", serif'
       : 'var(--font-noto-naskh), var(--font-amiri), var(--font-scheherazade), "Traditional Arabic", serif';
 
+  // Noto Naskh / Scheherazade have real 500 and 600 weights. Amiri only has 400 and 700, so its
+  // "heavier" look is a thin text-stroke on the regular weight (700 would be far too bold).
+  const readerFontWeight = fontFamily === 'amiri' ? 400 : heavierText ? 600 : 500;
+  const readerTextStroke =
+    fontFamily === 'amiri' && heavierText ? '0.45px currentColor' : undefined;
+
   const readerIsDark = readerTone === 'dark' || (readerTone === 'auto' && appIsDark);
   // Paint the whole page (behind and below the reader too) with the reader's paper colour
   const readerPaper = `${readerStyle}-${readerIsDark ? 'dark' : 'light'}`;
@@ -1143,7 +1151,7 @@ function renderReaderHighlightedText(
 
   const handleResetDefaults = () => {
     setFontFamily('naskh');
-    setHeavierText(true);
+    setHeavierText(false);
     setCustomFontSize(null);
     setCustomLineHeight(null);
     setReaderStyle('digital');
@@ -1669,7 +1677,8 @@ function renderReaderHighlightedText(
               onClick={handleArticleClick}
               style={{
                 fontFamily: fontFamilyStack,
-                fontWeight: heavierText ? 500 : 400,
+                fontWeight: readerFontWeight,
+                WebkitTextStroke: readerTextStroke,
                 fontSize: `${activeFontSize}px`,
                 lineHeight: activeLineHeight,
                 touchAction: 'pan-y',
