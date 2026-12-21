@@ -104,6 +104,14 @@ interface ResearchWorkspaceProps {
 interface ActiveCitationModalState {
   refNumber: number;
   citation: CitationItem;
+  /** Quotes the answer cites with this reference number (highlighted red in the preview). */
+  quotes?: string[];
+}
+
+interface LoadingStatus {
+  stage: 'analyzing' | 'retrieving' | 'writing';
+  sources?: number;
+  books?: number;
 }
 
 const DROPDOWN_INITIAL_LIMIT = 6;
@@ -195,6 +203,170 @@ function findMatchingCitation(
   return bestMatch ? { refNumber: bestMatch.refNumber, citation: bestMatch.citation } : null;
 }
 
+const NUMERIC_REF_RE = /\[(\d+(?:\s*[,،]\s*\d+)*)\]/g;
+const ARABIC_MARKS_RE = /[\u064B-\u065F\u0670\u0640]/;
+
+/** Normalises Arabic for quote matching (no harakat, alif/ta marbuta/ya unified) and maps back to original indices. */
+function normalizeWithIndex(text: string): { norm: string; idx: number[] } {
+  const chars: string[] = [];
+  const idx: number[] = [];
+  let lastSpace = true;
+  for (let i = 0; i < text.length; i++) {
+    let ch = text[i];
+    if (ARABIC_MARKS_RE.test(ch)) continue;
+    if (/[أإآٱ]/.test(ch)) ch = 'ا';
+    else if (ch === 'ة') ch = 'ه';
+    else if (ch === 'ى') ch = 'ي';
+    if (/[\p{L}\p{N}]/u.test(ch)) {
+      chars.push(ch.toLowerCase());
+      idx.push(i);
+      lastSpace = false;
+    } else if (/\s/.test(ch) && !lastSpace) {
+      chars.push(' ');
+      idx.push(i);
+      lastSpace = true;
+    }
+  }
+  return { norm: chars.join(''), idx };
+}
+
+/** Collects the «quotes» that the answer places before each numeric reference like [3]. */
+function extractQuotesByRef(content: string): Map<number, string[]> {
+  const out = new Map<number, string[]>();
+  const re = /«([^»]{3,800})»|\[(\d+(?:\s*[,،]\s*\d+)*)\]/g;
+  let pending: string[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(content))) {
+    if (m[1]) {
+      pending.push(m[1]);
+    } else if (m[2]) {
+      for (const n of m[2].split(/[,،]/).map((x) => Number.parseInt(x.trim(), 10))) {
+        if (!Number.isNaN(n)) out.set(n, [...(out.get(n) || []), ...pending]);
+      }
+      pending = [];
+    }
+  }
+  return out;
+}
+
+/** Reference numbers actually cited in an answer (sorted, limited to existing citations). */
+function getCitedRefNumbers(content: string, citationCount: number): number[] {
+  const found = new Set<number>();
+  for (const m of content.matchAll(NUMERIC_REF_RE)) {
+    for (const part of m[1].split(/[,،]/)) {
+      const n = Number.parseInt(part.trim(), 10);
+      if (!Number.isNaN(n) && n >= 1 && n <= citationCount) found.add(n);
+    }
+  }
+  return Array.from(found).sort((a, b) => a - b);
+}
+
+/** Splits a passage into plain / highlighted segments for the given quotes (harakat-insensitive). */
+function splitPassageByQuotes(
+  passage: string,
+  quotes: string[]
+): Array<{ text: string; hit: boolean }> {
+  if (!passage || quotes.length === 0) return [{ text: passage, hit: false }];
+  const { norm, idx } = normalizeWithIndex(passage);
+  const ranges: Array<[number, number]> = [];
+  for (const q of quotes) {
+    for (const frag of q.split(/…|\.{3}/)) {
+      const nf = normalizeWithIndex(frag).norm.trim();
+      if (nf.length < 6) continue;
+      const pos = norm.indexOf(nf);
+      if (pos >= 0) ranges.push([idx[pos], idx[pos + nf.length - 1] + 1]);
+    }
+  }
+  if (ranges.length === 0) return [{ text: passage, hit: false }];
+  ranges.sort((a, b) => a[0] - b[0]);
+  const merged: Array<[number, number]> = [];
+  for (const r of ranges) {
+    const last = merged[merged.length - 1];
+    if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
+    else merged.push([r[0], r[1]]);
+  }
+  const segs: Array<{ text: string; hit: boolean }> = [];
+  let cursor = 0;
+  for (const [a, b] of merged) {
+    if (a > cursor) segs.push({ text: passage.slice(cursor, a), hit: false });
+    segs.push({ text: passage.slice(a, b), hit: true });
+    cursor = b;
+  }
+  if (cursor < passage.length) segs.push({ text: passage.slice(cursor), hit: false });
+  return segs;
+}
+
+function ReferencesPanel({
+  refs,
+  citations,
+  locale,
+  onOpen,
+}: {
+  refs: number[];
+  citations: CitationItem[];
+  locale: string;
+  onOpen: (refNumber: number, citation: CitationItem) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  if (refs.length === 0) return null;
+  return (
+    <div className="rounded-xl border border-[#E8DFC8] bg-white overflow-hidden">
+      <button
+        type="button"
+        data-haptic="selection"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="w-full flex items-center justify-between gap-2 px-3.5 py-2 text-xs font-semibold text-[#84611B] hover:bg-[#C49A3A]/8 transition-colors"
+      >
+        <span className="inline-flex items-center gap-1.5">
+          <BookOpen className="w-3.5 h-3.5 text-[#C49A3A]" />
+          {locale === 'ar' ? 'المراجع' : 'References'} ({refs.length})
+        </span>
+        <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <ul className="divide-y divide-[#E8DFC8]/70 border-t border-[#E8DFC8]">
+          {refs.map((n) => {
+            const cit = citations[n - 1];
+            if (!cit) return null;
+            return (
+              <li key={n}>
+                <button
+                  type="button"
+                  data-haptic="selection"
+                  onClick={() => onOpen(n, cit)}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-start hover:bg-[#C49A3A]/8 transition-colors"
+                >
+                  <span className="shrink-0 px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-[#C49A3A]/15 text-[#84611B] border border-[#C49A3A]/40">
+                    [{n}]
+                  </span>
+                  <span dir="rtl" className="flex-1 min-w-0 truncate text-[13px] font-arabic text-[#171717]">
+                    {cit.book_title_ar}
+                  </span>
+                  <span dir="rtl" className="shrink-0 text-[11px] font-arabic text-[#737373]">
+                    ج {cit.volume_label || cit.volume_number}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function loadingLabel(status: LoadingStatus | null, locale: string): string {
+  const ar = locale === 'ar';
+  if (!status || status.stage === 'analyzing') return ar ? 'جارٍ تحليل السؤال…' : 'Analysing your question…';
+  if (status.stage === 'retrieving') return ar ? 'جارٍ البحث في الكتب…' : 'Searching the books…';
+  const sources = status.sources ?? 0;
+  const books = status.books ?? 0;
+  return ar
+    ? `وُجد ${sources} نصًّا في ${books} كتب · جارٍ كتابة الجواب…`
+    : `Found ${sources} passages in ${books} books · writing the answer…`;
+}
+
 function renderFormattedParagraphs(
   content: string,
   citations: CitationItem[],
@@ -272,7 +444,7 @@ function renderFormattedParagraphs(
             title={`${matched.citation.book_title_ar} — ج ${matched.citation.volume_number} ص ${matched.citation.printed_page_number || matched.citation.page_number}`}
             className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded-md text-[11px] font-bold bg-[#C49A3A]/15 hover:bg-[#C49A3A] text-[#84611B] hover:text-white border border-[#C49A3A]/40 transition-colors cursor-pointer align-baseline"
           >
-            <span>{isParen ? `(${inner})` : `[${inner}]`}</span>
+            <span>[{matched.refNumber}]</span>
           </button>
         );
       }
@@ -299,7 +471,7 @@ function renderFormattedParagraphs(
     });
   };
 
-  return lines.map((line, idx) => {
+  const renderLine = (line: string, idx: number): React.ReactNode => {
     const trimmed = line.trim();
     if (!trimmed) {
       return <div key={idx} className="h-2" />;
@@ -333,12 +505,80 @@ function renderFormattedParagraphs(
         </div>
       );
     }
+    const numbered = trimmed.match(/^(\d{1,2})[.)]\s+(.*)$/);
+    if (numbered) {
+      return (
+        <div key={idx} dir={dirAttr} className={`flex items-start gap-2.5 ps-2 ${alignClass}`}>
+          <span className="text-[#C49A3A] font-bold mt-0.5 shrink-0 tabular-nums">{numbered[1]}.</span>
+          <p className={`flex-1 text-[#171717] leading-[1.95] ${alignClass}`}>
+            {renderInline(numbered[2], idx)}
+          </p>
+        </div>
+      );
+    }
+    if (trimmed.startsWith('> ')) {
+      return (
+        <blockquote
+          key={idx}
+          dir={dirAttr}
+          className={`border-s-4 border-[#C49A3A]/60 bg-[#FAF3E0]/60 rounded-e-lg ps-3 pe-2 py-1.5 text-[#171717] leading-[1.95] ${alignClass}`}
+        >
+          {renderInline(trimmed.slice(2), idx)}
+        </blockquote>
+      );
+    }
     return (
       <p key={idx} dir={dirAttr} className={`text-[#171717] leading-[1.95] ${alignClass}`}>
         {renderInline(trimmed, idx)}
       </p>
     );
-  });
+  };
+
+  const out: React.ReactNode[] = [];
+  for (let i = 0; i < lines.length; ) {
+    if (lines[i].trim().startsWith('|')) {
+      const start = i;
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        const cells = lines[i].trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+        if (!cells.every((c) => /^:?-{2,}:?$/.test(c))) rows.push(cells);
+        i++;
+      }
+      if (rows.length > 0) {
+        const [head, ...body] = rows;
+        out.push(
+          <div key={`tbl-${start}`} className="overflow-x-auto rounded-xl border border-[#E8DFC8] bg-white">
+            <table dir={dirAttr} className={`w-full text-[13px] ${alignClass}`}>
+              <thead className="bg-[#FAF3E0]">
+                <tr>
+                  {head.map((h, c) => (
+                    <th key={c} className="px-3 py-2 font-bold text-[#84611B] align-top">
+                      {renderInline(h, start * 100 + c)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E8DFC8]/70">
+                {body.map((r, ri) => (
+                  <tr key={ri}>
+                    {r.map((cell, c) => (
+                      <td key={c} className="px-3 py-2 leading-[1.8] align-top">
+                        {renderInline(cell, start * 100 + ri * 10 + c)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      }
+    } else {
+      out.push(renderLine(lines[i], i));
+      i++;
+    }
+  }
+  return out;
 }
 
 function ThreeSquareDotsLoader() {
@@ -461,6 +701,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
     canRestoreSavedChat ? savedResearch?.prompt || '' : ''
   );
   const [loading, setLoading] = useState(false);
+  const [loadingStatus, setLoadingStatus] = useState<LoadingStatus | null>(null);
   const [loadingConv, setLoadingConv] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [bookSelectionWarning, setBookSelectionWarning] = useState(false);
@@ -773,6 +1014,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       ]);
       setPrompt('');
       setLoading(true);
+      setLoadingStatus({ stage: 'analyzing' });
       setError(null);
 
       const resolvedScope =
@@ -872,6 +1114,15 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                 const filtered = prev.filter((c) => c.id !== newConvId);
                 return [updatedEntry, ...filtered].slice(0, 20);
               });
+            } else if (eventName === 'status') {
+              const stage = payload.stage as string;
+              if (stage === 'analyzing' || stage === 'retrieving' || stage === 'writing') {
+                setLoadingStatus({
+                  stage,
+                  sources: typeof payload.sources === 'number' ? payload.sources : undefined,
+                  books: typeof payload.books === 'number' ? payload.books : undefined,
+                });
+              }
             } else if (eventName === 'chunk') {
               const delta = String(payload.delta || '');
               if (!delta) return;
@@ -1013,6 +1264,16 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
       void sendQuestion(urlQuery, null);
     }
   }, [urlQuery, urlConversationId, sendQuestion]);
+
+  useEffect(() => {
+    if (!activeCitationModal) return;
+    const t = setTimeout(() => {
+      document
+        .querySelector('[data-cit-hit="1"]')
+        ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 120);
+    return () => clearTimeout(t);
+  }, [activeCitationModal]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -1406,7 +1667,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                     className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 disabled:opacity-40 flex items-center gap-2.5 text-left transition-colors"
                   >
                     <Pin className="w-3.5 h-3.5 text-[#C49A3A]" />
-                    <span>{isCurrentPinned ? 'Unpin Chat' : 'Pin Chat'}</span>
+                    <span>{locale === 'ar' ? (isCurrentPinned ? 'إلغاء التثبيت' : 'تثبيت') : isCurrentPinned ? 'Unpin Chat' : 'Pin Chat'}</span>
                   </button>
 
                   <button
@@ -1415,7 +1676,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                     className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-left transition-colors"
                   >
                     <Share2 className="w-3.5 h-3.5 text-[#C49A3A]" />
-                    <span>Share</span>
+                    <span>{locale === 'ar' ? 'مشاركة' : 'Share'}</span>
                   </button>
 
                   <button
@@ -1425,7 +1686,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                     className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 disabled:opacity-40 flex items-center gap-2.5 text-left transition-colors"
                   >
                     <Pencil className="w-3.5 h-3.5 text-[#C49A3A]" />
-                    <span>Rename</span>
+                    <span>{locale === 'ar' ? 'إعادة تسمية' : 'Rename'}</span>
                   </button>
 
                   <button
@@ -1437,7 +1698,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                     className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-left transition-colors"
                   >
                     <Printer className="w-3.5 h-3.5 text-[#C49A3A]" />
-                    <span>Print</span>
+                    <span>{locale === 'ar' ? 'طباعة' : 'Print'}</span>
                   </button>
 
                   <button
@@ -1449,7 +1710,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                     className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-left transition-colors"
                   >
                     <Home className="w-3.5 h-3.5 text-[#C49A3A]" />
-                    <span>Add to Home</span>
+                    <span>{locale === 'ar' ? 'إضافة إلى الرئيسية' : 'Add to Home'}</span>
                   </button>
 
                   <div className="my-1 border-t border-[#E8DFC8]" />
@@ -1466,7 +1727,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                     className="w-full px-3.5 py-2 text-xs font-semibold text-red-600 hover:bg-red-500/10 disabled:opacity-40 flex items-center gap-2.5 text-left transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5 text-red-600" />
-                    <span>Delete</span>
+                    <span>{locale === 'ar' ? 'حذف' : 'Delete'}</span>
                   </button>
                 </div>
               )}
@@ -1496,6 +1757,13 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
               const isUser = msg.role === 'user';
               const citations = Array.isArray(msg.citations) ? msg.citations : [];
               const isArabicMsg = isPredominantlyArabic(msg.content);
+              const quoteMap = isUser ? null : extractQuotesByRef(msg.content);
+              const openCitation = (refNum: number, cit: CitationItem) =>
+                setActiveCitationModal({
+                  refNumber: refNum,
+                  citation: cit,
+                  quotes: quoteMap?.get(refNum) || [],
+                });
 
               if (isUser) {
                 return (
@@ -1523,10 +1791,18 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                       isArabicMsg ? 'text-right' : 'text-left'
                     }`}
                   >
-                    {renderFormattedParagraphs(msg.content, citations, isArabicMsg, (refNum, cit) =>
-                      setActiveCitationModal({ refNumber: refNum, citation: cit })
-                    )}
+                    {renderFormattedParagraphs(msg.content, citations, isArabicMsg, openCitation)}
                   </div>
+
+                  {/* Collapsible References: one numbered row per cited book + volume */}
+                  {!(loading && msg.id.startsWith('stream-')) && (
+                    <ReferencesPanel
+                      refs={getCitedRefNumbers(msg.content, citations.length)}
+                      citations={citations}
+                      locale={locale}
+                      onOpen={openCitation}
+                    />
+                  )}
 
                   {/* Compact Left-Aligned Action Bar (shown once reply finishes streaming) */}
                   {!(loading && msg.id.startsWith('stream-')) && (
@@ -1661,7 +1937,12 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
             {/* 3 Theme-Colored Square Dots Loading Animation (hidden once text starts streaming) */}
             {loading &&
               !messages.some((m) => m.id.startsWith('stream-') && m.content.trim().length > 0) && (
-                <ThreeSquareDotsLoader />
+                <div className="space-y-2" role="status" aria-live="polite">
+                  <ThreeSquareDotsLoader />
+                  <p dir={locale === 'ar' ? 'rtl' : 'ltr'} className="text-xs text-[#737373]">
+                    {loadingLabel(loadingStatus, locale)}
+                  </p>
+                </div>
               )}
 
             {error && (
@@ -1918,7 +2199,22 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                 dir="rtl"
                 className="text-base sm:text-lg font-arabic text-foreground leading-[2.15] whitespace-pre-line text-right"
               >
-                {activeCitationModal.citation.original_arabic_passage}
+                {splitPassageByQuotes(
+                  activeCitationModal.citation.original_arabic_passage,
+                  activeCitationModal.quotes || []
+                ).map((seg, i) =>
+                  seg.hit ? (
+                    <mark
+                      key={i}
+                      data-cit-hit="1"
+                      className="bg-transparent text-red-600 font-bold"
+                    >
+                      {seg.text}
+                    </mark>
+                  ) : (
+                    <React.Fragment key={i}>{seg.text}</React.Fragment>
+                  )
+                )}
               </p>
             </div>
 
@@ -2024,14 +2320,14 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
               onClick={() => setRenameModalOpen(false)}
               className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:text-foreground"
             >
-              Cancel
+              {locale === 'ar' ? 'إلغاء' : 'Cancel'}
             </button>
             <button
               type="submit"
               disabled={renaming || !renameTitle.trim()}
               className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold disabled:opacity-50"
             >
-              {renaming ? 'Saving...' : 'Save'}
+              {renaming ? (locale === 'ar' ? 'جارٍ الحفظ…' : 'Saving...') : locale === 'ar' ? 'حفظ' : 'Save'}
             </button>
           </div>
         </form>

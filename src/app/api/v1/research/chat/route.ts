@@ -37,9 +37,25 @@ function compactCitationsForStorage<
     const { raw_original_text: _omitted, ...rest } = c;
     return {
       ...rest,
-      original_arabic_passage: (rest.original_arabic_passage || '').slice(0, 1200),
+      original_arabic_passage: (rest.original_arabic_passage || '').slice(0, 3500),
     };
   });
+}
+
+/**
+ * Removes reference numbers like [7] that point to a passage that was never retrieved,
+ * so the reader never gets a dead or wrong reference badge.
+ */
+function stripInvalidRefNumbers(text: string, max: number): string {
+  return text
+    .replace(/\[(\d+(?:\s*[,،]\s*\d+)*)\]/g, (full, list: string) => {
+      const kept = list
+        .split(/[,،]/)
+        .map((x) => Number.parseInt(x.trim(), 10))
+        .filter((n) => !Number.isNaN(n) && n >= 1 && n <= max);
+      return kept.length > 0 ? kept.map((n) => `[${n}]`).join('') : '';
+    })
+    .replace(/[ \t]{2,}/g, ' ');
 }
 
 /**
@@ -255,6 +271,13 @@ export async function POST(request: Request) {
           controller.enqueue(sse('status', { stage: 'searching' }));
 
           const ragStream = await runScholarlyRagStream({
+            onStatus: (stage, info) => {
+              try {
+                controller.enqueue(sse('status', { stage, ...(info || {}) }));
+              } catch {
+                // stream already closed
+              }
+            },
             supabase,
             question,
             provider,
@@ -290,7 +313,7 @@ export async function POST(request: Request) {
             controller.enqueue(sse('chunk', { delta: part.delta }));
           }
 
-          const trimmedAnswer = fullText.trim();
+          const trimmedAnswer = stripInvalidRefNumbers(fullText, ragStream.citations.length).trim();
           const { data: assistantMsgRow, error: assistantErr } = await supabase
             .from('messages')
             .insert({
@@ -372,7 +395,7 @@ export async function POST(request: Request) {
       .insert({
         conversation_id: conversationId,
         role: 'assistant',
-        content: rag.answer,
+        content: stripInvalidRefNumbers(rag.answer, rag.citations.length),
         provider: rag.provider,
         model: rag.model,
         citations: compactCitations,

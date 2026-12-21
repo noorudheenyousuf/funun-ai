@@ -63,6 +63,8 @@ export interface RunScholarlyRagOptions {
   history?: ChatTurn[];
   previouslyCitedKeys?: string[];
   isAdmin?: boolean;
+  /** Optional progress hook (used by the SSE route to show loading stages). */
+  onStatus?: (stage: 'analyzing' | 'retrieving' | 'writing', info?: { sources?: number; books?: number }) => void;
 }
 
 export interface RunScholarlyRagResult {
@@ -593,6 +595,81 @@ function extractBookShorts(bookObj: Record<string, unknown> | null | undefined):
   return null;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Retrieval cache (same question + scope within a few minutes) and LLM re-ranker
+// ---------------------------------------------------------------------------------------------
+const RETRIEVAL_CACHE_TTL_MS = 8 * 60 * 1000;
+const RETRIEVAL_CACHE_MAX = 60;
+const retrievalCache = new Map<string, { rows: RawHybridRow[]; expires: number }>();
+
+function retrievalCacheKey(question: string, parts: unknown[]): string {
+  return `${normalizeArabicForSearch(question).trim().toLowerCase()}|${JSON.stringify(parts)}`;
+}
+
+function readRetrievalCache(key: string): RawHybridRow[] | null {
+  const hit = retrievalCache.get(key);
+  if (!hit) return null;
+  if (hit.expires < Date.now()) {
+    retrievalCache.delete(key);
+    return null;
+  }
+  return hit.rows;
+}
+
+function writeRetrievalCache(key: string, rows: RawHybridRow[]): void {
+  if (rows.length === 0) return;
+  if (retrievalCache.size >= RETRIEVAL_CACHE_MAX) {
+    const oldest = retrievalCache.keys().next().value;
+    if (oldest !== undefined) retrievalCache.delete(oldest);
+  }
+  retrievalCache.set(key, { rows, expires: Date.now() + RETRIEVAL_CACHE_TTL_MS });
+}
+
+/**
+ * Asks the small utility model to order candidate passages by how directly they answer the question,
+ * then keeps the best `keep`. Any failure or timeout falls back to the original (deterministic) order.
+ */
+async function rerankPassages(
+  question: string,
+  rows: RawHybridRow[],
+  keep: number,
+  isAdmin?: boolean
+): Promise<RawHybridRow[]> {
+  if (rows.length <= keep) return rows;
+  try {
+    const items = rows
+      .map((r, i) => {
+        const text = cleanShamelaPlainText(r.original_text).replace(/\s+/g, ' ').slice(0, 380);
+        return `${i + 1}. [${r.book_title_ar}] ${text}`;
+      })
+      .join('\n');
+    const res = await generateCompletion({
+      provider: 'gemini',
+      model: getUtilityGeminiModel(),
+      systemPrompt:
+        'You rank classical Arabic book passages by how directly they answer a question. Reply with ONLY a JSON array of passage numbers, most relevant first, e.g. [3,1,7]. No other text.',
+      messages: [{ role: 'user', content: `Question: ${question}\n\nPassages:\n${items}` }],
+      temperature: 0,
+      maxTokens: 120,
+      timeoutMs: 7000,
+      isAdmin,
+      allowGroqFallback: false,
+      maxModels: 1,
+    });
+    const match = res.text.match(/\[[\d\s,]+\]/);
+    if (!match) return rows;
+    const order = (JSON.parse(match[0]) as number[])
+      .map((n) => Math.trunc(n) - 1)
+      .filter((i, pos, arr) => i >= 0 && i < rows.length && arr.indexOf(i) === pos);
+    if (order.length < 3) return rows;
+    const picked = order.map((i) => rows[i]);
+    const rest = rows.filter((_, i) => !order.includes(i));
+    return [...picked, ...rest];
+  } catch {
+    return rows;
+  }
+}
+
 function mapRowToCitation(row: RawHybridRow): RagCitation {
   return {
     book_id: row.book_id,
@@ -606,7 +683,7 @@ function mapRowToCitation(row: RawHybridRow): RagCitation {
     printed_page_number: row.printed_page_number,
     section_title_ar: row.section_title_ar,
     text_block_id: row.text_block_id,
-    original_arabic_passage: cleanShamelaPlainText(row.original_text).slice(0, 2200),
+    original_arabic_passage: cleanShamelaPlainText(row.original_text).slice(0, 3500),
     readerUrl: `/read/${row.book_slug}/${row.page_number}#tb-${row.text_block_id}`,
     raw_original_text: row.original_text,
     book_shorts: row.book_shorts ?? null,
@@ -1849,6 +1926,8 @@ export async function prepareScholarlyRagPrompt(
       ? options.responseLength
       : 'medium';
 
+  options.onStatus?.('analyzing');
+
   // 1 & 2. Run query expansion and intent detection in parallel
   let categoryIds = options.scope === 'category' ? options.categoryIds : undefined;
   let bookIds =
@@ -1910,20 +1989,43 @@ export async function prepareScholarlyRagPrompt(
     );
   const previouslyCitedKeys = new Set(options.previouslyCitedKeys || []);
 
+  options.onStatus?.('retrieving');
   const diagnostics: RetrievalDiagnostics = { searchedVolumes: [], qdrantHits: 0, hfHits: 0 };
-  const rawRows = await queryLibraryPassages(options.supabase, expanded.primaryQuery, {
-    originalQuestion: options.question,
-    likelyChapters: expanded.likelyChapters,
-    isAdmin: options.isAdmin,
-    diagnostics,
-    semanticQuery: expanded.standaloneQuery,
-    synonymTerms: expanded.synonymTerms,
-    categoryIds,
-    bookIds,
-    includeExtendedLibrary,
-    previouslyCitedKeys,
-    limit: passageLimit,
-  });
+  // Free tier retrieves a wider pool (20) and lets the re-ranker keep the best 12.
+  const candidateLimit = isGister ? passageLimit : Math.max(passageLimit, 20);
+  const cacheKey =
+    previouslyCitedKeys.size === 0
+      ? retrievalCacheKey(options.question, [
+          expanded.primaryQuery,
+          bookIds || null,
+          categoryIds || null,
+          includeExtendedLibrary,
+          candidateLimit,
+        ])
+      : null;
+  let rawRows = cacheKey ? readRetrievalCache(cacheKey) : null;
+  if (!rawRows) {
+    rawRows = await queryLibraryPassages(options.supabase, expanded.primaryQuery, {
+      originalQuestion: options.question,
+      likelyChapters: expanded.likelyChapters,
+      isAdmin: options.isAdmin,
+      diagnostics,
+      semanticQuery: expanded.standaloneQuery,
+      synonymTerms: expanded.synonymTerms,
+      categoryIds,
+      bookIds,
+      includeExtendedLibrary,
+      previouslyCitedKeys,
+      limit: candidateLimit,
+    });
+    if (cacheKey) writeRetrievalCache(cacheKey, rawRows);
+  }
+  if (!isGister) {
+    rawRows = (await rerankPassages(options.question, rawRows, passageLimit, options.isAdmin)).slice(
+      0,
+      passageLimit
+    );
+  }
 
   // Deduplicate by text_block_id while preserving relevance order
   const seen = new Set<string>();
@@ -1933,6 +2035,11 @@ export async function prepareScholarlyRagPrompt(
     seen.add(row.text_block_id);
     citations.push(mapRowToCitation(row));
   }
+
+  options.onStatus?.('writing', {
+    sources: citations.length,
+    books: new Set(citations.map((c) => c.book_id)).size,
+  });
 
   // 3. Build grounded prompt with recent history & explicit language matching
   const promptQueryTokens = normalizeArabicForSearch(expanded.primaryQuery)
@@ -1978,7 +2085,7 @@ export async function prepareScholarlyRagPrompt(
 
   const userPromptWithSources =
     citations.length > 0
-      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). ${bookAttributionHint} Thoroughly examine BOTH the main texts ([المتن / الشرح]) AND all labeled Hashiyahs across <SOURCES>, and extract only the minimal verbatim Arabic phrase («العبارة الدقيقة») with exact square-bracket citations.`
+      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). ${bookAttributionHint} Thoroughly examine BOTH the main texts ([المتن / الشرح]) AND all labeled Hashiyahs across <SOURCES>, and extract only the minimal verbatim Arabic phrase («العبارة الدقيقة»). Cite ONLY with the source number in square brackets, e.g. [1] or [2][5], matching the "ഉദ്ധരണി N" numbers in <SOURCES>. Never put a book name, volume, page or quote inside the brackets.`
       : `<SOURCES>\n(No new matching passages were found in the selected Funun AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}**. If this is a follow-up request analyzing or summarizing the previous conversation turn, answer directly using the verified facts from the previous assistant message. Otherwise, clearly inform the user in ${langLabel} that no matching passages were found in the selected books, and suggest refined Arabic search terms.`;
 
   const messages: ChatTurn[] = [
@@ -2000,7 +2107,7 @@ export async function prepareScholarlyRagPrompt(
         : rawTierEvidence;
     const tierUserPrompt =
       tierCitations.length > 0
-        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). ${bookAttributionHint} Thoroughly examine BOTH the main texts ([المتن / الشرح]) AND all labeled Hashiyahs across <SOURCES>, and extract only the minimal verbatim Arabic phrase («العبارة الدقيقة») with exact square-bracket citations.`
+        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). ${bookAttributionHint} Thoroughly examine BOTH the main texts ([المتن / الشرح]) AND all labeled Hashiyahs across <SOURCES>, and extract only the minimal verbatim Arabic phrase («العبارة الدقيقة»). Cite ONLY with the source number in square brackets, e.g. [1] or [2][5], matching the "ഉദ്ധരണി N" numbers in <SOURCES>. Never put a book name, volume, page or quote inside the brackets.`
         : userPromptWithSources;
     return [...recentHistory.slice(-maxHistoryTurns), { role: 'user', content: tierUserPrompt }];
   };
