@@ -699,6 +699,9 @@ Rules:
 - "وإن قال في المجموع كذا" / "وإن كان فيه كذا" = the author REJECTS the quoted view: use quotes_then_opposes and the stance is the OPPOSITE of the quoted view.
 - A source that quotes a view (قال في المجموع، نقله عن، كما في) and adds nothing = quotes_then_silent; adds "صحيح/المعتمد/أقره/اعتمده" = quotes_then_endorses.
 - "ظاهر صنيعه / ظاهر كلامه / يُفهم من" = explains_authors_intent (the commentator's inference, not an explicit statement).
+- Weight terms: سكت عليه / أقرّه = approves; سكت عنه = not satisfied; ولو / وإن = khilaf (or generalising); قيل / يقال / لا يبعد = weak; وفيه نظر = rejection; على المعتمد / على الأوجه (Ibn Hajar) = his choice among aqwal / wujuh.
+- If a book's main text only states a general rule about a wider category (e.g. creatures of land and sea) without naming the exact subject, mark subject "generic" and use no_ruling unless it names or exempts the exact subject; a quotation of another source (e.g. the Majmu') that names the exact subject belongs to the book that quotes it (use the quote stances).
+- If a commentator explicitly says the author's apparent action means he adopted the quoted view, use explains_authors_intent and mention it in the note.
 - Never invent. If a source has no ruling on the exact subject use no_ruling. The quote must be copied character-for-character from the source.`;
 
 const STANCE_LABELS: Record<string, string> = {
