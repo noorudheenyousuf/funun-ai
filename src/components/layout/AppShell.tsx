@@ -144,7 +144,7 @@ export function AppShell({
       {/* Desktop Compact Collapsible 4-Item Rail — LEFT in LTR, RIGHT in RTL, positioned BELOW the full-width header */}
       <aside
         aria-label="Primary Navigation"
-        className={`hidden lg:flex lg:flex-col fixed top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] bottom-0 start-0 z-30 bg-surface border-e border-border transition-[width] duration-200 ease-out ${
+        className={`app-chrome-side hidden lg:flex lg:flex-col fixed top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] bottom-0 start-0 z-30 bg-surface border-e border-border transition-[width] duration-200 ease-out ${
           sidebarExpanded ? 'w-56' : 'w-[72px]'
         }`}
       >
@@ -265,7 +265,7 @@ export function AppShell({
       >
         {/* Permanently Fixed Gold Theme Header (Full-width edge-to-edge, locked at top: 0) */}
         <header
-          className="fixed top-0 inset-x-0 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30"
+          className="app-chrome-top fixed top-0 inset-x-0 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30"
         >
           <div className="h-14 sm:h-16 w-full px-4 sm:px-6 lg:px-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">

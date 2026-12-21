@@ -111,6 +111,70 @@
   color: #E8E6E1;
 }
 
+/* Reader style (digital | book) x tone (light | dark) — set on the reader root */
+.reader-style-digital.reader-tone-light {
+  background-color: #FDFCF7;
+  color: #1A1A1A;
+}
+.reader-style-digital.reader-tone-dark {
+  background-color: #141414;
+  color: #E8E6E1;
+}
+.reader-style-book.reader-tone-light {
+  background-color: #FFFFFF;
+  color: #000000;
+}
+.reader-style-book.reader-tone-dark {
+  background-color: #000000;
+  color: #ECECEC;
+}
+/* Book style: plain printed look — no gold accents inside the text area */
+.reader-style-book .reader-arabic-text .text-primary-strong {
+  color: inherit;
+}
+.reader-style-book .reader-arabic-text .h-px {
+  background-color: currentColor;
+  opacity: 0.28;
+}
+/* Light reader inside a dark app: restore the light tokens for everything in the reader */
+.reader-force-light {
+  --background: #FFFDF7;
+  --foreground: #292929;
+  --surface: #FFFFFF;
+  --surface-elevated: #FFFDF7;
+  --border: #E8DFC8;
+  --primary-strong: #A77D24;
+  --primary-soft: #E8D5A5;
+  --primary-foreground: #FFFFFF;
+  --muted: #F5F1E6;
+  --muted-foreground: #6B6559;
+}
+
+/* Reader auto-hide: header, sub-header and bottom bars slide away while reading */
+.app-chrome-top,
+.app-chrome-bottom,
+.reader-chrome-sub,
+.reader-chrome-pager {
+  transition: transform 0.25s ease;
+}
+html[data-reader-chrome='hidden'] .app-chrome-top {
+  transform: translateY(-100%);
+}
+html[data-reader-chrome='hidden'] .app-chrome-bottom {
+  transform: translateY(100%);
+}
+html[data-reader-chrome='hidden'] .reader-chrome-sub {
+  transform: translateY(calc(-100% - 4.5rem - env(safe-area-inset-top, 0px)));
+}
+html[data-reader-chrome='hidden'] .reader-chrome-pager {
+  transform: translateY(calc(100% + 5rem));
+}
+@media (min-width: 1024px) {
+  html[data-reader-chrome='hidden'] .app-chrome-side {
+    top: 0;
+  }
+}
+
 .safe-area-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }

@@ -1,4 +1,5 @@
 import type { Config } from 'tailwindcss';
+import plugin from 'tailwindcss/plugin';
 
 const config: Config = {
   darkMode: 'class',
@@ -63,7 +64,12 @@ const config: Config = {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // `rdark:` = dark styling driven by the reader's own tone toggle (independent of the app theme).
+    plugin(({ addVariant }) => {
+      addVariant('rdark', '.reader-is-dark &');
+    }),
+  ],
 };
 
 export default config;

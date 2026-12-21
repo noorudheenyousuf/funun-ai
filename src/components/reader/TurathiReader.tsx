@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { LayerSeparator, type ReaderStyle } from './LayerSeparator';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -161,7 +162,7 @@ export function TurathiReader({
   initialPrefs,
 }: TurathiReaderProps) {
   const router = useRouter();
-  const { dict, locale, sidebarExpanded } = useUI();
+  const { dict, locale, sidebarExpanded, theme: appTheme } = useUI();
   const { setTabRoute } = useTabState();
 
   // Core Reader State
@@ -182,7 +183,11 @@ export function TurathiReader({
   const defaultLineHeight = 2.1;
   const [customLineHeight, setCustomLineHeight] = useState<number | null>(null);
   const activeLineHeight = customLineHeight ?? defaultLineHeight;
-  const [readerTheme, setReaderTheme] = useState<'white' | 'cream' | 'dark'>('cream');
+  // Reader look = style (digital | book) x tone (light | dark | auto = follow the app theme)
+  const [readerStyle, setReaderStyle] = useState<ReaderStyle>('digital');
+  const [readerTone, setReaderTone] = useState<'auto' | 'light' | 'dark'>('auto');
+  const [appIsDark, setAppIsDark] = useState(false);
+  const [chromeHidden, setChromeHidden] = useState(false);
   const [goToPageInput, setGoToPageInput] = useState<string>(String(page.page_number));
   const [goToPageError, setGoToPageError] = useState<string | null>(null);
   const prefsHydratedRef = useRef(false);
@@ -414,6 +419,8 @@ function renderReaderHighlightedText(
           fontFamily: 'amiri' | 'markazi' | 'lateef' | 'scheherazade' | 'naskh';
           showHarakat: boolean;
           readerTheme: 'white' | 'cream' | 'dark' | 'light' | 'parchment';
+          readerStyle: 'digital' | 'book';
+          readerTone: 'auto' | 'light' | 'dark';
           pageMode: 'single' | 'scrollable';
         }>;
         if (parsed.pageMode === 'single' || parsed.pageMode === 'scrollable') {
@@ -441,12 +448,18 @@ function renderReaderHighlightedText(
         if (typeof parsed.showHarakat === 'boolean') {
           setShowHarakat(parsed.showHarakat);
         }
-        if (parsed.readerTheme === 'white' || parsed.readerTheme === 'light') {
-          setReaderTheme('white');
-        } else if (parsed.readerTheme === 'cream' || parsed.readerTheme === 'parchment') {
-          setReaderTheme('cream');
+        if (parsed.readerStyle === 'digital' || parsed.readerStyle === 'book') {
+          setReaderStyle(parsed.readerStyle);
+        }
+        if (
+          parsed.readerTone === 'auto' ||
+          parsed.readerTone === 'light' ||
+          parsed.readerTone === 'dark'
+        ) {
+          setReaderTone(parsed.readerTone);
         } else if (parsed.readerTheme === 'dark') {
-          setReaderTheme('dark');
+          // Old 3-way background setting: only "dark" maps to an explicit tone
+          setReaderTone('dark');
         }
       }
     } catch {
@@ -465,7 +478,8 @@ function renderReaderHighlightedText(
       customLineHeight,
       fontFamily,
       showHarakat,
-      readerTheme,
+      readerStyle,
+      readerTone,
       pageMode,
     };
     try {
@@ -473,7 +487,86 @@ function renderReaderHighlightedText(
     } catch {
       // Ignore storage errors
     }
-  }, [customFontSize, customLineHeight, fontFamily, showHarakat, readerTheme, pageMode, prefsStorageKey]);
+  }, [customFontSize, customLineHeight, fontFamily, showHarakat, readerStyle, readerTone, pageMode, prefsStorageKey]);
+
+  // Follow the app theme when the reader tone is "auto"
+  useEffect(() => {
+    setAppIsDark(document.documentElement.classList.contains('dark'));
+  }, [appTheme]);
+
+  // ---- Auto-hide header / sub-header / bottom bars while reading --------------------------------
+  // CSS in globals.css reads html[data-reader-chrome]; nothing here changes layout (transform only).
+  useEffect(() => {
+    document.documentElement.dataset.readerChrome = chromeHidden ? 'hidden' : 'visible';
+  }, [chromeHidden]);
+
+  useEffect(() => {
+    return () => {
+      delete document.documentElement.dataset.readerChrome;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (leftDrawerOpen || rightIndexOpen || activeModal !== 'none') setChromeHidden(false);
+  }, [leftDrawerOpen, rightIndexOpen, activeModal]);
+
+  useEffect(() => {
+    let lastUserInput = 0;
+    const markInput = () => {
+      lastUserInput = Date.now();
+    };
+    // Only react to scrolling the reader's own hands caused (not the prev/next buttons or jumps)
+    const isUserDriven = () => Date.now() - lastUserInput < 900;
+    const applyDelta = (pos: number, last: number): number => {
+      const dy = pos - last;
+      if (pos < 60) {
+        setChromeHidden(false);
+        return pos;
+      }
+      if (Math.abs(dy) < 10) return last;
+      if (isUserDriven()) setChromeHidden(dy > 0);
+      return pos;
+    };
+
+    window.addEventListener('touchstart', markInput, { passive: true });
+    window.addEventListener('wheel', markInput, { passive: true });
+    window.addEventListener('keydown', markInput);
+
+    let cleanupScroll: () => void = () => {};
+    if (pageMode === 'scrollable') {
+      let last = window.scrollY;
+      const onScroll = () => {
+        last = applyDelta(window.scrollY, last);
+      };
+      window.addEventListener('scroll', onScroll, { passive: true });
+      cleanupScroll = () => window.removeEventListener('scroll', onScroll);
+    } else {
+      const el = horizontalCarouselRef.current;
+      if (el) {
+        const tops = new WeakMap<EventTarget, number>();
+        const onScroll = (e: Event) => {
+          const t = e.target;
+          if (t === el) {
+            if (isUserDriven()) setChromeHidden(true); // swiping to another page
+            return;
+          }
+          if (t instanceof HTMLElement) {
+            const last = tops.get(t) ?? t.scrollTop;
+            tops.set(t, applyDelta(t.scrollTop, last));
+          }
+        };
+        el.addEventListener('scroll', onScroll, { capture: true, passive: true });
+        cleanupScroll = () => el.removeEventListener('scroll', onScroll, { capture: true });
+      }
+    }
+
+    return () => {
+      cleanupScroll();
+      window.removeEventListener('touchstart', markInput);
+      window.removeEventListener('wheel', markInput);
+      window.removeEventListener('keydown', markInput);
+    };
+  }, [pageMode]);
 
   // Sync loadedPages, horizontalPages & selectedIndexVol when route page changes
   useEffect(() => {
@@ -980,12 +1073,14 @@ function renderReaderHighlightedText(
       ? 'var(--font-noto-naskh), var(--font-amiri), var(--font-scheherazade), "Traditional Arabic", serif'
       : 'var(--font-amiri), var(--font-scheherazade), var(--font-noto-naskh), "Traditional Arabic", serif';
 
-  const surfaceClass =
-    readerTheme === 'dark'
-      ? 'reader-theme-dark'
-      : readerTheme === 'white'
-      ? 'reader-theme-light'
-      : 'reader-theme-cream';
+  const readerIsDark = readerTone === 'dark' || (readerTone === 'auto' && appIsDark);
+  const surfaceClass = [
+    `reader-style-${readerStyle}`,
+    readerIsDark ? 'reader-tone-dark dark reader-is-dark' : 'reader-tone-light',
+    !readerIsDark && appIsDark ? 'reader-force-light' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   const handleGoToPage = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1047,7 +1142,8 @@ function renderReaderHighlightedText(
     setFontFamily('amiri');
     setCustomFontSize(null);
     setCustomLineHeight(null);
-    setReaderTheme('cream');
+    setReaderStyle('digital');
+    setReaderTone('auto');
     setShowHarakat(true);
     setPageMode('scrollable');
   };
@@ -1252,6 +1348,15 @@ function renderReaderHighlightedText(
     window.getSelection()?.removeAllRanges();
   };
 
+  // One tap on the text toggles the chrome (header + bars); links, buttons and selections are left alone
+  const handleArticleClick = (e: React.MouseEvent<HTMLElement>) => {
+    handleArticleLineTap(e);
+    const target = e.target instanceof Element ? e.target : null;
+    if (target?.closest('a,button,input,select,textarea')) return;
+    if ((window.getSelection()?.toString().trim() || '').length > 0) return;
+    setChromeHidden((v) => !v);
+  };
+
   const handleArticleLineTap = (e: React.MouseEvent<HTMLElement>) => {
     if (!userId) return;
     // Phones only: native selection menus can conflict, so a plain tap offers to report that line.
@@ -1365,7 +1470,7 @@ function renderReaderHighlightedText(
       className={`${surfaceClass} ${isSingleReadingMode ? 'w-full' : 'w-full pb-24'}`}
     >
       {/* 1. Sticky Lighter Sub-Header (Solid Opaque Background + Modern SVG Icons Only) */}
-      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] z-20 border-b border-[#E8D5A5]/80 dark:border-border bg-[#FFFDF7] dark:bg-[#1E1E1E] shadow-2xs">
+      <div className="reader-chrome-sub sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] z-20 border-b border-[#E8D5A5]/80 rdark:border-border bg-[#FFFDF7] rdark:bg-[#1E1E1E] shadow-2xs">
         <div className="w-full px-3 sm:px-6 lg:px-8 h-12 flex items-center justify-between gap-2">
             {/* Left: Reading Settings Slide Trigger */}
           <button
@@ -1373,7 +1478,7 @@ function renderReaderHighlightedText(
             onClick={() => setLeftDrawerOpen(true)}
             aria-label="Reading Settings & Book Info"
             title="Reading Settings & Book Info"
-            className="w-9 h-9 rounded-xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors shrink-0"
+            className="w-9 h-9 rounded-xl border border-[#E8D5A5] rdark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors shrink-0"
           >
             <SlidersHorizontal className="w-4 h-4 text-primary-strong" />
           </button>
@@ -1409,7 +1514,7 @@ function renderReaderHighlightedText(
               }
               aria-label="AI Search"
               title="AI Search"
-              className="w-9 h-9 rounded-xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors"
+              className="w-9 h-9 rounded-xl border border-[#E8D5A5] rdark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors"
             >
               <Sparkles className="w-4 h-4 text-primary-strong" />
             </button>
@@ -1423,7 +1528,7 @@ function renderReaderHighlightedText(
               }
               aria-label={dict.reader.inBookSearch}
               title={dict.reader.inBookSearch}
-              className="w-9 h-9 rounded-xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors"
+              className="w-9 h-9 rounded-xl border border-[#E8D5A5] rdark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors"
             >
               <Search className="w-4 h-4 text-primary-strong" />
             </button>
@@ -1433,7 +1538,7 @@ function renderReaderHighlightedText(
               onClick={() => setRightIndexOpen(true)}
               aria-label={dict.reader.toc}
               title={dict.reader.toc}
-              className="w-9 h-9 rounded-xl border border-[#E8D5A5] dark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors"
+              className="w-9 h-9 rounded-xl border border-[#E8D5A5] rdark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors"
             >
               <List className="w-4 h-4 text-primary-strong" />
             </button>
@@ -1442,7 +1547,7 @@ function renderReaderHighlightedText(
 
         {/* Collapsible Dropdown Panel (Book Name, Author & Commentary Layer Filters) */}
         {subHeaderOpen && (
-          <div className="border-t border-[#E8D5A5]/60 dark:border-border bg-[#FFFDF7] dark:bg-[#1E1E1E] px-3 sm:px-6 lg:px-8 py-3.5 shadow-sm">
+          <div className="border-t border-[#E8D5A5]/60 rdark:border-border bg-[#FFFDF7] rdark:bg-[#1E1E1E] px-3 sm:px-6 lg:px-8 py-3.5 shadow-sm">
             <div className="w-full space-y-3">
               <div dir="rtl" lang="ar" className="text-right space-y-0.5">
                 <h1 className="font-classical text-lg sm:text-xl font-bold text-foreground leading-snug">
@@ -1607,7 +1712,7 @@ function renderReaderHighlightedText(
               lang="ar"
               onMouseUp={handleTextSelectionCapture}
               onTouchEnd={handleTextSelectionCapture}
-              onClick={handleArticleLineTap}
+              onClick={handleArticleClick}
               style={{
                 fontFamily: fontFamilyStack,
                 fontSize: `${activeFontSize}px`,
@@ -1634,6 +1739,7 @@ function renderReaderHighlightedText(
                     item.layer.isHashiyah &&
                     (activeLayerFilter === 'all' || activeLayerFilter === item.layer.key)
                 );
+                const hashiyahKeys = Array.from(new Set(hashiyahItems.map((h) => h.layer.key)));
                 const entryPageNum =
                   entry.page.printed_page_number ?? entry.page.page_number;
                 const entryVolDisplay =
@@ -1656,11 +1762,11 @@ function renderReaderHighlightedText(
                       /* Design #1 + Clean White Gap Band Between Pages */
                       <div
                         dir="rtl"
-                        className="my-10 -mx-2 sm:-mx-4 py-3.5 px-4 bg-white/90 dark:bg-[#222222]/90 border-y border-[#E8D5A5]/50 dark:border-border flex items-center gap-3 select-none"
+                        className="my-10 -mx-2 sm:-mx-4 py-3.5 px-4 bg-white/90 rdark:bg-[#222222]/90 border-y border-[#E8D5A5]/50 rdark:border-border flex items-center gap-3 select-none"
                         aria-label={`Page ${entryPageNum}`}
                       >
                         <span className="h-px flex-1 bg-[#C49A3A]/40" />
-                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border border-[#C49A3A]/45 bg-[#FBF6EA] dark:bg-[#2A2316] text-[11px] font-arabic font-bold text-primary-strong shadow-2xs shrink-0">
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border border-[#C49A3A]/45 bg-[#FBF6EA] rdark:bg-[#2A2316] text-[11px] font-arabic font-bold text-primary-strong shadow-2xs shrink-0">
                           <span>
                             ج <bdi>{entryVolDisplay}</bdi>
                           </span>
@@ -1771,26 +1877,18 @@ function renderReaderHighlightedText(
                                   key={itemKey}
                                   className="group relative rounded-xl px-1 py-0.5"
                                 >
-                                  {showLayerHeading &&
-                                    (layer.hasExplicitLabel ? (
-                                      <div className="flex items-center gap-3 my-3.5">
-                                        <span className="h-[1.5px] flex-1 bg-[#C49A3A]/50" />
-                                        <h3 className="font-bold text-primary-strong text-center px-2 leading-snug max-w-[85%]">
-                                          [{cleanHeading}]
-                                        </h3>
-                                        <span className="h-[1.5px] flex-1 bg-[#C49A3A]/50" />
-                                      </div>
-                                    ) : (
-                                      <div
-                                        role="separator"
-                                        aria-label={cleanHeading}
-                                        className="flex items-center gap-2.5 my-4 select-none"
-                                      >
-                                        <span className="h-[1.5px] flex-1 bg-[#C49A3A]/55" />
-                                        <span className="w-1.5 h-1.5 rotate-45 bg-[#C49A3A]/75 shrink-0" />
-                                        <span className="h-[1.5px] flex-1 bg-[#C49A3A]/55" />
-                                      </div>
-                                    ))}
+                                  {showLayerHeading && (
+                                    <LayerSeparator
+                                      readerStyle={readerStyle}
+                                      label={
+                                        layer.hasExplicitLabel
+                                          ? cleanHeading
+                                          : hashiyahKeys.length > 1
+                                            ? `الحاشية ${hashiyahKeys.indexOf(layer.key) + 1}`
+                                            : 'الحاشية'
+                                      }
+                                    />
+                                  )}
 
                                   <div className="space-y-[0.6em]">
                                     {layer.segments.map((seg, sIdx) => {
@@ -1868,7 +1966,7 @@ function renderReaderHighlightedText(
                         className="mt-7 flex items-center gap-3 select-none"
                       >
                         <span className="h-px flex-1 bg-[#C49A3A]/30" />
-                        <span className="px-3 py-0.5 rounded-full border border-[#C49A3A]/35 bg-[#FBF6EA] dark:bg-[#2A2316] text-[11px] font-arabic font-semibold text-primary-strong">
+                        <span className="px-3 py-0.5 rounded-full border border-[#C49A3A]/35 bg-[#FBF6EA] rdark:bg-[#2A2316] text-[11px] font-arabic font-semibold text-primary-strong">
                           نهاية صفحة <bdi>{entryPageNum}</bdi>
                         </span>
                         <span className="h-px flex-1 bg-[#C49A3A]/30" />
@@ -1914,7 +2012,7 @@ function renderReaderHighlightedText(
 
                 return (
                   <div
-                    className={`fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] lg:bottom-0 inset-x-0 z-30 bg-[#FFFDF7] dark:bg-[#1E1E1E] pt-2.5 pb-4 lg:py-3 flex items-center justify-center gap-3 transition-[padding] duration-200 ${
+                    className={`reader-chrome-pager fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] lg:bottom-0 inset-x-0 z-30 bg-[#FFFDF7] rdark:bg-[#1E1E1E] pt-2.5 pb-4 lg:py-3 flex items-center justify-center gap-3 transition-[padding] duration-200 ${
                       sidebarExpanded ? 'lg:ps-56' : 'lg:ps-[72px]'
                     }`}
                   >
@@ -2160,55 +2258,58 @@ function renderReaderHighlightedText(
                 </div>
               </div>
 
-              {/* 6. Background swatches (White / Cream / Dark) */}
+              {/* 6. Reader style (Digital | Book) */}
               <div className="space-y-1.5">
                 <span className="block text-xs font-semibold opacity-80">
-                  {locale === 'ar' ? 'لون الخلفية' : 'Background'}
+                  {locale === 'ar' ? 'نمط القراءة' : 'Reading style'}
                 </span>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {(
                     [
-                      {
-                        id: 'white',
-                        label: locale === 'ar' ? 'أبيض' : 'White',
-                        bg: '#FFFFFF',
-                        fg: '#1A1A1A',
-                      },
-                      {
-                        id: 'cream',
-                        label: locale === 'ar' ? 'كريمي' : 'Cream',
-                        bg: '#FDFCF7',
-                        fg: '#1A1A1A',
-                      },
-                      {
-                        id: 'dark',
-                        label: locale === 'ar' ? 'داكن' : 'Dark',
-                        bg: '#141414',
-                        fg: '#E8E6E1',
-                      },
+                      { id: 'digital', label: locale === 'ar' ? 'رقمي' : 'Digital' },
+                      { id: 'book', label: locale === 'ar' ? 'كتاب' : 'Book' },
                     ] as const
-                  ).map((swatch) => {
-                    const selected = readerTheme === swatch.id;
+                  ).map((opt) => {
+                    const selected = readerStyle === opt.id;
                     return (
                       <button
-                        key={swatch.id}
+                        key={opt.id}
                         type="button"
-                        onClick={() => setReaderTheme(swatch.id)}
-                        style={{ backgroundColor: swatch.bg, color: swatch.fg }}
                         aria-pressed={selected}
-                        className={`rounded-xl py-2.5 px-2 text-xs font-semibold border transition-all flex items-center justify-center gap-1 ${
-                          selected
-                            ? 'border-[#C49A3A] ring-2 ring-[#C49A3A] shadow-xs'
-                            : 'border-[#C49A3A]/35 opacity-85 hover:opacity-100'
+                        onClick={() => setReaderStyle(opt.id)}
+                        className={`rounded-xl py-2.5 px-2 text-xs font-semibold flex items-center justify-center gap-1 ${
+                          selected ? 'gold-glass-item-active' : 'gold-glass-item'
                         }`}
                       >
-                        {selected && <Check className="w-3.5 h-3.5 shrink-0" />}
-                        <span>{swatch.label}</span>
+                        {selected && <Check className="w-3.5 h-3.5 shrink-0 text-primary-strong" />}
+                        <span>{opt.label}</span>
                       </button>
                     );
                   })}
                 </div>
               </div>
+
+              {/* 6b. Reader tone: light / dark (reader only, independent of the app theme) */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={readerIsDark}
+                onClick={() => setReaderTone(readerIsDark ? 'light' : 'dark')}
+                className="w-full rounded-xl gold-glass-item px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold"
+              >
+                <span>{locale === 'ar' ? 'القراءة الليلية' : 'Night reading'}</span>
+                <span
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                    readerIsDark ? 'bg-[#C49A3A]' : 'bg-black/20 rdark:bg-white/20'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform ${
+                      readerIsDark ? 'translate-x-4.5' : 'translate-x-1'
+                    }`}
+                  />
+                </span>
+              </button>
 
               {/* 7. Harakat show/hide switch */}
               <button
@@ -2221,7 +2322,7 @@ function renderReaderHighlightedText(
                 <span>{locale === 'ar' ? 'إظهار التشكيل' : 'Show Harakat'}</span>
                 <span
                   className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                    showHarakat ? 'bg-[#C49A3A]' : 'bg-black/20 dark:bg-white/20'
+                    showHarakat ? 'bg-[#C49A3A]' : 'bg-black/20 rdark:bg-white/20'
                   }`}
                 >
                   <span
