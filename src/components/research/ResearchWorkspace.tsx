@@ -661,6 +661,9 @@ export function ResearchWorkspace({
   const scrollToMsgRef = useRef<string | null>(null);
   // True once the user sent a question in this chat view (then we never jump to the page end)
   const sentInViewRef = useRef(false);
+  const messagesRef = useRef<ChatMessageItem[]>([]);
+  // Extra room below the chat only after a FOLLOW-UP question was sent (so it can sit at the top)
+  const [topSpacer, setTopSpacer] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const chatMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -879,6 +882,7 @@ export function ResearchWorkspace({
     async (convId: string) => {
       newSessionRequestedRef.current = false;
       sentInViewRef.current = false;
+      setTopSpacer(false);
       setDrawerOpen(false);
       setError(null);
       if (typeof window !== 'undefined' && convId) {
@@ -957,7 +961,15 @@ export function ResearchWorkspace({
 
       const convIdToUse = overrideConvId !== undefined ? overrideConvId : activeConversationId;
       const optimisticId = `temp-user-${Date.now()}`;
-      scrollToMsgRef.current = retryOpts ? retryOpts.userMsgId : optimisticId;
+      {
+        const before = messagesRef.current;
+        const isFollowUp = retryOpts
+          ? before.findIndex((m) => m.id === retryOpts.userMsgId) > 0
+          : before.length > 0;
+        setTopSpacer(isFollowUp);
+        // The first question already starts at the top, only follow-ups are scrolled up
+        scrollToMsgRef.current = isFollowUp ? (retryOpts ? retryOpts.userMsgId : optimisticId) : null;
+      }
       sentInViewRef.current = true;
       if (retryOpts) {
         // Retry: keep the existing question bubble, drop only the old answer that is being redone
@@ -1254,6 +1266,10 @@ export function ResearchWorkspace({
   }, [activeCitationModal]);
 
   useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  useEffect(() => {
     // A new question goes to the TOP of the screen (earlier chat scrolls up); the answer then fills
     // in below it without the page jumping. Reopened chats still open at the end.
     const targetId = scrollToMsgRef.current;
@@ -1276,6 +1292,7 @@ export function ResearchWorkspace({
   const handleNewSession = () => {
     newSessionRequestedRef.current = true;
     sentInViewRef.current = false;
+    setTopSpacer(false);
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
@@ -1963,7 +1980,7 @@ export function ResearchWorkspace({
             )}
 
             {/* Room below the last answer so a new question can sit at the very top */}
-            <div aria-hidden className="min-h-[40vh]" />
+            {topSpacer && <div aria-hidden className="min-h-[40vh]" />}
             <div ref={chatEndRef} />
           </div>
         )}
