@@ -633,7 +633,17 @@ export interface FourLayerStreamOptions {
   temperature?: number;
   maxTokens?: number;
   isAdmin?: boolean;
+  /** Called before each extra Gemini attempt after a busy (503) / timeout failure. */
+  onRetry?: () => void;
 }
+
+/** Gemini failures that usually clear within seconds (capacity, not quota or key problems). */
+function isTransientGeminiFailure(state: StreamState): boolean {
+  if (state.diagnostics.length === 0) return false;
+  return state.diagnostics.every((d) => /503 busy|timeout|interrupted/.test(d));
+}
+
+const GEMINI_RETRY_DELAYS_MS = [2500, 3000];
 
 /**
  * Full AI pipeline with seamless mid-stream continuation at every hop:
@@ -664,6 +674,33 @@ export async function* streamWithGeminiAndGroqFallback(
     step = await geminiChain.next();
   }
   if (step.value) return;
+
+  // Gemini is only busy (503) or slow: wait a moment and try Gemini again (at most 2 times, about
+  // 5 seconds in total) before falling back to the weaker Groq model.
+  for (const delayMs of GEMINI_RETRY_DELAYS_MS) {
+    if (!isTransientGeminiFailure(state)) break;
+    options.onRetry?.();
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    state.diagnostics.length = 0;
+    const retryChain = streamGeminiChain(
+      {
+        provider: 'gemini',
+        model: options.requestedModel,
+        systemPrompt: options.systemPrompt,
+        messages: options.geminiMessages,
+        temperature: options.temperature,
+        maxTokens: options.maxTokens,
+        isAdmin: options.isAdmin,
+      },
+      state
+    );
+    let retryStep = await retryChain.next();
+    while (!retryStep.done) {
+      yield { ...retryStep.value, provider: 'gemini' };
+      retryStep = await retryChain.next();
+    }
+    if (retryStep.value) return;
+  }
 
   const groqKey = getGroqApiKey();
   if (groqKey) {

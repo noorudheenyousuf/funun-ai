@@ -118,7 +118,7 @@ interface ActiveCitationModalState {
 }
 
 interface LoadingStatus {
-  stage: 'analyzing' | 'retrieving' | 'reading' | 'writing';
+  stage: 'analyzing' | 'retrieving' | 'reading' | 'writing' | 'retrying';
   sources?: number;
   books?: number;
 }
@@ -294,6 +294,8 @@ function loadingLabel(status: LoadingStatus | null, locale: string): string {
   const ar = locale === 'ar';
   if (!status || status.stage === 'analyzing') return ar ? 'جارٍ تحليل السؤال…' : 'Analysing your question…';
   if (status.stage === 'retrieving') return ar ? 'جارٍ البحث في الكتب…' : 'Searching the books…';
+  if (status.stage === 'retrying')
+    return ar ? 'الخادم مشغول، جارٍ إعادة المحاولة…' : 'The AI is busy, trying again…';
   if (status.stage === 'reading') return ar ? 'جارٍ قراءة النصوص وتحليل مواقف الكتب…' : 'Reading the passages and comparing each book…';
   const sources = status.sources ?? 0;
   const books = status.books ?? 0;
@@ -1066,7 +1068,7 @@ export function ResearchWorkspace({
               });
             } else if (eventName === 'status') {
               const stage = payload.stage as string;
-              if (stage === 'analyzing' || stage === 'retrieving' || stage === 'reading' || stage === 'writing') {
+              if (stage === 'analyzing' || stage === 'retrieving' || stage === 'reading' || stage === 'writing' || stage === 'retrying') {
                 setLoadingStatus({
                   stage,
                   sources: typeof payload.sources === 'number' ? payload.sources : undefined,

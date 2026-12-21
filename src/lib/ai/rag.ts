@@ -69,7 +69,7 @@ export interface RunScholarlyRagOptions {
   previouslyCitedKeys?: string[];
   isAdmin?: boolean;
   /** Optional progress hook (used by the SSE route to show loading stages). */
-  onStatus?: (stage: 'analyzing' | 'retrieving' | 'reading' | 'writing', info?: { sources?: number; books?: number }) => void;
+  onStatus?: (stage: 'analyzing' | 'retrieving' | 'reading' | 'writing' | 'retrying', info?: { sources?: number; books?: number }) => void;
 }
 
 export interface RunScholarlyRagResult {
@@ -2372,6 +2372,7 @@ export async function runScholarlyRagStream(options: RunScholarlyRagOptions): Pr
     temperature: 0.0,
     maxTokens: prepared.maxOutputTokens,
     isAdmin: options.isAdmin,
+    onRetry: () => options.onStatus?.('retrying'),
   });
 
   return {
