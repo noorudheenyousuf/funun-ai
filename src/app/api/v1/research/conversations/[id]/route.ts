@@ -22,22 +22,27 @@ export async function GET(_request: Request, context: RouteContext) {
   const { id } = await context.params;
   const supabase = await createServerSupabaseClient();
 
-  const { data: conversation, error: convErr } = await supabase
-    .from('conversations')
-    .select('*')
-    .eq('id', id)
-    .eq('user_id', ctx.user.id)
-    .maybeSingle();
+  // Both queries run at the same time (RLS also limits messages to the caller's own chats).
+  const [convRes, msgRes] = await Promise.all([
+    supabase
+      .from('conversations')
+      .select('*')
+      .eq('id', id)
+      .eq('user_id', ctx.user.id)
+      .maybeSingle(),
+    supabase
+      .from('messages')
+      .select('*')
+      .eq('conversation_id', id)
+      .order('created_at', { ascending: true }),
+  ]);
+  const conversation = convRes.data;
+  const messages = msgRes.data;
+  const msgErr = msgRes.error;
 
-  if (convErr || !conversation) {
+  if (convRes.error || !conversation) {
     return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
   }
-
-  const { data: messages, error: msgErr } = await supabase
-    .from('messages')
-    .select('*')
-    .eq('conversation_id', id)
-    .order('created_at', { ascending: true });
 
   if (msgErr) {
     return NextResponse.json({ error: msgErr.message }, { status: 500 });

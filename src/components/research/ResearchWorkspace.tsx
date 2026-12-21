@@ -5,6 +5,11 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
 import {
+  extractQuotesByRef,
+  getCitedRefNumbers,
+  splitPassageByQuotes,
+} from '@/lib/arabic/quoteMatch';
+import {
   History,
   Menu,
   MoreVertical,
@@ -203,99 +208,6 @@ function findMatchingCitation(
   }
 
   return bestMatch ? { refNumber: bestMatch.refNumber, citation: bestMatch.citation } : null;
-}
-
-const NUMERIC_REF_RE = /\[(\d+(?:\s*[,،]\s*\d+)*)\]/g;
-const ARABIC_MARKS_RE = /[\u064B-\u065F\u0670\u0640]/;
-
-/** Normalises Arabic for quote matching (no harakat, alif/ta marbuta/ya unified) and maps back to original indices. */
-function normalizeWithIndex(text: string): { norm: string; idx: number[] } {
-  const chars: string[] = [];
-  const idx: number[] = [];
-  let lastSpace = true;
-  for (let i = 0; i < text.length; i++) {
-    let ch = text[i];
-    if (ARABIC_MARKS_RE.test(ch)) continue;
-    if (/[أإآٱ]/.test(ch)) ch = 'ا';
-    else if (ch === 'ة') ch = 'ه';
-    else if (ch === 'ى') ch = 'ي';
-    if (/[\p{L}\p{N}]/u.test(ch)) {
-      chars.push(ch.toLowerCase());
-      idx.push(i);
-      lastSpace = false;
-    } else if (/\s/.test(ch) && !lastSpace) {
-      chars.push(' ');
-      idx.push(i);
-      lastSpace = true;
-    }
-  }
-  return { norm: chars.join(''), idx };
-}
-
-/** Collects the «quotes» that the answer places before each numeric reference like [3]. */
-function extractQuotesByRef(content: string): Map<number, string[]> {
-  const out = new Map<number, string[]>();
-  const re = /«([^»]{3,800})»|\[(\d+(?:\s*[,،]\s*\d+)*)\]/g;
-  let pending: string[] = [];
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(content))) {
-    if (m[1]) {
-      pending.push(m[1]);
-    } else if (m[2]) {
-      for (const n of m[2].split(/[,،]/).map((x) => Number.parseInt(x.trim(), 10))) {
-        if (!Number.isNaN(n)) out.set(n, [...(out.get(n) || []), ...pending]);
-      }
-      pending = [];
-    }
-  }
-  return out;
-}
-
-/** Reference numbers actually cited in an answer (sorted, limited to existing citations). */
-function getCitedRefNumbers(content: string, citationCount: number): number[] {
-  const found = new Set<number>();
-  for (const m of content.matchAll(NUMERIC_REF_RE)) {
-    for (const part of m[1].split(/[,،]/)) {
-      const n = Number.parseInt(part.trim(), 10);
-      if (!Number.isNaN(n) && n >= 1 && n <= citationCount) found.add(n);
-    }
-  }
-  return Array.from(found).sort((a, b) => a - b);
-}
-
-/** Splits a passage into plain / highlighted segments for the given quotes (harakat-insensitive). */
-function splitPassageByQuotes(
-  passage: string,
-  quotes: string[]
-): Array<{ text: string; hit: boolean }> {
-  if (!passage || quotes.length === 0) return [{ text: passage, hit: false }];
-  const { norm, idx } = normalizeWithIndex(passage);
-  const ranges: Array<[number, number]> = [];
-  for (const q of quotes) {
-    for (const frag of q.split(/…|\.{3}/)) {
-      const nf = normalizeWithIndex(frag).norm.trim();
-      if (nf.length < 6) continue;
-      const pos = norm.indexOf(nf);
-      if (pos >= 0) ranges.push([idx[pos], idx[pos + nf.length - 1] + 1]);
-    }
-  }
-  if (ranges.length === 0) return [{ text: passage, hit: false }];
-  ranges.sort((a, b) => a[0] - b[0]);
-  const merged: Array<[number, number]> = [];
-  for (const r of ranges) {
-    const last = merged[merged.length - 1];
-    if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
-    else merged.push([r[0], r[1]]);
-  }
-  const segs: Array<{ text: string; hit: boolean }> = [];
-  let cursor = 0;
-  for (const [a, b] of merged) {
-    if (a > cursor) segs.push({ text: passage.slice(cursor, a), hit: false });
-    segs.push({ text: passage.slice(a, b), hit: true });
-    cursor = b;
-  }
-  if (cursor < passage.length) segs.push({ text: passage.slice(cursor), hit: false });
-  return segs;
 }
 
 function ReferencesPanel({
@@ -714,6 +626,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const [loading, setLoading] = useState(false);
   const [loadingStatus, setLoadingStatus] = useState<LoadingStatus | null>(null);
   const [loadingConv, setLoadingConv] = useState(false);
+  const convCacheRef = useRef<Map<string, { conversation: Record<string, unknown> | null; messages: ChatMessageItem[] }>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [bookSelectionWarning, setBookSelectionWarning] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -960,11 +873,21 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         return;
       }
 
-      setLoadingConv(true);
+      const cached = convCacheRef.current.get(convId);
+      setLoadingConv(!cached);
       try {
-        const res = await fetch(`/api/v1/research/conversations/${encodeURIComponent(convId)}`);
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to load conversation.');
+        let data: { conversation?: Record<string, unknown> | null; messages?: ChatMessageItem[] };
+        if (cached) {
+          data = cached;
+        } else {
+          const res = await fetch(`/api/v1/research/conversations/${encodeURIComponent(convId)}`);
+          data = await res.json();
+          if (!res.ok) throw new Error((data as { error?: string }).error || 'Failed to load conversation.');
+          convCacheRef.current.set(convId, {
+            conversation: data.conversation ?? null,
+            messages: Array.isArray(data.messages) ? data.messages : [],
+          });
+        }
         if (newSessionRequestedRef.current) return;
 
         setActiveConversationId(convId);
@@ -1023,6 +946,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
           created_at: new Date().toISOString(),
         },
       ]);
+      if (convIdToUse) convCacheRef.current.delete(convIdToUse);
       setPrompt('');
       setLoading(true);
       setLoadingStatus({ stage: 'analyzing' });
@@ -1630,8 +1554,17 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         {/* Chat Sub-Header: Left 3-line Recents, Center Topic + New Chat, Right 3-Dot Hanging Menu */}
         <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] lg:static z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
           <div className="max-w-5xl xl:max-w-6xl mx-auto flex items-center justify-between gap-2">
-            {/* Left Spacer to keep Topic Centered without 3-line Menu */}
-            <div className="w-9 shrink-0" aria-hidden="true" />
+            {/* Left: New Chat */}
+            <button
+              type="button"
+              data-haptic="medium"
+              onClick={handleNewSession}
+              aria-label={locale === 'ar' ? 'بحث جديد' : 'New Chat'}
+              title={locale === 'ar' ? 'بحث جديد' : 'New Chat'}
+              className="w-9 h-9 rounded-xl border border-[#E8DFC8] bg-white hover:border-[#C49A3A] text-[#A77D24] flex items-center justify-center transition-colors shrink-0"
+            >
+              <SquarePen className="w-4 h-4" />
+            </button>
 
             {/* Center: Current Topic Name + New Chat Button right beside it */}
             <div className="flex items-center justify-center gap-1.5 min-w-0 flex-1 px-1">
@@ -1647,13 +1580,14 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
               </h1>
               <button
                 type="button"
-                data-haptic="medium"
-                onClick={handleNewSession}
-                aria-label={locale === 'ar' ? 'بحث جديد' : 'New Chat'}
-                title={locale === 'ar' ? 'بحث جديد' : 'New Chat'}
-                className="w-7 h-7 rounded-lg hover:bg-[#C49A3A]/15 text-[#A77D24] flex items-center justify-center transition-colors shrink-0"
+                data-haptic="selection"
+                onClick={handleOpenRenameModal}
+                disabled={!activeConversationId}
+                aria-label={locale === 'ar' ? 'إعادة تسمية' : 'Rename'}
+                title={locale === 'ar' ? 'إعادة تسمية' : 'Rename'}
+                className="w-7 h-7 rounded-lg hover:bg-[#C49A3A]/15 text-[#A77D24] flex items-center justify-center transition-colors shrink-0 disabled:opacity-40 disabled:hover:bg-transparent"
               >
-                <SquarePen className="w-3.5 h-3.5" />
+                <Pencil className="w-3.5 h-3.5" />
               </button>
             </div>
 

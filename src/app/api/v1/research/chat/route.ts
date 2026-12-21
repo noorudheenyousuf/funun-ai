@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { extractQuotesByRef, findFirstQuoteRange } from '@/lib/arabic/quoteMatch';
 import { resolveModel, type ChatTurn } from '@/lib/ai/providers';
 import { runScholarlyRag, runScholarlyRagStream } from '@/lib/ai/rag';
 import type { AIProviderKey } from '@/types/database';
@@ -30,15 +31,30 @@ function normalizeScope(raw?: string): 'all' | 'category' | 'book' | 'selected_b
 
 const MAX_SAVED_CONVERSATIONS_PER_USER = 30;
 
+const STORED_WINDOW_CHARS = 1400;
+
+/**
+ * Strips heavy fields before saving. With the final answer, each cited passage is cut to a window
+ * around the quote the answer used (so the red highlight still works after reload) and uncited
+ * passages are kept short: reopening a chat stays fast. Without the answer (the live `meta` event)
+ * the full passage is kept so the preview works while streaming.
+ */
 function compactCitationsForStorage<
   T extends { raw_original_text?: string; original_arabic_passage?: string }
->(citations: T[]): Array<Omit<T, 'raw_original_text'>> {
-  return (citations || []).map((c) => {
+>(citations: T[], answer?: string): Array<Omit<T, 'raw_original_text'>> {
+  const quotes = answer ? extractQuotesByRef(answer) : null;
+  return (citations || []).map((c, i) => {
     const { raw_original_text: _omitted, ...rest } = c;
-    return {
-      ...rest,
-      original_arabic_passage: (rest.original_arabic_passage || '').slice(0, 3500),
-    };
+    const full = rest.original_arabic_passage || '';
+    if (!quotes) return { ...rest, original_arabic_passage: full.slice(0, 3500) };
+    const cited = quotes.has(i + 1) || answer!.includes(`[${i + 1}]`);
+    if (!cited) return { ...rest, original_arabic_passage: full.slice(0, 300) };
+    if (full.length <= STORED_WINDOW_CHARS) return { ...rest, original_arabic_passage: full };
+    const range = findFirstQuoteRange(full, quotes.get(i + 1) || []);
+    const start = range ? Math.max(0, range[0] - 400) : 0;
+    const end = Math.min(full.length, start + STORED_WINDOW_CHARS);
+    const text = `${start > 0 ? '…' : ''}${full.slice(start, Math.max(end, range ? range[1] + 100 : end))}${end < full.length ? '…' : ''}`;
+    return { ...rest, original_arabic_passage: text };
   });
 }
 
@@ -322,7 +338,7 @@ export async function POST(request: Request) {
               content: trimmedAnswer,
               provider: 'gemini',
               model: finalModel,
-              citations: compactCitations,
+              citations: compactCitationsForStorage(ragStream.citations, trimmedAnswer),
             })
             .select('*')
             .single();
@@ -387,7 +403,8 @@ export async function POST(request: Request) {
       isAdmin: ctx.isAdmin,
     });
 
-    const compactCitations = compactCitationsForStorage(rag.citations);
+    const cleanAnswer = stripInvalidRefNumbers(rag.answer, rag.citations.length);
+    const compactCitations = compactCitationsForStorage(rag.citations, cleanAnswer);
 
     // Persist grounded assistant response + compact citations (0 DB bloat)
     const { data: assistantMsgRow, error: assistantErr } = await supabase
@@ -395,7 +412,7 @@ export async function POST(request: Request) {
       .insert({
         conversation_id: conversationId,
         role: 'assistant',
-        content: stripInvalidRefNumbers(rag.answer, rag.citations.length),
+        content: cleanAnswer,
         provider: rag.provider,
         model: rag.model,
         citations: compactCitations,
