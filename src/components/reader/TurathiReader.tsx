@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -27,7 +28,10 @@ import {
   RotateCcw,
   Flag,
 } from 'lucide-react';
-import { TextReportModal } from '@/components/reader/TextReportModal';
+const TextReportModal = dynamic(
+  () => import('@/components/reader/TextReportModal').then((m) => m.TextReportModal),
+  { ssr: false }
+);
 import { prepareArabicReaderText } from '@/lib/arabic/normalize';
 import {
   parseShamelaPage,

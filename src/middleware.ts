@@ -61,30 +61,14 @@ export async function middleware(request: NextRequest) {
     }
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
+  // getClaims() verifies the JWT locally (no Supabase round-trip when keys are asymmetric).
+  // Admin role is enforced in the (admin) layout via requireAdminUser(), so no extra DB query here.
+  const { data: claimsData } = await supabase.auth.getClaims();
+  if (!claimsData?.claims?.sub) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = '/login';
     loginUrl.searchParams.set('next', pathname);
     return NextResponse.redirect(loginUrl);
-  }
-
-  if (isAdminRoute && user) {
-    const { data: roles } = await supabase
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', user.id);
-
-    const hasAdminRole = roles?.some((r) => r.role === 'ADMIN') ?? false;
-    if (!hasAdminRole) {
-      const userHomeUrl = request.nextUrl.clone();
-      userHomeUrl.pathname = '/';
-      userHomeUrl.searchParams.set('error', 'unauthorized_admin_route');
-      return NextResponse.redirect(userHomeUrl);
-    }
   }
 
   return response;

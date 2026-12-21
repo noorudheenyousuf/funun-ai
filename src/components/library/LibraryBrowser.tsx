@@ -23,10 +23,13 @@ import {
 } from 'lucide-react';
 import { BookRow } from '@/components/library/BookRow';
 import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
-import {
-  LibraryFilterSheet,
-  type LibraryFilters,
-} from '@/components/library/LibraryFilterSheet';
+import dynamic from 'next/dynamic';
+import type { LibraryFilters } from '@/components/library/LibraryFilterSheet';
+
+const LibraryFilterSheet = dynamic(
+  () => import('@/components/library/LibraryFilterSheet').then((m) => m.LibraryFilterSheet),
+  { ssr: false }
+);
 import { getFavoriteBooksAction, toggleFavoriteBookAction } from '@/lib/library/actions';
 import type { AuthorRecord, BookRecord, CategoryRecord } from '@/types/database';
 

@@ -43,9 +43,19 @@ export const getAuthContext = cache(async (): Promise<AuthenticatedContext> => {
   }
 
   const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Local JWT verification (no network round-trip); middleware already refreshed the session.
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const claims = claimsData?.claims;
+  const user = claims?.sub
+    ? {
+        id: claims.sub,
+        email: (claims.email as string | undefined) ?? '',
+        user_metadata: (claims.user_metadata ?? {}) as Record<string, unknown>,
+        identities: undefined as
+          | Array<{ provider: string; identity_data?: Record<string, unknown> }>
+          | undefined,
+      }
+    : null;
 
   if (!user) {
     return {

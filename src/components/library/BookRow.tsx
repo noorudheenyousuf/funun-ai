@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ChevronLeft, Heart } from 'lucide-react';
 import { hasLatinText, transliterateArabicToLatin } from '@/lib/arabic/transliterate';
 import { useUI } from '@/components/layout/UIProvider';
+import { warmBookFromHref } from '@/lib/library/warmBook';
 
 export interface BookRowProps {
   href: string;
@@ -90,6 +91,8 @@ export function BookRow({
       <div className="relative shrink-0 w-[236px] snap-start rounded-2xl border border-[#E8D5A5]/80 dark:border-border bg-surface hover:border-[#C49A3A] transition-colors">
         <Link
           href={href}
+          onPointerEnter={(e) => e.pointerType === 'mouse' && warmBookFromHref(href)}
+          onPointerDown={() => warmBookFromHref(href)}
           className="flex items-center gap-3 p-3 min-h-[76px] focus-visible:rounded-2xl"
         >
           {coverImageUrl ? (
@@ -153,6 +156,8 @@ export function BookRow({
     <div className="relative rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-[#C49A3A] transition-colors">
       <Link
         href={href}
+        onPointerEnter={(e) => e.pointerType === 'mouse' && warmBookFromHref(href)}
+        onPointerDown={() => warmBookFromHref(href)}
         className="flex items-center gap-3.5 px-3.5 py-3 min-h-[72px] focus-visible:rounded-2xl"
       >
         {coverImageUrl ? (
