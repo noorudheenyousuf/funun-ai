@@ -171,7 +171,9 @@ export function TurathiReader({
   );
   const [layerFilter, setLayerFilter] = useState<string>('all');
   const [showHarakat, setShowHarakat] = useState<boolean>(true);
-  const [fontFamily, setFontFamily] = useState<'amiri' | 'markazi' | 'lateef' | 'scheherazade' | 'naskh'>('amiri');
+  // 3 reading fonts only. Default = Noto Naskh Arabic (even strokes, clear harakat) with "heavier text" on.
+  const [fontFamily, setFontFamily] = useState<'naskh' | 'amiri' | 'scheherazade'>('naskh');
+  const [heavierText, setHeavierText] = useState(true);
   const minFontSize = 12;
   const maxFontSize = 36;
   const defaultFontSize = 16;
@@ -187,7 +189,7 @@ export function TurathiReader({
   const [readerStyle, setReaderStyle] = useState<ReaderStyle>('digital');
   const [readerTone, setReaderTone] = useState<'auto' | 'light' | 'dark'>('auto');
   const [appIsDark, setAppIsDark] = useState(false);
-  // Starts hidden so the text begins at the very top; a tap on the text toggles the bars; scrolling never does (only a left/right page swipe tucks them away)
+  // Starts hidden so the text begins at the very top; a tap on the text toggles the bars; scrolling (scrollable mode) or a left/right page swipe (flip mode) only tucks them away, never brings them back
   const [chromeHidden, setChromeHidden] = useState(true);
   const [goToPageInput, setGoToPageInput] = useState<string>(String(page.page_number));
   const [goToPageError, setGoToPageError] = useState<string | null>(null);
@@ -411,6 +413,7 @@ function renderReaderHighlightedText(
           customFontSize: number | null;
           customLineHeight: number | null;
           fontFamily: 'amiri' | 'markazi' | 'lateef' | 'scheherazade' | 'naskh';
+          heavierText: boolean;
           showHarakat: boolean;
           readerTheme: 'white' | 'cream' | 'dark' | 'light' | 'parchment';
           readerStyle: 'digital' | 'book';
@@ -430,14 +433,16 @@ function renderReaderHighlightedText(
         ) {
           setCustomLineHeight(Number(parsed.customLineHeight.toFixed(1)));
         }
+        // Removed fonts (markazi, lateef) fall back to the default
         if (
           parsed.fontFamily === 'amiri' ||
-          parsed.fontFamily === 'markazi' ||
-          parsed.fontFamily === 'lateef' ||
           parsed.fontFamily === 'scheherazade' ||
           parsed.fontFamily === 'naskh'
         ) {
           setFontFamily(parsed.fontFamily);
+        }
+        if (typeof parsed.heavierText === 'boolean') {
+          setHeavierText(parsed.heavierText);
         }
         if (typeof parsed.showHarakat === 'boolean') {
           setShowHarakat(parsed.showHarakat);
@@ -471,6 +476,7 @@ function renderReaderHighlightedText(
       customFontSize,
       customLineHeight,
       fontFamily,
+      heavierText,
       showHarakat,
       readerStyle,
       readerTone,
@@ -481,7 +487,7 @@ function renderReaderHighlightedText(
     } catch {
       // Ignore storage errors
     }
-  }, [customFontSize, customLineHeight, fontFamily, showHarakat, readerStyle, readerTone, pageMode, prefsStorageKey]);
+  }, [customFontSize, customLineHeight, fontFamily, heavierText, showHarakat, readerStyle, readerTone, pageMode, prefsStorageKey]);
 
   // Follow the app theme when the reader tone is "auto"
   useEffect(() => {
@@ -529,6 +535,35 @@ function renderReaderHighlightedText(
       el.removeEventListener('touchstart', markInput);
       el.removeEventListener('wheel', markInput);
       el.removeEventListener('scroll', onScroll, { capture: true });
+    };
+  }, [pageMode]);
+
+  // Scrollable mode: scrolling the page up or down tucks the bars away (it never brings them back;
+  // only a tap on the text does). Programmatic jumps (go to page, search hit) don't count.
+  useEffect(() => {
+    if (pageMode !== 'scrollable') return;
+    let lastInput = 0;
+    const markInput = () => {
+      lastInput = Date.now();
+    };
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (Math.abs(y - lastY) < 10) return;
+      lastY = y;
+      if (Date.now() - lastInput < 900) setChromeHidden(true);
+    };
+    window.addEventListener('touchstart', markInput, { passive: true });
+    window.addEventListener('wheel', markInput, { passive: true });
+    window.addEventListener('pointerdown', markInput, { passive: true });
+    window.addEventListener('keydown', markInput);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('touchstart', markInput);
+      window.removeEventListener('wheel', markInput);
+      window.removeEventListener('pointerdown', markInput);
+      window.removeEventListener('keydown', markInput);
+      window.removeEventListener('scroll', onScroll);
     };
   }, [pageMode]);
 
@@ -1027,14 +1062,10 @@ function renderReaderHighlightedText(
 
   const fontFamilyStack =
     fontFamily === 'scheherazade'
-      ? 'var(--font-scheherazade), var(--font-amiri), var(--font-noto-naskh), "Traditional Arabic", serif'
-      : fontFamily === 'markazi'
-      ? 'var(--font-markazi), var(--font-amiri), var(--font-noto-naskh), "Traditional Arabic", serif'
-      : fontFamily === 'lateef'
-      ? 'var(--font-lateef), var(--font-amiri), var(--font-noto-naskh), "Traditional Arabic", serif'
-      : fontFamily === 'naskh'
-      ? 'var(--font-noto-naskh), var(--font-amiri), var(--font-scheherazade), "Traditional Arabic", serif'
-      : 'var(--font-amiri), var(--font-scheherazade), var(--font-noto-naskh), "Traditional Arabic", serif';
+      ? 'var(--font-scheherazade), var(--font-noto-naskh), var(--font-amiri), "Traditional Arabic", serif'
+      : fontFamily === 'amiri'
+      ? 'var(--font-amiri), var(--font-noto-naskh), var(--font-scheherazade), "Traditional Arabic", serif'
+      : 'var(--font-noto-naskh), var(--font-amiri), var(--font-scheherazade), "Traditional Arabic", serif';
 
   const readerIsDark = readerTone === 'dark' || (readerTone === 'auto' && appIsDark);
   // Paint the whole page (behind and below the reader too) with the reader's paper colour
@@ -1111,7 +1142,8 @@ function renderReaderHighlightedText(
   };
 
   const handleResetDefaults = () => {
-    setFontFamily('amiri');
+    setFontFamily('naskh');
+    setHeavierText(true);
     setCustomFontSize(null);
     setCustomLineHeight(null);
     setReaderStyle('digital');
@@ -1637,6 +1669,7 @@ function renderReaderHighlightedText(
               onClick={handleArticleClick}
               style={{
                 fontFamily: fontFamilyStack,
+                fontWeight: heavierText ? 500 : 400,
                 fontSize: `${activeFontSize}px`,
                 lineHeight: activeLineHeight,
                 touchAction: 'pan-y',
@@ -2073,17 +2106,11 @@ function renderReaderHighlightedText(
                   variant="popover"
                   ariaLabel={dict.reader.fontFamily}
                   value={fontFamily}
-                  onChange={(val) =>
-                    setFontFamily(
-                      val as 'amiri' | 'markazi' | 'lateef' | 'scheherazade' | 'naskh'
-                    )
-                  }
+                  onChange={(val) => setFontFamily(val as 'naskh' | 'amiri' | 'scheherazade')}
                   options={[
-                    { value: 'amiri', label: 'Amiri (Classical)' },
-                    { value: 'markazi', label: 'Markazi Text' },
-                    { value: 'lateef', label: 'Lateef' },
-                    { value: 'scheherazade', label: 'Scheherazade New' },
                     { value: 'naskh', label: 'Noto Naskh Arabic' },
+                    { value: 'amiri', label: 'Amiri (Classical)' },
+                    { value: 'scheherazade', label: 'Scheherazade New' },
                   ]}
                 />
               </div>
@@ -2194,6 +2221,28 @@ function renderReaderHighlightedText(
                   <span
                     className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform ${
                       readerIsDark ? 'translate-x-4.5' : 'translate-x-1'
+                    }`}
+                  />
+                </span>
+              </button>
+
+              {/* 6c. Heavier text (slightly bolder strokes, easier on phone screens) */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={heavierText}
+                onClick={() => setHeavierText((v) => !v)}
+                className="w-full rounded-xl gold-glass-item px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold"
+              >
+                <span>{locale === 'ar' ? 'خط أثقل' : 'Heavier text'}</span>
+                <span
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                    heavierText ? 'bg-[#C49A3A]' : 'bg-black/20 rdark:bg-white/20'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform ${
+                      heavierText ? 'translate-x-4.5' : 'translate-x-1'
                     }`}
                   />
                 </span>

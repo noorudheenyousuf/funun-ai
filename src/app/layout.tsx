@@ -4,8 +4,6 @@ import {
   Amiri,
   Scheherazade_New,
   Noto_Naskh_Arabic,
-  Markazi_Text,
-  Lateef,
   IBM_Plex_Sans_Arabic,
   Playfair_Display,
 } from 'next/font/google';
@@ -36,29 +34,15 @@ const amiri = Amiri({
 
 const scheherazade = Scheherazade_New({
   subsets: ['arabic'],
-  weight: ['400', '700'],
+  weight: ['400', '500', '600', '700'],
   variable: '--font-scheherazade',
   display: 'swap',
 });
 
 const notoNaskh = Noto_Naskh_Arabic({
   subsets: ['arabic'],
-  weight: ['400', '700'],
+  weight: ['400', '500', '600', '700'],
   variable: '--font-noto-naskh',
-  display: 'swap',
-});
-
-const markazi = Markazi_Text({
-  subsets: ['arabic'],
-  weight: ['400', '700'],
-  variable: '--font-markazi',
-  display: 'swap',
-});
-
-const lateef = Lateef({
-  subsets: ['arabic'],
-  weight: ['400', '700'],
-  variable: '--font-lateef',
   display: 'swap',
 });
 
@@ -113,7 +97,7 @@ export default async function RootLayout({
       lang={locale}
       dir={dir}
       suppressHydrationWarning
-      className={`${inter.variable} ${ibmArabic.variable} ${amiri.variable} ${scheherazade.variable} ${notoNaskh.variable} ${markazi.variable} ${lateef.variable} ${playfair.variable}`}
+      className={`${inter.variable} ${ibmArabic.variable} ${amiri.variable} ${scheherazade.variable} ${notoNaskh.variable} ${playfair.variable}`}
     >
       <body
         className={`min-h-screen bg-background text-foreground antialiased ${
