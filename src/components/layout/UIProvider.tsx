@@ -2,7 +2,6 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AppLaunchSplash } from '@/components/layout/AppLaunchSplash';
 import { getDictionary, type Dictionary, type Locale } from '@/lib/i18n/dictionaries';
 import {
   isHapticsEnabled,
@@ -276,7 +275,6 @@ export function UIProvider({
         haptic,
       }}
     >
-      <AppLaunchSplash />
       {children}
     </UIContext.Provider>
   );
