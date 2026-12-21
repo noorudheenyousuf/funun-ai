@@ -6,8 +6,6 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
-  ChevronLeft,
-  ChevronRight,
   ChevronDown,
   Bookmark,
   Copy,
@@ -28,6 +26,8 @@ import {
   Share2,
   RotateCcw,
   Flag,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 const TextReportModal = dynamic(
   () => import('@/components/reader/TextReportModal').then((m) => m.TextReportModal),
@@ -187,7 +187,8 @@ export function TurathiReader({
   const [readerStyle, setReaderStyle] = useState<ReaderStyle>('digital');
   const [readerTone, setReaderTone] = useState<'auto' | 'light' | 'dark'>('auto');
   const [appIsDark, setAppIsDark] = useState(false);
-  const [chromeHidden, setChromeHidden] = useState(false);
+  // Starts hidden so the text begins at the very top; a tap or scrolling up brings the bars over it
+  const [chromeHidden, setChromeHidden] = useState(true);
   const [goToPageInput, setGoToPageInput] = useState<string>(String(page.page_number));
   const [goToPageError, setGoToPageError] = useState<string | null>(null);
   const prefsHydratedRef = useRef(false);
@@ -489,23 +490,11 @@ function renderReaderHighlightedText(
 
   // ---- Auto-hide header / sub-header / bottom bars while reading --------------------------------
   // CSS in globals.css reads html[data-reader-chrome]; nothing here changes layout (transform only).
-  const chromeSuppressUntilRef = useRef(0);
+  // The text never moves: the bars only slide over it. Layout is fixed by CSS whenever the reader is open.
   useLayoutEffect(() => {
     const root = document.documentElement;
-    const canvas = document.querySelector<HTMLElement>('.reader-canvas');
-    const wasHidden = root.dataset.readerChrome === 'hidden';
-    const topBefore = canvas ? canvas.getBoundingClientRect().top : 0;
     root.dataset.readerChrome = chromeHidden ? 'hidden' : 'visible';
-    // The reader reclaims the bars' space, so the text starts at the very top while they are hidden
     root.dataset.readerMode = pageMode;
-    if (pageMode === 'scrollable' && canvas && wasHidden !== chromeHidden && window.scrollY >= 60) {
-      // Mid-page: keep the lines the user is reading exactly where they are (no jump)
-      const delta = canvas.getBoundingClientRect().top - topBefore;
-      if (delta !== 0) {
-        chromeSuppressUntilRef.current = Date.now() + 250;
-        window.scrollBy({ top: delta, behavior: 'instant' });
-      }
-    }
   }, [chromeHidden, pageMode]);
 
   useEffect(() => {
@@ -527,12 +516,7 @@ function renderReaderHighlightedText(
     // Only react to scrolling the reader's own hands caused (not the prev/next buttons or jumps)
     const isUserDriven = () => Date.now() - lastUserInput < 900;
     const applyDelta = (pos: number, last: number): number => {
-      if (Date.now() < chromeSuppressUntilRef.current) return pos; // our own scroll compensation
       const dy = pos - last;
-      if (pos < 60) {
-        setChromeHidden(false);
-        return pos;
-      }
       if (Math.abs(dy) < 10) return last;
       if (isUserDriven()) setChromeHidden(dy > 0);
       return pos;
@@ -1083,6 +1067,15 @@ function renderReaderHighlightedText(
       : 'var(--font-amiri), var(--font-scheherazade), var(--font-noto-naskh), "Traditional Arabic", serif';
 
   const readerIsDark = readerTone === 'dark' || (readerTone === 'auto' && appIsDark);
+  // Paint the whole page (behind and below the reader too) with the reader's paper colour
+  const readerPaper = `${readerStyle}-${readerIsDark ? 'dark' : 'light'}`;
+  useEffect(() => {
+    document.documentElement.dataset.readerPaper = readerPaper;
+    return () => {
+      delete document.documentElement.dataset.readerPaper;
+    };
+  }, [readerPaper]);
+
   const surfaceClass = [
     `reader-style-${readerStyle}`,
     readerIsDark ? 'reader-tone-dark dark reader-is-dark' : 'reader-tone-light',
@@ -1590,7 +1583,7 @@ function renderReaderHighlightedText(
       <div
         className={`reader-canvas w-full max-w-[720px] mx-auto px-4 sm:px-5 pt-3 ${
           isSingleReadingMode
-            ? 'flex flex-col pb-12 h-[calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-11rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-7.5rem-env(safe-area-inset-top))]'
+            ? 'flex flex-col pb-16 h-[calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-11rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-7.5rem-env(safe-area-inset-top))]'
             : 'min-h-[calc(100dvh-6.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:min-h-[calc(100dvh-7rem-env(safe-area-inset-top))] space-y-4'
         }`}
       >
@@ -1791,28 +1784,6 @@ function renderReaderHighlightedText(
                                     })}
                                   </div>
 
-                                  <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity absolute -top-2 -left-1 flex items-center gap-1">
-                                    
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        void copyQuoteWithCitation(
-                                          itemKey,
-                                          layer.plainText,
-                                          layer.labelAr
-                                        );
-                                      }}
-                                      title={dict.reader.copyCitation}
-                                      className="p-1.5 rounded-lg bg-surface border border-border text-muted-foreground hover:text-primary-strong shadow-xs"
-                                    >
-                                      {copiedId === itemKey ? (
-                                        <Check className="w-3.5 h-3.5 text-primary" />
-                                      ) : (
-                                        <Copy className="w-3.5 h-3.5" />
-                                      )}
-                                    </button>
-                                  </div>
                                 </div>
                               );
                             })}
@@ -1830,6 +1801,17 @@ function renderReaderHighlightedText(
                               const showLayerHeading =
                                 hIdx === 0 || prevLayerKey !== layer.key;
                               const cleanHeading = layer.labelAr.replace(/^\[|\]$/g, '').trim();
+                              // Many books open the Hashiyah text with its own bracketed name, e.g. "[مغني المحتاج]".
+                              // That name becomes the label of the single separator instead of a second heading.
+                              const leadSeg = layer.segments[0];
+                              const leadIsName =
+                                showLayerHeading &&
+                                !layer.hasExplicitLabel &&
+                                leadSeg?.type === 'title' &&
+                                /^\[[^\]]{2,70}\]$/.test(leadSeg.text.trim());
+                              const segmentsToRender = leadIsName
+                                ? layer.segments.slice(1)
+                                : layer.segments;
 
                               return (
                                 <div
@@ -1842,15 +1824,17 @@ function renderReaderHighlightedText(
                                       label={
                                         layer.hasExplicitLabel
                                           ? cleanHeading
-                                          : hashiyahKeys.length > 1
-                                            ? `الحاشية ${hashiyahKeys.indexOf(layer.key) + 1}`
-                                            : 'الحاشية'
+                                          : leadIsName
+                                            ? leadSeg.text.replace(/^\[|\]$/g, '').trim()
+                                            : hashiyahKeys.length > 1
+                                              ? `الحاشية ${hashiyahKeys.indexOf(layer.key) + 1}`
+                                              : 'الحاشية'
                                       }
                                     />
                                   )}
 
                                   <div className="space-y-[0.6em]">
-                                    {layer.segments.map((seg, sIdx) => {
+                                    {segmentsToRender.map((seg, sIdx) => {
                                       const displayText = prepareArabicReaderText(
                                         seg.text,
                                         showHarakat
@@ -1887,29 +1871,6 @@ function renderReaderHighlightedText(
                                     })}
                                   </div>
 
-                                  <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity absolute -top-2 -left-1 flex items-center gap-1">
-                                    
-                                    <button
-                                      type="button"
-                                      data-haptic="success"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        void copyQuoteWithCitation(
-                                          itemKey,
-                                          layer.plainText,
-                                          layer.labelAr
-                                        );
-                                      }}
-                                      title={dict.reader.copyCitation}
-                                      className="p-1.5 rounded-lg bg-surface border border-border text-muted-foreground hover:text-primary-strong shadow-xs"
-                                    >
-                                      {copiedId === itemKey ? (
-                                        <Check className="w-3.5 h-3.5 text-primary" />
-                                      ) : (
-                                        <Copy className="w-3.5 h-3.5" />
-                                      )}
-                                    </button>
-                                  </div>
                                 </div>
                               );
                             })}
@@ -1971,33 +1932,35 @@ function renderReaderHighlightedText(
 
                 return (
                   <div
-                    className={`reader-chrome-pager fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] lg:bottom-0 inset-x-0 z-30 h-12 flex items-center justify-center gap-3 ${
+                    className={`reader-chrome-pager pointer-events-none fixed bottom-[calc(4rem+env(safe-area-inset-bottom)+0.75rem)] lg:bottom-4 inset-x-0 z-30 flex items-center justify-center ${
                       sidebarExpanded ? 'lg:ps-56' : 'lg:ps-[72px]'
                     }`}
                   >
-                    <button
-                      type="button"
-                      disabled={!nextTarget}
-                      onClick={() => nextTarget && scrollToHorizSlide(nextTarget)}
-                      aria-label={dict.reader.nextPage}
-                      className="reader-pager-arrow w-9 h-9 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground disabled:opacity-35 flex items-center justify-center shadow-xs"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
+                    <div className="reader-pager-capsule pointer-events-auto flex items-center gap-3 rounded-2xl border-2 border-[#C49A3A] px-3 py-2 shadow-md">
+                      <button
+                        type="button"
+                        disabled={!nextTarget}
+                        onClick={() => nextTarget && scrollToHorizSlide(nextTarget)}
+                        aria-label={dict.reader.nextPage}
+                        className="w-9 h-9 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground disabled:opacity-35 flex items-center justify-center shadow-xs transition-colors"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
 
-                    <span className="reader-pager-num min-w-[2.5rem] text-center font-mono text-sm font-bold">
-                      {activeDisplay}
-                    </span>
+                      <span className="min-w-[2.5rem] text-center font-mono text-sm font-bold">
+                        {activeDisplay}
+                      </span>
 
-                    <button
-                      type="button"
-                      disabled={!prevTarget}
-                      onClick={() => prevTarget && scrollToHorizSlide(prevTarget)}
-                      aria-label={dict.reader.prevPage}
-                      className="reader-pager-arrow w-9 h-9 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground disabled:opacity-35 flex items-center justify-center shadow-xs"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
+                      <button
+                        type="button"
+                        disabled={!prevTarget}
+                        onClick={() => prevTarget && scrollToHorizSlide(prevTarget)}
+                        aria-label={dict.reader.prevPage}
+                        className="w-9 h-9 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground disabled:opacity-35 flex items-center justify-center shadow-xs transition-colors"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 );
               })()

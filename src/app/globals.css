@@ -156,6 +156,26 @@
 .reader-style-book.reader-tone-dark [class*='rdark:bg-[#2A2316]'] {
   background-color: #000000;
 }
+/* The whole page takes the reader's paper colour, so nothing cream shows around/below a book page */
+html[data-reader-paper='digital-light'] { --background: #FDFCF7; }
+html[data-reader-paper='digital-dark'] { --background: #141414; }
+html[data-reader-paper='book-light'] { --background: #FFFFFF; --surface: #FFFFFF; --surface-elevated: #FFFFFF; }
+html[data-reader-paper='book-dark'] { --background: #000000; }
+.reader-style-digital.reader-tone-light { --reader-paper: #FDFCF7; }
+.reader-style-digital.reader-tone-dark { --reader-paper: #141414; }
+.reader-style-book.reader-tone-light { --reader-paper: #FFFFFF; }
+.reader-style-book.reader-tone-dark { --reader-paper: #000000; }
+
+/* Flip-mode page strip: a raised gold capsule (double Islamic-style rule) shown only with the bars */
+.reader-pager-capsule {
+  background-color: var(--reader-paper, #FFFFFF);
+  color: inherit;
+  box-shadow:
+    inset 0 0 0 3px var(--reader-paper, #FFFFFF),
+    inset 0 0 0 4px rgba(196, 154, 58, 0.6),
+    0 6px 18px rgba(0, 0, 0, 0.12);
+}
+
 /* Light reader inside a dark app: restore the light tokens for everything in the reader */
 .reader-force-light {
   --background: #FFFDF7;
@@ -177,11 +197,7 @@
   transition: transform 0.25s ease;
 }
 .reader-chrome-pager {
-  transition: bottom 0.25s ease;
-}
-.reader-pager-arrow,
-.reader-pager-num {
-  transition: opacity 0.25s ease;
+  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s;
 }
 html[data-reader-chrome='hidden'] .app-chrome-top {
   transform: translateY(-100%);
@@ -192,44 +208,24 @@ html[data-reader-chrome='hidden'] .app-chrome-bottom {
 html[data-reader-chrome='hidden'] .reader-chrome-sub {
   transform: translateY(calc(-100% - 4.5rem - env(safe-area-inset-top, 0px)));
 }
-/* Flip-mode page strip: no box, same place. Hidden = faint folio at the foot of the page, arrows fade out. */
 html[data-reader-chrome='hidden'] .reader-chrome-pager {
-  bottom: env(safe-area-inset-bottom, 0px);
-}
-html[data-reader-chrome='hidden'] .reader-pager-arrow {
   opacity: 0;
-  pointer-events: none;
+  visibility: hidden;
+  transform: translateY(1rem);
 }
-html[data-reader-chrome='hidden'] .reader-pager-num {
-  opacity: 0.55;
-}
-@media (min-width: 1024px) {
-  html[data-reader-chrome='hidden'] .app-chrome-side {
-    top: 0;
-  }
-}
-/* While the bars are hidden the reader reclaims their space, so the text starts at the very top
-   and reaches the very bottom (both reading modes). Only active while the reader sets the attributes. */
-html[data-reader-chrome='hidden'] .app-chrome-pad {
+
+/* While the reader is open the text always starts at the very top and fills the screen.
+   The header, sub-header and bottom bars are overlays that slide over it, so the text never moves. */
+html[data-reader-mode] .app-chrome-pad {
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: 0;
 }
-html[data-reader-chrome='hidden'] .reader-chrome-sub {
+html[data-reader-mode] .reader-chrome-sub {
   margin-bottom: -3.1rem;
 }
-html[data-reader-chrome='hidden'][data-reader-mode='single'] .reader-canvas {
-  height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
-}
-/* Flip mode animates the change; scroll mode applies it instantly (scroll position is compensated in JS) */
-html[data-reader-mode='single'] .app-chrome-pad,
-html[data-reader-mode='single'] .reader-chrome-sub,
 html[data-reader-mode='single'] .reader-canvas {
-  transition-property: padding, margin, height, transform;
-  transition-duration: 0.25s;
-  transition-timing-function: ease;
-}
-html[data-reader-mode='scrollable'] .app-chrome-pad {
-  transition-property: padding-inline-start;
+  height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  padding-bottom: 0.5rem;
 }
 
 .safe-area-bottom {
