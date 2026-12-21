@@ -1,7 +1,7 @@
 // ============================================================================
 // FUNUN AI (فنون AI) — Server-Only AI Engine
 // Chain: Gemini primary (`gemini-3.5-flash-lite`) -> Gemini secondary
-// (`gemini-3.1-flash-lite`) -> Groq (`llama-3.3-70b-versatile` -> `llama-3.1-8b-instant`).
+// (`gemini-3.1-flash-lite`) -> Groq (`openai/gpt-oss-120b` -> `openai/gpt-oss-20b`).
 // An optional slower "deep" Gemini model (`gemini-3.8-flash`) is used only for admins.
 // Every hop supports mid-stream continuation: if a model dies after emitting text,
 // the next model continues from that exact point instead of restarting.
@@ -466,8 +466,8 @@ function getGroqModels(): string[] {
   return Array.from(
     new Set([
       ...(configured ? [configured] : []),
-      'llama-3.3-70b-versatile',
-      'llama-3.1-8b-instant',
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b',
     ])
   );
 }
@@ -636,7 +636,7 @@ export interface FourLayerStreamOptions {
  * Full AI pipeline with seamless mid-stream continuation at every hop:
  * 1. Gemini primary (`gemini-3.5-flash-lite`)  [admins may request the deep model first]
  * 2. Gemini secondary (`gemini-3.1-flash-lite`)
- * 3. Groq `llama-3.3-70b-versatile` -> `llama-3.1-8b-instant` with trimmed context (< 6,000 TPM)
+ * 3. Groq `openai/gpt-oss-120b` -> `openai/gpt-oss-20b` with trimmed context (< 6,000 TPM)
  */
 export async function* streamWithGeminiAndGroqFallback(
   options: FourLayerStreamOptions
