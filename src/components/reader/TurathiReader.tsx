@@ -187,7 +187,7 @@ export function TurathiReader({
   const [readerStyle, setReaderStyle] = useState<ReaderStyle>('digital');
   const [readerTone, setReaderTone] = useState<'auto' | 'light' | 'dark'>('auto');
   const [appIsDark, setAppIsDark] = useState(false);
-  // Starts hidden so the text begins at the very top; only a tap on the text toggles the bars (scrolling never does)
+  // Starts hidden so the text begins at the very top; a tap on the text toggles the bars; scrolling never does (only a left/right page swipe tucks them away)
   const [chromeHidden, setChromeHidden] = useState(true);
   const [goToPageInput, setGoToPageInput] = useState<string>(String(page.page_number));
   const [goToPageError, setGoToPageError] = useState<string | null>(null);
@@ -507,6 +507,30 @@ function renderReaderHighlightedText(
   useEffect(() => {
     if (leftDrawerOpen || rightIndexOpen || activeModal !== 'none') setChromeHidden(false);
   }, [leftDrawerOpen, rightIndexOpen, activeModal]);
+
+  // Flip mode: swiping left/right to another page tucks the bars away (vertical scrolling never does,
+  // and neither do the pager arrows: only a finger/trackpad swipe on the page counts).
+  useEffect(() => {
+    if (pageMode !== 'single') return;
+    const el = horizontalCarouselRef.current;
+    if (!el) return;
+    let lastInput = 0;
+    const markInput = () => {
+      lastInput = Date.now();
+    };
+    const onScroll = (e: Event) => {
+      if (e.target !== el) return; // only the horizontal carousel itself, not the page's vertical scroll
+      if (Date.now() - lastInput < 900) setChromeHidden(true);
+    };
+    el.addEventListener('touchstart', markInput, { passive: true });
+    el.addEventListener('wheel', markInput, { passive: true });
+    el.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => {
+      el.removeEventListener('touchstart', markInput);
+      el.removeEventListener('wheel', markInput);
+      el.removeEventListener('scroll', onScroll, { capture: true });
+    };
+  }, [pageMode]);
 
   // Sync loadedPages, horizontalPages & selectedIndexVol when route page changes
   useEffect(() => {
