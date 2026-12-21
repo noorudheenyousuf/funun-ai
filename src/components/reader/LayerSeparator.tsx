@@ -27,14 +27,18 @@ export function LayerSeparator({ readerStyle, label }: LayerSeparatorProps) {
     <div
       role="separator"
       aria-label={label}
-      className="flex items-center gap-2.5 my-5 select-none"
+      className="flex items-center my-5 select-none"
     >
       <span className="h-[1.5px] flex-1 bg-[#C49A3A]/55" />
-      <span className="w-1.5 h-1.5 rotate-45 bg-[#C49A3A]/75 shrink-0" />
-      <span className="text-[0.62em] leading-none font-medium tracking-wide text-primary-strong/90 px-0.5 shrink-0">
-        {label}
+      {/* gold hexagon outline (outer) with the paper colour inside (inner), name in the middle */}
+      <span className="layer-hex shrink-0 mx-2 bg-[#C49A3A] p-px">
+        <span
+          className="layer-hex block px-4 py-[3px] text-center text-[0.62em] leading-snug font-semibold text-primary-strong"
+          style={{ backgroundColor: 'var(--reader-paper, #FDFCF7)' }}
+        >
+          {label}
+        </span>
       </span>
-      <span className="w-1.5 h-1.5 rotate-45 bg-[#C49A3A]/75 shrink-0" />
       <span className="h-[1.5px] flex-1 bg-[#C49A3A]/55" />
     </div>
   );

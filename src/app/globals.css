@@ -166,14 +166,11 @@ html[data-reader-paper='book-dark'] { --background: #000000; }
 .reader-style-book.reader-tone-light { --reader-paper: #FFFFFF; }
 .reader-style-book.reader-tone-dark { --reader-paper: #000000; }
 
-/* Flip-mode page strip: a raised gold capsule (double Islamic-style rule) shown only with the bars */
+/* Flip-mode page strip: a raised capsule with a single thin gold rule, shown only with the bars */
 .reader-pager-capsule {
   background-color: var(--reader-paper, #FFFFFF);
   color: inherit;
-  box-shadow:
-    inset 0 0 0 3px var(--reader-paper, #FFFFFF),
-    inset 0 0 0 4px rgba(196, 154, 58, 0.6),
-    0 6px 18px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1);
 }
 
 /* Light reader inside a dark app: restore the light tokens for everything in the reader */
@@ -455,4 +452,17 @@ html[data-reader-mode='single'] .reader-canvas {
 
 .funun-square-dot {
   animation: funun-square-pulse 1.15s infinite ease-in-out both;
+}
+
+/* Small six-sided (hexagon, pointed at both ends) name tag used in the Hashiyah separator */
+.layer-hex {
+  --hex-cut: 9px;
+  clip-path: polygon(
+    var(--hex-cut) 0,
+    calc(100% - var(--hex-cut)) 0,
+    100% 50%,
+    calc(100% - var(--hex-cut)) 100%,
+    var(--hex-cut) 100%,
+    0 50%
+  );
 }

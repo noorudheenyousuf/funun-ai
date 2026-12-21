@@ -1755,9 +1755,8 @@ function renderReaderHighlightedText(
                                       return seg.type === 'title' ? (
                                         <div
                                           key={sIdx}
-                                          className="flex items-center gap-3 my-3"
+                                          className="flex items-center justify-center my-3"
                                         >
-                                          <span className="h-px flex-1 bg-[#C49A3A]/35" />
                                           <h3 className="font-bold text-primary-strong text-center px-2 leading-snug max-w-[85%]">
                                             {renderReaderHighlightedText(
                                               displayText,
@@ -1766,7 +1765,6 @@ function renderReaderHighlightedText(
                                               jumpHighlightMode
                                             )}
                                           </h3>
-                                          <span className="h-px flex-1 bg-[#C49A3A]/35" />
                                         </div>
                                       ) : (
                                         <p
@@ -1842,9 +1840,8 @@ function renderReaderHighlightedText(
                                       return seg.type === 'title' ? (
                                         <div
                                           key={sIdx}
-                                          className="flex items-center gap-3 my-3"
+                                          className="flex items-center justify-center my-3"
                                         >
-                                          <span className="h-px flex-1 bg-[#C49A3A]/35" />
                                           <h4 className="font-bold text-primary-strong text-center px-2 leading-snug max-w-[85%]">
                                             {renderReaderHighlightedText(
                                               displayText,
@@ -1853,7 +1850,6 @@ function renderReaderHighlightedText(
                                               jumpHighlightMode
                                             )}
                                           </h4>
-                                          <span className="h-px flex-1 bg-[#C49A3A]/35" />
                                         </div>
                                       ) : (
                                         <p
@@ -1936,7 +1932,7 @@ function renderReaderHighlightedText(
                       sidebarExpanded ? 'lg:ps-56' : 'lg:ps-[72px]'
                     }`}
                   >
-                    <div className="reader-pager-capsule pointer-events-auto flex items-center gap-3 rounded-2xl border-2 border-[#C49A3A] px-3 py-2 shadow-md">
+                    <div className="reader-pager-capsule pointer-events-auto flex items-center gap-3 rounded-2xl border border-[#C49A3A] px-3 py-2 shadow-md">
                       <button
                         type="button"
                         disabled={!nextTarget}
