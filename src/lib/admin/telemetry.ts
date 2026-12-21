@@ -334,6 +334,11 @@ export interface UserStorageBreakdown {
   searchesBytes: number;
   favoritesCount: number;
   totalBytes: number;
+  /** AI answers received today (UTC) and in the last 7 days */
+  aiAnswersToday: number;
+  aiAnswers7d: number;
+  /** Latest sign of activity (AI answer, search or note), ISO string */
+  lastActiveAt: string | null;
 }
 
 function estimateJsonBytes(val: unknown): number {
@@ -367,11 +372,21 @@ export async function getPerUserStorageMap(
       searchesBytes: 0,
       favoritesCount: recentCountByUser.get(id) ?? 0,
       totalBytes: (recentCountByUser.get(id) ?? 0) * 180,
+      aiAnswersToday: 0,
+      aiAnswers7d: 0,
+      lastActiveAt: null,
     };
   }
   if (userIds.length === 0) return result;
 
   const client = createServiceRoleClient() ?? (await createServerSupabaseClient());
+  const startOfToday = new Date();
+  startOfToday.setUTCHours(0, 0, 0, 0);
+  const todayStart = startOfToday.getTime();
+  const weekStart = todayStart - 6 * 86400000;
+  const touch = (entry: UserStorageBreakdown, iso: string) => {
+    if (!entry.lastActiveAt || iso > entry.lastActiveAt) entry.lastActiveAt = iso;
+  };
 
   const [bmRes, notesRes, convRes, searchRes] = await Promise.all([
     client
@@ -391,7 +406,7 @@ export async function getPerUserStorageMap(
       .limit(1000),
     client
       .from('search_history')
-      .select('user_id, query_text, filters')
+      .select('user_id, query_text, filters, created_at')
       .in('user_id', userIds)
       .limit(2000),
   ]);
@@ -440,8 +455,9 @@ export async function getPerUserStorageMap(
   if (convIds.length > 0) {
     const msgRes = await client
       .from('messages')
-      .select('conversation_id, content, citations')
+      .select('conversation_id, content, citations, role, created_at')
       .in('conversation_id', convIds.slice(0, 500))
+      .order('created_at', { ascending: false })
       .limit(3000);
     for (const msg of msgRes.data || []) {
       const uid = convOwner.get(msg.conversation_id as string);
@@ -449,6 +465,12 @@ export async function getPerUserStorageMap(
       const bytes = 128 + estimateJsonBytes(msg);
       result[uid].aiChatsBytes += bytes;
       result[uid].totalBytes += bytes;
+      if (msg.role === 'assistant' && typeof msg.created_at === 'string') {
+        const t = Date.parse(msg.created_at);
+        if (t >= todayStart) result[uid].aiAnswersToday += 1;
+        if (t >= weekStart) result[uid].aiAnswers7d += 1;
+        touch(result[uid], msg.created_at);
+      }
     }
   }
 
@@ -459,6 +481,7 @@ export async function getPerUserStorageMap(
     entry.searchesCount += 1;
     entry.searchesBytes += bytes;
     entry.totalBytes += bytes;
+    if (typeof row.created_at === 'string') touch(entry, row.created_at);
   }
 
   return result;

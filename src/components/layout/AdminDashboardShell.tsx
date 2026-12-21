@@ -6,7 +6,6 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import {
   LayoutDashboard,
   BookOpen,
-  History,
   UsersRound,
   Layers,
   UserRoundCog,
@@ -54,12 +53,9 @@ const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
   {
     id: 'books',
     label: 'Books',
-    subtitle: 'Catalogue and imports',
+    subtitle: 'Browse, publish and organise',
     icon: BookOpen,
-    items: [
-      { href: '/admin/books', label: 'All books', icon: BookOpen },
-      { href: '/admin/import', label: 'Import history', icon: History },
-    ],
+    href: '/admin/books',
   },
   {
     id: 'library-setup',

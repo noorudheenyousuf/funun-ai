@@ -1,5 +1,4 @@
-import Link from 'next/link';
-import { BookOpen, History } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { fetchAllRows } from '@/lib/supabase/pagination';
@@ -82,15 +81,6 @@ export default async function AdminBooksPage({
         title="All Books"
         subtitle="Search, filter, publish, or unpublish books in the shared Islamic library."
         icon={BookOpen}
-        actions={
-          <Link
-            href="/admin/import"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E8E3D6] bg-white text-xs font-semibold text-[#292929] hover:border-[#C29D3D] transition-colors"
-          >
-            <History className="w-3.5 h-3.5 text-[#C29D3D]" />
-            <span>Import History</span>
-          </Link>
-        }
       />
 
       <AdminBooksClient

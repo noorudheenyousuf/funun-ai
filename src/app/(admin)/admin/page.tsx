@@ -9,7 +9,6 @@ import {
   Database,
   Flag,
   History,
-  Plus,
   Search,
   Sparkles,
   UserRoundCog,
@@ -35,12 +34,6 @@ import { AdminStatusBadge } from '@/components/admin/AdminPrimitives';
 const DB_LIMIT_BYTES = 500 * 1024 * 1024;
 
 const card = 'rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs';
-
-function greeting(hour: number) {
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
-}
 
 function sum(values: number[]) {
   return values.reduce((a, b) => a + b, 0);
@@ -86,41 +79,58 @@ function KpiCard({
   );
 }
 
-function AttentionStrip({ a }: { a: DashboardInsights['attention'] }) {
+function AttentionStrip({
+  a,
+  helpful,
+}: {
+  a: DashboardInsights['attention'];
+  helpful: number;
+}) {
   const items = [
     { n: a.openReports, label: 'text reports to review', href: '/admin/feedback', icon: Flag },
+    { n: a.badAnswers, label: 'poorly rated answers this week', href: '/admin/feedback?tab=ai&rating=down', icon: ThumbsDown },
     { n: a.pendingPayments, label: 'payments waiting', href: '/admin/users', icon: Wallet },
     { n: a.failedImports, label: 'failed imports (30 days)', href: '/admin/import', icon: History },
-    { n: a.badAnswers, label: 'poorly rated answers (7 days)', href: '/admin/feedback?tab=ai&rating=down', icon: ThumbsDown },
   ].filter((i) => i.n > 0);
 
+  // One bad item turns the whole card red, however much good feedback there is.
   if (items.length === 0) {
     return (
-      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 flex items-center gap-2.5 text-sm text-emerald-800">
-        <CheckCircle2 className="w-4 h-4 shrink-0" />
-        <span className="font-semibold">Nothing needs your attention right now.</span>
-      </div>
+      <Link
+        href="/admin/feedback?tab=ai"
+        className="block rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-3.5 transition-colors"
+      >
+        <span className="flex items-center gap-2.5 text-sm font-bold">
+          <CheckCircle2 className="w-5 h-5 shrink-0" />
+          All clear. No reports or poor ratings need review.
+        </span>
+        {helpful > 0 && (
+          <span className="block text-xs text-white/85 mt-1 ps-7">
+            {helpful} readers found answers helpful so far.
+          </span>
+        )}
+      </Link>
     );
   }
   return (
-    <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3 sm:p-4">
-      <p className="flex items-center gap-2 text-sm font-bold text-amber-900 mb-2.5">
-        <AlertTriangle className="w-4 h-4" />
+    <div className="rounded-2xl bg-red-600 text-white p-4 shadow-sm">
+      <p className="flex items-center gap-2 text-sm font-bold mb-3">
+        <AlertTriangle className="w-5 h-5" />
         Needs your attention
       </p>
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {items.map((i) => {
           const Icon = i.icon;
           return (
             <Link
               key={i.label}
               href={i.href}
-              className="inline-flex items-center gap-2 rounded-xl bg-white border border-amber-200 px-3 py-2 text-xs hover:border-[#C29D3D] hover:shadow-sm transition-all"
+              className="flex items-center gap-3 rounded-xl bg-white/15 hover:bg-white/25 px-3.5 py-3 transition-colors"
             >
-              <Icon className="w-3.5 h-3.5 text-amber-700" />
-              <span className="font-bold text-[#292929] tabular-nums">{i.n}</span>
-              <span className="text-[#777777]">{i.label}</span>
-              <ArrowUpRight className="w-3 h-3 text-[#967323]" />
+              <Icon className="w-4 h-4 shrink-0" />
+              <span className="text-2xl font-bold tabular-nums leading-none">{i.n}</span>
+              <span className="text-xs text-white/90 flex-1">{i.label}</span>
+              <ArrowUpRight className="w-4 h-4 shrink-0" />
             </Link>
           );
         })}
@@ -139,7 +149,6 @@ export default async function AdminOverviewPage() {
   ]);
 
   const { libraryStats, storage, aiUsage } = telemetry;
-  const adminName = ctx.profile?.full_name || 'Admin';
   const now = new Date();
   const dateText = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
@@ -157,37 +166,12 @@ export default async function AdminOverviewPage() {
 
   return (
     <div className="space-y-5">
-      {/* Title row with the three actions an admin reaches for most */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#292929]">
-            {greeting(now.getHours())}, {adminName}
-          </h1>
-          <p className="text-xs text-[#777777] mt-1">{dateText}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href="/admin/books/new"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#C29D3D] hover:bg-[#967323] text-white text-xs font-semibold transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" /> Add book
-          </Link>
-          <Link
-            href="/admin/feedback"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E8E3D6] bg-white hover:border-[#C29D3D] text-xs font-semibold text-[#292929] transition-colors"
-          >
-            <Flag className="w-3.5 h-3.5 text-[#967323]" /> Review reports
-          </Link>
-          <Link
-            href="/admin/users"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E8E3D6] bg-white hover:border-[#C29D3D] text-xs font-semibold text-[#292929] transition-colors"
-          >
-            <UserRoundCog className="w-3.5 h-3.5 text-[#967323]" /> Users
-          </Link>
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight text-[#292929]">Welcome</h1>
+        <p className="text-xs text-[#777777]">{dateText}</p>
       </div>
 
-      {insights && <AttentionStrip a={insights.attention} />}
+      {insights && <AttentionStrip a={insights.attention} helpful={insights.feedbackUp} />}
 
       {/* KPIs with trend */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">

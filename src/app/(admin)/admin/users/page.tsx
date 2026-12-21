@@ -16,6 +16,8 @@ export default async function AdminUsersPage({
   const ctx = await getAuthContext();
   const params = await searchParams;
   let userRows: AdminUserRow[] = [];
+  let creditByUser = new Map<string, { tier: string; used: number; monthly: number }>();
+  let monthlyByUser = new Map<string, { total: number; deep: number }>();
 
   if (ctx.isConfigured) {
     const supabase = await createServerSupabaseClient();
@@ -32,6 +34,29 @@ export default async function AdminUsersPage({
     }
 
     const profiles = (profileData as ProfileRecord[]) ?? [];
+
+    // Deep-research credits and this month's notebook usage, keyed by user
+    const monthKey = new Date().toISOString().slice(0, 7);
+    const [creditsRes, monthlyRes] = await Promise.all([
+      supabase.from('gister_credits').select('user_id, plan_tier, monthly_gister_credits, used_gister_credits'),
+      supabase.from('notebook_monthly_usage').select('user_id, total_count, deep_count').eq('month_key', monthKey),
+    ]);
+    creditByUser = new Map(
+      (creditsRes.data || []).map((c) => [
+        c.user_id as string,
+        {
+          tier: String(c.plan_tier),
+          used: Number(c.used_gister_credits) || 0,
+          monthly: Number(c.monthly_gister_credits) || 0,
+        },
+      ])
+    );
+    monthlyByUser = new Map(
+      (monthlyRes.data || []).map((m) => [
+        m.user_id as string,
+        { total: Number(m.total_count) || 0, deep: Number(m.deep_count) || 0 },
+      ])
+    );
     const recentCountByUser = new Map<string, number>();
     for (const p of profiles) {
       const recents = Array.isArray(p.reading_preferences?.recentBooks)
@@ -49,6 +74,8 @@ export default async function AdminUsersPage({
       ...p,
       roles: roleMap.get(p.id) || ['user'],
       storage: storageMap[p.id],
+      credits: creditByUser.get(p.id) ?? null,
+      notebookMonth: monthlyByUser.get(p.id) ?? null,
     }));
   }
 
@@ -71,12 +98,13 @@ export default async function AdminUsersPage({
   const activeCount = userRows.filter((u) => u.is_active).length;
   const premiumCount = userRows.filter((u) => u.subscription_tier === 'premium').length;
   const maxBeta = Number(process.env.MAX_BETA_USERS) || 20;
+  const dailyAiLimit = Math.max(5, Number(process.env.FREE_DAILY_AI_LIMIT || 15) || 15);
 
   return (
     <div className="space-y-6">
       <AdminPageHeader
         title="User Management"
-        subtitle="Inspect per-user database storage usage across bookmarks, notes, annotations, and AI chats. Click any user card for full details."
+        subtitle="Who is using the app, how much of their daily AI limit and credits they have used, and how much space they take. Open a card for details."
         icon={UserRoundCog}
       />
 
@@ -129,6 +157,7 @@ export default async function AdminUsersPage({
 
       <AdminUsersClient
         profiles={userRows}
+        dailyAiLimit={dailyAiLimit}
         currentAdminId={ctx.user?.id}
         toggleUserStatusAction={adminToggleUserStatusAction}
       />
