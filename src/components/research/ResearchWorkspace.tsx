@@ -45,6 +45,11 @@ import {
   type ScopeCategoryItem,
 } from '@/components/search/SearchScopeSheet';
 import { RecentChatsModal, formatCompactTime } from '@/components/research/RecentChatsModal';
+import {
+  AnswerFeedbackModal,
+  FEEDBACK_NOTICE,
+  type FeedbackReason,
+} from '@/components/research/AnswerFeedbackModal';
 import type { AIProviderKey, ConversationRecord, ScholarlyCitation } from '@/types/database';
 
 interface ProviderStatus {
@@ -461,6 +466,10 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
   const [bookSelectionWarning, setBookSelectionWarning] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedbackByMsgId, setFeedbackByMsgId] = useState<Record<string, 'up' | 'down'>>({});
+  const [feedbackModalMsgId, setFeedbackModalMsgId] = useState<string | null>(null);
+  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [feedbackNoticeMsgId, setFeedbackNoticeMsgId] = useState<string | null>(null);
   const [savedNoteIdByMsgId, setSavedNoteIdByMsgId] = useState<Record<string, string>>({});
   const [savingNoteMsgId, setSavingNoteMsgId] = useState<string | null>(null);
   const [activeCitationModal, setActiveCitationModal] = useState<ActiveCitationModalState | null>(
@@ -1101,16 +1110,104 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
     }
   };
 
+  const clearLocalFeedback = (id: string) =>
+    setFeedbackByMsgId((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+
+  const sendFeedback = async (
+    messageId: string,
+    rating: 'up' | 'down',
+    reason?: FeedbackReason,
+    comment?: string
+  ): Promise<string | null> => {
+    try {
+      const res = await fetch('/api/v1/feedback/ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messageId, rating, reason, comment }),
+      });
+      if (res.ok) return null;
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      return data.error || `HTTP ${res.status}`;
+    } catch {
+      return locale === 'ar' ? 'تعذّر الاتصال بالخادم.' : 'Could not reach the server.';
+    }
+  };
+
+  const showFeedbackNotice = (id: string) => {
+    setFeedbackNoticeMsgId(id);
+    setTimeout(() => setFeedbackNoticeMsgId((cur) => (cur === id ? null : cur)), 4000);
+  };
+
   const toggleFeedback = (id: string, vote: 'up' | 'down') => {
     haptic('selection');
-    setFeedbackByMsgId((prev) => {
-      if (prev[id] === vote) {
-        const next = { ...prev };
-        delete next[id];
-        return next;
+
+    // The error placeholder has no saved answer to attach feedback to: UI-only state.
+    if (id === 'error-response') {
+      setFeedbackByMsgId((prev) => {
+        if (prev[id] === vote) {
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        }
+        return { ...prev, [id]: vote };
+      });
+      return;
+    }
+
+    // Tapping the active vote again retracts the saved feedback.
+    if (feedbackByMsgId[id] === vote) {
+      clearLocalFeedback(id);
+      void fetch('/api/v1/feedback/ai', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messageId: id }),
+      }).catch(() => undefined);
+      return;
+    }
+
+    if (vote === 'down') {
+      // Thumbs down is saved after the user picks a reason.
+      setFeedbackError(null);
+      setFeedbackModalMsgId(id);
+      return;
+    }
+
+    const previous = feedbackByMsgId[id];
+    setFeedbackByMsgId((prev) => ({ ...prev, [id]: 'up' }));
+    void sendFeedback(id, 'up').then((err) => {
+      if (!err) {
+        showFeedbackNotice(id);
+      } else {
+        setFeedbackError(err);
+        setTimeout(() => setFeedbackError(null), 5000);
+        setFeedbackByMsgId((prev) => {
+          const next = { ...prev };
+          if (previous) next[id] = previous;
+          else delete next[id];
+          return next;
+        });
       }
-      return { ...prev, [id]: vote };
     });
+  };
+
+  const handleSubmitDownFeedback = async (reason: FeedbackReason, comment: string) => {
+    const id = feedbackModalMsgId;
+    if (!id) return;
+    setFeedbackSubmitting(true);
+    setFeedbackError(null);
+    const err = await sendFeedback(id, 'down', reason, comment);
+    setFeedbackSubmitting(false);
+    if (err) {
+      setFeedbackError(err);
+      return;
+    }
+    setFeedbackByMsgId((prev) => ({ ...prev, [id]: 'down' }));
+    setFeedbackModalMsgId(null);
+    showFeedbackNotice(id);
   };
 
   const handleToggleSaveNote = async (msg: ChatMessageItem, assistantIndex: number) => {
@@ -1542,6 +1639,21 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                       </button>
                     </div>
                   )}
+
+                  {feedbackError && !feedbackModalMsgId && feedbackByMsgId[msg.id] !== 'down' && msgIdx === messages.length - 1 && (
+                    <p role="alert" className="text-[11px] font-semibold text-red-600">
+                      {feedbackError}
+                    </p>
+                  )}
+
+                  {feedbackNoticeMsgId === msg.id && (
+                    <p
+                      dir={locale === 'ar' ? 'rtl' : 'ltr'}
+                      className="text-[11px] text-[#737373] leading-relaxed"
+                    >
+                      {locale === 'ar' ? FEEDBACK_NOTICE.ar : FEEDBACK_NOTICE.en}
+                    </p>
+                  )}
                 </div>
               );
             })}
@@ -1878,6 +1990,15 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
           setSelectedAuthorIds([]);
           setSelectedCategoryIds([]);
         }}
+      />
+
+      <AnswerFeedbackModal
+        open={feedbackModalMsgId !== null}
+        locale={locale === 'ar' ? 'ar' : 'en'}
+        submitting={feedbackSubmitting}
+        error={feedbackError}
+        onClose={() => setFeedbackModalMsgId(null)}
+        onSubmit={(reason, comment) => void handleSubmitDownFeedback(reason, comment)}
       />
 
       <GoldGlassModal

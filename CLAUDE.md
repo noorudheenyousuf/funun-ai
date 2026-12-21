@@ -1,0 +1,60 @@
+# CLAUDE.md — Funun AI (فنون AI)
+
+## What this is
+An Islamic scholarly research platform and classical Arabic digital library. Users read books page by page (Turathi-style reader), run exact Arabic text search, and ask an AI that answers from retrieved book passages (RAG) with citations. UI and queries are multilingual (Arabic, Malayalam, English). It is a mobile-first PWA with an admin back office. The beta is limited to 20 free users.
+
+## Stack
+- Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 3, lucide-react
+- Supabase: Postgres, Auth, RLS, Storage (`@supabase/ssr` and `supabase-js`)
+- Qdrant Cloud: semantic vectors plus a full-text payload index, accessed over plain `fetch` REST
+- AI: Gemini (primary and secondary models), then Groq, with OpenRouter optional. Embeddings use `gemini-embedding-001`.
+- Python 3 workers (stdlib only) for importing and indexing; book volumes are stored as `.json.gz` on HuggingFace and in Supabase Storage
+
+## Folder map (`src/`)
+- Reader: `components/reader/TurathiReader.tsx` (large), `app/(user)/read/[slug]/[page]`, `app/(user)/library/*`, `app/api/v1/books/[slug]/pages` and `/warm`, `lib/library/` (book and catalog cache, compressed storage), `lib/arabic/shamelaMarkup.ts`
+- Search: `lib/search/qdrant.ts` (semantic, keyword and phrase queries), `lib/search/embed.ts` (query embedding), `lib/arabic/normalize.ts`, `app/api/v1/search/route.ts`, `app/(user)/search`, `components/search/*`. Postgres `hybrid_search` and `search_books_grouped` are the DB-side fallbacks.
+- AI answering: `lib/ai/rag.ts` (planner, retrieval, evidence prompt, streaming), `lib/ai/providers.ts` (model fallback chain), `lib/ai/constitution.ts` and `safety.ts` (rules and guardrails), `app/api/v1/research/*` (chat, conversations, providers), `app/api/v1/notebooks/*` and `gister` (workspace and deep research)
+- Auth and roles: `lib/auth/guards.ts` (`requireAuthenticatedUser`, `requireAdminUser`), `lib/supabase/{client,server,admin}.ts`
+- Admin: `app/(admin)/admin/*` (books, import, qdrant, ai-config, users, categories, statistics and more), `components/admin/*`, `app/api/v1/admin/*`, `lib/admin/`
+- Other: `lib/i18n/` (dictionaries), `components/ui` and `components/layout` (shared UI), `types/database.ts`, `app/api/v1/feedback`
+- Indexing and import: `workers/importer/*.py` (`index_qdrant_vectors.py`, `backfill_qdrant_text.py`, `sync_qdrant_volume_status.py`, `shamela_importer.py`, `bulk_shamela_to_hf.py`), `scripts/*.mjs`, and the `index_qdrant.bat` and `Import_Shamela_Books.bat` launchers
+
+## Supabase
+Migrations are in `supabase/migrations/` (0001–0019). Apply them in order; never edit an applied one, add a new file instead.
+- Library: `books`, `authors`, `book_authors`, `book_editions`, `volumes`, `pages`, `text_blocks`, `book_sections`, `categories`, `book_summaries`, `embeddings`, `page_text_overrides`, `page_text_versions`
+- Users: `profiles`, `user_roles`, `bookmarks`, `notes`, `personal_notes`, `search_history`, `conversations`, `messages`, `beta_invites`
+- Workspace and AI: `notebooks`, `notebook_sources`, `notebook_messages`, `notebook_monthly_usage`, `gister_credits`, `ai_provider_settings`, `ai_feedback`, `text_reports`
+- Ops: `app_settings`, `audit_logs`, `import_jobs`, `import_source_catalog`, `rate_limit_buckets`, `payment_orders`
+- Key RPCs: `is_admin`, `hybrid_search`, `search_books_grouped`, `search_catalog`, `consume_rate_limit`, `consume_beta_invite`, `consume_gister_credit`, `consume_notebook_quota`, `claim_import_job`
+
+## Qdrant (collection from `QDRANT_COLLECTION`)
+- Vector: 768 dimensions, int8 scalar quantization, one point per sub-page chunk. The point id is a uuid5 of slug, volume, page and chunk index, so re-indexing is idempotent.
+- Payload written by the indexer: `text_block_id` (`gz-<slug>-v<vol>-p<page>`), `book_id`, `book_slug`, `category_id`, `volume_number`, `page_number`, `chunk_index`, `layer` (matn or hashiya), `text` (normalized Arabic)
+- Payload added by `backfill_qdrant_text.py`: `original_text` (keeps harakat), `book_title_ar`, `author_name_ar`, `volume_label`, `printed_page_number`, `section_title_ar`, `madhhab`
+- Payload indexes: keyword on `book_id`, `category_id`, `book_slug` and `madhhab`; integer on `volume_number`; full-text on `text`
+
+## Chunking and embedding
+- Pages are cleaned of Shamela HTML and split by layer (matn and hawashi). Each layer is cut into ~1800-character chunks with 200 characters of overlap. Chunks under 10 normalized characters are skipped.
+- The embedded input is `<Arabic book title> — <chunk text>`. Queries are embedded with the same model, `gemini-embedding-001` at 768 dimensions (`lib/search/embed.ts`).
+- The `text` payload is diacritic-free and alif-normalized. Keep `lib/arabic/normalize.ts` and the Python `normalize_arabic_for_qdrant` in sync, or keyword matches will break.
+- Indexing is resumable (`--resume`) and supports a daily chunk budget (`--max-chunks`).
+
+## Env vars (names only; the template is `.env.example`, real values live in `.env.local`)
+`NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GEMINI_ADMIN_API_KEY`, `GEMINI_PRIMARY_MODEL`, `GEMINI_SECONDARY_MODEL`, `GEMINI_DEEP_MODEL`, `GEMINI_UTILITY_MODEL`, `GEMINI_FALLBACK_MODELS`, `GEMINI_FIRST_TOKEN_MS`, `GEMINI_DEEP_FIRST_TOKEN_MS`, `GISTER_PRIMARY_MODEL`, `GISTER_ENFORCE_CREDITS`, `GROQ_API_KEY`, `GROQ_MODEL`, `OPENROUTER_ENABLED`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION`, `HF_TOKEN`, `BOOK_STORAGE_CDN_URL`, `MAX_BETA_USERS`, `FREE_DAILY_AI_LIMIT`, `BETA_INVITE_ONLY`, `BETA_INVITE_CODE`
+
+## Commands (PowerShell, from the project root)
+- `npm run dev` starts the dev server
+- `npm run typecheck` runs `tsc --noEmit`; it must pass before any commit
+- `npm run lint` and `npm run build` run the linter and the production build
+- `npm test` runs the Arabic normalization tests (`node --test`)
+- `python workers/importer/index_qdrant_vectors.py --book <slug> --resume` indexes a book (add `--all` for everything)
+- `python workers/importer/backfill_qdrant_text.py` fills the text payloads and creates the payload indexes
+- `python workers/importer/sync_qdrant_volume_status.py` syncs per-volume index status into Supabase
+
+## Rules
+- **Never touch the fixed prev/next bar in the reader** (`TurathiReader.tsx`, the `fixed bottom-… inset-x-0 z-30` page navigation). Don't change its position, size, z-index or behavior, and don't put new elements over it.
+- **API keys come from server env only.** Never use `NEXT_PUBLIC_` for secrets, never import `lib/supabase/admin.ts` or the AI, Qdrant and embed helpers into client components, and never send keys to the browser or into logs.
+- **Indexing, import and Qdrant management routes are admin-only.** Guard them with `requireAdminUser()` or `ctx.isAdmin`, and rely on RLS and `is_admin`, never on UI hiding alone.
+- **Match the existing UI style.** Reuse `components/ui` and the current Tailwind tokens, gold accent, cream and dark surfaces, RTL support and the mobile-first layout. Don't introduce new UI libraries or a new look.
+- Never commit `.env*`, `hf_staging/`, `__pycache__/` or `.next/`. Stage only the relevant source files.
+- Remind the user to revisit the free-beta limits (20 users, `FREE_DAILY_AI_LIMIT`) when the beta ends.
