@@ -25,7 +25,9 @@ import {
 } from '@/components/home/RecentBooksSection';
 import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
 import dynamic from 'next/dynamic';
-import type { LibraryFilters } from '@/components/library/LibraryFilterSheet';
+import type { LibraryFilters, LibrarySortOption } from '@/components/library/LibraryFilterSheet';
+
+const DEFAULT_LIBRARY_SORT: LibrarySortOption = 'title';
 
 const LibraryFilterSheet = dynamic(
   () => import('@/components/library/LibraryFilterSheet').then((m) => m.LibraryFilterSheet),
@@ -209,10 +211,9 @@ export function LibraryBrowser({
     }
   };
   const [filters, setFilters] = useState<LibraryFilters>({
-    sort: 'title',
+    sort: DEFAULT_LIBRARY_SORT,
     categorySlug: initialCategorySlug,
     authorId: '',
-    language: '',
     madhhab: '',
   });
 
@@ -238,11 +239,6 @@ export function LibraryBrowser({
     return new Set((found?.books || []).map((b) => b.id));
   }, [authors, filters.authorId]);
 
-  const availableLanguages = useMemo(
-    () => Array.from(new Set(books.map((b) => b.language).filter(Boolean))),
-    [books]
-  );
-
   const availableMadhhabs = useMemo(
     () => Array.from(new Set(books.map((b) => b.madhhab).filter(Boolean))),
     [books]
@@ -254,7 +250,6 @@ export function LibraryBrowser({
     const list = books.filter((book) => {
       if (filters.categorySlug && book.categorySlug !== filters.categorySlug) return false;
       if (authorBookIdSet && !authorBookIdSet.has(book.id)) return false;
-      if (filters.language && book.language !== filters.language) return false;
       if (filters.madhhab && book.madhhab !== filters.madhhab) return false;
 
       if (!q) return true;
@@ -302,9 +297,8 @@ export function LibraryBrowser({
   const activeFilterCount =
     (filters.categorySlug ? 1 : 0) +
     (filters.authorId ? 1 : 0) +
-    (filters.language ? 1 : 0) +
     (filters.madhhab ? 1 : 0) +
-    (filters.sort !== 'title' ? 1 : 0);
+    (filters.sort !== DEFAULT_LIBRARY_SORT ? 1 : 0);
 
   const activeCategoryObj = categories.find((c) => c.slug === filters.categorySlug);
   const activeAuthorObj = authors.find((a) => a.id === filters.authorId);
@@ -454,11 +448,6 @@ export function LibraryBrowser({
                 label: filters.madhhab,
                 clear: () => setFilters((f) => ({ ...f, madhhab: '' })),
               },
-              filters.language && {
-                key: 'lang',
-                label: filters.language,
-                clear: () => setFilters((f) => ({ ...f, language: '' })),
-              },
             ]
               .filter((c): c is { key: string; label: string; clear: () => void } => Boolean(c))
               .map((c) => (
@@ -568,9 +557,10 @@ export function LibraryBrowser({
           setActiveTab('books');
         }}
         categories={categories}
-        authors={authors.map((a) => ({ id: a.id, name_ar: a.name_ar }))}
-        availableLanguages={availableLanguages}
+        authors={authors.map((a) => ({ id: a.id, name_ar: a.name_ar, name_en: a.name_en }))}
         availableMadhhabs={availableMadhhabs}
+        resultCount={filteredBooks.length}
+        defaultSort={DEFAULT_LIBRARY_SORT}
       />
     </div>
   );

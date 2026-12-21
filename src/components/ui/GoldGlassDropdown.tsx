@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Search } from 'lucide-react';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 
 export interface GoldGlassOption<T extends string = string> {
@@ -22,7 +22,13 @@ interface GoldGlassDropdownProps<T extends string = string> {
   buttonClassName?: string;
   menuAlign?: 'start' | 'end';
   variant?: 'modal' | 'popover';
+  /** Modal variant only: adds a search box. The first option ("all") is always kept. */
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  matchOption?: (query: string, option: GoldGlassOption<T>) => boolean;
 }
+
+const SEARCH_RESULT_LIMIT = 100;
 
 export function GoldGlassDropdown<T extends string = string>({
   options,
@@ -36,8 +42,12 @@ export function GoldGlassDropdown<T extends string = string>({
   buttonClassName = '',
   menuAlign = 'start',
   variant = 'modal',
+  searchable = false,
+  searchPlaceholder = 'Search...',
+  matchOption,
 }: GoldGlassDropdownProps<T>) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const [closing, setClosing] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -70,6 +80,24 @@ export function GoldGlassDropdown<T extends string = string>({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variant, open, closing]);
+
+  const q = query.trim().toLowerCase();
+  const modalOptions =
+    searchable && variant === 'modal'
+      ? [
+          ...options.slice(0, 1),
+          ...options
+            .slice(1)
+            .filter((opt) =>
+              !q
+                ? true
+                : matchOption
+                  ? matchOption(q, opt)
+                  : opt.label.toLowerCase().includes(q)
+            )
+            .slice(0, SEARCH_RESULT_LIMIT),
+        ]
+      : options;
 
   const handleToggle = () => {
     if (variant === 'popover') {
@@ -142,12 +170,28 @@ export function GoldGlassDropdown<T extends string = string>({
       {variant === 'modal' && (
         <GoldGlassModal
           open={open}
-          onClose={() => setOpen(false)}
+          onClose={() => {
+            setOpen(false);
+            setQuery('');
+          }}
           title={modalTitle || ariaLabel || 'Select'}
           icon={icon}
         >
+          {searchable && (
+            <div className="flex items-center gap-2 rounded-xl border border-[#C49A3A]/35 bg-background/90 px-3 h-11 mb-3 focus-within:border-[#C49A3A]">
+              <Search className="w-4 h-4 text-primary shrink-0" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={searchPlaceholder}
+                aria-label={searchPlaceholder}
+                className="flex-1 min-w-0 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+              />
+            </div>
+          )}
           <div role="listbox" aria-label={ariaLabel} className="space-y-2 max-h-[60dvh] overflow-y-auto">
-            {options.map((opt) => {
+            {modalOptions.map((opt) => {
               const isSelected = opt.value === value;
               return (
                 <button
@@ -158,6 +202,7 @@ export function GoldGlassDropdown<T extends string = string>({
                   onClick={() => {
                     onChange(opt.value);
                     setOpen(false);
+                    setQuery('');
                   }}
                   className={`w-full text-start rounded-xl px-4 py-3 min-h-[44px] flex items-center justify-between gap-3 text-sm transition-colors ${
                     isSelected ? 'gold-glass-item-active font-semibold' : 'gold-glass-item'

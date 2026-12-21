@@ -1,9 +1,11 @@
 'use client';
 
 import React from 'react';
-import { X, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import type { CategoryRecord } from '@/types/database';
 import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
+import { useUI } from '@/components/layout/UIProvider';
+import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
 
 export type LibrarySortOption = 'recent' | 'title' | 'author' | 'death_year';
 
@@ -11,7 +13,6 @@ export interface LibraryFilters {
   sort: LibrarySortOption;
   categorySlug: string;
   authorId: string;
-  language: string;
   madhhab: string;
 }
 
@@ -21,10 +22,54 @@ interface LibraryFilterSheetProps {
   filters: LibraryFilters;
   onChangeFilters: (next: LibraryFilters) => void;
   categories: CategoryRecord[];
-  authors: Array<{ id: string; name_ar: string }>;
-  availableLanguages: string[];
+  authors: Array<{ id: string; name_ar: string; name_en?: string | null }>;
   availableMadhhabs: string[];
+  resultCount: number;
+  defaultSort: LibrarySortOption;
 }
+
+const STRINGS = {
+  en: {
+    dialog: 'Sort and Filter Library',
+    title: 'Sort & Filter',
+    reset: 'Reset',
+    sortBy: 'Sort By',
+    sortTitle: 'Title (A–Z)',
+    sortAuthor: 'Author',
+    sortDeath: 'Author Death Year',
+    sortRecent: 'Recently Added',
+    discipline: 'Discipline',
+    selectDiscipline: 'Select Discipline',
+    allDisciplines: 'All Disciplines',
+    author: 'Author',
+    selectAuthor: 'Select Author',
+    allAuthors: 'All Authors',
+    searchAuthor: 'Search author...',
+    madhhab: 'School of Thought (Madhhab)',
+    all: 'All',
+    showBooks: (n: number) => `Show ${n.toLocaleString()} ${n === 1 ? 'book' : 'books'}`,
+  },
+  ar: {
+    dialog: 'ترتيب وتصفية المكتبة',
+    title: 'الترتيب والتصفية',
+    reset: 'إعادة تعيين',
+    sortBy: 'الترتيب حسب',
+    sortTitle: 'العنوان (أ–ي)',
+    sortAuthor: 'المؤلف',
+    sortDeath: 'سنة وفاة المؤلف',
+    sortRecent: 'المضاف حديثاً',
+    discipline: 'الفن',
+    selectDiscipline: 'اختر الفن',
+    allDisciplines: 'كل الفنون',
+    author: 'المؤلف',
+    selectAuthor: 'اختر المؤلف',
+    allAuthors: 'كل المؤلفين',
+    searchAuthor: 'ابحث عن مؤلف...',
+    madhhab: 'المذهب',
+    all: 'الكل',
+    showBooks: (n: number) => `عرض ${n.toLocaleString('ar')} ${n === 1 ? 'كتاباً' : 'كتب'}`,
+  },
+} as const;
 
 export function LibraryFilterSheet({
   open,
@@ -33,10 +78,17 @@ export function LibraryFilterSheet({
   onChangeFilters,
   categories,
   authors,
-  availableLanguages,
   availableMadhhabs,
+  resultCount,
+  defaultSort,
 }: LibraryFilterSheetProps) {
+  const { locale } = useUI();
   if (!open) return null;
+
+  const t = STRINGS[locale === 'ar' ? 'ar' : 'en'];
+  const isDirty =
+    filters.sort !== defaultSort ||
+    Boolean(filters.categorySlug || filters.authorId || filters.madhhab);
 
   const update = (patch: Partial<LibraryFilters>) => {
     onChangeFilters({ ...filters, ...patch });
@@ -44,19 +96,20 @@ export function LibraryFilterSheet({
 
   const resetAll = () => {
     onChangeFilters({
-      sort: 'title',
+      sort: defaultSort,
       categorySlug: '',
       authorId: '',
-      language: '',
       madhhab: '',
     });
   };
+
+  const authorEnById = new Map(authors.map((a) => [a.id, a.name_en || null]));
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Sort and Filter Library"
+      aria-label={t.dialog}
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
     >
       <div
@@ -71,40 +124,31 @@ export function LibraryFilterSheet({
         </div>
 
         <div className="px-5 py-3.5 border-b border-[#E8DFC8]/70 dark:border-[#383838] flex items-center justify-between shrink-0">
-          <h2 className="text-sm font-bold text-foreground">Sort &amp; Filter</h2>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={resetAll}
-              className="inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-xl text-xs font-semibold text-primary-strong hover:bg-[#C49A3A]/15"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close filter sheet"
-              className="w-10 h-10 rounded-xl flex items-center justify-center hover:bg-[#C49A3A]/20"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+          <h2 className="text-sm font-bold text-foreground">{t.title}</h2>
+          <button
+            type="button"
+            onClick={resetAll}
+            disabled={!isDirty}
+            className="inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-xl text-xs font-semibold text-primary-strong hover:bg-[#C49A3A]/15 disabled:opacity-40 disabled:hover:bg-transparent"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>{t.reset}</span>
+          </button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {/* Sort */}
           <div className="space-y-2">
             <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Sort By
+              {t.sortBy}
             </p>
             <div className="grid grid-cols-2 gap-2">
               {(
                 [
-                  { id: 'title', label: 'Title (A–Z)' },
-                  { id: 'author', label: 'Author' },
-                  { id: 'death_year', label: 'Author Death Year' },
-                  { id: 'recent', label: 'Recently Added' },
+                  { id: 'title', label: t.sortTitle },
+                  { id: 'author', label: t.sortAuthor },
+                  { id: 'death_year', label: t.sortDeath },
+                  { id: 'recent', label: t.sortRecent },
                 ] as const
               ).map((opt) => (
                 <button
@@ -112,9 +156,7 @@ export function LibraryFilterSheet({
                   type="button"
                   onClick={() => update({ sort: opt.id })}
                   className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold text-start transition-colors ${
-                    filters.sort === opt.id
-                      ? 'gold-glass-item-active'
-                      : 'gold-glass-item'
+                    filters.sort === opt.id ? 'gold-glass-item-active' : 'gold-glass-item'
                   }`}
                 >
                   {opt.label}
@@ -126,37 +168,45 @@ export function LibraryFilterSheet({
           {/* Discipline */}
           <div className="space-y-2">
             <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Discipline
+              {t.discipline}
             </p>
             <GoldGlassDropdown
-              ariaLabel="Discipline"
-              modalTitle="Select Discipline"
+              ariaLabel={t.discipline}
+              modalTitle={t.selectDiscipline}
               value={filters.categorySlug}
               onChange={(val) => update({ categorySlug: val })}
               buttonClassName="min-h-[44px] text-sm"
               options={[
-                { value: '', label: 'All Disciplines' },
+                { value: '', label: t.allDisciplines },
                 ...categories.map((c) => ({
                   value: c.slug,
-                  label: `${c.name_ar} — ${c.name_en}`,
+                  label: c.name_en ? `${c.name_ar} — ${c.name_en}` : c.name_ar,
                 })),
               ]}
             />
           </div>
 
-          {/* Author */}
+          {/* Author (searchable: there can be thousands) */}
           <div className="space-y-2">
             <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Author
+              {t.author}
             </p>
             <GoldGlassDropdown
-              ariaLabel="Author"
-              modalTitle="Select Author"
+              ariaLabel={t.author}
+              modalTitle={t.selectAuthor}
               value={filters.authorId}
               onChange={(val) => update({ authorId: val })}
               buttonClassName="min-h-[44px] text-sm"
+              searchable
+              searchPlaceholder={t.searchAuthor}
+              matchOption={(query, opt) =>
+                matchesBookSearchQuery(query, {
+                  authorAr: opt.label,
+                  authorEn: authorEnById.get(opt.value) || null,
+                })
+              }
               options={[
-                { value: '', label: 'All Authors' },
+                { value: '', label: t.allAuthors },
                 ...authors.map((a) => ({
                   value: a.id,
                   label: a.name_ar,
@@ -165,11 +215,11 @@ export function LibraryFilterSheet({
             />
           </div>
 
-          {/* School of Thought (Madhhab) */}
+          {/* School of Thought (Madhhab), only when the catalog has values */}
           {availableMadhhabs.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                School of Thought (Madhhab)
+                {t.madhhab}
               </p>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -179,7 +229,7 @@ export function LibraryFilterSheet({
                     filters.madhhab === '' ? 'gold-glass-item-active' : 'gold-glass-item'
                   }`}
                 >
-                  All
+                  {t.all}
                 </button>
                 {availableMadhhabs.map((m) => (
                   <button
@@ -196,38 +246,6 @@ export function LibraryFilterSheet({
               </div>
             </div>
           )}
-
-          {/* Language */}
-          {availableLanguages.length > 1 && (
-            <div className="space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Language
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => update({ language: '' })}
-                  className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold ${
-                    filters.language === '' ? 'gold-glass-item-active' : 'gold-glass-item'
-                  }`}
-                >
-                  All
-                </button>
-                {availableLanguages.map((lang) => (
-                  <button
-                    key={lang}
-                    type="button"
-                    onClick={() => update({ language: lang })}
-                    className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold uppercase ${
-                      filters.language === lang ? 'gold-glass-item-active' : 'gold-glass-item'
-                    }`}
-                  >
-                    {lang}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
 
         <div className="p-4 border-t border-[#C49A3A]/20 shrink-0">
@@ -236,7 +254,7 @@ export function LibraryFilterSheet({
             onClick={onClose}
             className="w-full min-h-[44px] rounded-xl bg-[#C49A3A] hover:bg-[#A77D24] text-white text-sm font-bold transition-colors"
           >
-            Done
+            {t.showBooks(resultCount)}
           </button>
         </div>
       </div>
