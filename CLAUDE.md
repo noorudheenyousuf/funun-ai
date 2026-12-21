@@ -49,7 +49,7 @@ Migrations are in `supabase/migrations/` (0001–0019). Apply them in order; nev
 - `npm run typecheck` runs `tsc --noEmit`; it must pass before any commit
 - `npm run lint` and `npm run build` run the linter and the production build
 - `npm test` runs the Arabic normalization tests (`node --test`)
-- `npm run backup` exports Supabase tables to `backups/<time>/*.json` (git-ignored, holds user data); add `-- --all` for the big text tables, `-- --dry` to only count rows. Free Supabase has no automatic backups, so run it regularly.
+- `npm run backup` exports Supabase tables to `backups/<time>/*.json` (git-ignored, holds user data); add `-- --all` for the big text tables, `-- --dry` to only count rows. Free Supabase has no automatic backups, so run it regularly. `npm run restore -- --from latest` is a dry run; add `--yes` to write (upsert, never deletes), `--env <file>` to target another project, `--with-auth` to re-create login accounts.
 - `python workers/importer/index_qdrant_vectors.py --book <slug> --resume` indexes a book (add `--all` for everything)
 - `python workers/importer/backfill_qdrant_text.py` fills the text payloads and creates the payload indexes
 - `python workers/importer/sync_qdrant_volume_status.py` syncs per-volume index status into Supabase

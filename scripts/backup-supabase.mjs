@@ -62,8 +62,22 @@ if (!SB_URL || !SB_KEY) {
 const headers = { apikey: SB_KEY, Accept: 'application/json' };
 if (!SB_KEY.startsWith('sb_secret_')) headers.Authorization = `Bearer ${SB_KEY}`;
 
+// Network blips (timeouts) are retried a few times instead of aborting the whole run
+async function fetchRetry(url, init, tries = 5) {
+  let last;
+  for (let attempt = 1; attempt <= tries; attempt += 1) {
+    try {
+      return await fetch(url, init);
+    } catch (err) {
+      last = err;
+      await new Promise((r) => setTimeout(r, 1500 * attempt));
+    }
+  }
+  throw new Error('Network error after ' + tries + ' tries: ' + (last && last.cause && last.cause.code ? last.cause.code : last));
+}
+
 async function countRows(table) {
-  const res = await fetch(`${SB_URL}/rest/v1/${table}?select=*&limit=1`, {
+  const res = await fetchRetry(`${SB_URL}/rest/v1/${table}?select=*&limit=1`, {
     headers: { ...headers, Prefer: 'count=exact', Range: '0-0' },
   });
   if (!res.ok) return { error: `HTTP ${res.status}` };
@@ -74,7 +88,7 @@ async function countRows(table) {
 
 async function fetchPage(table, from, to, ordered) {
   const order = ordered ? '&order=id.asc' : '';
-  return fetch(`${SB_URL}/rest/v1/${table}?select=*${order}`, {
+  return fetchRetry(`${SB_URL}/rest/v1/${table}?select=*${order}`, {
     headers: { ...headers, Range: `${from}-${to}`, 'Range-Unit': 'items' },
   });
 }
@@ -100,7 +114,7 @@ async function exportTable(table) {
 async function exportAuthUsers() {
   const users = [];
   for (let page = 1; ; page += 1) {
-    const res = await fetch(`${SB_URL}/auth/v1/admin/users?page=${page}&per_page=1000`, { headers });
+    const res = await fetchRetry(`${SB_URL}/auth/v1/admin/users?page=${page}&per_page=1000`, { headers });
     if (!res.ok) return { error: `HTTP ${res.status}` };
     const data = await res.json();
     const batch = data.users || [];
