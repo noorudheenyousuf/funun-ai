@@ -369,7 +369,7 @@ function renderReaderHighlightedText(
         parts.forEach((p, i) => {
           if (!p) return;
           next.push(
-            i % 2 === 1 ? { text: p, bg: '#FDE047', isJump: true } : { text: p }
+            i % 2 === 1 ? { text: p, bg: 'transparent', isJump: true } : { text: p }
           );
         });
       }
@@ -384,8 +384,12 @@ function renderReaderHighlightedText(
       <mark
         key={i}
         data-jump-match={seg.isJump ? 'true' : undefined}
-        style={{ backgroundColor: seg.bg, color: '#171717' }}
-        className={`rounded px-0.5 ${seg.isJump ? 'font-semibold shadow-2xs' : ''}`}
+        style={
+          seg.isJump
+            ? { backgroundColor: 'transparent', color: '#DC2626' }
+            : { backgroundColor: seg.bg, color: '#171717' }
+        }
+        className={seg.isJump ? '' : 'rounded px-0.5'}
       >
         {seg.text}
       </mark>
@@ -754,7 +758,7 @@ function renderReaderHighlightedText(
     }
   }, [activeHorizPageNum, allBookAnnotations, page.page_number, pageMode, phraseHighlightsKey, userId]);
 
-  // Temporary yellow discovery highlight + smooth scroll when jumping from Text Search
+  // Temporary red-text discovery marker + smooth scroll when jumping from Text Search
   useEffect(() => {
     if (!jumpHighlightQuery) return;
     const scrollTimer = window.setTimeout(() => {
@@ -765,7 +769,7 @@ function renderReaderHighlightedText(
     }, 150);
     const clearTimer = window.setTimeout(() => {
       setJumpHighlightQuery('');
-    }, 7000);
+    }, 10000);
     return () => {
       window.clearTimeout(scrollTimer);
       window.clearTimeout(clearTimer);
