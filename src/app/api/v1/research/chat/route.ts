@@ -372,7 +372,9 @@ export async function POST(request: Request) {
           );
           controller.close();
         } catch (err) {
-          const message = err instanceof Error ? err.message : 'AI streaming failed.';
+          const rawMessage = err instanceof Error ? err.message : 'AI streaming failed.';
+          // Model-by-model details stay in the server log (and admin view); users get the short sentence
+          const message = ctx.isAdmin ? rawMessage : rawMessage.replace(/\s*\(.*\)\s*$/s, '');
           controller.enqueue(sse('error', { error: message, conversationId, userMessage: userMsgRow }));
           controller.close();
         }
@@ -451,7 +453,8 @@ export async function POST(request: Request) {
       model: rag.model,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'AI generation failed.';
+    const rawMessage = err instanceof Error ? err.message : 'AI generation failed.';
+    const message = ctx.isAdmin ? rawMessage : rawMessage.replace(/\s*\(.*\)\s*$/s, '');
     return NextResponse.json(
       {
         error: message,

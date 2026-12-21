@@ -2170,7 +2170,8 @@ export async function prepareScholarlyRagPrompt(
     searchTermsUsed,
     systemPrompt,
     messages,
-    groqMessages: buildMessagesForTier(3, 3500, 1100, 2),
+    // gpt-oss on Groq has a 131K context and 250K TPM, so the backup gets real evidence (not 3 snippets)
+    groqMessages: buildMessagesForTier(10, 30000, 3000, 3),
     maxOutputTokens,
     evidenceBlock,
     langLabel,

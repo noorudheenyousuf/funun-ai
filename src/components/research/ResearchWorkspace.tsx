@@ -388,7 +388,7 @@ function renderFormattedParagraphs(
       }
       return (
         <React.Fragment key={pIdx}>
-          {renderCitationsInChunk(part, `t-${lineIdx}-${pIdx}`)}
+          {renderCitationsInChunk(part.replace(/\*\*/g, ''), `t-${lineIdx}-${pIdx}`)}
         </React.Fragment>
       );
     });
@@ -1176,7 +1176,14 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         if (err instanceof Error && err.name === 'AbortError') {
           return;
         }
-        setError(err instanceof Error ? err.message : 'AI request failed.');
+        const raw = err instanceof Error ? err.message : 'AI request failed.';
+        setError(
+          /network error|failed to fetch|load failed|networkerror/i.test(raw)
+            ? locale === 'ar'
+              ? 'انقطع الاتصال أثناء الإجابة. اضغط إعادة المحاولة.'
+              : 'The connection was interrupted. Tap Retry.'
+            : raw
+        );
       } finally {
         if (abortControllerRef.current === controller) {
           abortControllerRef.current = null;
@@ -1184,7 +1191,7 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
         setLoading(false);
       }
     },
-    [activeConversationId, loading, provider, selectedModel, responseLength, effectiveBookIds, setTabRoute]
+    [activeConversationId, loading, provider, selectedModel, responseLength, effectiveBookIds, setTabRoute, locale]
   );
 
   useEffect(() => {

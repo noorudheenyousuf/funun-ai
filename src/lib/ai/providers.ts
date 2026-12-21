@@ -511,6 +511,7 @@ async function* streamGroq(params: {
         temperature: params.temperature ?? 0.0,
         max_tokens: params.maxTokens ?? 4096,
         stream: true,
+        ...(params.model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
       }),
       signal: controller.signal,
     });
@@ -604,7 +605,7 @@ async function* streamGroqChain(
         systemPrompt: params.systemPrompt,
         messages,
         temperature: params.temperature,
-        maxTokens: Math.min(params.maxTokens ?? 4096, 4096),
+        maxTokens: Math.min(params.maxTokens ?? 4096, 6000),
       })) {
         emittedThisAttempt = true;
         state.text += part.delta;
