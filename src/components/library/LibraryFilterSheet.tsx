@@ -44,7 +44,7 @@ export function LibraryFilterSheet({
 
   const resetAll = () => {
     onChangeFilters({
-      sort: 'recent',
+      sort: 'title',
       categorySlug: '',
       authorId: '',
       language: '',
@@ -101,10 +101,10 @@ export function LibraryFilterSheet({
             <div className="grid grid-cols-2 gap-2">
               {(
                 [
-                  { id: 'recent', label: 'Recently Added' },
-                  { id: 'title', label: 'Title' },
+                  { id: 'title', label: 'Title (A–Z)' },
                   { id: 'author', label: 'Author' },
                   { id: 'death_year', label: 'Author Death Year' },
+                  { id: 'recent', label: 'Recently Added' },
                 ] as const
               ).map((opt) => (
                 <button

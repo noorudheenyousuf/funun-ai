@@ -5,8 +5,13 @@ import { WorkspaceHub } from '@/components/workspace/WorkspaceHub';
 import type { RecentBookEntry } from '@/components/home/RecentBooksSection';
 import type { BookmarkRecord, PersonalNoteRecord } from '@/types/database';
 
-export default async function UserWorkspacePage() {
-  const [ctx, { books }] = await Promise.all([
+export default async function UserWorkspacePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const [params, ctx, { books }] = await Promise.all([
+    searchParams,
     getAuthContext(),
     getCachedLibraryCatalog(),
   ]);
@@ -67,6 +72,11 @@ export default async function UserWorkspacePage() {
       initialRecentBooks={initialRecentBooks}
       coverBySlug={coverBySlug}
       catalogBooks={books}
+      initialTab={
+        params.tab === 'notes' || params.tab === 'favorites' || params.tab === 'reading'
+          ? params.tab
+          : undefined
+      }
       isAuthenticated={Boolean(ctx.user)}
     />
   );

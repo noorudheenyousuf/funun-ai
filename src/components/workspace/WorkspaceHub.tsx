@@ -13,12 +13,15 @@ import {
   Heart,
   Highlighter,
   Loader2,
+  MoreHorizontal,
   Pencil,
+  Search,
   StickyNote,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
-import { useTabState } from '@/components/layout/TabStateProvider';
+import { useTabState, type WorkspaceTabKey } from '@/components/layout/TabStateProvider';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 import {
   deleteAnnotationAction,
@@ -52,6 +55,7 @@ interface WorkspaceHubProps {
   initialRecentBooks?: RecentBookEntry[];
   coverBySlug?: Record<string, { coverUrl?: string | null; disciplineKey?: string | null }>;
   catalogBooks?: LibraryBookWithMeta[];
+  initialTab?: WorkspaceTabKey;
   isAuthenticated: boolean;
 }
 
@@ -108,6 +112,7 @@ export function WorkspaceHub({
   initialRecentBooks = [],
   coverBySlug = {},
   catalogBooks = [],
+  initialTab,
   isAuthenticated,
 }: WorkspaceHubProps) {
   const router = useRouter();
@@ -117,17 +122,16 @@ export function WorkspaceHub({
   useEffect(() => {
     if (!hasResetTabOnMount.current) {
       hasResetTabOnMount.current = true;
-      setWorkspaceTab('recent');
+      setWorkspaceTab(initialTab ?? 'reading');
     }
-  }, [setWorkspaceTab]);
+  }, [setWorkspaceTab, initialTab]);
   const tab =
-    workspaceTab === 'recent' ||
-    workspaceTab === 'favorites' ||
-    workspaceTab === 'bookmarks'
+    workspaceTab === 'reading' || workspaceTab === 'favorites' || workspaceTab === 'notes'
       ? workspaceTab
-      : 'recent';
+      : 'reading';
 
   const [savedFilter, setSavedFilter] = useState<'all' | 'bookmarks' | 'highlights'>('all');
+  const [noteQuery, setNoteQuery] = useState('');
 
   const catalogByBookId = useMemo(() => {
     const map = new Map<string, LibraryBookWithMeta>();
@@ -149,11 +153,13 @@ export function WorkspaceHub({
       const localList: RecentBookEntry[] = raw ? JSON.parse(raw) : [];
       const mergedMap = new Map<string, RecentBookEntry>();
 
+      const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
       for (const item of [
         ...initialRecentBooks,
         ...(Array.isArray(localList) ? localList : []),
       ]) {
         if (!item?.slug) continue;
+        if (typeof item.openedAt === 'number' && item.openedAt < cutoff) continue;
         const existing = mergedMap.get(item.slug);
         if (!existing || (item.openedAt || 0) > (existing.openedAt || 0)) {
           mergedMap.set(item.slug, item);
@@ -312,16 +318,58 @@ export function WorkspaceHub({
     setBusy(false);
   };
 
+  type NoteEntry =
+    | { kind: 'bookmark'; id: string; sortAt: number; item: BookmarkWithPage }
+    | { kind: 'highlight'; id: string; sortAt: number; item: AnnotationView };
+
+  const noteGroups = useMemo(() => {
+    const q = noteQuery.trim().toLowerCase();
+    const groups = new Map<string, { key: string; title: string; entries: NoteEntry[] }>();
+    const add = (key: string, title: string, entry: NoteEntry, haystack: string) => {
+      if (q && !`${title} ${haystack}`.toLowerCase().includes(q)) return;
+      const g = groups.get(key) || { key, title, entries: [] };
+      g.entries.push(entry);
+      groups.set(key, g);
+    };
+    if (savedFilter !== 'highlights') {
+      for (const b of bookmarks) {
+        const book = catalogByBookId.get(b.book_id);
+        add(
+          book?.slug || `bm-${b.book_id}`,
+          book?.title_ar || b.label || 'Bookmark',
+          { kind: 'bookmark', id: b.id, sortAt: new Date(b.created_at).getTime(), item: b },
+          `${b.label || ''} ${b.quoted_original_text || ''}`
+        );
+      }
+    }
+    if (savedFilter !== 'bookmarks') {
+      for (const a of annotations) {
+        const book = a.slug ? catalogBySlug.get(a.slug) : undefined;
+        add(
+          a.slug || `ann-${a.title}`,
+          book?.title_ar || a.title,
+          { kind: 'highlight', id: a.id, sortAt: new Date(a.updatedAt).getTime(), item: a },
+          a.text
+        );
+      }
+    }
+    const list = Array.from(groups.values());
+    for (const g of list) g.entries.sort((x, y) => y.sortAt - x.sortAt);
+    return list.sort((x, y) => y.entries[0].sortAt - x.entries[0].sortAt);
+  }, [bookmarks, annotations, savedFilter, noteQuery, catalogByBookId, catalogBySlug]);
+
+  const shelfName = locale === 'ar' ? 'رفّي' : 'My Shelf';
+
   return (
     <div className="max-w-5xl mx-auto space-y-5">
       <div className="space-y-0.5">
         <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-primary-strong">
-          {locale === 'ar' ? 'مكتبك الدراسي' : 'Your Study Desk'}
+          {shelfName}
         </h1>
         <p className="text-xs text-muted-foreground">
           {locale === 'ar'
-            ? 'ارجع إلى كتبك وإشاراتك المرجعية وتأملاتك.'
-            : 'Return to your books, bookmarks, and reflections.'}
+            ? 'تابع قراءتك، وكتبك المفضلة، وإشاراتك وتظليلاتك.'
+            : 'Pick up your reading, favorite books, bookmarks and highlights.'}
         </p>
       </div>
 
@@ -341,25 +389,17 @@ export function WorkspaceHub({
         </div>
       )}
 
-      {/* ALWAYS-VISIBLE CONTINUE READING CARD WITH RESUME BUTTON */}
-      <ContinueReadingSection
-        recentBooks={recentBooks}
-        onRemoveBook={handleRemoveRecent}
-        onBrowseBooks={() => router.push('/library')}
-        coverBySlug={coverBySlug}
-      />
-
-      {/* COMPACT SINGLE-ROW 3 TABS: Recent | Favorites | Bookmarks */}
+      {/* 3 TABS: Reading | Favorites | Notes */}
       <div
         role="tablist"
-        aria-label="Saved Sections"
+        aria-label={shelfName}
         className="grid grid-cols-3 gap-1 p-1 rounded-2xl border border-[#E8D5A5] dark:border-border bg-[#FAF4E4]/65 dark:bg-surface"
       >
         {(
           [
             {
-              id: 'recent' as const,
-              label: locale === 'ar' ? 'الأخيرة' : 'Recent',
+              id: 'reading' as const,
+              label: locale === 'ar' ? 'القراءة' : 'Reading',
               count: recentBooks.length,
               icon: Clock,
             },
@@ -370,8 +410,8 @@ export function WorkspaceHub({
               icon: Heart,
             },
             {
-              id: 'bookmarks' as const,
-              label: locale === 'ar' ? 'الإشارات' : 'Bookmarks',
+              id: 'notes' as const,
+              label: locale === 'ar' ? 'الملاحظات' : 'Notes',
               count: bookmarks.length + annotations.length,
               icon: Bookmark,
             },
@@ -396,9 +436,7 @@ export function WorkspaceHub({
                 <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span
                   className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded-full leading-none ${
-                    active
-                      ? 'bg-white/20 text-white'
-                      : 'bg-[#C49A3A]/15 text-primary-strong'
+                    active ? 'bg-white/20 text-white' : 'bg-[#C49A3A]/15 text-primary-strong'
                   }`}
                 >
                   {item.count.toLocaleString()}
@@ -412,11 +450,27 @@ export function WorkspaceHub({
         })}
       </div>
 
-      {/* TAB: RECENTLY OPENED BOOKS (Standard Library BookRow Cards with Heart, No X) */}
-      {tab === 'recent' && (
-        <div className="space-y-2.5">
-          {recentBooks.length > 0 ? (
-            recentBooks.map((item) => {
+      {/* TAB: READING (continue card + earlier books, one list) */}
+      {tab === 'reading' && (
+        <div className="space-y-4">
+          <ContinueReadingSection
+            recentBooks={recentBooks}
+            onRemoveBook={handleRemoveRecent}
+            onBrowseBooks={() => router.push('/library')}
+            coverBySlug={coverBySlug}
+          />
+          {recentBooks.length > 1 && (
+            <section className="space-y-2.5">
+              <h2 className="text-sm font-bold text-foreground">
+                {locale === 'ar' ? 'فُتحت سابقاً' : 'Earlier'}
+              </h2>
+              <p className="text-[11px] text-muted-foreground -mt-1.5">
+                {locale === 'ar'
+                  ? 'يُحذف السجل تلقائياً بعد ٣٠ يوماً.'
+                  : 'History is removed automatically after 30 days.'}
+              </p>
+            <div className="space-y-2.5">
+            {recentBooks.slice(1).map((item) => {
               const matched = catalogBySlug.get(item.slug);
               const cover = coverBySlug[item.slug];
               const existingFav = favorites.find(
@@ -483,215 +537,210 @@ export function WorkspaceHub({
                   }}
                 />
               );
-            })
-          ) : (
-            <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-3">
-              <Clock className="w-8 h-8 text-primary mx-auto" />
-              <p className="text-sm font-bold text-foreground">
-                {locale === 'ar' ? 'لا توجد كتب مفتوحة مؤخراً' : 'No Recent Books Yet'}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {locale === 'ar'
-                  ? 'افتح أي كتاب من المكتبة ليظهر هنا لمتابعة القراءة سريعاً.'
-                  : 'Open any book from the Library to resume reading quickly here.'}
-              </p>
-              <button
-                type="button"
-                onClick={() => router.push('/library')}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>{locale === 'ar' ? 'تصفح المكتبة' : 'Browse Library'}</span>
-              </button>
+            })}
             </div>
+            </section>
           )}
         </div>
       )}
 
-      {/* TAB: UNIFIED BOOKMARKS & ANNOTATIONS (with Toggle Pill: All | Bookmarks | Highlights) */}
-      {tab === 'bookmarks' && (
+      {/* TAB: NOTES (bookmarks + highlights, grouped by book) */}
+      {tab === 'notes' && (
         <div className="space-y-3">
-          {/* Toggle Pill */}
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-[#E8D5A5] dark:border-border bg-surface text-xs font-semibold">
-            {(
-              [
-                {
-                  id: 'all' as const,
-                  label: locale === 'ar' ? 'الكل' : 'All',
-                  count: bookmarks.length + annotations.length,
-                },
-                {
-                  id: 'bookmarks' as const,
-                  label: locale === 'ar' ? 'الإشارات' : 'Bookmarks',
-                  count: bookmarks.length,
-                },
-                {
-                  id: 'highlights' as const,
-                  label: locale === 'ar' ? 'التظليلات' : 'Highlights',
-                  count: annotations.length,
-                },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setSavedFilter(opt.id)}
-                className={`px-3 py-1.5 rounded-lg transition-colors inline-flex items-center gap-1.5 ${
-                  savedFilter === opt.id
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <span>{opt.label}</span>
-                <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-[#E8D5A5] dark:border-border bg-surface text-xs font-semibold">
+              {(
+                [
+                  { id: 'all' as const, label: locale === 'ar' ? 'الكل' : 'All', count: bookmarks.length + annotations.length },
+                  { id: 'bookmarks' as const, label: locale === 'ar' ? 'الإشارات' : 'Bookmarks', count: bookmarks.length },
+                  { id: 'highlights' as const, label: locale === 'ar' ? 'التظليلات' : 'Highlights', count: annotations.length },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setSavedFilter(opt.id)}
+                  className={`px-3 py-1.5 rounded-lg transition-colors inline-flex items-center gap-1.5 ${
                     savedFilter === opt.id
-                      ? 'bg-white/20 text-white'
-                      : 'bg-primary/15 text-primary-strong'
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
-                  {opt.count}
-                </span>
-              </button>
-            ))}
+                  <span>{opt.label}</span>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                      savedFilter === opt.id ? 'bg-white/20 text-white' : 'bg-primary/15 text-primary-strong'
+                    }`}
+                  >
+                    {opt.count}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
 
-          {(() => {
-            type UnifiedEntry =
-              | { kind: 'bookmark'; sortAt: number; item: BookmarkWithPage }
-              | { kind: 'highlight'; sortAt: number; item: AnnotationView };
+          <div className="flex items-center gap-2.5 rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface px-3.5 h-11 focus-within:border-primary transition-colors">
+            <Search className="w-4 h-4 text-primary shrink-0" />
+            <input
+              type="search"
+              value={noteQuery}
+              onChange={(e) => setNoteQuery(e.target.value)}
+              placeholder={locale === 'ar' ? 'ابحث في الإشارات والتظليلات...' : 'Search bookmarks and highlights...'}
+              aria-label={locale === 'ar' ? 'بحث في الملاحظات' : 'Search notes'}
+              className="flex-1 min-w-0 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+            />
+            {noteQuery && (
+              <button
+                type="button"
+                onClick={() => setNoteQuery('')}
+                aria-label={locale === 'ar' ? 'مسح' : 'Clear'}
+                className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
 
-            const combined: UnifiedEntry[] = [
-              ...(savedFilter === 'highlights'
-                ? []
-                : bookmarks.map((b) => ({
-                    kind: 'bookmark' as const,
-                    sortAt: new Date(b.created_at).getTime(),
-                    item: b,
-                  }))),
-              ...(savedFilter === 'bookmarks'
-                ? []
-                : annotations.map((a) => ({
-                    kind: 'highlight' as const,
-                    sortAt: new Date(a.updatedAt).getTime(),
-                    item: a,
-                  }))),
-            ].sort((a, b) => b.sortAt - a.sortAt);
+          {noteGroups.length === 0 ? (
+            <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-2">
+              <Bookmark className="w-8 h-8 text-primary mx-auto" />
+              <p className="text-sm font-bold text-foreground">
+                {noteQuery ? (locale === 'ar' ? 'لا توجد نتائج' : 'No matches') : dict.bookmarksPage.emptyTitle}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {noteQuery
+                  ? locale === 'ar'
+                    ? 'جرّب كلمات أخرى.'
+                    : 'Try different words.'
+                  : dict.bookmarksPage.emptyDesc}
+              </p>
+            </div>
+          ) : (
+            noteGroups.map((group) => (
+              <section key={group.key} className="space-y-2">
+                <h3
+                  dir="rtl"
+                  lang="ar"
+                  className="font-arabic text-sm font-bold text-primary-strong text-right truncate px-1"
+                >
+                  {group.title}
+                  <span className="text-[11px] font-sans font-semibold text-muted-foreground">
+                    {' '}
+                    · {group.entries.length}
+                  </span>
+                </h3>
+                {group.entries.map((entry) => {
+                  if (entry.kind === 'bookmark') {
+                    const bm = entry.item;
+                    const pageObj = Array.isArray(bm.pages) ? bm.pages[0] : bm.pages;
+                    const href = resolveBookmarkHref(bm);
+                    const body = (
+                      <>
+                        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground min-w-0">
+                          <Bookmark className="w-3.5 h-3.5 text-primary shrink-0" />
+                          {pageObj?.page_number && (
+                            <span className="px-1.5 py-0.5 rounded-md bg-primary/12 text-[10px] font-bold text-primary-strong shrink-0">
+                              ص {pageObj.page_number}
+                            </span>
+                          )}
+                          <span className="truncate">{new Date(bm.created_at).toLocaleDateString()}</span>
+                        </div>
+                        {bm.label && <p className="text-xs font-semibold text-foreground truncate">{bm.label}</p>}
+                        {bm.quoted_original_text && (
+                          <blockquote
+                            dir="rtl"
+                            lang="ar"
+                            className="arabic-classical text-base leading-relaxed text-foreground border-r-2 border-primary pr-2.5 line-clamp-2"
+                          >
+                            {cleanShamelaPlainText(bm.quoted_original_text)}
+                          </blockquote>
+                        )}
+                      </>
+                    );
+                    return (
+                      <div
+                        key={`bm-${bm.id}`}
+                        className="relative rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-primary/70 transition-colors"
+                      >
+                        {href ? (
+                          <Link href={href} className="block p-3.5 pe-12 space-y-1.5">
+                            {body}
+                          </Link>
+                        ) : (
+                          <div className="p-3.5 pe-12 space-y-1.5">{body}</div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openBookmarkModal(bm)}
+                          aria-label={locale === 'ar' ? 'خيارات' : 'Options'}
+                          className="absolute top-1.5 end-1.5 w-9 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted"
+                        >
+                          <MoreHorizontal className="w-4 h-4" />
+                        </button>
+                      </div>
+                    );
+                  }
 
-            if (combined.length === 0) {
-              return (
-                <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-2">
-                  <Bookmark className="w-8 h-8 text-primary mx-auto" />
-                  <p className="text-sm font-bold text-foreground">{dict.bookmarksPage.emptyTitle}</p>
-                  <p className="text-xs text-muted-foreground">{dict.bookmarksPage.emptyDesc}</p>
-                </div>
-              );
-            }
-
-            return combined.map((entry) => {
-              if (entry.kind === 'bookmark') {
-                const bm = entry.item;
-                const matchedBook = catalogByBookId.get(bm.book_id);
-                const pageObj = Array.isArray(bm.pages) ? bm.pages[0] : bm.pages;
-                return (
-                  <div
-                    key={`bm-${bm.id}`}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => openBookmarkModal(bm)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        openBookmarkModal(bm);
-                      }
-                    }}
-                    className="rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-primary/70 p-3.5 space-y-1.5 cursor-pointer transition-colors"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <Bookmark className="w-3.5 h-3.5 text-primary shrink-0" />
-                        <span className="font-semibold text-primary-strong truncate">
-                          {matchedBook?.title_ar || bm.label || 'Bookmark'}
-                        </span>
-                        {pageObj?.page_number && (
+                  const ann = entry.item;
+                  const annBody = (
+                    <>
+                      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10"
+                          style={{ backgroundColor: ann.hex }}
+                        />
+                        {ann.page > 0 && (
                           <span className="px-1.5 py-0.5 rounded-md bg-primary/12 text-[10px] font-bold text-primary-strong shrink-0">
-                            ص {pageObj.page_number}
+                            ص {ann.page}
                           </span>
                         )}
+                        <span className="truncate">{new Date(ann.updatedAt).toLocaleDateString()}</span>
                       </div>
-                      <span className="shrink-0">
-                        {new Date(bm.created_at).toLocaleDateString()}
-                      </span>
-                    </div>
-                    {bm.label && matchedBook?.title_ar && (
-                      <p className="text-xs font-semibold text-foreground truncate">{bm.label}</p>
-                    )}
-                    {bm.quoted_original_text && (
                       <blockquote
                         dir="rtl"
                         lang="ar"
-                        className="arabic-classical text-base leading-relaxed text-foreground border-r-2 border-primary pr-2.5 line-clamp-2"
+                        style={{ borderRightColor: ann.hex }}
+                        className="arabic-classical text-sm sm:text-base leading-relaxed text-foreground border-r-3 pr-2.5 line-clamp-2"
                       >
-                        {cleanShamelaPlainText(bm.quoted_original_text)}
+                        <mark style={{ backgroundColor: `${ann.hex}55`, color: 'inherit' }} className="rounded px-0.5">
+                          {cleanShamelaPlainText(ann.text)}
+                        </mark>
                       </blockquote>
-                    )}
-                  </div>
-                );
-              }
-
-              const ann = entry.item;
-              return (
-                <div
-                  key={`ann-${ann.id}`}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => openAnnotationModal(ann)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      openAnnotationModal(ann);
-                    }
-                  }}
-                  className="rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-primary/70 p-3.5 space-y-1.5 cursor-pointer transition-colors"
-                >
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10"
-                        style={{ backgroundColor: ann.hex }}
-                      />
-                      <span className="font-semibold text-primary-strong truncate">{ann.title}</span>
-                      {ann.page > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-md bg-primary/12 text-[10px] font-bold text-primary-strong shrink-0">
-                          ص {ann.page}
-                        </span>
-                      )}
-                    </div>
-                    <span className="shrink-0">
-                      {new Date(ann.updatedAt).toLocaleDateString()}
-                    </span>
-                  </div>
-                  <blockquote
-                    dir="rtl"
-                    lang="ar"
-                    style={{ borderRightColor: ann.hex }}
-                    className="arabic-classical text-sm sm:text-base leading-relaxed text-foreground border-r-3 pr-2.5 line-clamp-2"
-                  >
-                    <mark
-                      style={{ backgroundColor: `${ann.hex}55`, color: 'inherit' }}
-                      className="rounded px-0.5"
+                    </>
+                  );
+                  return (
+                    <div
+                      key={`ann-${ann.id}`}
+                      className="relative rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-primary/70 transition-colors"
                     >
-                      {cleanShamelaPlainText(ann.text)}
-                    </mark>
-                  </blockquote>
-                </div>
-              );
-            });
-          })()}
+                      {ann.slug ? (
+                        <Link
+                          href={`/read/${ann.slug}/${ann.page}?from=saved`}
+                          className="block p-3.5 pe-12 space-y-1.5"
+                        >
+                          {annBody}
+                        </Link>
+                      ) : (
+                        <div className="p-3.5 pe-12 space-y-1.5">{annBody}</div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openAnnotationModal(ann)}
+                        aria-label={locale === 'ar' ? 'خيارات' : 'Options'}
+                        className="absolute top-1.5 end-1.5 w-9 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted"
+                      >
+                        <MoreHorizontal className="w-4 h-4" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </section>
+            ))
+          )}
         </div>
       )}
 
-      {/* TAB 4: FAVORITE BOOKS (Library BookRow Cards) */}
+      {/* TAB: FAVORITE BOOKS (Library BookRow Cards) */}
       {tab === 'favorites' && (
         <div className="space-y-2.5">
           {favorites.length > 0 ? (
@@ -862,8 +911,8 @@ export function WorkspaceHub({
           <div className="space-y-4">
             <p className="text-xs text-muted-foreground">
               {locale === 'ar'
-                ? 'سيتم حذف هذا التظليل من مساحة العمل ومن صفحة الكتاب أيضاً.'
-                : 'This highlight will be deleted from Workspace and removed from the book page too.'}
+                ? 'سيتم حذف هذا التظليل من رفّي ومن صفحة الكتاب أيضاً.'
+                : 'This highlight will be deleted from My Shelf and removed from the book page too.'}
             </p>
             <div className="flex items-center justify-end gap-2">
               <button
@@ -1008,7 +1057,7 @@ export function WorkspaceHub({
             <p className="text-xs text-muted-foreground">
               {locale === 'ar'
                 ? 'هل تريد حذف هذه الإشارة المرجعية نهائياً؟'
-                : 'Remove this bookmark permanently from your Workspace?'}
+                : 'Remove this bookmark permanently from My Shelf?'}
             </p>
             <div className="flex items-center justify-end gap-2">
               <button

@@ -193,7 +193,7 @@ export function MobileNavDrawer({ open, onClose, user }: MobileNavDrawerProps) {
             onClick={() => setWorkspaceOpen((v) => !v)}
             className="w-full flex items-center justify-between py-1 text-sm font-bold text-foreground"
           >
-            <span>My Saved • محفوظاتي</span>
+            <span>My Shelf • رفّي</span>
             {workspaceOpen ? (
               <ChevronUp className="w-4 h-4 text-muted-foreground" />
             ) : (
@@ -203,7 +203,7 @@ export function MobileNavDrawer({ open, onClose, user }: MobileNavDrawerProps) {
           {workspaceOpen && (
             <div className="flex flex-col space-y-1 pl-1">
               <Link
-                href="/bookmarks"
+                href="/workspace?tab=notes"
                 onClick={onClose}
                 className="py-2 text-sm text-muted-foreground hover:text-primary transition-colors"
               >

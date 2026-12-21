@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 
-export type WorkspaceTabKey = 'favorites' | 'recent' | 'bookmarks';
+export type WorkspaceTabKey = 'reading' | 'favorites' | 'notes';
 export type MainTabKey = 'search' | 'library' | 'workspace' | 'profile';
 export type ResponseLengthPref = 'short' | 'medium' | 'long';
 
@@ -214,7 +214,7 @@ export function TabStateProvider({ children }: { children: React.ReactNode }) {
     readSessionJson<PersistedResearchState | null>(RESEARCH_STORAGE_KEY, null)
   );
   const [workspaceTab, setWorkspaceTabState] = useState<WorkspaceTabKey>(() =>
-    readSessionJson<WorkspaceTabKey>(WORKSPACE_STORAGE_KEY, 'recent')
+    readSessionJson<WorkspaceTabKey>(WORKSPACE_STORAGE_KEY, 'reading')
   );
   const [responseLength, setResponseLengthState] = useState<ResponseLengthPref>(() =>
     readSessionJson<ResponseLengthPref>(RESPONSE_LENGTH_STORAGE_KEY, 'medium')

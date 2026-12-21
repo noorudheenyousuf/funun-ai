@@ -3,14 +3,12 @@
 import React, { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import {
   BookOpen,
-  Users,
   Layers,
   Search,
   SlidersHorizontal,
   X,
   Bookmark,
   StickyNote,
-  ChevronLeft,
   Scale,
   BookMarked,
   ShieldCheck,
@@ -22,6 +20,11 @@ import {
   Library,
 } from 'lucide-react';
 import { BookRow } from '@/components/library/BookRow';
+import { useUI } from '@/components/layout/UIProvider';
+import {
+  RECENT_BOOKS_STORAGE_KEY,
+  type RecentBookEntry,
+} from '@/components/home/RecentBooksSection';
 import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
 import dynamic from 'next/dynamic';
 import type { LibraryFilters } from '@/components/library/LibraryFilterSheet';
@@ -38,6 +41,7 @@ const arCollator = new Intl.Collator('ar');
 
 /** Renders a "load more" sentinel: grows the visible count when scrolled near, or on tap. */
 function LoadMore({ shown, total, onMore }: { shown: number; total: number; onMore: () => void }) {
+  const { locale } = useUI();
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -59,13 +63,70 @@ function LoadMore({ shown, total, onMore }: { shown: number; total: number; onMo
       onClick={onMore}
       className="w-full py-3 text-sm font-semibold text-primary-strong"
     >
-      Show more ({shown.toLocaleString()} / {total.toLocaleString()})
+      {locale === 'ar' ? 'عرض المزيد' : 'Show more'} ({shown.toLocaleString()} / {total.toLocaleString()})
     </button>
   );
 }
 
-type BrowseTab = 'books' | 'authors' | 'disciplines';
-type QuickChip = 'all' | 'bookmarks' | 'notes';
+type BrowseTab = 'books' | 'disciplines';
+type QuickChip = 'all' | 'favorites' | 'bookmarks' | 'notes';
+
+const STRINGS = {
+  en: {
+    title: 'Library',
+    subtitle: 'Explore verified classical Islamic texts, scholars, and sciences.',
+    searchPlaceholder: 'Search book title or author...',
+    searchAria: 'Search books or authors',
+    clearSearch: 'Clear search',
+    filterAria: 'Open sort and filter options',
+    quickFilters: 'Quick filters',
+    all: 'All',
+    favorites: 'Favorites',
+    bookmarks: 'Bookmarks',
+    notes: 'Notes',
+    browseBy: 'Browse library by',
+    disciplines: 'Disciplines',
+    books: 'All Books',
+    browseDisciplines: 'Browse disciplines',
+    browseBooks: 'Browse books',
+    categoriesCount: 'categories',
+    booksCount: 'books',
+    book: 'Book',
+    booksWord: 'Books',
+    noBooksTitle: 'No Matching Books Found',
+    noBooksDesc: 'Try clearing your search or adjusting the active filters.',
+    noDisciplines: 'No matching disciplines found.',
+    continueReading: 'Continue reading',
+    resume: 'Resume',
+  },
+  ar: {
+    title: 'المكتبة',
+    subtitle: 'تصفّح الكتب الإسلامية الأصيلة والعلماء والعلوم.',
+    searchPlaceholder: 'ابحث باسم الكتاب أو المؤلف...',
+    searchAria: 'البحث في الكتب أو المؤلفين',
+    clearSearch: 'مسح البحث',
+    filterAria: 'فتح خيارات الترتيب والتصفية',
+    quickFilters: 'تصفية سريعة',
+    all: 'الكل',
+    favorites: 'المفضلة',
+    bookmarks: 'الإشارات',
+    notes: 'الملاحظات',
+    browseBy: 'تصفّح المكتبة حسب',
+    disciplines: 'الفنون',
+    books: 'كل الكتب',
+    browseDisciplines: 'تصفّح الفنون',
+    browseBooks: 'تصفّح الكتب',
+    categoriesCount: 'فنّاً',
+    booksCount: 'كتاباً',
+    book: 'كتاب',
+    booksWord: 'كتب',
+    noBooksTitle: 'لا توجد كتب مطابقة',
+    noBooksDesc: 'جرّب مسح البحث أو تعديل عوامل التصفية.',
+    noDisciplines: 'لا توجد فنون مطابقة.',
+    continueReading: 'تابع القراءة',
+    resume: 'متابعة',
+  },
+} as const;
 
 function getDisciplineIcon(slug: string) {
   const s = slug.toLowerCase();
@@ -115,16 +176,18 @@ export function LibraryBrowser({
 }: LibraryBrowserProps) {
   const initialTab: BrowseTab =
     initialView === 'books' || initialView === 'authors'
-      ? initialView
+      ? 'books'
       : initialCategorySlug
         ? 'books'
         : 'disciplines';
 
+  const { locale } = useUI();
+  const t = STRINGS[locale === 'ar' ? 'ar' : 'en'];
   const [activeTab, setActiveTabRaw] = useState<BrowseTab>(initialTab);
   const [, startTransition] = useTransition();
   const setActiveTab = (tab: BrowseTab) => startTransition(() => setActiveTabRaw(tab));
   const [visibleBooks, setVisibleBooks] = useState(PAGE_SIZE);
-  const [visibleAuthors, setVisibleAuthors] = useState(PAGE_SIZE);
+  const [lastRead, setLastRead] = useState<RecentBookEntry | null>(null);
   const [quickChip, setQuickChip] = useState<QuickChip>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
@@ -166,7 +229,7 @@ export function LibraryBrowser({
     }
   };
   const [filters, setFilters] = useState<LibraryFilters>({
-    sort: 'recent',
+    sort: 'title',
     categorySlug: initialCategorySlug,
     authorId: '',
     language: '',
@@ -194,8 +257,18 @@ export function LibraryBrowser({
     setVisibleBooks(PAGE_SIZE);
   }, [searchQuery, quickChip, filters]);
   useEffect(() => {
-    setVisibleAuthors(PAGE_SIZE);
-  }, [searchQuery]);
+    try {
+      const raw = localStorage.getItem(RECENT_BOOKS_STORAGE_KEY);
+      const list: RecentBookEntry[] = raw ? JSON.parse(raw) : [];
+      const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+      const latest = (Array.isArray(list) ? list : [])
+        .filter((b) => b?.slug && (b.openedAt || 0) >= cutoff)
+        .sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0))[0];
+      setLastRead(latest || null);
+    } catch {
+      setLastRead(null);
+    }
+  }, []);
 
   const bookmarkedSet = useMemo(() => new Set(liveBookmarkedIds), [liveBookmarkedIds]);
   const notedSet = useMemo(() => new Set(liveNotedIds), [liveNotedIds]);
@@ -220,6 +293,7 @@ export function LibraryBrowser({
     const q = searchQuery.trim().toLowerCase();
 
     const list = books.filter((book) => {
+      if (quickChip === 'favorites' && !favoriteBookIds.has(book.id)) return false;
       if (quickChip === 'bookmarks' && !bookmarkedSet.has(book.id)) return false;
       if (quickChip === 'notes' && !notedSet.has(book.id)) return false;
       if (filters.categorySlug && book.categorySlug !== filters.categorySlug) return false;
@@ -251,18 +325,7 @@ export function LibraryBrowser({
           return (ts.get(b.id) ?? 0) - (ts.get(a.id) ?? 0);
       }
     });
-  }, [books, searchQuery, quickChip, bookmarkedSet, notedSet, filters, authorBookIdSet]);
-
-  const filteredAuthors = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return authors;
-    return authors.filter((a) =>
-      matchesBookSearchQuery(q, {
-        authorAr: a.name_ar,
-        authorEn: a.name_en,
-      })
-    );
-  }, [authors, searchQuery]);
+  }, [books, searchQuery, quickChip, bookmarkedSet, notedSet, favoriteBookIds, filters, authorBookIdSet]);
 
   const filteredCategories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -285,22 +348,20 @@ export function LibraryBrowser({
     (filters.authorId ? 1 : 0) +
     (filters.language ? 1 : 0) +
     (filters.madhhab ? 1 : 0) +
-    (filters.sort !== 'recent' ? 1 : 0);
+    (filters.sort !== 'title' ? 1 : 0);
 
   const activeCategoryObj = categories.find((c) => c.slug === filters.categorySlug);
   const activeAuthorObj = authors.find((a) => a.id === filters.authorId);
 
   return (
     <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-4 pb-24 lg:pb-12 space-y-5">
-      {/* 1. Header & Search Row (Matching funun-library-v2) */}
+      {/* 1. Header & Search Row */}
       <header className="space-y-4">
         <div className="space-y-1">
           <h1 className="text-[26px] sm:text-[29px] font-bold tracking-tight text-[#947326] dark:text-primary-strong leading-tight">
-            Book Library
+            {t.title}
           </h1>
-          <p className="text-sm text-[#77766f] dark:text-muted-foreground">
-            Explore verified classical Islamic texts, scholars, and sciences.
-          </p>
+          <p className="text-sm text-[#77766f] dark:text-muted-foreground">{t.subtitle}</p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -309,16 +370,19 @@ export function LibraryBrowser({
             <input
               type="search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search book title or author..."
-              aria-label="Search books or authors"
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                if (e.target.value.trim()) setActiveTab('books');
+              }}
+              placeholder={t.searchPlaceholder}
+              aria-label={t.searchAria}
               className="flex-1 min-w-0 bg-transparent text-[15px] text-foreground placeholder:text-muted-foreground focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
+                aria-label={t.clearSearch}
                 className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
               >
                 <X className="w-4 h-4" />
@@ -329,7 +393,7 @@ export function LibraryBrowser({
           <button
             type="button"
             onClick={() => setFilterSheetOpen(true)}
-            aria-label="Open sort and filter options"
+            aria-label={t.filterAria}
             className="relative w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-[18px] border border-[#e8dfc4] dark:border-border bg-white dark:bg-surface hover:border-[#bd9638] flex items-center justify-center text-[#947326] dark:text-primary-strong shrink-0 transition-colors shadow-2xs"
           >
             <SlidersHorizontal className="w-5 h-5" />
@@ -342,78 +406,74 @@ export function LibraryBrowser({
         </div>
       </header>
 
-      {/* 2. Quick Chips (Backed by Real Data Only) */}
-      {(bookmarkedBookIds.length > 0 || notedBookIds.length > 0) && (
-        <div
-          role="group"
-          aria-label="Quick filters"
-          className="flex items-center gap-2 overflow-x-auto pb-0.5"
-        >
-          <button
-            type="button"
-            onClick={() => setQuickChip('all')}
-            className={`shrink-0 min-h-[38px] px-3.5 rounded-full text-xs font-semibold border transition-colors ${
-              quickChip === 'all'
-                ? 'bg-[#C49A3A] text-white border-[#C49A3A]'
-                : 'bg-surface text-foreground border-[#E8D5A5] dark:border-border hover:border-[#C49A3A]'
-            }`}
-          >
-            All ({books.length})
-          </button>
-          {bookmarkedBookIds.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setQuickChip('bookmarks');
-                setActiveTab('books');
-              }}
-              className={`shrink-0 inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full text-xs font-semibold border transition-colors ${
-                quickChip === 'bookmarks'
-                  ? 'bg-[#C49A3A] text-white border-[#C49A3A]'
-                  : 'bg-surface text-foreground border-[#E8D5A5] dark:border-border hover:border-[#C49A3A]'
-              }`}
-            >
-              <Bookmark className="w-3.5 h-3.5" />
-              <span>Bookmarks ({bookmarkedBookIds.length})</span>
-            </button>
-          )}
-          {notedBookIds.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setQuickChip('notes');
-                setActiveTab('books');
-              }}
-              className={`shrink-0 inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full text-xs font-semibold border transition-colors ${
-                quickChip === 'notes'
-                  ? 'bg-[#C49A3A] text-white border-[#C49A3A]'
-                  : 'bg-surface text-foreground border-[#E8D5A5] dark:border-border hover:border-[#C49A3A]'
-              }`}
-            >
-              <StickyNote className="w-3.5 h-3.5" />
-              <span>Notes ({notedBookIds.length})</span>
-            </button>
-          )}
-        </div>
+      {/* 2. Continue reading (last opened book, local history) */}
+      {lastRead && !searchQuery.trim() && (
+        <section aria-label={t.continueReading} className="space-y-2">
+          <h2 className="text-sm font-bold text-foreground">{t.continueReading}</h2>
+          <BookRow
+            href={`/read/${lastRead.slug}/${lastRead.page_number || 1}`}
+            titleAr={lastRead.title_ar}
+            authorAr={lastRead.author_name_ar || null}
+            volumeLabel={lastRead.volume_label}
+            pageNumber={lastRead.page_number}
+          />
+        </section>
       )}
 
-      {/* 3. Browse Section with Pill Segmented Tabs: Disciplines | Books | Authors */}
-      <section id="browse-section" className="space-y-4">
+      {/* 3. Quick chips (live data from /api/v1/library/marks and favorites) */}
+      {(favoriteBookIds.size > 0 || liveBookmarkedIds.length > 0 || liveNotedIds.length > 0) && (
         <div
-          role="tablist"
-          aria-label="Browse library by"
-          className="grid grid-cols-3 gap-[7px] p-[7px] rounded-[20px] border border-[#e8dfc4] dark:border-border bg-[#faf6e9] dark:bg-surface"
+          role="group"
+          aria-label={t.quickFilters}
+          className="flex items-center gap-2 overflow-x-auto pb-0.5"
         >
           {(
             [
-              {
-                id: 'disciplines',
-                label: 'Disciplines',
-                count: filteredCategories.length,
-                icon: Layers,
-              },
-              { id: 'books', label: 'Books', count: filteredBooks.length, icon: BookOpen },
-              { id: 'authors', label: 'Authors', count: filteredAuthors.length, icon: Users },
+              { id: 'all' as const, label: t.all, count: books.length, icon: null },
+              { id: 'favorites' as const, label: t.favorites, count: favoriteBookIds.size, icon: Heart },
+              { id: 'bookmarks' as const, label: t.bookmarks, count: liveBookmarkedIds.length, icon: Bookmark },
+              { id: 'notes' as const, label: t.notes, count: liveNotedIds.length, icon: StickyNote },
+            ]
+          )
+            .filter((c) => c.id === 'all' || c.count > 0)
+            .map((chip) => {
+              const ChipIcon = chip.icon;
+              const selected = quickChip === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => {
+                    setQuickChip(chip.id);
+                    if (chip.id !== 'all') setActiveTab('books');
+                  }}
+                  className={`shrink-0 inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full text-xs font-semibold border transition-colors ${
+                    selected
+                      ? 'bg-[#C49A3A] text-white border-[#C49A3A]'
+                      : 'bg-surface text-foreground border-[#E8D5A5] dark:border-border hover:border-[#C49A3A]'
+                  }`}
+                >
+                  {ChipIcon && <ChipIcon className="w-3.5 h-3.5" />}
+                  <span>
+                    {chip.label} ({chip.count.toLocaleString()})
+                  </span>
+                </button>
+              );
+            })}
+        </div>
+      )}
+
+      {/* 4. Browse section: Disciplines | All Books */}
+      <section id="browse-section" className="space-y-4">
+        <div
+          role="tablist"
+          aria-label={t.browseBy}
+          className="grid grid-cols-2 gap-[7px] p-[7px] rounded-[20px] border border-[#e8dfc4] dark:border-border bg-[#faf6e9] dark:bg-surface"
+        >
+          {(
+            [
+              { id: 'disciplines', label: t.disciplines, count: filteredCategories.length, icon: Layers },
+              { id: 'books', label: t.books, count: filteredBooks.length, icon: BookOpen },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -451,71 +511,58 @@ export function LibraryBrowser({
           })}
         </div>
 
-        {/* Section Title Row */}
         <div className="flex items-center justify-between px-0.5">
           <h2 className="text-base font-bold text-[#292824] dark:text-foreground">
-            {activeTab === 'disciplines'
-              ? 'Browse disciplines'
-              : activeTab === 'books'
-                ? 'Browse books'
-                : 'Browse authors'}
+            {activeTab === 'disciplines' ? t.browseDisciplines : t.browseBooks}
           </h2>
           <span className="text-xs text-[#77766f] dark:text-muted-foreground">
             {activeTab === 'disciplines'
-              ? `${filteredCategories.length} categories`
-              : activeTab === 'books'
-                ? `${filteredBooks.length} books`
-                : `${filteredAuthors.length} scholars`}
+              ? `${filteredCategories.length} ${t.categoriesCount}`
+              : `${filteredBooks.length} ${t.booksCount}`}
           </span>
         </div>
 
-        {/* Active Removable Filter Chips */}
+        {/* Active removable filter chips */}
         {activeFilterCount > 0 && activeTab === 'books' && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {activeCategoryObj && (
-              <button
-                type="button"
-                onClick={() => setFilters((f) => ({ ...f, categorySlug: '' }))}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong text-xs font-semibold"
-              >
-                <span>{activeCategoryObj.name_ar}</span>
-                <X className="w-3 h-3" />
-              </button>
-            )}
-            {activeAuthorObj && (
-              <button
-                type="button"
-                onClick={() => setFilters((f) => ({ ...f, authorId: '' }))}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong text-xs font-semibold"
-              >
-                <span>{activeAuthorObj.name_ar}</span>
-                <X className="w-3 h-3" />
-              </button>
-            )}
-            {filters.madhhab && (
-              <button
-                type="button"
-                onClick={() => setFilters((f) => ({ ...f, madhhab: '' }))}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong text-xs font-semibold"
-              >
-                <span>{filters.madhhab}</span>
-                <X className="w-3 h-3" />
-              </button>
-            )}
-            {filters.language && (
-              <button
-                type="button"
-                onClick={() => setFilters((f) => ({ ...f, language: '' }))}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong text-xs font-semibold uppercase"
-              >
-                <span>{filters.language}</span>
-                <X className="w-3 h-3" />
-              </button>
-            )}
+            {[
+              activeCategoryObj && {
+                key: 'cat',
+                label: activeCategoryObj.name_ar,
+                clear: () => setFilters((f) => ({ ...f, categorySlug: '' })),
+              },
+              activeAuthorObj && {
+                key: 'author',
+                label: activeAuthorObj.name_ar,
+                clear: () => setFilters((f) => ({ ...f, authorId: '' })),
+              },
+              filters.madhhab && {
+                key: 'madhhab',
+                label: filters.madhhab,
+                clear: () => setFilters((f) => ({ ...f, madhhab: '' })),
+              },
+              filters.language && {
+                key: 'lang',
+                label: filters.language,
+                clear: () => setFilters((f) => ({ ...f, language: '' })),
+              },
+            ]
+              .filter((c): c is { key: string; label: string; clear: () => void } => Boolean(c))
+              .map((c) => (
+                <button
+                  key={c.key}
+                  type="button"
+                  onClick={c.clear}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong text-xs font-semibold"
+                >
+                  <span>{c.label}</span>
+                  <X className="w-3 h-3" />
+                </button>
+              ))}
           </div>
         )}
 
-        {/* BOOKS TAB (Paginated 48/page for smooth 20,000-book mobile & desktop browsing) */}
+        {/* BOOKS TAB */}
         {activeTab === 'books' && (
           <div role="tabpanel" className="space-y-4">
             {filteredBooks.length > 0 ? (
@@ -547,76 +594,14 @@ export function LibraryBrowser({
               </>
             ) : (
               <div className="col-span-full rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center space-y-2">
-                <p className="text-sm font-bold text-foreground">No Matching Books Found</p>
-                <p className="text-xs text-muted-foreground">
-                  Try clearing your search or adjusting the active filters.
-                </p>
+                <p className="text-sm font-bold text-foreground">{t.noBooksTitle}</p>
+                <p className="text-xs text-muted-foreground">{t.noBooksDesc}</p>
               </div>
             )}
           </div>
         )}
 
-        {/* AUTHORS TAB */}
-        {activeTab === 'authors' && (
-          <div role="tabpanel" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
-            {filteredAuthors.length > 0 ? (
-              <>
-              {filteredAuthors.slice(0, visibleAuthors).map((author) => (
-                <button
-                  key={author.id}
-                  type="button"
-                  onClick={() => {
-                    setFilters((f) => ({ ...f, authorId: author.id }));
-                    setActiveTab('books');
-                  }}
-                  className="w-full flex items-center gap-3.5 px-4 py-3.5 min-h-[68px] rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-[#C49A3A] transition-colors text-start"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong flex items-center justify-center shrink-0">
-                    <Users className="w-4 h-4" />
-                  </div>
-                  <div className="flex-1 min-w-0 space-y-0.5">
-                    <h3
-                      dir="rtl"
-                      lang="ar"
-                      className="text-right font-arabic text-base font-bold text-foreground leading-loose tracking-normal truncate"
-                    >
-                      {author.name_ar}
-                    </h3>
-                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                      <span>
-                        {author.books.length}{' '}
-                        {author.books.length === 1 ? 'Book' : 'Books'}
-                      </span>
-                      {author.death_year_hijri && (
-                        <span dir="rtl" className="font-arabic text-primary-strong">
-                          ت <bdi>{author.death_year_hijri}</bdi> هـ
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <ChevronLeft className="w-4 h-4 text-muted-foreground shrink-0" />
-                </button>
-              ))}
-              <div className="col-span-full">
-                <LoadMore
-                  shown={Math.min(visibleAuthors, filteredAuthors.length)}
-                  total={filteredAuthors.length}
-                  onMore={() => setVisibleAuthors((n) => n + PAGE_SIZE)}
-                />
-              </div>
-              </>
-            ) : (
-              <div className="col-span-full rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center space-y-2">
-                <p className="text-sm font-bold text-foreground">No Authors Found</p>
-                <p className="text-xs text-muted-foreground">
-                  Classical scholars will appear here as books are published.
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* DISCIPLINES TAB (Warm Ivory Gradient Cards with Discipline Icons) */}
+        {/* DISCIPLINES TAB */}
         {activeTab === 'disciplines' && (
           <div role="tabpanel" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-3.5">
             {filteredCategories.length > 0 ? (
@@ -645,7 +630,7 @@ export function LibraryBrowser({
                         {cat.name_ar}
                       </h3>
                       <p className="text-[13px] font-bold text-[#947326] dark:text-primary-strong">
-                        {count} {count === 1 ? 'Book' : 'Books'}
+                        {count} {count === 1 ? t.book : t.booksWord}
                       </p>
                     </div>
                   </button>
@@ -653,7 +638,7 @@ export function LibraryBrowser({
               })
             ) : (
               <div className="col-span-full rounded-[20px] border border-[#e8dfc4] dark:border-border bg-white dark:bg-surface p-8 text-center">
-                <p className="text-sm font-bold text-foreground">No matching disciplines found.</p>
+                <p className="text-sm font-bold text-foreground">{t.noDisciplines}</p>
               </div>
             )}
           </div>
