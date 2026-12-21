@@ -174,6 +174,29 @@ html[data-reader-chrome='hidden'] .reader-chrome-pager {
     top: 0;
   }
 }
+/* While the bars are hidden the reader reclaims their space, so the text starts at the very top
+   and reaches the very bottom (both reading modes). Only active while the reader sets the attributes. */
+html[data-reader-chrome='hidden'] .app-chrome-pad {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: 0;
+}
+html[data-reader-chrome='hidden'] .reader-chrome-sub {
+  margin-bottom: -3.1rem;
+}
+html[data-reader-chrome='hidden'][data-reader-mode='single'] .reader-canvas {
+  height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+/* Flip mode animates the change; scroll mode applies it instantly (scroll position is compensated in JS) */
+html[data-reader-mode='single'] .app-chrome-pad,
+html[data-reader-mode='single'] .reader-chrome-sub,
+html[data-reader-mode='single'] .reader-canvas {
+  transition-property: padding, margin, height, transform;
+  transition-duration: 0.25s;
+  transition-timing-function: ease;
+}
+html[data-reader-mode='scrollable'] .app-chrome-pad {
+  transition-property: padding-inline-start;
+}
 
 .safe-area-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);

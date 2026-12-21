@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { LayerSeparator, type ReaderStyle } from './LayerSeparator';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -230,13 +230,6 @@ export function TurathiReader({
     pageNum: number | null;
   } | null>(null);
   const [reportSubmitting, setReportSubmitting] = useState(false);
-  const [lineReportChip, setLineReportChip] = useState<{
-    text: string;
-    top: number;
-    left: number;
-    pageNum: number | null;
-  } | null>(null);
-  const lineChipTimerRef = useRef<number | undefined>(undefined);
   const [jumpHighlightQuery, setJumpHighlightQuery] = useState<string>(
     () => searchParams.get('q') || ''
   );
@@ -496,13 +489,29 @@ function renderReaderHighlightedText(
 
   // ---- Auto-hide header / sub-header / bottom bars while reading --------------------------------
   // CSS in globals.css reads html[data-reader-chrome]; nothing here changes layout (transform only).
-  useEffect(() => {
-    document.documentElement.dataset.readerChrome = chromeHidden ? 'hidden' : 'visible';
-  }, [chromeHidden]);
+  const chromeSuppressUntilRef = useRef(0);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const canvas = document.querySelector<HTMLElement>('.reader-canvas');
+    const wasHidden = root.dataset.readerChrome === 'hidden';
+    const topBefore = canvas ? canvas.getBoundingClientRect().top : 0;
+    root.dataset.readerChrome = chromeHidden ? 'hidden' : 'visible';
+    // The reader reclaims the bars' space, so the text starts at the very top while they are hidden
+    root.dataset.readerMode = pageMode;
+    if (pageMode === 'scrollable' && canvas && wasHidden !== chromeHidden && window.scrollY >= 60) {
+      // Mid-page: keep the lines the user is reading exactly where they are (no jump)
+      const delta = canvas.getBoundingClientRect().top - topBefore;
+      if (delta !== 0) {
+        chromeSuppressUntilRef.current = Date.now() + 250;
+        window.scrollBy({ top: delta, behavior: 'instant' });
+      }
+    }
+  }, [chromeHidden, pageMode]);
 
   useEffect(() => {
     return () => {
       delete document.documentElement.dataset.readerChrome;
+      delete document.documentElement.dataset.readerMode;
     };
   }, []);
 
@@ -518,6 +527,7 @@ function renderReaderHighlightedText(
     // Only react to scrolling the reader's own hands caused (not the prev/next buttons or jumps)
     const isUserDriven = () => Date.now() - lastUserInput < 900;
     const applyDelta = (pos: number, last: number): number => {
+      if (Date.now() < chromeSuppressUntilRef.current) return pos; // our own scroll compensation
       const dy = pos - last;
       if (pos < 60) {
         setChromeHidden(false);
@@ -963,7 +973,6 @@ function renderReaderHighlightedText(
         : range.startContainer.parentElement;
     const pageAttr = startEl?.closest('[data-page-num]')?.getAttribute('data-page-num');
     const pageNum = pageAttr ? Number.parseInt(pageAttr, 10) || null : null;
-    setLineReportChip(null);
     setSelectionPopover({ text: sel, top: clampedTop, left: clampedLeft, pageNum });
   }, []);
 
@@ -1340,44 +1349,19 @@ function renderReaderHighlightedText(
     return result;
   }, [rawSourcePages, buildLayeredItems]);
 
-  // ---- Report a text error (selection popover + mobile tap-a-line) ----------------------------
+  // ---- Report a text error (selection popover) ----------------------------
   const openTextReport = (text: string, pageNum: number | null) => {
     setReportDraft({ text, pageNum });
     setSelectionPopover(null);
-    setLineReportChip(null);
     window.getSelection()?.removeAllRanges();
   };
 
   // One tap on the text toggles the chrome (header + bars); links, buttons and selections are left alone
   const handleArticleClick = (e: React.MouseEvent<HTMLElement>) => {
-    handleArticleLineTap(e);
     const target = e.target instanceof Element ? e.target : null;
     if (target?.closest('a,button,input,select,textarea')) return;
     if ((window.getSelection()?.toString().trim() || '').length > 0) return;
     setChromeHidden((v) => !v);
-  };
-
-  const handleArticleLineTap = (e: React.MouseEvent<HTMLElement>) => {
-    if (!userId) return;
-    // Phones only: native selection menus can conflict, so a plain tap offers to report that line.
-    if (!window.matchMedia('(pointer: coarse)').matches) return;
-    if ((window.getSelection()?.toString().trim() || '').length > 0) return;
-    const target = e.target instanceof Element ? e.target : null;
-    const para = target?.closest('p');
-    if (!para || !e.currentTarget.contains(para)) return;
-    const text = (para.textContent || '').replace(/\s+/g, ' ').trim();
-    if (text.length < 2) return;
-
-    const pageAttr = para.closest('[data-page-num]')?.getAttribute('data-page-num');
-    const rect = para.getBoundingClientRect();
-    window.clearTimeout(lineChipTimerRef.current);
-    setLineReportChip({
-      text: text.slice(0, 4000),
-      top: Math.min(Math.max(rect.bottom + 8, 70), window.innerHeight - 120),
-      left: Math.min(Math.max(90, window.innerWidth / 2), window.innerWidth - 90),
-      pageNum: pageAttr ? Number.parseInt(pageAttr, 10) || null : null,
-    });
-    lineChipTimerRef.current = window.setTimeout(() => setLineReportChip(null), 5000);
   };
 
   const handleSubmitReport = async (values: { suggestedText: string; note: string }) => {
@@ -1604,7 +1588,7 @@ function renderReaderHighlightedText(
       </div>
 
       <div
-        className={`w-full max-w-[720px] mx-auto px-4 sm:px-5 pt-3 ${
+        className={`reader-canvas w-full max-w-[720px] mx-auto px-4 sm:px-5 pt-3 ${
           isSingleReadingMode
             ? 'flex flex-col h-[calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-11rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-7.5rem-env(safe-area-inset-top))]'
             : 'min-h-[calc(100dvh-6.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:min-h-[calc(100dvh-7rem-env(safe-area-inset-top))] space-y-4'
@@ -1672,31 +1656,6 @@ function renderReaderHighlightedText(
                     setSelectionPopover(null);
                   }}
                   aria-label="Close highlight bar"
-                  className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-
-            {/* Mobile: tap a line -> offer to report that line */}
-            {lineReportChip && !selectionPopover && (
-              <div
-                style={{ top: `${lineReportChip.top}px`, left: `${lineReportChip.left}px` }}
-                className="fixed z-40 -translate-x-1/2 flex items-center gap-1 px-2 py-1.5 rounded-2xl bg-surface/95 backdrop-blur-md border border-[#C49A3A]/50 shadow-lg"
-              >
-                <button
-                  type="button"
-                  onClick={() => openTextReport(lineReportChip.text, lineReportChip.pageNum)}
-                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-semibold text-primary-strong"
-                >
-                  <Flag className="w-3.5 h-3.5" />
-                  <span>{locale === 'ar' ? 'إبلاغ عن خطأ في هذا السطر' : 'Report this line'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLineReportChip(null)}
-                  aria-label="Dismiss"
                   className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
                 >
                   <X className="w-3.5 h-3.5" />
