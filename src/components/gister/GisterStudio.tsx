@@ -33,7 +33,6 @@ import {
   Trash2,
   Video,
 } from 'lucide-react';
-import { saveAiNoteAction } from '@/lib/library/actions';
 import {
   StudioNoteViewerModal,
   type StudioNoteItem,
@@ -273,7 +272,6 @@ export function GisterStudio() {
   const [turns, setTurns] = useState<GisterTurn[]>([]);
   const [citations, setCitations] = useState<GisterCitation[]>([]);
   const [mobileTab, setMobileTab] = useState<'sources' | 'dossier' | 'actions'>('sources');
-  const [savingNote, setSavingNote] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [studioNotes, setStudioNotes] = useState<StudioNoteItem[]>([]);
   const [generatingTool, setGeneratingTool] = useState<string | null>(null);
@@ -739,23 +737,6 @@ export function GisterStudio() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     await sendNotebookQuestion(question);
-  }
-
-  async function handleSaveNote() {
-    if (!latestAssistantTurn || savingNote) return;
-    setSavingNote(true);
-    setSavedNotice(null);
-    const res = await saveAiNoteAction({
-      question: `[Gister] ${latestUserTurn?.content || 'Deep Research Dossier'}`,
-      answer: latestAssistantTurn.content,
-      model: latestAssistantTurn.stage2Model || 'gister',
-    });
-    setSavingNote(false);
-    if (res.ok) {
-      setSavedNotice('Saved to Workspace → Personal Notes');
-    } else {
-      setError(res.error || 'Could not save note.');
-    }
   }
 
   function handleExportMarkdown() {
@@ -1449,15 +1430,6 @@ export function GisterStudio() {
                 <span>PDF / Print</span>
               </button>
             </div>
-            <button
-              type="button"
-              onClick={handleSaveNote}
-              disabled={!latestAssistantTurn || savingNote}
-              className="w-full rounded-xl bg-primary/15 hover:bg-primary/25 disabled:opacity-50 text-primary-strong py-2 px-3 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
-            >
-              {savingNote ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-              <span>Copy to Workspace Notes</span>
-            </button>
           </div>
 
           {savedNotice && (

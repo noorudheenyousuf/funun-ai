@@ -21,7 +21,6 @@ import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 import {
-  deleteAiNoteAction,
   deleteAnnotationAction,
   deleteBookmarkAction,
   removeFavoriteBookAction,
@@ -50,7 +49,6 @@ interface WorkspaceHubProps {
   bookmarks: BookmarkWithPage[];
   annotationNotes: PersonalNoteRecord[];
   favoriteNotes: PersonalNoteRecord[];
-  aiNotes: PersonalNoteRecord[];
   initialRecentBooks?: RecentBookEntry[];
   coverBySlug?: Record<string, { coverUrl?: string | null; disciplineKey?: string | null }>;
   catalogBooks?: LibraryBookWithMeta[];
@@ -103,30 +101,10 @@ function toFavoriteView(n: PersonalNoteRecord): FavoriteView {
   };
 }
 
-interface AiNoteView {
-  id: string;
-  question: string;
-  answer: string;
-  model: string;
-  createdAt: string;
-}
-
-function toAiNoteView(n: PersonalNoteRecord): AiNoteView {
-  const tags = n.tags || [];
-  return {
-    id: n.id,
-    question: n.title,
-    answer: n.content,
-    model: tags.find((t) => t.startsWith('model:'))?.slice(6) || '',
-    createdAt: n.created_at,
-  };
-}
-
 export function WorkspaceHub({
   bookmarks: initialBookmarks,
   annotationNotes,
   favoriteNotes,
-  aiNotes: initialAiNotes,
   initialRecentBooks = [],
   coverBySlug = {},
   catalogBooks = [],
@@ -145,8 +123,7 @@ export function WorkspaceHub({
   const tab =
     workspaceTab === 'recent' ||
     workspaceTab === 'favorites' ||
-    workspaceTab === 'bookmarks' ||
-    workspaceTab === 'ai_notes'
+    workspaceTab === 'bookmarks'
       ? workspaceTab
       : 'recent';
 
@@ -214,9 +191,6 @@ export function WorkspaceHub({
   const [favorites, setFavorites] = useState<FavoriteView[]>(() =>
     favoriteNotes.map(toFavoriteView)
   );
-  const [aiNotes, setAiNotes] = useState<AiNoteView[]>(() =>
-    initialAiNotes.map(toAiNoteView)
-  );
 
   // Active custom GoldGlassModal state for Annotation card
   const [activeAnn, setActiveAnn] = useState<AnnotationView | null>(null);
@@ -233,9 +207,6 @@ export function WorkspaceHub({
   // Active custom GoldGlassModal state for Favorite card
   const [activeFav, setActiveFav] = useState<FavoriteView | null>(null);
 
-  // Active custom GoldGlassModal state for AI Note card
-  const [activeAiNote, setActiveAiNote] = useState<AiNoteView | null>(null);
-  const [copiedAiNoteId, setCopiedAiNoteId] = useState<string | null>(null);
 
   const [busy, setBusy] = useState(false);
 
@@ -341,27 +312,6 @@ export function WorkspaceHub({
     setBusy(false);
   };
 
-  const handleDeleteAiNote = async () => {
-    if (!activeAiNote) return;
-    setBusy(true);
-    const res = await deleteAiNoteAction(activeAiNote.id);
-    if (res.ok) {
-      setAiNotes((prev) => prev.filter((n) => n.id !== activeAiNote.id));
-      setActiveAiNote(null);
-    }
-    setBusy(false);
-  };
-
-  const handleCopyAiNote = async (note: AiNoteView) => {
-    try {
-      await navigator.clipboard.writeText(`${note.question}\n\n${note.answer}`);
-      setCopiedAiNoteId(note.id);
-      setTimeout(() => setCopiedAiNoteId((curr) => (curr === note.id ? null : curr)), 1800);
-    } catch {
-      // Ignore clipboard failure
-    }
-  };
-
   return (
     <div className="max-w-5xl mx-auto space-y-5">
       <div className="space-y-0.5">
@@ -399,11 +349,11 @@ export function WorkspaceHub({
         coverBySlug={coverBySlug}
       />
 
-      {/* COMPACT SINGLE-ROW 4 TABS: Recent | Favorites | Bookmarks | AI Notes */}
+      {/* COMPACT SINGLE-ROW 3 TABS: Recent | Favorites | Bookmarks */}
       <div
         role="tablist"
         aria-label="Saved Sections"
-        className="grid grid-cols-4 gap-1 p-1 rounded-2xl border border-[#E8D5A5] dark:border-border bg-[#FAF4E4]/65 dark:bg-surface"
+        className="grid grid-cols-3 gap-1 p-1 rounded-2xl border border-[#E8D5A5] dark:border-border bg-[#FAF4E4]/65 dark:bg-surface"
       >
         {(
           [
@@ -424,12 +374,6 @@ export function WorkspaceHub({
               label: locale === 'ar' ? 'الإشارات' : 'Bookmarks',
               count: bookmarks.length + annotations.length,
               icon: Bookmark,
-            },
-            {
-              id: 'ai_notes' as const,
-              label: locale === 'ar' ? 'ملاحظات AI' : 'AI Notes',
-              count: aiNotes.length,
-              icon: StickyNote,
             },
           ] as const
         ).map((item) => {
@@ -744,54 +688,6 @@ export function WorkspaceHub({
               );
             });
           })()}
-        </div>
-      )}
-
-      {/* TAB 3: AI NOTES (Saved from AI Search) */}
-      {tab === 'ai_notes' && (
-        <div className="space-y-3">
-          {aiNotes.length > 0 ? (
-            aiNotes.map((note) => (
-              <div
-                key={note.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => setActiveAiNote(note)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveAiNote(note);
-                  }
-                }}
-                className="rounded-2xl border border-border bg-surface hover:border-primary/70 p-4 space-y-2 cursor-pointer transition-colors"
-              >
-                <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                  <span className="font-semibold text-primary-strong truncate">
-                    {note.model || 'AI Research'}
-                  </span>
-                  <span className="shrink-0">{new Date(note.createdAt).toLocaleDateString()}</span>
-                </div>
-                <h3 className="text-sm font-bold text-foreground line-clamp-2" dir="auto">
-                  {note.question}
-                </h3>
-                <p className="text-xs text-muted-foreground line-clamp-3 whitespace-pre-wrap" dir="auto">
-                  {note.answer}
-                </p>
-              </div>
-            ))
-          ) : (
-            <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-2">
-              <StickyNote className="w-8 h-8 text-primary mx-auto" />
-              <p className="text-sm font-bold text-foreground">
-                {locale === 'ar' ? 'لا توجد ملاحظات AI بعد' : 'No AI Notes Yet'}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {locale === 'ar'
-                  ? 'اضغط على أيقونة الحفظ أسفل أي إجابة في البحث الذكي لحفظها هنا.'
-                  : 'Tap the Save button below any AI Research answer to store it here.'}
-              </p>
-            </div>
-          )}
         </div>
       )}
 
@@ -1179,55 +1075,6 @@ export function WorkspaceHub({
         )}
       </GoldGlassModal>
 
-      {/* Custom GoldGlassModal for AI Note Card */}
-      <GoldGlassModal
-        open={Boolean(activeAiNote)}
-        onClose={() => {
-          if (!busy) setActiveAiNote(null);
-        }}
-        title={activeAiNote?.question || (locale === 'ar' ? 'ملاحظة AI' : 'AI Note')}
-        icon={<StickyNote className="w-4 h-4 text-primary" />}
-        maxWidthClass="max-w-lg"
-      >
-        {activeAiNote && (
-          <div className="space-y-4">
-            <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-border bg-background/60 p-3.5 text-sm text-foreground whitespace-pre-wrap leading-relaxed" dir="auto">
-              {activeAiNote.answer}
-            </div>
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => void handleCopyAiNote(activeAiNote)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border hover:border-primary text-xs font-semibold text-foreground"
-              >
-                {copiedAiNoteId === activeAiNote.id ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" />
-                )}
-                <span>
-                  {copiedAiNoteId === activeAiNote.id
-                    ? locale === 'ar'
-                      ? 'تم النسخ'
-                      : 'Copied'
-                    : locale === 'ar'
-                      ? 'نسخ'
-                      : 'Copy'}
-                </span>
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleDeleteAiNote()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-xs font-semibold"
-              >
-                {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                <span>{locale === 'ar' ? 'حذف' : 'Delete'}</span>
-              </button>
-            </div>
-          </div>
-        )}
-      </GoldGlassModal>
     </div>
   );
 }

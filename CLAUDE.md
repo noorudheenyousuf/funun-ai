@@ -24,7 +24,7 @@ An Islamic scholarly research platform and classical Arabic digital library. Use
 - Indexing and import: `workers/importer/*.py` (`index_qdrant_vectors.py`, `backfill_qdrant_text.py`, `sync_qdrant_volume_status.py`, `shamela_importer.py`, `bulk_shamela_to_hf.py`), `scripts/*.mjs`, and the `index_qdrant.bat` and `Import_Shamela_Books.bat` launchers
 
 ## Supabase
-Migrations are in `supabase/migrations/` (0001–0019). Apply them in order; never edit an applied one, add a new file instead.
+Migrations are in `supabase/migrations/` (0001–0020). Apply them in order; never edit an applied one, add a new file instead.
 - Library: `books`, `authors`, `book_authors`, `book_editions`, `volumes`, `pages`, `text_blocks`, `book_sections`, `categories`, `book_summaries`, `embeddings`, `page_text_overrides`, `page_text_versions`
 - Users: `profiles`, `user_roles`, `bookmarks`, `notes`, `personal_notes`, `search_history`, `conversations`, `messages`, `beta_invites`
 - Workspace and AI: `notebooks`, `notebook_sources`, `notebook_messages`, `notebook_monthly_usage`, `gister_credits`, `ai_provider_settings`, `ai_feedback`, `text_reports`
