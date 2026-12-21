@@ -37,3 +37,6 @@ workers/importer/hf_staging/
 workers/importer/.hf_uploaded_books.json
 workers/importer/.qdrant_indexed_ids.json
 workers/importer/.qdrant_indexed_volumes.json
+
+# Local data backups (contain user data)
+backups/
