@@ -1590,7 +1590,7 @@ function renderReaderHighlightedText(
       <div
         className={`reader-canvas w-full max-w-[720px] mx-auto px-4 sm:px-5 pt-3 ${
           isSingleReadingMode
-            ? 'flex flex-col h-[calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-11rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-7.5rem-env(safe-area-inset-top))]'
+            ? 'flex flex-col pb-12 h-[calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-11rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-7.5rem-env(safe-area-inset-top))]'
             : 'min-h-[calc(100dvh-6.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:min-h-[calc(100dvh-7rem-env(safe-area-inset-top))] space-y-4'
         }`}
       >
@@ -1711,7 +1711,7 @@ function renderReaderHighlightedText(
                     data-covered-pages={entry.coveredPageNumbers.join(',')}
                     className={
                       pageMode === 'single'
-                        ? `w-full shrink-0 snap-start snap-always overflow-y-auto h-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-2 sm:px-4 pt-2 pb-20 transition-[opacity,transform] duration-300 ease-out ${
+                        ? `w-full shrink-0 snap-start snap-always overflow-y-auto h-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-2 sm:px-4 pt-2 pb-4 transition-[opacity,transform] duration-300 ease-out ${
                             isActiveSlide ? 'opacity-100 scale-100' : 'opacity-75 scale-[0.985]'
                           }`
                         : '[content-visibility:auto] [contain-intrinsic-size:auto_160px]'
@@ -1971,7 +1971,7 @@ function renderReaderHighlightedText(
 
                 return (
                   <div
-                    className={`reader-chrome-pager fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] lg:bottom-0 inset-x-0 z-30 bg-[#FFFDF7] rdark:bg-[#1E1E1E] pt-2.5 pb-4 lg:py-3 flex items-center justify-center gap-3 transition-[padding] duration-200 ${
+                    className={`reader-chrome-pager fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] lg:bottom-0 inset-x-0 z-30 h-12 flex items-center justify-center gap-3 ${
                       sidebarExpanded ? 'lg:ps-56' : 'lg:ps-[72px]'
                     }`}
                   >
@@ -1980,12 +1980,12 @@ function renderReaderHighlightedText(
                       disabled={!nextTarget}
                       onClick={() => nextTarget && scrollToHorizSlide(nextTarget)}
                       aria-label={dict.reader.nextPage}
-                      className="w-9 h-9 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground disabled:opacity-35 flex items-center justify-center shadow-xs transition-colors"
+                      className="reader-pager-arrow w-9 h-9 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground disabled:opacity-35 flex items-center justify-center shadow-xs"
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </button>
 
-                    <span className="min-w-[2.5rem] text-center font-mono text-sm font-bold text-foreground">
+                    <span className="reader-pager-num min-w-[2.5rem] text-center font-mono text-sm font-bold">
                       {activeDisplay}
                     </span>
 
@@ -1994,7 +1994,7 @@ function renderReaderHighlightedText(
                       disabled={!prevTarget}
                       onClick={() => prevTarget && scrollToHorizSlide(prevTarget)}
                       aria-label={dict.reader.prevPage}
-                      className="w-9 h-9 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground disabled:opacity-35 flex items-center justify-center shadow-xs transition-colors"
+                      className="reader-pager-arrow w-9 h-9 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground disabled:opacity-35 flex items-center justify-center shadow-xs"
                     >
                       <ChevronRight className="w-4 h-4" />
                     </button>

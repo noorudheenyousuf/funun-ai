@@ -136,6 +136,26 @@
   background-color: currentColor;
   opacity: 0.28;
 }
+/* Book style = true paper: pure white (or pure black at night) everywhere, no cream tint on the bars either */
+.reader-style-book.reader-tone-light {
+  --background: #FFFFFF;
+  --surface: #FFFFFF;
+  --surface-elevated: #FFFFFF;
+  --muted: #F4F4F4;
+}
+.reader-style-book.reader-tone-light [class*='bg-[#FFFDF7]'],
+.reader-style-book.reader-tone-light [class*='bg-[#FBF6EA]'] {
+  background-color: #FFFFFF;
+}
+.reader-style-book.reader-tone-dark {
+  --background: #000000;
+  --surface: #0C0C0C;
+  --surface-elevated: #0C0C0C;
+}
+.reader-style-book.reader-tone-dark [class*='rdark:bg-[#1E1E1E]'],
+.reader-style-book.reader-tone-dark [class*='rdark:bg-[#2A2316]'] {
+  background-color: #000000;
+}
 /* Light reader inside a dark app: restore the light tokens for everything in the reader */
 .reader-force-light {
   --background: #FFFDF7;
@@ -153,9 +173,15 @@
 /* Reader auto-hide: header, sub-header and bottom bars slide away while reading */
 .app-chrome-top,
 .app-chrome-bottom,
-.reader-chrome-sub,
-.reader-chrome-pager {
+.reader-chrome-sub {
   transition: transform 0.25s ease;
+}
+.reader-chrome-pager {
+  transition: bottom 0.25s ease;
+}
+.reader-pager-arrow,
+.reader-pager-num {
+  transition: opacity 0.25s ease;
 }
 html[data-reader-chrome='hidden'] .app-chrome-top {
   transform: translateY(-100%);
@@ -166,8 +192,16 @@ html[data-reader-chrome='hidden'] .app-chrome-bottom {
 html[data-reader-chrome='hidden'] .reader-chrome-sub {
   transform: translateY(calc(-100% - 4.5rem - env(safe-area-inset-top, 0px)));
 }
+/* Flip-mode page strip: no box, same place. Hidden = faint folio at the foot of the page, arrows fade out. */
 html[data-reader-chrome='hidden'] .reader-chrome-pager {
-  transform: translateY(calc(100% + 5rem));
+  bottom: env(safe-area-inset-bottom, 0px);
+}
+html[data-reader-chrome='hidden'] .reader-pager-arrow {
+  opacity: 0;
+  pointer-events: none;
+}
+html[data-reader-chrome='hidden'] .reader-pager-num {
+  opacity: 0.55;
 }
 @media (min-width: 1024px) {
   html[data-reader-chrome='hidden'] .app-chrome-side {
