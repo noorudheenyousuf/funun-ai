@@ -1878,18 +1878,18 @@ function renderReaderHighlightedText(
                       sidebarExpanded ? 'lg:ps-56' : 'lg:ps-[72px]'
                     }`}
                   >
-                    <div className="reader-pager-capsule pointer-events-auto flex items-center gap-3 rounded-2xl border border-[#C49A3A] px-3 py-2 shadow-md">
+                    <div className="reader-pager-capsule pointer-events-auto flex items-center gap-1.5 rounded-xl border border-[#C49A3A] px-1.5 py-1 shadow-md">
                       <button
                         type="button"
                         disabled={!nextTarget}
                         onClick={() => nextTarget && scrollToHorizSlide(nextTarget)}
                         aria-label={dict.reader.nextPage}
-                        className="w-9 h-9 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground disabled:opacity-35 flex items-center justify-center shadow-xs transition-colors"
+                        className="w-7 h-7 rounded-md bg-primary hover:bg-primary-hover text-primary-foreground disabled:opacity-35 flex items-center justify-center shadow-xs transition-colors"
                       >
-                        <ChevronLeft className="w-4 h-4" />
+                        <ChevronLeft className="w-3.5 h-3.5" />
                       </button>
 
-                      <span className="min-w-[2.5rem] text-center font-mono text-sm font-bold">
+                      <span className="min-w-[2rem] px-0.5 text-center font-mono text-xs font-bold">
                         {activeDisplay}
                       </span>
 
@@ -1898,9 +1898,9 @@ function renderReaderHighlightedText(
                         disabled={!prevTarget}
                         onClick={() => prevTarget && scrollToHorizSlide(prevTarget)}
                         aria-label={dict.reader.prevPage}
-                        className="w-9 h-9 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground disabled:opacity-35 flex items-center justify-center shadow-xs transition-colors"
+                        className="w-7 h-7 rounded-md bg-primary hover:bg-primary-hover text-primary-foreground disabled:opacity-35 flex items-center justify-center shadow-xs transition-colors"
                       >
-                        <ChevronRight className="w-4 h-4" />
+                        <ChevronRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
