@@ -59,6 +59,8 @@ interface WorkspaceHubProps {
   isAuthenticated: boolean;
 }
 
+const MAX_RECENT_BOOKS = 10;
+
 const ANNOTATION_COLORS = ['#FDE047', '#FDA4AF', '#93C5FD', '#86EFAC', '#FDBA74'] as const;
 
 interface AnnotationView {
@@ -153,22 +155,20 @@ export function WorkspaceHub({
       const localList: RecentBookEntry[] = raw ? JSON.parse(raw) : [];
       const mergedMap = new Map<string, RecentBookEntry>();
 
-      const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
       for (const item of [
         ...initialRecentBooks,
         ...(Array.isArray(localList) ? localList : []),
       ]) {
         if (!item?.slug) continue;
-        if (typeof item.openedAt === 'number' && item.openedAt < cutoff) continue;
         const existing = mergedMap.get(item.slug);
         if (!existing || (item.openedAt || 0) > (existing.openedAt || 0)) {
           mergedMap.set(item.slug, item);
         }
       }
 
-      const merged = Array.from(mergedMap.values()).sort(
-        (a, b) => (b.openedAt || 0) - (a.openedAt || 0)
-      );
+      const merged = Array.from(mergedMap.values())
+        .sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0))
+        .slice(0, MAX_RECENT_BOOKS);
       setRecentBooks(merged);
     } catch {
       setRecentBooks(initialRecentBooks);
@@ -462,13 +462,8 @@ export function WorkspaceHub({
           {recentBooks.length > 1 && (
             <section className="space-y-2.5">
               <h2 className="text-sm font-bold text-foreground">
-                {locale === 'ar' ? 'فُتحت سابقاً' : 'Earlier'}
+                {locale === 'ar' ? 'الأخيرة' : 'Recent'}
               </h2>
-              <p className="text-[11px] text-muted-foreground -mt-1.5">
-                {locale === 'ar'
-                  ? 'يُحذف السجل تلقائياً بعد ٣٠ يوماً.'
-                  : 'History is removed automatically after 30 days.'}
-              </p>
             <div className="space-y-2.5">
             {recentBooks.slice(1).map((item) => {
               const matched = catalogBySlug.get(item.slug);
@@ -546,9 +541,9 @@ export function WorkspaceHub({
 
       {/* TAB: NOTES (bookmarks + highlights, grouped by book) */}
       {tab === 'notes' && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-[#E8D5A5] dark:border-border bg-surface text-xs font-semibold">
+        <div className="space-y-3 pb-20">
+          <div className="fixed inset-x-0 bottom-[calc(78px+env(safe-area-inset-bottom))] lg:bottom-6 z-30 flex justify-center pointer-events-none">
+            <div className="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-full border border-[#E8D5A5] dark:border-border bg-surface/95 backdrop-blur-md shadow-lg text-xs font-semibold">
               {(
                 [
                   { id: 'all' as const, label: locale === 'ar' ? 'الكل' : 'All', count: bookmarks.length + annotations.length },
@@ -560,7 +555,7 @@ export function WorkspaceHub({
                   key={opt.id}
                   type="button"
                   onClick={() => setSavedFilter(opt.id)}
-                  className={`px-3 py-1.5 rounded-lg transition-colors inline-flex items-center gap-1.5 ${
+                  className={`px-3.5 py-2 rounded-full transition-colors inline-flex items-center gap-1.5 ${
                     savedFilter === opt.id
                       ? 'bg-primary text-primary-foreground'
                       : 'text-muted-foreground hover:text-foreground'
@@ -645,12 +640,12 @@ export function WorkspaceHub({
                           )}
                           <span className="truncate">{new Date(bm.created_at).toLocaleDateString()}</span>
                         </div>
-                        {bm.label && <p className="text-xs font-semibold text-foreground truncate">{bm.label}</p>}
+                        {bm.label && <p dir="auto" className="text-xs font-semibold text-foreground truncate text-start">{bm.label}</p>}
                         {bm.quoted_original_text && (
                           <blockquote
                             dir="rtl"
                             lang="ar"
-                            className="arabic-classical text-base leading-relaxed text-foreground border-r-2 border-primary pr-2.5 line-clamp-2"
+                            className="arabic-classical text-right text-base leading-relaxed text-foreground border-r-2 border-primary pr-2.5 line-clamp-2"
                           >
                             {cleanShamelaPlainText(bm.quoted_original_text)}
                           </blockquote>
@@ -700,7 +695,7 @@ export function WorkspaceHub({
                         dir="rtl"
                         lang="ar"
                         style={{ borderRightColor: ann.hex }}
-                        className="arabic-classical text-sm sm:text-base leading-relaxed text-foreground border-r-3 pr-2.5 line-clamp-2"
+                        className="arabic-classical text-right text-sm sm:text-base leading-relaxed text-foreground border-r-3 pr-2.5 line-clamp-2"
                       >
                         <mark style={{ backgroundColor: `${ann.hex}55`, color: 'inherit' }} className="rounded px-0.5">
                           {cleanShamelaPlainText(ann.text)}

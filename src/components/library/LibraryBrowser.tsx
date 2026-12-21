@@ -7,8 +7,6 @@ import {
   Search,
   SlidersHorizontal,
   X,
-  Bookmark,
-  StickyNote,
   Scale,
   BookMarked,
   ShieldCheck,
@@ -69,7 +67,6 @@ function LoadMore({ shown, total, onMore }: { shown: number; total: number; onMo
 }
 
 type BrowseTab = 'books' | 'disciplines';
-type QuickChip = 'all' | 'favorites' | 'bookmarks' | 'notes';
 
 const STRINGS = {
   en: {
@@ -79,11 +76,6 @@ const STRINGS = {
     searchAria: 'Search books or authors',
     clearSearch: 'Clear search',
     filterAria: 'Open sort and filter options',
-    quickFilters: 'Quick filters',
-    all: 'All',
-    favorites: 'Favorites',
-    bookmarks: 'Bookmarks',
-    notes: 'Notes',
     browseBy: 'Browse library by',
     disciplines: 'Disciplines',
     books: 'All Books',
@@ -106,11 +98,6 @@ const STRINGS = {
     searchAria: 'البحث في الكتب أو المؤلفين',
     clearSearch: 'مسح البحث',
     filterAria: 'فتح خيارات الترتيب والتصفية',
-    quickFilters: 'تصفية سريعة',
-    all: 'الكل',
-    favorites: 'المفضلة',
-    bookmarks: 'الإشارات',
-    notes: 'الملاحظات',
     browseBy: 'تصفّح المكتبة حسب',
     disciplines: 'الفنون',
     books: 'كل الكتب',
@@ -161,8 +148,6 @@ interface LibraryBrowserProps {
   categories: CategoryRecord[];
   initialCategorySlug?: string;
   initialView?: string;
-  bookmarkedBookIds?: string[];
-  notedBookIds?: string[];
 }
 
 export function LibraryBrowser({
@@ -171,8 +156,6 @@ export function LibraryBrowser({
   categories,
   initialCategorySlug = '',
   initialView = '',
-  bookmarkedBookIds = [],
-  notedBookIds = [],
 }: LibraryBrowserProps) {
   const initialTab: BrowseTab =
     initialView === 'books' || initialView === 'authors'
@@ -188,11 +171,8 @@ export function LibraryBrowser({
   const setActiveTab = (tab: BrowseTab) => startTransition(() => setActiveTabRaw(tab));
   const [visibleBooks, setVisibleBooks] = useState(PAGE_SIZE);
   const [lastRead, setLastRead] = useState<RecentBookEntry | null>(null);
-  const [quickChip, setQuickChip] = useState<QuickChip>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const [liveBookmarkedIds, setLiveBookmarkedIds] = useState<string[]>(bookmarkedBookIds);
-  const [liveNotedIds, setLiveNotedIds] = useState<string[]>(notedBookIds);
   const [favoriteBookIds, setFavoriteBookIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -236,42 +216,21 @@ export function LibraryBrowser({
     madhhab: '',
   });
 
-  // Non-blocking background fetch for user's bookmarked & noted book IDs
-  useEffect(() => {
-    if (bookmarkedBookIds.length > 0 || notedBookIds.length > 0) return;
-    let active = true;
-    fetch('/api/v1/library/marks')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        if (Array.isArray(data.bookmarkedBookIds)) setLiveBookmarkedIds(data.bookmarkedBookIds);
-        if (Array.isArray(data.notedBookIds)) setLiveNotedIds(data.notedBookIds);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [bookmarkedBookIds.length, notedBookIds.length]);
-
   useEffect(() => {
     setVisibleBooks(PAGE_SIZE);
-  }, [searchQuery, quickChip, filters]);
+  }, [searchQuery, filters]);
   useEffect(() => {
     try {
       const raw = localStorage.getItem(RECENT_BOOKS_STORAGE_KEY);
       const list: RecentBookEntry[] = raw ? JSON.parse(raw) : [];
-      const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
       const latest = (Array.isArray(list) ? list : [])
-        .filter((b) => b?.slug && (b.openedAt || 0) >= cutoff)
+        .filter((b) => b?.slug)
         .sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0))[0];
       setLastRead(latest || null);
     } catch {
       setLastRead(null);
     }
   }, []);
-
-  const bookmarkedSet = useMemo(() => new Set(liveBookmarkedIds), [liveBookmarkedIds]);
-  const notedSet = useMemo(() => new Set(liveNotedIds), [liveNotedIds]);
 
   const authorBookIdSet = useMemo(() => {
     if (!filters.authorId) return null;
@@ -293,9 +252,6 @@ export function LibraryBrowser({
     const q = searchQuery.trim().toLowerCase();
 
     const list = books.filter((book) => {
-      if (quickChip === 'favorites' && !favoriteBookIds.has(book.id)) return false;
-      if (quickChip === 'bookmarks' && !bookmarkedSet.has(book.id)) return false;
-      if (quickChip === 'notes' && !notedSet.has(book.id)) return false;
       if (filters.categorySlug && book.categorySlug !== filters.categorySlug) return false;
       if (authorBookIdSet && !authorBookIdSet.has(book.id)) return false;
       if (filters.language && book.language !== filters.language) return false;
@@ -325,7 +281,7 @@ export function LibraryBrowser({
           return (ts.get(b.id) ?? 0) - (ts.get(a.id) ?? 0);
       }
     });
-  }, [books, searchQuery, quickChip, bookmarkedSet, notedSet, favoriteBookIds, filters, authorBookIdSet]);
+  }, [books, searchQuery, filters, authorBookIdSet]);
 
   const filteredCategories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -418,49 +374,6 @@ export function LibraryBrowser({
             pageNumber={lastRead.page_number}
           />
         </section>
-      )}
-
-      {/* 3. Quick chips (live data from /api/v1/library/marks and favorites) */}
-      {(favoriteBookIds.size > 0 || liveBookmarkedIds.length > 0 || liveNotedIds.length > 0) && (
-        <div
-          role="group"
-          aria-label={t.quickFilters}
-          className="flex items-center gap-2 overflow-x-auto pb-0.5"
-        >
-          {(
-            [
-              { id: 'all' as const, label: t.all, count: books.length, icon: null },
-              { id: 'favorites' as const, label: t.favorites, count: favoriteBookIds.size, icon: Heart },
-              { id: 'bookmarks' as const, label: t.bookmarks, count: liveBookmarkedIds.length, icon: Bookmark },
-              { id: 'notes' as const, label: t.notes, count: liveNotedIds.length, icon: StickyNote },
-            ]
-          )
-            .filter((c) => c.id === 'all' || c.count > 0)
-            .map((chip) => {
-              const ChipIcon = chip.icon;
-              const selected = quickChip === chip.id;
-              return (
-                <button
-                  key={chip.id}
-                  type="button"
-                  onClick={() => {
-                    setQuickChip(chip.id);
-                    if (chip.id !== 'all') setActiveTab('books');
-                  }}
-                  className={`shrink-0 inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full text-xs font-semibold border transition-colors ${
-                    selected
-                      ? 'bg-[#C49A3A] text-white border-[#C49A3A]'
-                      : 'bg-surface text-foreground border-[#E8D5A5] dark:border-border hover:border-[#C49A3A]'
-                  }`}
-                >
-                  {ChipIcon && <ChipIcon className="w-3.5 h-3.5" />}
-                  <span>
-                    {chip.label} ({chip.count.toLocaleString()})
-                  </span>
-                </button>
-              );
-            })}
-        </div>
       )}
 
       {/* 4. Browse section: Disciplines | All Books */}
