@@ -84,6 +84,8 @@ interface CitationItem extends ScholarlyCitation {
   volume_label?: string | null;
   section_title_ar?: string | null;
   readerUrl?: string;
+  layer_label?: string;
+  layer_is_hashiyah?: boolean;
 }
 
 interface ChatMessageItem {
@@ -316,7 +318,7 @@ function ReferencesPanel({
         data-haptic="selection"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="w-full flex items-center justify-between gap-2 px-3.5 py-2 text-xs font-semibold text-[#84611B] hover:bg-[#C49A3A]/8 transition-colors"
+        className="w-full min-h-[48px] flex items-center justify-between gap-2 px-4 py-3 text-[13px] font-semibold text-[#84611B] hover:bg-[#C49A3A]/8 transition-colors"
       >
         <span className="inline-flex items-center gap-1.5">
           <BookOpen className="w-3.5 h-3.5 text-[#C49A3A]" />
@@ -335,13 +337,22 @@ function ReferencesPanel({
                   type="button"
                   data-haptic="selection"
                   onClick={() => onOpen(n, cit)}
-                  className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-start hover:bg-[#C49A3A]/8 transition-colors"
+                  className="w-full min-h-[56px] flex items-center gap-2.5 px-4 py-3.5 text-start hover:bg-[#C49A3A]/8 transition-colors"
                 >
                   <span className="shrink-0 px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-[#C49A3A]/15 text-[#84611B] border border-[#C49A3A]/40">
                     [{n}]
                   </span>
-                  <span dir="rtl" className="flex-1 min-w-0 truncate text-[13px] font-arabic text-[#171717]">
-                    {cit.book_title_ar}
+                  <span dir="rtl" className="flex-1 min-w-0 text-[13px] font-arabic text-[#171717]">
+                    <span className="block truncate">{cit.book_title_ar}</span>
+                    {cit.layer_label && (
+                      <span
+                        className={`block truncate text-[11px] ${
+                          cit.layer_is_hashiyah ? 'text-[#84611B] font-semibold' : 'text-[#737373]'
+                        }`}
+                      >
+                        {cit.layer_label}
+                      </span>
+                    )}
                   </span>
                   <span dir="rtl" className="shrink-0 text-[11px] font-arabic text-[#737373]">
                     ج {cit.volume_label || cit.volume_number}
@@ -2187,6 +2198,11 @@ export function ResearchWorkspace({ conversations: initialConversations }: Resea
                 {activeCitationModal.citation.printed_page_number ||
                   activeCitationModal.citation.page_number}
               </span>
+              {activeCitationModal.citation.layer_label && (
+                <span className="px-2 py-0.5 rounded-md bg-primary/10 text-primary-strong">
+                  {activeCitationModal.citation.layer_label}
+                </span>
+              )}
               {activeCitationModal.citation.section_title_ar && (
                 <span className="px-2 py-0.5 rounded-md bg-primary/10 text-primary-strong">
                   {activeCitationModal.citation.section_title_ar}

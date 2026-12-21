@@ -48,6 +48,9 @@ export interface RagCitation extends ScholarlyCitation {
   readerUrl: string;
   raw_original_text?: string;
   book_shorts?: Record<string, string> | null;
+  /** Set when this source is ONE layer of a page: the Hashiyah name, or 'المتن / الشرح' for the main text. */
+  layer_label?: string;
+  layer_is_hashiyah?: boolean;
 }
 
 export interface RunScholarlyRagOptions {
@@ -235,6 +238,13 @@ export function buildEvidenceContext(
         ? `${c.printed_page_number}`
         : `${c.page_number}`;
       const rawSource = c.raw_original_text || c.original_arabic_passage;
+      if (c.layer_label) {
+        const layerSnippet = extractQueryCenteredLayerText(rawSource, maxCharsPerPassage, queryTokens);
+        const who = c.layer_is_hashiyah
+          ? `ഹാഷിയ: ${c.layer_label} (വ്യാഖ്യാതാവിൻ്റെ വാക്ക്; മത്ൻ ഗ്രന്ഥകാരൻ്റെ വാക്കല്ല)`
+          : 'ഭാഗം: മത്ൻ/ശർഹ് (ഗ്രന്ഥകാരൻ്റെ വാക്ക്)';
+        return `[ഉദ്ധരണി ${refNum} | കിതാബ്: ${bookName}, വാല്യം: ${volume}, പേജ്: ${page} | ${who}] \n ${layerSnippet}`;
+      }
       const snippet = preparePassageForPrompt(
         rawSource,
         maxCharsPerPassage,
@@ -647,7 +657,7 @@ async function rerankPassages(
       provider: 'gemini',
       model: getUtilityGeminiModel(),
       systemPrompt:
-        'You rank classical Arabic book passages by how directly they answer a question. Reply with ONLY a JSON array of passage numbers, most relevant first, e.g. [3,1,7]. No other text.',
+        'You rank classical Arabic book passages by how directly they answer a question. A passage about a different but related subject (for example a different animal, act or issue than the one asked) must be ranked LAST. Reply with ONLY a JSON array of passage numbers, most relevant first, e.g. [3,1,7]. No other text.',
       messages: [{ role: 'user', content: `Question: ${question}\n\nPassages:\n${items}` }],
       temperature: 0,
       maxTokens: 120,
@@ -2046,6 +2056,44 @@ export async function prepareScholarlyRagPrompt(
     .split(/\s+/)
     .map((t) => t.trim())
     .filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t));
+  // Split every multi-layer page into separate numbered sources (main text vs each Hashiyah) so the
+  // model can never attribute a commentator's words to the author, and the UI can name the Hashiyah.
+  {
+    const expandedCitations: RagCitation[] = [];
+    for (const c of citations) {
+      const layers = parseShamelaPage(
+        c.raw_original_text || c.original_arabic_passage,
+        c.book_title_ar || 'المتن / الشرح',
+        c.book_shorts
+      ).filter((l) => l.plainText.trim().length > 0);
+      if (layers.length <= 1) {
+        expandedCitations.push(c);
+        continue;
+      }
+      const hitCount = (t: string) => {
+        const n = normalizeArabicForSearch(t);
+        return promptQueryTokens.filter((tok) => n.includes(tok)).length;
+      };
+      const keep = new Set(
+        layers
+          .map((l, i) => ({ i, hits: hitCount(l.plainText) }))
+          .sort((a, b) => b.hits - a.hits || a.i - b.i)
+          .slice(0, 3)
+          .map((x) => x.i)
+      );
+      layers.forEach((l, i) => {
+        if (!keep.has(i)) return;
+        expandedCitations.push({
+          ...c,
+          layer_label: l.isHashiyah ? l.labelAr : 'المتن / الشرح',
+          layer_is_hashiyah: l.isHashiyah,
+          raw_original_text: l.plainText,
+          original_arabic_passage: l.plainText.replace(/\s+/g, ' ').trim().slice(0, 3500),
+        });
+      });
+    }
+    citations.splice(0, citations.length, ...expandedCitations.slice(0, isGister ? 60 : 24));
+  }
   const rawEvidenceBlock = buildEvidenceContext(citations, maxCharsPerPassage, promptQueryTokens);
   const evidenceBlock =
     !isGister && rawEvidenceBlock.length > 50000
