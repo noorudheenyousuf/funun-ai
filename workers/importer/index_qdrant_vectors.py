@@ -139,12 +139,13 @@ def mask_api_key(key: str) -> str:
 
 def resolve_indexing_gemini_key(env: dict) -> tuple[str, str]:
     """
-    Strictly isolates background indexing quota from live web search:
+    Strictly isolates background indexing quota from live user traffic:
       1. INDEX (primary dedicated indexing key)
-      2. INDEXING_GEMINI_API_KEY (secondary fallback)
-      3. GEMINI_API_KEY (last resort only if neither indexing key is set)
+      2. INDEXING_GEMINI_API_KEY (secondary)
+    There is deliberately NO fallback to GEMINI_API_KEY (the users' key): if no indexing key is
+    set the caller stops with an error instead of silently eating the users' quota.
     """
-    for var_name in ("INDEX", "INDEXING_GEMINI_API_KEY", "GEMINI_API_KEY"):
+    for var_name in ("INDEX", "INDEXING_GEMINI_API_KEY"):
         val = (env.get(var_name) or "").strip()
         if val and not val.startswith("your-"):
             return val, var_name
@@ -425,6 +426,24 @@ def embed_batch_gemini(gemini_key: str, texts: list[str]) -> list[list[float]]:
     return [e["values"] for e in embeddings]
 
 
+def qdrant_existing_ids(qdrant_url: str, qdrant_key: str, collection: str, ids: list[str]) -> set[str]:
+    """Which of these (deterministic) point ids are already stored? No vectors/payload are fetched.
+    Raises on failure on purpose: guessing 'none exist' would silently re-embed (and re-pay for) everything."""
+    found: set[str] = set()
+    base = qdrant_url.rstrip("/")
+    for i in range(0, len(ids), 500):
+        part = ids[i : i + 500]
+        _, data = http_json(
+            f"{base}/collections/{collection}/points",
+            "POST",
+            headers={"api-key": qdrant_key},
+            payload={"ids": part, "with_payload": False, "with_vector": False},
+        )
+        for p in (data or {}).get("result", []) or []:
+            found.add(str(p.get("id")))
+    return found
+
+
 def upsert_qdrant_points(qdrant_url: str, qdrant_key: str, collection: str, points: list[dict]):
     base = qdrant_url.rstrip("/")
     http_json(
@@ -576,7 +595,7 @@ def fetch_target_books(
 def fetch_book_volumes(sb_url: str, sb_key: str, book_id: str) -> list[dict]:
     base = sb_url.rstrip("/")
     _, rows = http_json(
-        f"{base}/rest/v1/volumes?select=volume_number,storage_path&book_id=eq.{book_id}&order=volume_number.asc",
+        f"{base}/rest/v1/volumes?select=volume_number,storage_path,is_indexed_in_qdrant&book_id=eq.{book_id}&order=volume_number.asc",
         "GET",
         headers=sb_headers(sb_key),
     )
@@ -704,6 +723,7 @@ def run_indexing(
 
         if gz_volumes:
             book_indexed_ok = True
+            incomplete_vols: set[int] = set()
             for v in gz_volumes:
                 vol_num = int(v.get("volume_number") or 1)
                 storage_path = str(v["storage_path"])
@@ -752,10 +772,38 @@ def run_indexing(
                             }
                         )
 
+                # EXACT resume: Qdrant is the source of truth. Point ids are deterministic, so ask Qdrant which
+                # of this volume's chunks already exist and embed only the missing ones. This lets a volume that
+                # is bigger than one day's free quota finish over several days without re-paying for chunks, and
+                # it does not trust the Supabase is_indexed_in_qdrant flag (which can say "indexed" after a
+                # single point exists).
+                vol_total_chunks = len(chunk_records)
+                if resume:
+                    existing_ids = qdrant_existing_ids(
+                        qdrant_url, qdrant_key, collection, [r["point_id"] for r in chunk_records]
+                    )
+                    chunk_records = [r for r in chunk_records if r["point_id"] not in existing_ids]
+                    if not chunk_records:
+                        print(f"  [Skip] {vol_key} complete in Qdrant ({vol_total_chunks}/{vol_total_chunks} chunks).")
+                        done_volumes.add(vol_key)
+                        if not dry_run:
+                            mark_volume_qdrant_status(sb_url, sb_key, book_id, vol_num, True)
+                        continue
+                    print(
+                        f"  [{vol_key}] {vol_total_chunks - len(chunk_records)}/{vol_total_chunks} chunks already in "
+                        f"Qdrant; {len(chunk_records)} still to embed."
+                    )
+                    incomplete_vols.add(vol_num)
+                    if not dry_run:
+                        # honest status while the volume/book is only partly indexed
+                        if v.get("is_indexed_in_qdrant"):
+                            mark_volume_qdrant_status(sb_url, sb_key, book_id, vol_num, False)
+                        mark_book_qdrant_status(sb_url, sb_key, book_id, False)
+
                 vol_tokens = sum(est_tokens(r["embed_input"]) for r in chunk_records)
                 vol_bytes = sum(3072 + len(r["norm_text"].encode("utf-8")) for r in chunk_records)
                 print(
-                    f"  [{vol_key}] {len(pages_map)} pages -> {len(chunk_records)} sub-page chunks "
+                    f"  [{vol_key}] {len(pages_map)} pages -> {len(chunk_records)} sub-page chunks to embed "
                     f"(~{vol_tokens:,} tokens, ~{vol_bytes / 1e6:.1f} MB in Qdrant)"
                 )
 
@@ -765,16 +813,16 @@ def run_indexing(
                     dry_totals["bytes"] += vol_bytes
                     continue
 
-                if max_chunks > 0 and total_chunks_upserted > 0 and total_chunks_upserted + len(chunk_records) > max_chunks:
-                    print(
-                        f"\nDaily chunk budget reached ({total_chunks_upserted}/{max_chunks}); "
-                        f"{vol_key} ({len(chunk_records)} chunks) would exceed it. Stopping cleanly - run again with --resume tomorrow."
-                    )
-                    print(f"Total sub-page chunks indexed in this run: {total_chunks_upserted}")
-                    return
-
                 for i in range(0, len(chunk_records), batch_size):
                     batch = chunk_records[i : i + batch_size]
+                    if max_chunks > 0 and total_chunks_upserted + len(batch) > max_chunks:
+                        print(
+                            f"\nDaily chunk budget reached ({total_chunks_upserted}/{max_chunks}) in the middle of "
+                            f"{vol_key}. Progress is saved in Qdrant; run again after the quota resets to continue "
+                            f"exactly from here."
+                        )
+                        print(f"Total sub-page chunks indexed in this run: {total_chunks_upserted}")
+                        return
                     throttle(sum(est_tokens(r["embed_input"]) for r in batch))
                     try:
                         vectors = embed_batch_gemini(gemini_key, [r["embed_input"] for r in batch])
@@ -817,6 +865,7 @@ def run_indexing(
                     time.sleep(delay)
 
                 done_volumes.add(vol_key)
+                incomplete_vols.discard(vol_num)
                 vol_checkpoint_path.write_text(
                     json.dumps(sorted(done_volumes), indent=2), encoding="utf-8"
                 )
@@ -827,7 +876,7 @@ def run_indexing(
                     print(f"Total sub-page chunks indexed in this run: {total_chunks_upserted}")
                     return
 
-            if book_indexed_ok and not dry_run:
+            if book_indexed_ok and not incomplete_vols and not dry_run:
                 if mark_book_qdrant_status(sb_url, sb_key, book_id, True):
                     print(f"  [Supabase] Marked {slug} is_indexed_in_qdrant = true")
         else:
@@ -1212,7 +1261,7 @@ def main():
         for name, val in [
             ("NEXT_PUBLIC_SUPABASE_URL", sb_url),
             ("SUPABASE_SERVICE_ROLE_KEY", sb_key),
-            ("INDEX / INDEXING_GEMINI_API_KEY / GEMINI_API_KEY", gemini_key),
+            ("INDEXING_GEMINI_API_KEY (or INDEX) - the dedicated indexing key; GEMINI_API_KEY is never used here", gemini_key),
             ("QDRANT_URL", qdrant_url),
             ("QDRANT_API_KEY", qdrant_key),
         ]

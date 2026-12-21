@@ -96,7 +96,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const dailyLimit = Math.max(5, Number(process.env.FREE_DAILY_AI_LIMIT || 25) || 25);
+    const dailyLimit = Math.max(5, Number(process.env.FREE_DAILY_AI_LIMIT || 15) || 15);
     const { data: dailyAllowed } = await supabase.rpc('consume_rate_limit', {
       p_scope: 'ai_chat_daily',
       p_limit: dailyLimit,
