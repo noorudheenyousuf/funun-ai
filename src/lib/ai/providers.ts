@@ -635,6 +635,8 @@ export interface FourLayerStreamOptions {
   isAdmin?: boolean;
   /** Called before each extra Gemini attempt after a busy (503) / timeout failure. */
   onRetry?: () => void;
+  /** Request start (ms): Gemini retries are skipped once 35 s of the 60 s budget are used. */
+  startedAt?: number;
 }
 
 /** Gemini failures that usually clear within seconds (capacity, not quota or key problems). */
@@ -679,6 +681,7 @@ export async function* streamWithGeminiAndGroqFallback(
   // 5 seconds in total) before falling back to the weaker Groq model.
   for (const delayMs of GEMINI_RETRY_DELAYS_MS) {
     if (!isTransientGeminiFailure(state)) break;
+    if (options.startedAt !== undefined && Date.now() - options.startedAt > 35_000) break;
     options.onRetry?.();
     await new Promise((resolve) => setTimeout(resolve, delayMs));
     state.diagnostics.length = 0;

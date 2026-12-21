@@ -68,6 +68,8 @@ export interface RunScholarlyRagOptions {
   history?: ChatTurn[];
   previouslyCitedKeys?: string[];
   isAdmin?: boolean;
+  /** When the request started (ms); optional extra steps are skipped when time is running out. */
+  startedAt?: number;
   /** Optional progress hook (used by the SSE route to show loading stages). */
   onStatus?: (stage: 'analyzing' | 'retrieving' | 'reading' | 'writing' | 'retrying', info?: { sources?: number; books?: number }) => void;
 }
@@ -2223,7 +2225,9 @@ export async function prepareScholarlyRagPrompt(
   }
   // Stage 2 of the answer: a focused "who says what" reading of every source (stance map).
   let stanceMap: StanceEntry[] = [];
-  if (!isGister && citations.length > 0) {
+  // Skip this optional step when more than 22 s of the 60 s request budget is already used
+  const timeIsShort = options.startedAt !== undefined && Date.now() - options.startedAt > 22_000;
+  if (!isGister && citations.length > 0 && !timeIsShort) {
     options.onStatus?.('reading');
     stanceMap = await extractStanceMap(
       options.question,
@@ -2373,6 +2377,7 @@ export async function runScholarlyRagStream(options: RunScholarlyRagOptions): Pr
     maxTokens: prepared.maxOutputTokens,
     isAdmin: options.isAdmin,
     onRetry: () => options.onStatus?.('retrying'),
+    startedAt: options.startedAt,
   });
 
   return {
