@@ -18,6 +18,7 @@ An Islamic scholarly research platform and classical Arabic digital library. Use
 - Admin: `app/(admin)/admin/*` (books, import, qdrant, ai-config, users, categories, statistics and more), `components/admin/*`, `app/api/v1/admin/*`, `lib/admin/`
 - Other: `lib/i18n/` (dictionaries), `components/ui` and `components/layout` (shared UI), `types/database.ts`, `app/api/v1/feedback`
 - Feedback and text corrections: AI answer 👍/👎 (`components/research/AnswerFeedbackModal.tsx`, `app/api/v1/feedback/ai`), reader "Report error" (`components/reader/TextReportModal.tsx`, `app/api/v1/reports/text`, matching in `lib/arabic/textMatch.ts`), admin review page `app/(admin)/admin/feedback` with routes `app/api/v1/admin/text-reports/[id]/{,accept,reject,retry}`. Accepting a report goes through `lib/admin/textCorrections.ts`: old page saved to `page_text_versions`, corrected page saved to `page_text_overrides`, then the page's Qdrant points are rebuilt by `lib/admin/reindex/reindexPage.ts` (status `pending_reindex` plus a retry if Qdrant fails).
+- Keep-alive: `vercel.json` runs `app/api/cron/keepalive` daily (reads Supabase and pings Qdrant so the free tiers don't pause). It only answers `Authorization: Bearer $CRON_SECRET`.
 - Indexing and import: `workers/importer/*.py` (`index_qdrant_vectors.py`, `backfill_qdrant_text.py`, `sync_qdrant_volume_status.py`, `shamela_importer.py`, `bulk_shamela_to_hf.py`), `scripts/*.mjs`, and the `index_qdrant.bat` and `Import_Shamela_Books.bat` launchers
 
 ## Supabase
@@ -41,7 +42,7 @@ Migrations are in `supabase/migrations/` (0001–0019). Apply them in order; nev
 - Indexing is resumable (`--resume`) and supports a daily chunk budget (`--max-chunks`).
 
 ## Env vars (names only; the template is `.env.example`, real values live in `.env.local`)
-`NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GEMINI_ADMIN_API_KEY`, `GEMINI_PRIMARY_MODEL`, `GEMINI_SECONDARY_MODEL`, `GEMINI_DEEP_MODEL`, `GEMINI_UTILITY_MODEL`, `GEMINI_FALLBACK_MODELS`, `GEMINI_FIRST_TOKEN_MS`, `GEMINI_DEEP_FIRST_TOKEN_MS`, `GISTER_PRIMARY_MODEL`, `GISTER_ENFORCE_CREDITS`, `GROQ_API_KEY`, `GROQ_MODEL`, `OPENROUTER_ENABLED`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION`, `HF_TOKEN`, `BOOK_STORAGE_CDN_URL`, `MAX_BETA_USERS`, `FREE_DAILY_AI_LIMIT`, `BETA_INVITE_ONLY`, `BETA_INVITE_CODE`
+`NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GEMINI_ADMIN_API_KEY`, `GEMINI_PRIMARY_MODEL`, `GEMINI_SECONDARY_MODEL`, `GEMINI_DEEP_MODEL`, `GEMINI_UTILITY_MODEL`, `GEMINI_FALLBACK_MODELS`, `GEMINI_FIRST_TOKEN_MS`, `GEMINI_DEEP_FIRST_TOKEN_MS`, `GISTER_PRIMARY_MODEL`, `GISTER_ENFORCE_CREDITS`, `GROQ_API_KEY`, `GROQ_MODEL`, `OPENROUTER_ENABLED`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION`, `HF_TOKEN`, `BOOK_STORAGE_CDN_URL`, `MAX_BETA_USERS`, `FREE_DAILY_AI_LIMIT`, `CRON_SECRET`, `BETA_INVITE_ONLY`, `BETA_INVITE_CODE`
 
 ## Commands (PowerShell, from the project root)
 - `npm run dev` starts the dev server
