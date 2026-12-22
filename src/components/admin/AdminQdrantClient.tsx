@@ -20,6 +20,8 @@ export interface QdrantBookRow {
   volumes: number;
   volumesIndexed: number;
   pages: number;
+  /** Chunks the whole book should have; null until every volume has been counted. */
+  expected: number | null;
   flagIndexed: boolean;
 }
 
@@ -240,7 +242,7 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {list.slice(0, visible).map((b) => {
-            const share = totalVectors ? (b.vectors / totalVectors) * 100 : 0;
+            const progress = b.expected ? Math.min(100, (b.vectors / b.expected) * 100) : null;
             const partly = b.vectors > 0 && b.volumes > 1 && b.volumesIndexed < b.volumes;
             return (
               <article
@@ -282,7 +284,7 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
                           </span>
                         )}
                         <span className="ms-auto text-[#292929] tabular-nums">
-                          {n(b.vectors)} · {share.toFixed(1)}%
+                          {b.expected ? `${n(b.vectors)} / ${n(b.expected)} · ${progress! < 10 && progress! > 0 ? progress!.toFixed(1) : Math.round(progress!)}%` : `${n(b.vectors)} vectors`}
                         </span>
                       </>
                     ) : (
@@ -292,9 +294,9 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
                       <span className="px-2.5 py-0.5 rounded-full bg-neutral-100 text-neutral-600 capitalize">{b.status}</span>
                     )}
                   </div>
-                  {b.vectors > 0 && (
+                  {b.vectors > 0 && progress !== null && (
                     <div dir="ltr" className="h-1 rounded-full bg-[#F7F0DE] mt-2 overflow-hidden">
-                      <div className="h-full rounded-full bg-[#C29D3D]" style={{ width: `${Math.max(1.5, share)}%` }} />
+                      <div className="h-full rounded-full bg-[#C29D3D]" style={{ width: `${Math.max(1.5, progress)}%` }} />
                     </div>
                   )}
                 </div>

@@ -253,6 +253,21 @@ def mark_volume_qdrant_status(
         return False
 
 
+def set_volume_expected_chunks(sb_url: str, sb_key: str, book_id: str, volume_number: int, total: int) -> None:
+    """Remember how many chunks this volume has when complete (migration 0023), so the admin Search index
+    page can show real per-book progress."""
+    base = sb_url.rstrip("/")
+    try:
+        http_json(
+            f"{base}/rest/v1/volumes?book_id=eq.{urllib.parse.quote(book_id)}&volume_number=eq.{int(volume_number)}",
+            "PATCH",
+            headers={**sb_headers(sb_key), "Prefer": "return=minimal"},
+            payload={"expected_chunks": int(total)},
+        )
+    except Exception as e:
+        print(f"  [WARN] Could not save expected_chunks for v{volume_number} (run migration 0023?): {e}")
+
+
 def sync_qdrant_status_to_supabase(
     sb_url: str,
     sb_key: str,
@@ -672,6 +687,7 @@ def run_indexing(
     dry_run: bool = False,
     max_chunks: int = 0,
     tpm_limit: int = 25000,
+    record_counts: bool = False,
 ):
     done_volumes: set[str] = set()
     dry_totals = {"chunks": 0, "tokens": 0, "bytes": 0}
@@ -778,6 +794,8 @@ def run_indexing(
                 # it does not trust the Supabase is_indexed_in_qdrant flag (which can say "indexed" after a
                 # single point exists).
                 vol_total_chunks = len(chunk_records)
+                if not dry_run or record_counts:
+                    set_volume_expected_chunks(sb_url, sb_key, book_id, vol_num, vol_total_chunks)
                 if resume:
                     existing_ids = qdrant_existing_ids(
                         qdrant_url, qdrant_key, collection, [r["point_id"] for r in chunk_records]
@@ -1238,7 +1256,14 @@ def main():
         default=25000,
         help="Embedding tokens-per-minute throttle (free tier ~30k; 0 disables)",
     )
+    parser.add_argument(
+        "--record-counts",
+        action="store_true",
+        help="Count every volume's chunks and save them (no embedding, no Gemini) so the admin page can show real progress",
+    )
     args = parser.parse_args()
+    if args.record_counts:
+        args.dry_run = True
 
     batch_size = max(1, min(args.batch_size, 100))
     repo_root = Path(__file__).resolve().parents[2]
@@ -1381,6 +1406,7 @@ def main():
         dry_run=args.dry_run,
         max_chunks=args.max_chunks_per_run,
         tpm_limit=args.tpm_limit,
+        record_counts=args.record_counts,
     )
 
 

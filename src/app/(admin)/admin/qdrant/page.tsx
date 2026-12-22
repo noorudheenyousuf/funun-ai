@@ -12,6 +12,32 @@ import { AdminQdrantClient, type QdrantBookRow } from '@/components/admin/AdminQ
 
 export const dynamic = 'force-dynamic';
 
+type VolumeRow = {
+  book_id: string;
+  is_indexed_in_qdrant: boolean | null;
+  total_pages: number | null;
+  storage_path?: string | null;
+  expected_chunks?: number | null;
+};
+
+// expected_chunks exists after migration 0023; before it, fall back so the page still loads.
+async function fetchVolumes(supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>): Promise<VolumeRow[]> {
+  const run = (cols: string) =>
+    fetchAllRows<VolumeRow>((from, to) =>
+      supabase
+        .from('volumes')
+        .select(cols)
+        .order('book_id', { ascending: true })
+        .order('volume_number', { ascending: true })
+        .range(from, to)
+    );
+  try {
+    return await run('book_id, is_indexed_in_qdrant, total_pages, storage_path, expected_chunks');
+  } catch {
+    return run('book_id, is_indexed_in_qdrant, total_pages, storage_path');
+  }
+}
+
 export default async function AdminQdrantPage() {
   const ctx = await getAuthContext();
   const qdrantStatus = await getQdrantCollectionStatus();
@@ -37,14 +63,7 @@ export default async function AdminQdrantPage() {
           .order('id', { ascending: true })
           .range(from, to)
       ),
-      fetchAllRows<{ book_id: string; is_indexed_in_qdrant: boolean | null; total_pages: number | null }>((from, to) =>
-        supabase
-          .from('volumes')
-          .select('book_id, is_indexed_in_qdrant, total_pages')
-          .order('book_id', { ascending: true })
-          .order('volume_number', { ascending: true })
-          .range(from, to)
-      ),
+      fetchVolumes(supabase),
     ]);
 
     // One facet request; fall back to one count per book only if the facet API is unavailable.
@@ -57,12 +76,17 @@ export default async function AdminQdrantPage() {
       counts = {};
     }
 
-    const vol = new Map<string, { n: number; indexed: number; pages: number }>();
+    const vol = new Map<string, { n: number; indexed: number; pages: number; expected: number; counted: number; indexable: number }>();
     for (const v of volumes) {
-      const e = vol.get(v.book_id) || { n: 0, indexed: 0, pages: 0 };
+      const e = vol.get(v.book_id) || { n: 0, indexed: 0, pages: 0, expected: 0, counted: 0, indexable: 0 };
       e.n += 1;
       if (v.is_indexed_in_qdrant) e.indexed += 1;
       e.pages += v.total_pages || 0;
+      if (v.storage_path) e.indexable += 1;
+      if (typeof v.expected_chunks === 'number') {
+        e.expected += v.expected_chunks;
+        e.counted += 1;
+      }
       vol.set(v.book_id, e);
     }
 
@@ -79,6 +103,7 @@ export default async function AdminQdrantPage() {
         volumes: v?.n ?? 0,
         volumesIndexed: v?.indexed ?? 0,
         pages: v?.pages ?? 0,
+        expected: v && v.indexable > 0 && v.counted >= v.indexable && v.expected > 0 ? v.expected : null,
         flagIndexed: Boolean(b.is_indexed_in_qdrant),
       };
     });
