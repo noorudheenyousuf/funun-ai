@@ -7,7 +7,6 @@ import {
   SlidersHorizontal,
   LayoutDashboard,
   BookOpen,
-  UsersRound,
   Layers,
   UserRoundCog,
   Cpu,
@@ -61,7 +60,6 @@ const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
     subtitle: 'Authors and disciplines',
     icon: Layers,
     items: [
-      { href: '/admin/authors', label: 'Authors', icon: UsersRound },
       { href: '/admin/categories', label: 'Disciplines', icon: Layers },
     ],
   },

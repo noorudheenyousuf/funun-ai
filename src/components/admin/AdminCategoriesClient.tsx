@@ -287,7 +287,13 @@ export function AdminCategoriesClient({
                     {c.name_en.trim().charAt(0).toUpperCase()}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block font-semibold text-sm text-[#292929] truncate">{c.name_en}</span>
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="font-semibold text-sm text-[#292929] truncate">{c.name_en}</span>
+                      {/* Arabic name only where there is room; on phones it pushed the row out of line */}
+                      <span lang="ar" dir="rtl" className="hidden sm:block font-classical text-base text-[#967323] truncate">
+                        {c.name_ar}
+                      </span>
+                    </span>
                     <span className="block h-1 rounded-full bg-[#F7F0DE] mt-1.5 overflow-hidden">
                       <span className="block h-full rounded-full bg-[#C29D3D]" style={{ width: `${Math.round((n / maxCount) * 100)}%` }} />
                     </span>
