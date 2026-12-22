@@ -373,6 +373,7 @@ export function LibraryBrowser({
             authorAr={lastRead.author_name_ar || null}
             volumeLabel={lastRead.volume_label}
             pageNumber={lastRead.page_number}
+            coverRight
           />
         </section>
       )}
