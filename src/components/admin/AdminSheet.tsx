@@ -57,12 +57,12 @@ export function AdminSheet({
         className={`absolute inset-0 bg-black/40 transition-opacity duration-200 ${closing ? 'opacity-0' : 'opacity-100'}`}
       />
       <div
-        className={`relative w-full sm:max-w-md max-h-[88vh] overflow-y-auto bg-[#FCFBF7] rounded-t-[1.75rem] sm:rounded-3xl px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl transition-all duration-200 motion-reduce:transition-none ${
+        className={`relative w-full sm:max-w-md min-w-0 max-h-[88vh] overflow-y-auto overflow-x-hidden bg-[#FCFBF7] rounded-t-[1.75rem] sm:rounded-3xl px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl transition-all duration-200 motion-reduce:transition-none ${
           closing ? 'translate-y-6 opacity-0' : 'translate-y-0 opacity-100'
         } admin-sheet-in`}
       >
         <span aria-hidden className="block w-10 h-1 rounded-full bg-[#d8d1bd] mx-auto mb-3 sm:hidden" />
-        {title && <h2 className="text-base font-bold text-[#292929] mb-3">{title}</h2>}
+        {title && <h2 className="text-base font-bold text-[#292929] mb-3 break-words">{title}</h2>}
         {children}
       </div>
     </div>

@@ -281,18 +281,13 @@ export function AdminCategoriesClient({
                 <button type="button" onClick={() => openEdit(c)} className="flex items-center gap-3 flex-1 min-w-0 text-start">
                   <span
                     aria-hidden
-                    className="w-11 h-11 rounded-xl grid place-items-center text-[#e3c77c] font-classical text-xl shrink-0"
+                    className="w-11 h-11 rounded-xl grid place-items-center text-[#e3c77c] font-bold text-lg shrink-0"
                     style={{ background: coverColor(c.slug) }}
                   >
-                    {c.name_ar.trim().charAt(0)}
+                    {c.name_en.trim().charAt(0).toUpperCase()}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline justify-between gap-2">
-                      <span className="font-semibold text-sm text-[#292929] truncate">{c.name_en}</span>
-                      <span lang="ar" dir="rtl" className="font-classical text-base text-[#967323] truncate">
-                        {c.name_ar}
-                      </span>
-                    </span>
+                    <span className="block font-semibold text-sm text-[#292929] truncate">{c.name_en}</span>
                     <span className="block h-1 rounded-full bg-[#F7F0DE] mt-1.5 overflow-hidden">
                       <span className="block h-full rounded-full bg-[#C29D3D]" style={{ width: `${Math.round((n / maxCount) * 100)}%` }} />
                     </span>
@@ -376,10 +371,10 @@ export function AdminCategoriesClient({
           <div className="flex items-center gap-3 rounded-xl bg-white p-2.5">
             <span
               aria-hidden
-              className="w-9 h-9 rounded-lg grid place-items-center text-[#e3c77c] font-classical text-lg shrink-0"
+              className="w-9 h-9 rounded-lg grid place-items-center text-[#e3c77c] font-bold text-base shrink-0"
               style={{ background: coverColor(draft.slug || draft.en || 'x') }}
             >
-              {draft.ar.trim().charAt(0) || '؟'}
+              {draft.en.trim().charAt(0).toUpperCase() || '?'}
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold truncate">{draft.en || 'English name'}</p>
@@ -434,7 +429,7 @@ export function AdminCategoriesClient({
                 <p className="text-sm text-[#555555]">
                   {count(menuCat.id)} books are filed here. Choose where they go. They are never left without a discipline.
                 </p>
-                <select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} className={field}>
+                <select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} className={`${field} min-w-0 max-w-full truncate`}>
                   {cats
                     .filter((c) => c.id !== menuCat.id)
                     .map((c) => (
