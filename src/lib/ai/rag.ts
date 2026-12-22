@@ -4,6 +4,7 @@
 // Strictly grounded in verified passages from public.text_blocks (RLS-enforced).
 // ============================================================================
 
+import { categorySlugsForDiscipline } from '@/lib/library/categoryGroups';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { normalizeArabicForSearch } from '@/lib/arabic/normalize';
 import { cleanShamelaPlainText, parseShamelaPage } from '@/lib/arabic/shamelaMarkup';
@@ -2022,21 +2023,16 @@ async function detectQueryIntentFilters(question: string): Promise<{
   ];
   for (const cat of catalog.categories) {
     const normCat = normalizeArabicForSearch(cat.name_ar);
-    const alias = DISCIPLINE_ALIASES.find((d) => d.slug === cat.slug);
-    const matched =
-      (normCat.length >= 4 && normQ.includes(normCat)) ||
-      (alias ? alias.terms.some((t) => lowerQ.includes(t) || normQ.includes(normalizeArabicForSearch(t))) : false);
-    if (matched) {
-      categoryIdSet.add(cat.id);
-    }
+    if (normCat.length >= 4 && normQ.includes(normCat)) categoryIdSet.add(cat.id);
   }
-  // "Fiqh" includes the four madhhab sub-categories (Shafi'i books live in shafii-fiqh, not in root fiqh)
-  const fiqhRoot = catalog.categories.find((c) => c.slug === 'fiqh');
-  if (fiqhRoot && categoryIdSet.has(fiqhRoot.id)) {
+  // A science keyword ("fiqh", "hadith"...) selects every Shamela category of that science
+  // (Shafi'i books live in shafii-fiqh, not in root fiqh; hadith spans sunnah-books, sharh, ilal...).
+  for (const alias of DISCIPLINE_ALIASES) {
+    const hit = alias.terms.some((t) => lowerQ.includes(t) || normQ.includes(normalizeArabicForSearch(t)));
+    if (!hit) continue;
+    const groupSlugs = categorySlugsForDiscipline(alias.slug);
     for (const c of catalog.categories) {
-      if (['shafii-fiqh', 'hanafi-fiqh', 'maliki-fiqh', 'hanbali-fiqh'].includes(c.slug)) {
-        categoryIdSet.add(c.id);
-      }
+      if (groupSlugs.includes(c.slug)) categoryIdSet.add(c.id);
     }
   }
 
@@ -2101,7 +2097,8 @@ export async function prepareScholarlyRagPrompt(
   ) {
     try {
       const catalog = await getCachedLibraryCatalog();
-      const ids = catalog.categories.filter((c) => c.slug === expanded.discipline).map((c) => c.id);
+      const groupSlugs = categorySlugsForDiscipline(expanded.discipline);
+      const ids = catalog.categories.filter((c) => groupSlugs.includes(c.slug)).map((c) => c.id);
       if (ids.length > 0) categoryIds = ids;
     } catch {
       // Category scoping is an optimisation only

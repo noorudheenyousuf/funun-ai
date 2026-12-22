@@ -121,13 +121,13 @@ function getDisciplineIcon(slug: string) {
   const s = slug.toLowerCase();
   if (s.includes('usul')) return GitFork;
   if (s.includes('fiqh')) return Scale;
-  if (s.includes('tafsir') || s.includes('quran')) return BookOpen;
-  if (s.includes('hadith')) return BookMarked;
-  if (s.includes('aqeed') || s.includes('aqid')) return ShieldCheck;
-  if (s.includes('nahw') || s.includes('grammar') || s.includes('sarf')) return PenTool;
-  if (s.includes('adab') || s.includes('balagha')) return Feather;
+  if (s.includes('tafsir') || s.includes('quran') || s.includes('tajweed')) return BookOpen;
+  if (s.includes('hadith') || s.includes('sunnah') || s.includes('takhrij') || s.includes('ilal')) return BookMarked;
+  if (s.includes('aqeed') || s.includes('aqid') || s.includes('firaq')) return ShieldCheck;
+  if (s.includes('nahw') || s.includes('grammar') || s.includes('sarf') || s.includes('lughah') || s.includes('gharib')) return PenTool;
+  if (s.includes('adab') || s.includes('balagha') || s.includes('literature') || s.includes('shir') || s.includes('arud')) return Feather;
   if (s.includes('tasawwuf') || s.includes('tazki')) return Heart;
-  if (s.includes('history') || s.includes('tarikh') || s.includes('sirah')) return Landmark;
+  if (s.includes('history') || s.includes('tarikh') || s.includes('sirah') || s.includes('tarajim') || s.includes('ansab') || s.includes('buldan')) return Landmark;
   return Library;
 }
 

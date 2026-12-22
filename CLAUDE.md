@@ -26,7 +26,8 @@ An Islamic scholarly research platform and classical Arabic digital library. Use
 - Indexing and import: `workers/importer/*.py` (`index_qdrant_vectors.py`, `backfill_qdrant_text.py`, `sync_qdrant_volume_status.py`, `shamela_importer.py`, `bulk_shamela_to_hf.py`), `scripts/*.mjs`, and the `index_qdrant.bat` and `Import_Shamela_Books.bat` launchers
 
 ## Supabase
-Migrations are in `supabase/migrations/` (0001–0021). Apply them in order; never edit an applied one, add a new file instead.
+Migrations are in `supabase/migrations/` (0001–0022). Apply them in order; never edit an applied one, add a new file instead.
+- Categories = the 40 Maktaba Shamela categories one-to-one (migration 0022; source of truth `workers/importer/category_map.py`, Shamela names come from `D:/shamela5/database/master.db` tables `category` and `book.book_category`; unknown names go to `needs-review`). Books are named `shamela-<id>`. `workers/importer/recategorize_books.py --dry-run|--apply [--include-locked]` re-files existing books and also updates the Qdrant `category_id` payload. The AI planner thinks in broad sciences: `lib/library/categoryGroups.ts` maps each science to its Shamela category slugs.
 - Library: `books`, `authors`, `book_authors`, `book_editions`, `volumes`, `pages`, `text_blocks`, `book_sections`, `categories`, `book_summaries`, `embeddings`, `page_text_overrides`, `page_text_versions`
 - Users: `profiles`, `user_roles`, `bookmarks`, `notes`, `personal_notes`, `search_history`, `conversations`, `messages`, `beta_invites`
 - Workspace and AI: `notebooks`, `notebook_sources`, `notebook_messages`, `notebook_monthly_usage`, `gister_credits`, `ai_provider_settings`, `ai_feedback`, `text_reports`
