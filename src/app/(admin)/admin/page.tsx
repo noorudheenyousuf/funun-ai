@@ -99,25 +99,8 @@ function AttentionStrip({
     { n: a.badAnswers, label: 'poorly rated answers to review', href: '/admin/feedback?tab=ai&review=open', icon: ThumbsDown },
   ].filter((i) => i.n > 0);
 
-  // One bad item turns the whole card red, however much good feedback there is.
-  if (items.length === 0) {
-    return (
-      <Link
-        href="/admin/feedback?tab=ai"
-        className="block rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-3.5 transition-colors"
-      >
-        <span className="flex items-center gap-2.5 text-sm font-bold">
-          <CheckCircle2 className="w-5 h-5 shrink-0" />
-          All clear. Every report and poor rating is reviewed.
-        </span>
-        {helpful > 0 && (
-          <span className="block text-xs text-white/85 mt-1 ps-7">
-            {helpful} readers found answers helpful so far.
-          </span>
-        )}
-      </Link>
-    );
-  }
+  // One bad item turns the whole card red; when all is clear the greeting card shows the good news.
+  if (items.length === 0) return null;
   return (
     <div className="rounded-2xl bg-red-600 text-white p-4 shadow-sm">
       <p className="flex items-center gap-2 text-sm font-bold mb-3">
@@ -179,7 +162,24 @@ export default async function AdminOverviewPage() {
 
   return (
     <div className="space-y-5">
-      <AdminGreeting name={firstName} />
+      <AdminGreeting name={firstName}>
+        {insights && insights.attention.openReports + insights.attention.badAnswers === 0 && (
+          <Link
+            href="/admin/feedback?tab=ai"
+            className="mt-3.5 flex items-center gap-2.5 rounded-[14px] bg-white px-3 py-2.5 text-[13.5px] leading-snug text-[#245c43]"
+          >
+            <span className="w-6 h-6 rounded-full bg-[#3f9369] text-white flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+            </span>
+            <span>
+              All clear. Every report and poor rating is reviewed.
+              {insights.feedbackUp > 0 && (
+                <span className="block text-[11px] text-[#56796a] mt-0.5">{insights.feedbackUp} readers found answers helpful so far.</span>
+              )}
+            </span>
+          </Link>
+        )}
+      </AdminGreeting>
 
       {insights && <AttentionStrip a={insights.attention} helpful={insights.feedbackUp} />}
 

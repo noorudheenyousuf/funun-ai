@@ -5,22 +5,25 @@ import { Activity } from 'lucide-react';
 import { AreaChart, CHART_COLORS } from '@/components/admin/charts';
 
 /** "Good morning, Name" and the date, worked out in the admin's own time zone (the server runs in Singapore). */
-export function AdminGreeting({ name }: { name: string }) {
+export function AdminGreeting({ name, children }: { name: string; children?: React.ReactNode }) {
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => setNow(new Date()), []);
 
   const h = now ? now.getHours() : 12;
   const hello = h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : 'Good evening';
   return (
-    <div className="flex items-center justify-between gap-3">
-      <h1 className="text-2xl font-bold tracking-tight text-[#292929] min-w-0 truncate">
-        {now ? hello : 'Welcome'}
-        {name ? `, ${name}` : ''}
-      </h1>
-      <p className="text-xs text-[#777777] shrink-0 min-h-4">
+    <section className="relative overflow-hidden rounded-[22px] border border-[#c9e7d8] bg-gradient-to-br from-[#f2fbf6] to-[#dcf1e6] p-[18px]">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-7 -end-7 w-24 h-24 rounded-[14px] rotate-45 border-2 border-[#3f9369]/15 shadow-[0_0_0_14px_rgba(63,147,105,0.05)]"
+      />
+      <p className="text-[13px] text-[#56796a] min-h-4">
         {now ? now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : ''}
       </p>
-    </div>
+      <p className="text-base text-[#2f6b51] mt-2.5">{now ? hello : 'Welcome'}{name ? ',' : ''}</p>
+      {name && <h1 className="text-[26px] leading-tight font-bold text-[#123d2c] [overflow-wrap:anywhere]">{name}</h1>}
+      {children}
+    </section>
   );
 }
 
