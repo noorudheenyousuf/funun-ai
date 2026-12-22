@@ -1,24 +1,22 @@
-import { ShieldCheck } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { getActivityPage } from '@/lib/admin/activity';
-import { AdminPageHeader } from '@/components/admin/AdminPrimitives';
-import { AdminAuditLogsClient } from '@/components/admin/AdminAuditLogsClient';
+import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createServiceRoleClient } from '@/lib/supabase/admin';
+import { AdminAuditLogsClient, type ActivityPerson } from '@/components/admin/AdminAuditLogsClient';
 
 export const dynamic = 'force-dynamic';
 
+async function getPeople(): Promise<ActivityPerson[]> {
+  const client = createServiceRoleClient() ?? (await createServerSupabaseClient());
+  const { data } = await client.from('profiles').select('id, full_name, user_code').order('full_name').limit(500);
+  return (data || []).map((p) => ({ id: p.id, name: p.full_name || 'Reader', code: p.user_code || '' }));
+}
+
 export default async function AdminSettingsPage() {
   const ctx = await getAuthContext();
-  const first = ctx.isConfigured ? await getActivityPage({ limit: 40 }) : { events: [], nextBefore: null };
+  const [first, people] = ctx.isConfigured
+    ? await Promise.all([getActivityPage({ limit: 40 }), getPeople()])
+    : [{ events: [], nextBefore: null }, []];
 
-  return (
-    <div className="space-y-6">
-      <AdminPageHeader
-        title="Activity log"
-        subtitle="Every change an administrator makes, and what readers do. Newest first; load more to go back in time."
-        icon={ShieldCheck}
-      />
-
-      <AdminAuditLogsClient initial={first} />
-    </div>
-  );
+  return <AdminAuditLogsClient initial={first} people={people} />;
 }

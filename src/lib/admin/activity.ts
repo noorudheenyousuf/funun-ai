@@ -15,6 +15,8 @@ export interface ActivityEvent {
   title: string;
   /** Second line: what exactly changed */
   detail: string;
+  /** What it happened to (book, person, question) when `detail` holds more than that */
+  subject?: string;
   actor: string;
   created_at: string;
 }
@@ -23,9 +25,13 @@ export interface ActivityQuery {
   /** Return only events strictly older than this ISO time */
   before?: string;
   category?: 'all' | ActivityCategory;
-  /** YYYY-MM-DD, inclusive (UTC day) */
+  /** Only this person's events (imports have no person, so they drop out) */
+  userId?: string;
+  /** YYYY-MM-DD, inclusive; days are in the viewer's timezone when tzOffset is given, else UTC */
   from?: string;
   to?: string;
+  /** Minutes from Date.getTimezoneOffset() in the viewer's browser */
+  tzOffset?: number;
   includeSearches?: boolean;
   limit?: number;
 }
@@ -74,33 +80,34 @@ export async function getActivityPage(query: ActivityQuery = {}): Promise<Activi
   const category = query.category ?? 'all';
   const client = createServiceRoleClient() ?? (await createServerSupabaseClient());
 
+  const dayStart = (day: string, addDays: number) =>
+    new Date(Date.parse(`${day}T00:00:00.000Z`) + addDays * 86_400_000 + (query.tzOffset ?? 0) * 60_000).toISOString();
+
   const range = <T extends { gte: (c: string, v: string) => T; lt: (c: string, v: string) => T }>(q: T): T => {
     let out = q;
-    if (query.from) out = out.gte('created_at', `${query.from}T00:00:00.000Z`);
-    if (query.to) {
-      const end = new Date(`${query.to}T00:00:00.000Z`);
-      end.setUTCDate(end.getUTCDate() + 1);
-      out = out.lt('created_at', end.toISOString());
-    }
+    if (query.from) out = out.gte('created_at', dayStart(query.from, 0));
+    if (query.to) out = out.lt('created_at', dayStart(query.to, 1));
     if (query.before) out = out.lt('created_at', query.before);
     return out;
   };
 
   const wantAdmin = category === 'all' || category === 'admin';
   const wantUser = category === 'all' || category === 'user';
-  const wantLibrary = category === 'all' || category === 'library';
+  const wantLibrary = (category === 'all' || category === 'library') && !query.userId;
+  const mine = <T extends { eq: (c: string, v: string) => T }>(q: T, column = 'user_id'): T =>
+    query.userId ? q.eq(column, query.userId) : q;
   const empty = Promise.resolve({ data: [] as Row[] });
 
   const [audits, signups, reports, ratings, bookmarks, notes, chats, imports, searches] = await Promise.all([
-    wantAdmin ? range(client.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(limit)) : empty,
-    wantUser ? range(client.from('profiles').select('id, full_name, user_code, created_at').order('created_at', { ascending: false }).limit(limit)) : empty,
-    wantUser ? range(client.from('text_reports').select('id, user_id, book_id, page_number, created_at').order('created_at', { ascending: false }).limit(limit)) : empty,
-    wantUser ? range(client.from('ai_feedback').select('id, user_id, rating, reason, question, created_at').order('created_at', { ascending: false }).limit(limit)) : empty,
-    wantUser ? range(client.from('bookmarks').select('id, user_id, bookmark_type, label, created_at').order('created_at', { ascending: false }).limit(limit)) : empty,
-    wantUser ? range(client.from('personal_notes').select('id, user_id, title, tags, created_at').order('created_at', { ascending: false }).limit(limit)) : empty,
-    wantUser ? range(client.from('conversations').select('id, user_id, title, created_at').order('created_at', { ascending: false }).limit(limit)) : empty,
+    wantAdmin ? mine(range(client.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(limit)), 'actor_user_id') : empty,
+    wantUser ? mine(range(client.from('profiles').select('id, full_name, user_code, created_at').order('created_at', { ascending: false }).limit(limit)), 'id') : empty,
+    wantUser ? mine(range(client.from('text_reports').select('id, user_id, book_id, page_number, created_at').order('created_at', { ascending: false }).limit(limit))) : empty,
+    wantUser ? mine(range(client.from('ai_feedback').select('id, user_id, rating, reason, question, created_at').order('created_at', { ascending: false }).limit(limit))) : empty,
+    wantUser ? mine(range(client.from('bookmarks').select('id, user_id, bookmark_type, label, created_at').order('created_at', { ascending: false }).limit(limit))) : empty,
+    wantUser ? mine(range(client.from('personal_notes').select('id, user_id, title, tags, created_at').order('created_at', { ascending: false }).limit(limit))) : empty,
+    wantUser ? mine(range(client.from('conversations').select('id, user_id, title, created_at').order('created_at', { ascending: false }).limit(limit))) : empty,
     wantLibrary ? range(client.from('import_jobs').select('id, source_name, status, processed_items, total_items, created_at').order('created_at', { ascending: false }).limit(limit)) : empty,
-    wantUser && query.includeSearches ? range(client.from('search_history').select('id, user_id, query_text, created_at').order('created_at', { ascending: false }).limit(limit)) : empty,
+    wantUser && query.includeSearches ? mine(range(client.from('search_history').select('id, user_id, query_text, created_at').order('created_at', { ascending: false }).limit(limit))) : empty,
   ]);
 
   // Names for actors and for the things an admin touched
@@ -143,6 +150,7 @@ export async function getActivityPage(query: ActivityQuery = {}): Promise<Activi
       kind: action,
       title: text.title,
       detail: text.detail,
+      subject: action.startsWith('BOOK_STATUS_') && !meta.count ? str(meta.name, target) || undefined : undefined,
       actor: actorName(log.actor_user_id),
       created_at: str(log.created_at),
     });
@@ -155,6 +163,7 @@ export async function getActivityPage(query: ActivityQuery = {}): Promise<Activi
       kind: 'USER_JOINED',
       title: 'New reader joined',
       detail: '',
+      subject: str(p.full_name, 'Reader'),
       actor: `${str(p.full_name, 'Reader')} (${str(p.user_code, 'FN')})`,
       created_at: str(p.created_at),
     });
@@ -166,6 +175,7 @@ export async function getActivityPage(query: ActivityQuery = {}): Promise<Activi
       kind: 'TEXT_REPORT_FILED',
       title: 'Reported a text error',
       detail: `${bookName.get(str(r.book_id)) || 'a book'} · page ${r.page_number}`,
+      subject: bookName.get(str(r.book_id)) || undefined,
       actor: actorName(r.user_id),
       created_at: str(r.created_at),
     });
@@ -177,6 +187,7 @@ export async function getActivityPage(query: ActivityQuery = {}): Promise<Activi
       category: 'user',
       kind: down ? 'AI_RATED_DOWN' : 'AI_RATED_UP',
       title: down ? 'Rated an AI answer as not helpful' : 'Rated an AI answer as helpful',
+      subject: short(str(f.question)) || undefined,
       detail: `${f.reason ? `${str(f.reason).replace('_', ' ')} · ` : ''}${short(str(f.question))}`,
       actor: actorName(f.user_id),
       created_at: str(f.created_at),
