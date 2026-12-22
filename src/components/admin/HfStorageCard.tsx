@@ -69,7 +69,7 @@ export function HfStorageCard({ stats }: { stats: HfStorageStats | null }) {
         </div>
       </div>
       <p className="text-[11px] text-[#777777] mt-3">
-        The limit ({formatBytes(stats.limitBytes)}) is set by HF_STORAGE_LIMIT_GB and is not read from Hugging Face. The book count is an estimate from average size.
+        The limit ({formatBytes(stats.limitBytes)}) is set by HF_STORAGE_LIMIT_GB (default 100 GB, the free private-storage limit; a public dataset has no fixed cap) and is not read from Hugging Face. The book count is an estimate from average size.
       </p>
     </section>
   );

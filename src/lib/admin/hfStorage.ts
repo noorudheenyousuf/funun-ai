@@ -25,7 +25,7 @@ function repoFromCdn(): string | null {
 
 export function hfLimitBytes(): number {
   const gb = Number(process.env.HF_STORAGE_LIMIT_GB);
-  return (Number.isFinite(gb) && gb > 0 ? gb : 50) * 1024 ** 3;
+  return (Number.isFinite(gb) && gb > 0 ? gb : 100) * 1024 ** 3;
 }
 
 interface TreeEntry {
