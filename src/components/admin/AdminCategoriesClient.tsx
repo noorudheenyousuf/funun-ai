@@ -2,7 +2,7 @@
 
 import React, { useCallback, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowDown, ArrowUp, GripVertical, Layers, Loader2, MoreVertical, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Layers, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import type { CategoryRecord } from '@/types/database';
 import { AdminSheet } from '@/components/admin/AdminSheet';
 import { AdminEmptyState } from '@/components/admin/AdminPrimitives';
@@ -224,7 +224,7 @@ export function AdminCategoriesClient({
         </button>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+      <div className="flex flex-wrap gap-1.5">
         {(
           [
             ['all', 'All'],
@@ -253,7 +253,8 @@ export function AdminCategoriesClient({
           description={cats.length === 0 ? 'Add the first one to start filing books.' : 'Try another word or clear the filter.'}
         />
       ) : (
-        <ul className="grid gap-2">
+        // grid-cols-1 = minmax(0,1fr): without it a long name widens the list past the screen
+        <ul className="grid grid-cols-1 gap-2">
           {list.map((c) => {
             const n = count(c.id);
             return (
@@ -270,15 +271,18 @@ export function AdminCategoriesClient({
                 onDragLeave={() => setOverId((o) => (o === c.id ? null : o))}
                 onDrop={() => drop(c.id)}
                 onDragEnd={() => setOverId(null)}
-                className={`flex items-center gap-3 rounded-2xl bg-white p-2.5 ps-2 shadow-[0_2px_10px_rgba(61,50,16,0.07)] transition-all motion-reduce:transition-none ${
+                className={`min-w-0 rounded-2xl bg-white shadow-[0_2px_10px_rgba(61,50,16,0.07)] transition-all motion-reduce:transition-none ${
                   overId === c.id ? 'ring-2 ring-[#C29D3D]' : ''
                 }`}
               >
-                <GripVertical
-                  aria-hidden
-                  className={`w-4 h-4 shrink-0 ${canReorder ? 'text-[#bbb] cursor-grab' : 'text-transparent'}`}
-                />
-                <button type="button" onClick={() => openEdit(c)} className="flex items-center gap-3 flex-1 min-w-0 text-start">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuId(c.id);
+                    setSheet('menu');
+                  }}
+                  className="flex items-center gap-3 w-full min-w-0 p-2.5 text-start rounded-2xl"
+                >
                   <span
                     aria-hidden
                     className="w-11 h-11 rounded-xl grid place-items-center text-[#e3c77c] font-bold text-lg shrink-0"
@@ -288,9 +292,9 @@ export function AdminCategoriesClient({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
-                      <span className="font-semibold text-sm text-[#292929] truncate">{c.name_en}</span>
+                      <span className="min-w-0 font-semibold text-sm text-[#292929] truncate">{c.name_en}</span>
                       {/* Arabic name only where there is room; on phones it pushed the row out of line */}
-                      <span lang="ar" dir="rtl" className="hidden sm:block font-classical text-base text-[#967323] truncate">
+                      <span lang="ar" dir="rtl" className="hidden sm:block min-w-0 font-classical text-base text-[#967323] truncate">
                         {c.name_ar}
                       </span>
                     </span>
@@ -298,21 +302,10 @@ export function AdminCategoriesClient({
                       <span className="block h-full rounded-full bg-[#C29D3D]" style={{ width: `${Math.round((n / maxCount) * 100)}%` }} />
                     </span>
                   </span>
-                  <span className="text-end min-w-11 tabular-nums">
+                  <span className="shrink-0 text-end min-w-11 tabular-nums">
                     <b className="block text-sm">{n}</b>
                     <small className="text-[11px] text-[#777777]">books</small>
                   </span>
-                </button>
-                <button
-                  type="button"
-                  aria-label={`More for ${c.name_en}`}
-                  onClick={() => {
-                    setMenuId(c.id);
-                    setSheet('menu');
-                  }}
-                  className="w-9 h-9 shrink-0 rounded-lg text-[#777777] hover:bg-[#FCFBF7] grid place-items-center"
-                >
-                  <MoreVertical className="w-4 h-4" />
                 </button>
               </li>
             );
@@ -321,8 +314,8 @@ export function AdminCategoriesClient({
       )}
 
       {canReorder && list.length > 1 && (
-        <p className="text-xs text-[#777777] inline-flex items-center gap-1.5">
-          <GripVertical className="w-3.5 h-3.5" /> Drag to reorder, or use the ⋮ menu on a phone. The library follows this order.
+        <p className="text-xs text-[#777777]">
+          Tap a discipline to see its full name, edit, move or delete it. The library follows this order.
         </p>
       )}
 
@@ -405,7 +398,13 @@ export function AdminCategoriesClient({
       {/* ---------- row menu ---------- */}
       <AdminSheet open={sheet === 'menu' && !!menuCat} onClose={() => setSheet(null)} title={menuCat?.name_en}>
         {menuCat && (
-          <div className="grid gap-2">
+          <div className="grid grid-cols-1 gap-2">
+            <p className="-mt-2 mb-1 flex items-baseline justify-between gap-3 text-xs text-[#777777]">
+              <span className="shrink-0">{count(menuCat.id)} books</span>
+              <span lang="ar" dir="rtl" className="min-w-0 break-words font-classical text-lg text-[#967323]">
+                {menuCat.name_ar}
+              </span>
+            </p>
             <button type="button" onClick={() => openEdit(menuCat)} className="h-12 rounded-xl border border-[#E8E3D6] bg-white text-sm font-semibold inline-flex items-center justify-center gap-2">
               <Pencil className="w-4 h-4" /> Edit
             </button>
