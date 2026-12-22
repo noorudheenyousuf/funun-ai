@@ -166,9 +166,8 @@ export function TurathiReader({
   const { setTabRoute } = useTabState();
 
   // Core Reader State
-  const [pageMode, setPageMode] = useState<PageDisplayMode>(
-    initialPrefs.pageMode ?? 'scrollable'
-  );
+  // Default = horizontal flip; the reader's own choice is restored from localStorage below
+  const [pageMode, setPageMode] = useState<PageDisplayMode>('single');
   const [layerFilter, setLayerFilter] = useState<string>('all');
   const [showHarakat, setShowHarakat] = useState<boolean>(true);
   // 3 reading fonts only. Default = Scheherazade New with "heavier text" on (the bolder Nuqayah/Turath
@@ -177,7 +176,7 @@ export function TurathiReader({
   const [heavierText, setHeavierText] = useState(true);
   const minFontSize = 12;
   const maxFontSize = 36;
-  const defaultFontSize = 16;
+  const defaultFontSize = 17;
   const [customFontSize, setCustomFontSize] = useState<number | null>(null);
   const activeFontSize = Math.min(
     maxFontSize,
@@ -422,7 +421,11 @@ function renderReaderHighlightedText(
           readerTone: 'auto' | 'light' | 'dark';
           pageMode: 'single' | 'scrollable';
         }>;
-        if (parsed.pageMode === 'single' || parsed.pageMode === 'scrollable') {
+        // Reading mode is restored only from saves made since flip became the default (prefsVersion 3)
+        if (
+          (parsed.prefsVersion ?? 0) >= 3 &&
+          (parsed.pageMode === 'single' || parsed.pageMode === 'scrollable')
+        ) {
           setPageMode(parsed.pageMode);
         }
         if (typeof parsed.customFontSize === 'number' && parsed.customFontSize >= 12 && parsed.customFontSize <= 36) {
@@ -438,7 +441,7 @@ function renderReaderHighlightedText(
         // Font choice is restored only from saves made after the new defaults (prefsVersion 2), so
         // everyone starts once on Scheherazade New + heavier text and keeps their own choice from then on.
         // Removed fonts (markazi, lateef) fall back to the default.
-        if (parsed.prefsVersion === 2) {
+        if ((parsed.prefsVersion ?? 0) >= 2) {
           if (
             parsed.fontFamily === 'amiri' ||
             parsed.fontFamily === 'scheherazade' ||
@@ -481,7 +484,7 @@ function renderReaderHighlightedText(
     const payload = {
       customFontSize,
       customLineHeight,
-      prefsVersion: 2,
+      prefsVersion: 3,
       fontFamily,
       heavyText: heavierText,
       showHarakat,
@@ -1162,7 +1165,7 @@ function renderReaderHighlightedText(
     setReaderStyle('digital');
     setReaderTone('auto');
     setShowHarakat(true);
-    setPageMode('scrollable');
+    setPageMode('single');
   };
 
   const copyQuoteWithCitation = async (blockId: string, rawText: string, layerLabel?: string) => {
@@ -2088,17 +2091,6 @@ function renderReaderHighlightedText(
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    aria-pressed={pageMode === 'scrollable'}
-                    onClick={() => setPageMode('scrollable')}
-                    className={`rounded-xl px-3 py-2.5 flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors ${
-                      pageMode === 'scrollable' ? 'gold-glass-item-active' : 'gold-glass-item'
-                    }`}
-                  >
-                    {pageMode === 'scrollable' && <Check className="w-3.5 h-3.5 shrink-0 text-primary-strong" />}
-                    <span>{locale === 'ar' ? 'تمرير عمودي' : 'Scrollable'}</span>
-                  </button>
-                  <button
-                    type="button"
                     aria-pressed={pageMode === 'single'}
                     onClick={() => setPageMode('single')}
                     className={`rounded-xl px-3 py-2.5 flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors ${
@@ -2107,6 +2099,17 @@ function renderReaderHighlightedText(
                   >
                     {pageMode === 'single' && <Check className="w-3.5 h-3.5 shrink-0 text-primary-strong" />}
                     <span>{locale === 'ar' ? 'تقليب أفقي' : 'Horizontal Flip'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={pageMode === 'scrollable'}
+                    onClick={() => setPageMode('scrollable')}
+                    className={`rounded-xl px-3 py-2.5 flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors ${
+                      pageMode === 'scrollable' ? 'gold-glass-item-active' : 'gold-glass-item'
+                    }`}
+                  >
+                    {pageMode === 'scrollable' && <Check className="w-3.5 h-3.5 shrink-0 text-primary-strong" />}
+                    <span>{locale === 'ar' ? 'تمرير عمودي' : 'Scrollable'}</span>
                   </button>
                 </div>
               </div>
@@ -2234,7 +2237,7 @@ function renderReaderHighlightedText(
                 >
                   <span
                     className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform ${
-                      readerIsDark ? 'translate-x-4.5' : 'translate-x-1'
+                      readerIsDark ? 'translate-x-[1.125rem]' : 'translate-x-1'
                     }`}
                   />
                 </span>
@@ -2256,7 +2259,7 @@ function renderReaderHighlightedText(
                 >
                   <span
                     className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform ${
-                      heavierText ? 'translate-x-4.5' : 'translate-x-1'
+                      heavierText ? 'translate-x-[1.125rem]' : 'translate-x-1'
                     }`}
                   />
                 </span>
@@ -2278,7 +2281,7 @@ function renderReaderHighlightedText(
                 >
                   <span
                     className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform ${
-                      showHarakat ? 'translate-x-4.5' : 'translate-x-1'
+                      showHarakat ? 'translate-x-[1.125rem]' : 'translate-x-1'
                     }`}
                   />
                 </span>

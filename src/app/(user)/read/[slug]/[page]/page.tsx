@@ -295,13 +295,13 @@ export default async function BookReaderPage({
       userId={ctx.user?.id ?? null}
       initialPrefs={
         ctx.profile?.reading_preferences || {
-          fontFamily: 'amiri',
-          fontSize: 18,
-          lineHeight: 1.85,
+          fontFamily: 'scheherazade',
+          fontSize: 17,
+          lineHeight: 2.1,
           showHarakat: true,
           readerTheme: 'parchment',
           zoom: 100,
-          pageMode: 'scrollable',
+          pageMode: 'single',
         }
       }
     />
