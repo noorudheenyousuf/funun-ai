@@ -152,11 +152,14 @@ interface TurathiReaderProps {
   };
 }
 
+// One shared array: a new `[]` on every render would re-run the page-sync effect forever.
+const NO_EXTRA_PAGES: NonNullable<TurathiReaderProps['initialExtraPages']> = [];
+
 export function TurathiReader({
   book,
   page,
   blocks,
-  initialExtraPages = [],
+  initialExtraPages = NO_EXTRA_PAGES,
   volumes,
   sections,
   prevPageNumber,
