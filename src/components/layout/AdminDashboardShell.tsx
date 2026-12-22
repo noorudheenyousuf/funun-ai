@@ -79,7 +79,7 @@ const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
       { href: '/admin/ai-config', label: 'AI models', icon: Cpu },
       { href: '/admin/qdrant', label: 'Search index', icon: Sparkles },
       { href: '/admin/feedback', label: 'Feedback and reports', icon: Flag },
-      { href: '/admin/statistics', label: 'Storage and services', icon: Database },
+      { href: '/admin/statistics', label: 'Storage', icon: Database },
       { href: '/admin/permissions', label: 'Display settings', icon: SlidersHorizontal },
       { href: '/admin/settings', label: 'Activity log', icon: ShieldCheck },
     ],
