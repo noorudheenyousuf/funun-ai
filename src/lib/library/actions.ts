@@ -556,7 +556,14 @@ export async function adminCreateCategoryAction(params: {
     sort_order: sortOrder,
   });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) {
+    return {
+      ok: false,
+      error: /duplicate|unique/i.test(error.message)
+        ? 'A discipline with this link name already exists. Change the link name.'
+        : error.message,
+    };
+  }
 
   await writeAdminAudit(supabase, {
     actorId: ctx.user.id,
@@ -580,7 +587,8 @@ export async function adminUpdateCategoryAction(params: {
   id: string;
   name_ar: string;
   name_en: string;
-  sort_order: number;
+  sort_order?: number;
+  slug?: string;
 }): Promise<{ ok: boolean; error?: string }> {
   const ctx = await requireAdminUser();
   if (!ctx.isConfigured || !ctx.user) {
@@ -588,21 +596,39 @@ export async function adminUpdateCategoryAction(params: {
   }
 
   const supabase = await createServerSupabaseClient();
+  if (!params.name_ar.trim() || !params.name_en.trim()) {
+    return { ok: false, error: 'Both Arabic and English names are required.' };
+  }
   const { data: before } = await supabase
     .from('categories')
-    .select('name_en, name_ar, sort_order')
+    .select('name_en, name_ar, sort_order, slug')
     .eq('id', params.id)
     .maybeSingle();
-  const { error } = await supabase
-    .from('categories')
-    .update({
-      name_ar: params.name_ar.trim(),
-      name_en: params.name_en.trim(),
-      sort_order: Number.isFinite(params.sort_order) ? Number(params.sort_order) : 50,
-    })
-    .eq('id', params.id);
+  const patch: Record<string, unknown> = {
+    name_ar: params.name_ar.trim(),
+    name_en: params.name_en.trim(),
+  };
+  if (Number.isFinite(params.sort_order)) patch.sort_order = Number(params.sort_order);
+  const newSlug = params.slug?.trim().toLowerCase();
+  if (newSlug && newSlug !== before?.slug) {
+    if (before?.slug === 'needs-review') {
+      return { ok: false, error: 'The needs-review link name is used by the importer and cannot change.' };
+    }
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(newSlug)) {
+      return { ok: false, error: 'Link name can only use lowercase letters, numbers and dashes.' };
+    }
+    patch.slug = newSlug;
+  }
+  const { error } = await supabase.from('categories').update(patch).eq('id', params.id);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) {
+    return {
+      ok: false,
+      error: /duplicate|unique/i.test(error.message)
+        ? 'A discipline with this link name already exists. Change the link name.'
+        : error.message,
+    };
+  }
 
   await writeAdminAudit(supabase, {
     actorId: ctx.user.id,
@@ -621,19 +647,46 @@ export async function adminUpdateCategoryAction(params: {
 }
 
 /**
- * Admin Action: Delete a category (books in it become uncategorized).
+ * Admin Action: Delete a category. If books are inside, `moveToId` says where they go;
+ * without it the call refuses and reports how many books are inside.
  */
-export async function adminDeleteCategoryAction(id: string): Promise<{ ok: boolean; error?: string }> {
+export async function adminDeleteCategoryAction(
+  id: string,
+  moveToId?: string
+): Promise<{ ok: boolean; error?: string; bookCount?: number }> {
   const ctx = await requireAdminUser();
   if (!ctx.isConfigured || !ctx.user) {
     return { ok: false, error: 'Admin access required.' };
   }
 
   const supabase = await createServerSupabaseClient();
-  const { data: before } = await supabase.from('categories').select('name_en').eq('id', id).maybeSingle();
-  await supabase.from('books').update({ category_id: null }).eq('category_id', id);
-  const { error } = await supabase.from('categories').delete().eq('id', id);
+  const { data: before } = await supabase.from('categories').select('name_en, slug').eq('id', id).maybeSingle();
+  if (!before) return { ok: false, error: 'Discipline not found.' };
+  if (before.slug === 'needs-review') {
+    return { ok: false, error: 'The needs-review discipline is used by the importer and cannot be deleted.' };
+  }
 
+  const { count } = await supabase.from('books').select('id', { count: 'exact', head: true }).eq('category_id', id);
+  const bookCount = count ?? 0;
+  if (bookCount > 0) {
+    if (!moveToId || !UUID_RE.test(moveToId) || moveToId === id) {
+      return { ok: false, bookCount, error: `${bookCount} books are in this discipline. Choose where to move them.` };
+    }
+    const moved = await supabase
+      .from('books')
+      .update({ category_id: moveToId, category_locked: true })
+      .eq('category_id', id);
+    if (moved.error) {
+      if (/category_locked/i.test(moved.error.message)) {
+        const retry = await supabase.from('books').update({ category_id: moveToId }).eq('category_id', id);
+        if (retry.error) return { ok: false, error: retry.error.message };
+      } else {
+        return { ok: false, error: moved.error.message };
+      }
+    }
+  }
+
+  const { error } = await supabase.from('categories').delete().eq('id', id);
   if (error) return { ok: false, error: error.message };
 
   await writeAdminAudit(supabase, {
@@ -641,11 +694,43 @@ export async function adminDeleteCategoryAction(id: string): Promise<{ ok: boole
     action: 'CATEGORY_DELETED',
     table: 'categories',
     recordId: id,
-    metadata: { name: before?.name_en ?? null },
+    metadata: { name: before.name_en, moved: bookCount },
   });
 
   revalidatePath('/admin/categories');
   revalidatePath('/admin/books');
+  invalidateLibraryCatalog();
+  revalidatePath('/library');
+  revalidatePath('/categories');
+  return { ok: true, bookCount };
+}
+
+/**
+ * Admin Action: Save a new order for the disciplines (first id = first in the library).
+ */
+export async function adminReorderCategoriesAction(orderedIds: string[]): Promise<{ ok: boolean; error?: string }> {
+  const ctx = await requireAdminUser();
+  if (!ctx.isConfigured || !ctx.user) {
+    return { ok: false, error: 'Admin access required.' };
+  }
+  const ids = orderedIds.filter((id) => UUID_RE.test(id));
+  if (ids.length === 0) return { ok: false, error: 'Nothing to reorder.' };
+
+  const supabase = await createServerSupabaseClient();
+  const results = await Promise.all(
+    ids.map((id, i) => supabase.from('categories').update({ sort_order: (i + 1) * 10 }).eq('id', id))
+  );
+  const failed = results.find((r) => r.error);
+  if (failed?.error) return { ok: false, error: failed.error.message };
+
+  await writeAdminAudit(supabase, {
+    actorId: ctx.user.id,
+    action: 'CATEGORIES_REORDERED',
+    table: 'categories',
+    metadata: { count: ids.length },
+  });
+
+  revalidatePath('/admin/categories');
   invalidateLibraryCatalog();
   revalidatePath('/library');
   revalidatePath('/categories');

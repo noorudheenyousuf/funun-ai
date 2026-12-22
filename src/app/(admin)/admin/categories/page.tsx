@@ -6,6 +6,8 @@ import { AdminPageHeader } from '@/components/admin/AdminPrimitives';
 import { AdminCategoriesClient } from '@/components/admin/AdminCategoriesClient';
 import type { CategoryRecord } from '@/types/database';
 
+export const dynamic = 'force-dynamic';
+
 export default async function AdminCategoriesPage() {
   const ctx = await getAuthContext();
   let categories: CategoryRecord[] = [];
@@ -14,7 +16,7 @@ export default async function AdminCategoriesPage() {
   if (ctx.isConfigured) {
     const supabase = await createServerSupabaseClient();
     const [catsRes, allBookCats] = await Promise.all([
-      supabase.from('categories').select('*').order('sort_order', { ascending: true }),
+      supabase.from('categories').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true }),
       fetchAllRows<{ category_id: string | null }>((from, to) =>
         supabase.from('books').select('category_id').order('id', { ascending: true }).range(from, to)
       ),
@@ -30,8 +32,8 @@ export default async function AdminCategoriesPage() {
   return (
     <div className="space-y-6">
       <AdminPageHeader
-        title="Categories Manager"
-        subtitle="Create, organize, and auto-assign books across Islamic disciplines and Madhhabs."
+        title="Disciplines"
+        subtitle="The 40 Maktaba Shamela disciplines readers browse by. Add, rename, reorder or remove them."
         icon={Layers}
       />
 
