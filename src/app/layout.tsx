@@ -9,6 +9,7 @@ import {
 } from 'next/font/google';
 import './globals.css';
 import { UIProvider } from '@/components/layout/UIProvider';
+import { AppLaunchCover } from '@/components/layout/AppLaunchCover';
 import { getServerI18n } from '@/lib/i18n/server';
 import { getShowBookEnglishNames } from '@/lib/admin/displaySettings';
 
@@ -109,6 +110,7 @@ export default async function RootLayout({
           initialShowBookEnglishNames={showBookEnglishNames}
         >
           {children}
+          <AppLaunchCover />
         </UIProvider>
       </body>
     </html>

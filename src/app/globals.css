@@ -493,3 +493,19 @@ html[data-reader-mode='single'] .reader-canvas {
 @keyframes adminSheetIn { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @media (max-width: 639px) { .admin-sheet-in { animation: adminSheetIn 240ms cubic-bezier(.2,.8,.2,1) both; } }
 @media (prefers-reduced-motion: reduce) { .admin-sheet-in { animation: none; } }
+
+/* Launch cover: installed app only; hides itself if JavaScript never runs */
+.app-launch-cover {
+  display: none;
+}
+@media (display-mode: standalone) {
+  .app-launch-cover {
+    display: flex;
+    animation: app-launch-cover-failsafe 0s 8s forwards;
+  }
+}
+@keyframes app-launch-cover-failsafe {
+  to {
+    visibility: hidden;
+  }
+}
