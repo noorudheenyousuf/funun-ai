@@ -33,6 +33,8 @@ export interface AdminUserRow extends ProfileRecord {
 interface AdminUsersClientProps {
   profiles: AdminUserRow[];
   dailyAiLimit: number;
+  /** Space each reader may use for saved items (bytes) */
+  storageLimitBytes: number;
   currentAdminId?: string;
   toggleUserStatusAction: (formData: FormData) => Promise<void>;
 }
@@ -123,6 +125,7 @@ function Meter({
 export function AdminUsersClient({
   profiles,
   dailyAiLimit,
+  storageLimitBytes,
   currentAdminId,
   toggleUserStatusAction,
 }: AdminUsersClientProps) {
@@ -153,11 +156,6 @@ export function AdminUsersClient({
     };
     return list.sort(by[sortBy] || by.ai);
   }, [profiles, query, statusFilter, sortBy]);
-
-  const maxUserBytes = useMemo(
-    () => Math.max(1024, ...profiles.map((p) => p.storage.totalBytes || 0)),
-    [profiles]
-  );
 
   if (profiles.length === 0) {
     return (
@@ -230,7 +228,8 @@ export function AdminUsersClient({
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
         {filtered.map((p) => {
           const parts = buckets(p.storage);
-          const barPct = Math.max(4, Math.round((p.storage.totalBytes / maxUserBytes) * 100));
+          const spaceRatio = p.storage.totalBytes / storageLimitBytes;
+          const barPct = p.storage.totalBytes > 0 ? Math.min(100, Math.max(4, Math.round(spaceRatio * 100))) : 0;
           return (
             <button
               key={p.id}
@@ -275,7 +274,9 @@ export function AdminUsersClient({
                     <span className="inline-flex items-center gap-1.5 text-[#777777] font-medium">
                       <Database className="w-3.5 h-3.5 text-[#C29D3D]" /> Space used
                     </span>
-                    <span className="font-mono font-bold text-[#292929]">{formatBytes(p.storage.totalBytes)}</span>
+                    <span className="font-mono font-bold tabular-nums" style={{ color: meterColor(spaceRatio) }}>
+                      {formatBytes(p.storage.totalBytes)} / {formatBytes(storageLimitBytes)}
+                    </span>
                   </div>
                   <div className="h-2 rounded-full bg-[#F7F0DE] overflow-hidden">
                     {p.storage.totalBytes > 0 && (
@@ -375,7 +376,10 @@ export function AdminUsersClient({
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-[#292929]">What they store</span>
-                <span className="font-mono font-bold text-[#967323]">{formatBytes(selectedUser.storage.totalBytes)}</span>
+                <span className="font-mono font-bold text-[#967323]">
+                  {formatBytes(selectedUser.storage.totalBytes)} / {formatBytes(storageLimitBytes)}
+                  <span className="text-[#777777] font-medium"> ({Math.round((selectedUser.storage.totalBytes / storageLimitBytes) * 100)}%)</span>
+                </span>
               </div>
               <div className="rounded-xl border border-[#E8E3D6] bg-white divide-y divide-[#E8E3D6]">
                 {buckets(selectedUser.storage).map((item) => {

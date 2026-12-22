@@ -98,6 +98,7 @@ export default async function AdminUsersPage({
   const activeCount = userRows.filter((u) => u.is_active).length;
   const premiumCount = userRows.filter((u) => u.subscription_tier === 'premium').length;
   const maxBeta = Number(process.env.MAX_BETA_USERS) || 20;
+  const storageLimitBytes = Math.max(1, Number(process.env.USER_STORAGE_LIMIT_MB || 10) || 10) * 1024 * 1024;
   const dailyAiLimit = Math.max(5, Number(process.env.FREE_DAILY_AI_LIMIT || 15) || 15);
 
   return (
@@ -158,6 +159,7 @@ export default async function AdminUsersPage({
       <AdminUsersClient
         profiles={userRows}
         dailyAiLimit={dailyAiLimit}
+        storageLimitBytes={storageLimitBytes}
         currentAdminId={ctx.user?.id}
         toggleUserStatusAction={adminToggleUserStatusAction}
       />
