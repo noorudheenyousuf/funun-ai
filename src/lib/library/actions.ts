@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { fetchAllRows } from '@/lib/supabase/pagination';
 import { writeAdminAudit } from '@/lib/admin/audit';
+import { checkStorageQuota } from '@/lib/library/quota';
 import { requireAdminUser, requireAuthenticatedUser } from '@/lib/auth/guards';
 
 /** Invalidates the cached library catalog / book bundles immediately (admin edits must show at once). */
@@ -127,6 +128,10 @@ export async function saveBookmarkAction(params: {
     return { ok: false, error: 'Database not configured.' };
   }
 
+  {
+    const full = await checkStorageQuota(ctx.user.id, ctx.isAdmin);
+    if (full) return { ok: false, error: full };
+  }
   const supabase = await createServerSupabaseClient();
   const { error } = await supabase.from('bookmarks').insert({
     user_id: ctx.user.id,
@@ -229,6 +234,10 @@ export async function savePersonalNoteAction(params: {
     return { ok: false, error: 'Please enter both a title and note content.' };
   }
 
+  {
+    const full = await checkStorageQuota(ctx.user.id, ctx.isAdmin);
+    if (full) return { ok: false, error: full };
+  }
   const supabase = await createServerSupabaseClient();
   const { error } = await supabase.from('personal_notes').insert({
     user_id: ctx.user.id,
@@ -275,6 +284,10 @@ export async function saveAnnotationAction(params: {
   const text = params.text.trim();
   if (!text) return { ok: false, error: 'Empty selection.' };
 
+  {
+    const full = await checkStorageQuota(ctx.user.id, ctx.isAdmin);
+    if (full) return { ok: false, error: full };
+  }
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase
     .from('personal_notes')
@@ -460,6 +473,10 @@ export async function toggleFavoriteBookAction(params: {
     return { ok: true, favorited: false };
   }
 
+  {
+    const full = await checkStorageQuota(ctx.user.id, ctx.isAdmin);
+    if (full) return { ok: false, favorited: false, error: full };
+  }
   const tags = [
     'favorite_book',
     `slug:${params.slug}`,
