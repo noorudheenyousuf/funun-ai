@@ -39,9 +39,9 @@ export async function POST(request: Request) {
   }
 
   const upiUtr = (body.upiUtr || '').trim().replace(/\s+/g, '');
-  if (upiUtr.length < 8 || upiUtr.length > 32) {
+  if (!/^\d{12}$/.test(upiUtr)) {
     return NextResponse.json(
-      { error: 'Please enter a valid UPI Transaction ID / UTR (at least 8 characters).' },
+      { error: 'Please enter the 12-digit UTR number from your UPI app.' },
       { status: 400 }
     );
   }
