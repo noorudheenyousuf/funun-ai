@@ -1,16 +1,19 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
 import {
+  ArrowLeft,
   AudioLines,
+  Camera,
   BarChart3,
   BookOpen,
   BookText,
   Check,
   ClipboardList,
   Clock,
+  Copy,
   Download,
   ExternalLink,
   FileText,
@@ -20,6 +23,9 @@ import {
   Layers,
   Loader2,
   Lock,
+  Mic,
+  MoreVertical,
+  NotebookPen,
   Pencil,
   Play,
   Plus,
@@ -29,6 +35,8 @@ import {
   Save,
   Search,
   Send,
+  Share2,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Video,
@@ -37,6 +45,18 @@ import {
   StudioNoteViewerModal,
   type StudioNoteItem,
 } from '@/components/gister/StudioNoteViewerModal';
+
+import { AddSourceSheet, type AddSourceView } from '@/components/gister/AddSourceSheet';
+import { NotebookSheet } from '@/components/gister/NotebookSheet';
+import {
+  menuItemClass,
+  SourceIcon,
+  SourceMenuSheet,
+  SourcePreviewSheet,
+  UploadRow,
+  type PreviewTarget,
+} from '@/components/gister/SourceViews';
+import { useNotebookSources } from '@/components/gister/useNotebookSources';
 
 interface CatalogBookOption {
   id: string;
@@ -60,6 +80,26 @@ interface GisterCitation {
   section_title_ar: string | null;
   readerUrl: string;
   original_arabic_passage?: string;
+  /** Number used in the answer text, e.g. [3] */
+  ref?: number;
+  /** Set when the passage comes from a source the user added */
+  upload_id?: string;
+  chunk_index?: number;
+  locator_label?: string;
+}
+
+const REF_RE = /\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]/g;
+
+/** The sources the answer really cites; older answers without numbers show the first few. */
+function shownCitations(turn: GisterTurn): GisterCitation[] {
+  const all = turn.citations || [];
+  const refs = new Set([...turn.content.matchAll(REF_RE)].flatMap((m) => m[1].split(',').map(Number)));
+  const cited = all.filter((c) => c.ref !== undefined && refs.has(c.ref));
+  return cited.length > 0 ? cited : all.slice(0, 8);
+}
+
+function citationPlace(c: GisterCitation): string {
+  return c.locator_label || `ص ${c.printed_page_number || c.page_number}`;
 }
 
 interface GisterTurn {
@@ -91,6 +131,18 @@ interface SavedNotebookItem {
   updated_at?: string;
 }
 
+const QUICK_PROMPTS = [
+  { label: 'Summary', prompt: 'Provide a structured summary of the selected sources.' },
+  { label: 'Key points', prompt: 'List the main points and key rulings from the selected sources.' },
+  { label: 'Suggest questions', prompt: 'Suggest 5 deep scholarly questions based on these selected sources.' },
+];
+
+const MODEL_CHOICES = [
+  { id: 'gemini', label: 'Gemini', pro: false },
+  { id: 'claude', label: 'Claude', pro: true },
+  { id: 'chatgpt', label: 'ChatGPT', pro: true },
+] as const;
+
 function safeParseResponseJson(raw: string): Record<string, unknown> {
   try {
     return JSON.parse(raw) as Record<string, unknown>;
@@ -105,13 +157,13 @@ async function readJsonSafe(res: Response): Promise<{ ok: boolean; status: numbe
   return { ok: res.ok, status: res.status, data, rawText };
 }
 
-function renderInlineMarkdown(text: string): React.ReactNode {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+function renderInlineMarkdown(text: string, onRef: (ref: number) => void): React.ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[\d{1,3}(?:\s*,\s*\d{1,3})*\])/g);
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**')) {
       return (
         <strong key={idx} className="font-semibold text-foreground">
-          {part.slice(2, -2)}
+          {renderInlineMarkdown(part.slice(2, -2), onRef)}
         </strong>
       );
     }
@@ -122,11 +174,28 @@ function renderInlineMarkdown(text: string): React.ReactNode {
         </code>
       );
     }
+    if (/^\[\d/.test(part)) {
+      return part
+        .slice(1, -1)
+        .split(',')
+        .map((n) => (
+          <button
+            key={`${idx}-${n}`}
+            type="button"
+            onClick={() => onRef(Number(n))}
+            aria-label={`Source ${n.trim()}`}
+            className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1 mx-0.5 rounded-full bg-primary-soft text-foreground text-[11px] font-bold align-middle"
+          >
+            {n.trim()}
+          </button>
+        ));
+    }
     return <React.Fragment key={idx}>{part}</React.Fragment>;
   });
 }
 
-function DossierMarkdown({ content }: { content: string }) {
+function DossierMarkdown({ content, onRef }: { content: string; onRef: (ref: number) => void }) {
+  const renderInline = (text: string) => renderInlineMarkdown(text, onRef);
   const lines = content.split(/\r?\n/);
   const blocks: React.ReactNode[] = [];
   let i = 0;
@@ -160,7 +229,7 @@ function DossierMarkdown({ content }: { content: string }) {
                 <tr>
                   {header.map((cell, ci) => (
                     <th key={ci} className="px-3 py-2.5 font-semibold border-b border-border text-start">
-                      {renderInlineMarkdown(cell)}
+                      {renderInline(cell)}
                     </th>
                   ))}
                 </tr>
@@ -170,7 +239,7 @@ function DossierMarkdown({ content }: { content: string }) {
                   <tr key={ri} className="hover:bg-muted/40">
                     {row.map((cell, ci) => (
                       <td key={ci} className="px-3 py-2.5 align-top leading-relaxed">
-                        {renderInlineMarkdown(cell)}
+                        {renderInline(cell)}
                       </td>
                     ))}
                   </tr>
@@ -186,7 +255,7 @@ function DossierMarkdown({ content }: { content: string }) {
     if (line.startsWith('### ')) {
       blocks.push(
         <h3 key={`h3-${i}`} className="text-base font-bold text-primary-strong mt-5 mb-2">
-          {renderInlineMarkdown(line.slice(4))}
+          {renderInline(line.slice(4))}
         </h3>
       );
       i++;
@@ -197,7 +266,7 @@ function DossierMarkdown({ content }: { content: string }) {
       const text = line.replace(/^#+\s*/, '');
       blocks.push(
         <h2 key={`h2-${i}`} className="text-lg font-bold text-foreground mt-6 mb-2.5 border-b border-border pb-1.5">
-          {renderInlineMarkdown(text)}
+          {renderInline(text)}
         </h2>
       );
       i++;
@@ -213,7 +282,7 @@ function DossierMarkdown({ content }: { content: string }) {
       blocks.push(
         <ul key={`ul-${i}`} className="list-disc ps-5 my-2 space-y-1.5 text-sm leading-relaxed">
           {items.map((item, idx) => (
-            <li key={idx}>{renderInlineMarkdown(item)}</li>
+            <li key={idx}>{renderInline(item)}</li>
           ))}
         </ul>
       );
@@ -232,7 +301,7 @@ function DossierMarkdown({ content }: { content: string }) {
         dir={isArabicLine ? 'rtl' : 'auto'}
         className={`text-sm leading-7 my-2 ${isArabicLine ? 'font-arabic text-base' : ''}`}
       >
-        {renderInlineMarkdown(line)}
+        {renderInline(line)}
       </p>
     );
     i++;
@@ -276,6 +345,61 @@ export function GisterStudio() {
   const [studioNotes, setStudioNotes] = useState<StudioNoteItem[]>([]);
   const [generatingTool, setGeneratingTool] = useState<string | null>(null);
   const [activeStudioNote, setActiveStudioNote] = useState<StudioNoteItem | null>(null);
+  const [addView, setAddView] = useState<AddSourceView | null>(null);
+  const [menuSourceId, setMenuSourceId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [notebookMenu, setNotebookMenu] = useState<'menu' | 'delete' | null>(null);
+  const activeIdRef = useRef<string | null>(null);
+  const creatingRef = useRef<Promise<string> | null>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
+
+  const {
+    sources: uploads,
+    migrationRequired,
+    uploadingIds,
+    stalled,
+    addUrl,
+    addFile,
+    remove: removeUpload,
+    rename: renameUpload,
+    resume: resumeUpload,
+  } = useNotebookSources(activeNotebookId, (notebookId) => {
+    const nb = notebooks.find((n) => n.id === notebookId);
+    if (nb?.overview_summary || generatingOverview) setSourcesChangedPrompt(true);
+    else void generateNotebookOverview(notebookId);
+  });
+  const menuSource = uploads.find((u) => u.id === menuSourceId) || null;
+
+  /** Opens or closes a notebook and keeps it in the address, so Back and reload work on phones. */
+  function showNotebook(id: string | null) {
+    activeIdRef.current = id;
+    setActiveNotebookId(id);
+    const url = id ? `/gister?nb=${encodeURIComponent(id)}` : '/gister';
+    if (id && !new URLSearchParams(window.location.search).has('nb')) window.history.pushState(null, '', url);
+    else window.history.replaceState(null, '', url);
+  }
+
+  useEffect(() => {
+    const onPop = () => {
+      if (!new URLSearchParams(window.location.search).has('nb')) {
+        activeIdRef.current = null;
+        setActiveNotebookId(null);
+        setSelectedBookIds([]);
+        setTurns([]);
+        setCitations([]);
+        setStudioNotes([]);
+        setMobileTab('sources');
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  useEffect(() => {
+    const el = threadRef.current;
+    if (el && mobileTab === 'dossier') el.scrollTop = el.scrollHeight;
+  }, [turns.length, mobileTab]);
 
   useEffect(() => {
     let active = true;
@@ -294,7 +418,13 @@ export function GisterStudio() {
           }
         }
         if (nbData) {
-          if (Array.isArray(nbData.notebooks)) setNotebooks(nbData.notebooks);
+          if (Array.isArray(nbData.notebooks)) {
+            setNotebooks(nbData.notebooks);
+            const wanted = new URLSearchParams(window.location.search).get('nb');
+            const found = (nbData.notebooks as SavedNotebookItem[]).find((n) => n.id === wanted);
+            if (found) void handleSelectNotebook(found);
+            else if (wanted) window.history.replaceState(null, '', '/gister');
+          }
           if (nbData.limits?.maxBooks) setMaxBooks(nbData.limits.maxBooks);
           setIsPremium(Boolean(nbData.limits?.isPremium || nbData.limits?.isAdmin));
         }
@@ -305,6 +435,8 @@ export function GisterStudio() {
     return () => {
       active = false;
     };
+    // Runs once: opens the notebook named in the address
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const filteredBooks = useMemo(() => {
@@ -332,7 +464,9 @@ export function GisterStudio() {
   };
 
   function handleNewNotebook() {
-    setActiveNotebookId(null);
+    showNotebook(null);
+    setStudioNotes([]);
+    setMobileTab('sources');
     setSelectedBookIds([]);
     setTurns([]);
     setCitations([]);
@@ -347,7 +481,10 @@ export function GisterStudio() {
     setError(null);
     setSourcesChangedPrompt(false);
     setEditingOverview(false);
-    setActiveNotebookId(nb.id);
+    showNotebook(nb.id);
+    setTurns([]);
+    setCitations([]);
+    setStudioNotes([]);
     setSelectedBookIds(nb.bookIds || []);
     setScopeMode((nb.bookIds || []).length > 0 ? 'selected' : 'all');
     setMobileTab('dossier');
@@ -355,6 +492,7 @@ export function GisterStudio() {
       const res = await fetch(`/api/v1/notebooks/${encodeURIComponent(nb.id)}`);
       if (res.ok) {
         const data = await res.json();
+        if (activeIdRef.current !== nb.id) return;
         if (data.notebook) {
           setNotebooks((prev) =>
             prev.map((n) => (n.id === nb.id ? { ...n, ...data.notebook } : n))
@@ -408,8 +546,112 @@ export function GisterStudio() {
     }
   }
 
+  /** The open notebook, or a new one when the first source is added before any notebook exists. */
+  function ensureNotebook(): Promise<string> {
+    if (activeIdRef.current) return Promise.resolve(activeIdRef.current);
+    creatingRef.current ??= (async () => {
+      const res = await fetch('/api/v1/notebooks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: 'New notebook', bookIds: selectedBookIds, allowEmpty: true }),
+      });
+      const parsed = await readJsonSafe(res);
+      if (!parsed.ok || !parsed.data.notebook) {
+        throw new Error((parsed.data.error as string) || 'Could not create notebook.');
+      }
+      const created = parsed.data.notebook as SavedNotebookItem;
+      setNotebooks((prev) => [created, ...prev]);
+      setTurns([]);
+      setStudioNotes([]);
+      setMobileTab('sources');
+      showNotebook(created.id);
+      return created.id;
+    })().finally(() => {
+      creatingRef.current = null;
+    });
+    return creatingRef.current;
+  }
+
+  async function handleSetBooks(ids: string[]) {
+    const id = await ensureNotebook();
+    const res = await fetch(`/api/v1/notebooks/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bookIds: ids }),
+    });
+    const parsed = await readJsonSafe(res);
+    if (!parsed.ok) throw new Error((parsed.data.error as string) || 'Could not update the books.');
+    setSelectedBookIds(ids);
+    setNotebooks((prev) => prev.map((n) => (n.id === id ? { ...n, bookIds: ids } : n)));
+    if (ids.length === 0) return;
+    if (activeNotebook?.overview_summary) setSourcesChangedPrompt(true);
+    else void generateNotebookOverview(id);
+  }
+
+  async function handleSearchWeb(query: string) {
+    const id = await ensureNotebook();
+    const res = await fetch(`/api/v1/notebooks/${encodeURIComponent(id)}/sources/discover`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query }),
+    });
+    const parsed = await readJsonSafe(res);
+    if (!parsed.ok) throw new Error((parsed.data.error as string) || 'Web search failed.');
+    return {
+      results: (parsed.data.results || []) as Array<{ title: string; url: string }>,
+      wikipediaOnly: Boolean(parsed.data.wikipediaOnly),
+    };
+  }
+
+  async function handleDeleteNotebook() {
+    const id = activeNotebookId;
+    if (!id) return;
+    const res = await fetch(`/api/v1/notebooks/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    setNotebookMenu(null);
+    if (!res.ok) {
+      setError('The notebook could not be deleted. Please try again.');
+      return;
+    }
+    setNotebooks((prev) => prev.filter((n) => n.id !== id));
+    handleNewNotebook();
+  }
+
+  async function copyText(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setSavedNotice('Copied');
+    } catch {
+      setError('Could not copy the text.');
+    }
+  }
+
+  async function handleShare() {
+    const text = [activeNotebook?.overview_summary, latestAssistantTurn?.content].filter(Boolean).join('\n\n');
+    const title = activeNotebook?.title || 'FUNOON NOTEBOOK';
+    if (!navigator.share) return copyText(`${title}\n\n${text}`);
+    await navigator.share({ title, text: `${title}\n\n${text}` }).catch(() => undefined);
+  }
+
+  function openCitation(c: GisterCitation) {
+    if (c.upload_id && activeNotebookId) {
+      setPreview({
+        notebookId: activeNotebookId,
+        sourceId: c.upload_id,
+        title: c.book_title_ar,
+        chunkIndex: c.chunk_index,
+        url: c.readerUrl || undefined,
+      });
+    } else if (c.readerUrl) window.open(c.readerUrl, '_blank', 'noopener');
+  }
+
+  useEffect(() => {
+    if (!savedNotice) return;
+    const timer = setTimeout(() => setSavedNotice(null), 2500);
+    return () => clearTimeout(timer);
+  }, [savedNotice]);
+
   async function handleStartNotebook() {
-    if (selectedBookIds.length === 0) {
+    if (selectedBookIds.length === 0 && !(activeNotebookId && uploads.length > 0)) {
       setError('Please select at least 1 book before pressing Start.');
       return;
     }
@@ -465,7 +707,7 @@ export function GisterStudio() {
         }
         if (parsed.data.notebook) {
           const created = parsed.data.notebook as SavedNotebookItem;
-          setActiveNotebookId(created.id);
+          showNotebook(created.id);
           setNotebooks((prev) => [created, ...prev]);
           setMobileTab('dossier');
           await generateNotebookOverview(created.id);
@@ -527,7 +769,7 @@ export function GisterStudio() {
     if (trimmed.length < 2 || loading) return;
 
     if (!activeNotebookId) {
-      setError('Please select books in the Left Panel and press "Start Notebook" first.');
+      setError('Please add a source first.');
       setMobileTab('sources');
       return;
     }
@@ -668,7 +910,7 @@ export function GisterStudio() {
 
   async function handleRunStudioTool(tool: string) {
     if (!activeNotebookId) {
-      setError('Please select books and press "Start Notebook" first.');
+      setError('Please add a source first.');
       setMobileTab('sources');
       return;
     }
@@ -714,7 +956,7 @@ export function GisterStudio() {
   }
 
   function handleExportWordDoc(noteOrTitle?: StudioNoteItem) {
-    const title = noteOrTitle?.title || activeNotebook?.title || 'Funun AI Notebook';
+    const title = noteOrTitle?.title || activeNotebook?.title || 'FUNOON NOTEBOOK';
     const bodyText = noteOrTitle
       ? noteOrTitle.content
       : [
@@ -752,22 +994,67 @@ export function GisterStudio() {
   }
 
   return (
-    <div className="max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4">
+    <div
+      className={
+        activeNotebookId
+          ? 'fixed inset-0 z-[1100] bg-background flex flex-col pt-[env(safe-area-inset-top)] lg:pt-0 lg:static lg:z-auto lg:bg-transparent lg:block lg:max-w-[1440px] lg:mx-auto lg:space-y-4 print:static print:block'
+          : 'max-w-[1440px] mx-auto lg:px-6 lg:py-6 space-y-4'
+      }
+    >
+      {/* Phone: the open notebook fills the screen with its own bar and tabs */}
+      {activeNotebookId && (
+        <div className="lg:hidden shrink-0 px-3 pt-2 pb-2 space-y-2 print:hidden">
+          <div className="flex items-center gap-1">
+            <button type="button" onClick={handleNewNotebook} aria-label="Back to notebooks" className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-muted shrink-0">
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <h1 dir="auto" className="flex-1 min-w-0 truncate text-lg font-semibold font-arabic">
+              {activeNotebook?.title || 'New notebook'}
+            </h1>
+            <button type="button" onClick={() => void handleShare()} aria-label="Share" className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-muted shrink-0">
+              <Share2 className="w-5 h-5" />
+            </button>
+            <button type="button" onClick={() => setNotebookMenu('menu')} aria-label="Notebook options" className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-muted shrink-0">
+              <MoreVertical className="w-5 h-5" />
+            </button>
+          </div>
+          <div role="tablist" className="grid grid-cols-3 p-1 rounded-full bg-muted">
+            {(
+              [
+                ['sources', 'Sources'],
+                ['dossier', 'Chat'],
+                ['actions', 'Studio'],
+              ] as const
+            ).map(([tab, label]) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={mobileTab === tab}
+                onClick={() => setMobileTab(tab)}
+                className={`h-11 rounded-full text-sm font-medium transition-colors ${
+                  mobileTab === tab ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Header */}
-      <div className="rounded-2xl border border-border bg-surface p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
+      <div className={`rounded-2xl border border-border bg-surface p-4 sm:p-5 flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden ${activeNotebookId ? 'hidden lg:flex' : 'flex'}`}>
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
             <Sparkles className="w-5 h-5" />
           </div>
           <div>
             <h1 className="text-lg sm:text-xl font-bold text-foreground flex items-center gap-2">
-              <span>Funun AI LLM</span>
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-primary/15 text-primary-strong">
-                Notebook Workspace
-              </span>
+              <span>FUNOON NOTEBOOK</span>
             </h1>
             <p className="text-xs text-muted-foreground">
-              35-chunk deep classical retrieval + two-stage scholarly synthesis & comparison matrix
+              Add books, files, links and recordings, then ask and study from them
             </p>
           </div>
         </div>
@@ -789,38 +1076,16 @@ export function GisterStudio() {
         </div>
       </div>
 
-      {/* Mobile Tab Switcher */}
-      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl border border-border bg-surface lg:hidden print:hidden">
-        {(['sources', 'dossier', 'actions'] as const).map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            onClick={() => setMobileTab(tab)}
-            className={`py-2 text-xs font-semibold rounded-lg capitalize transition-colors ${
-              mobileTab === tab
-                ? 'bg-primary text-primary-foreground'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            {tab === 'sources'
-              ? `Sources (${citations.length})`
-              : tab === 'dossier'
-                ? 'Dossier'
-                : 'Notes & Export'}
-          </button>
-        ))}
-      </div>
-
       {/* 3-Panel NotebookLM-Inspired Split Pane */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <div className={`lg:grid lg:grid-cols-12 lg:gap-4 lg:items-start ${activeNotebookId ? 'flex-1 min-h-0 flex flex-col print:block' : ''}`}>
         {/* LEFT PANEL: Saved Notebooks, Book Checkboxes & Start */}
         <aside
-          className={`lg:col-span-3 rounded-2xl border border-border bg-surface p-4 space-y-4 lg:sticky lg:top-20 max-h-[80vh] overflow-y-auto print:hidden ${
-            mobileTab === 'sources' ? 'block' : 'hidden lg:block'
-          }`}
+          className={`lg:col-span-3 lg:rounded-2xl lg:border border-border lg:bg-surface lg:p-4 space-y-4 lg:sticky lg:top-20 lg:max-h-[80vh] overflow-y-auto print:hidden ${
+            activeNotebookId ? 'flex-1 min-h-0 px-4 pb-4' : ''
+          } ${mobileTab === 'sources' ? 'block' : 'hidden lg:block'}`}
         >
           {/* Saved Notebooks + New Notebook */}
-          <div className="space-y-2">
+          <div className={`space-y-2 ${activeNotebookId ? 'hidden lg:block' : ''}`}>
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                 <FolderOpen className="w-3.5 h-3.5 text-primary" />
@@ -828,8 +1093,11 @@ export function GisterStudio() {
               </h2>
               <button
                 type="button"
-                onClick={handleNewNotebook}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary/15 hover:bg-primary/25 text-primary-strong text-[11px] font-semibold transition-colors"
+                onClick={() => {
+                  handleNewNotebook();
+                  setAddView('home');
+                }}
+                className="inline-flex items-center gap-1 px-3.5 py-2.5 lg:px-2.5 lg:py-1 rounded-lg bg-primary/15 hover:bg-primary/25 text-primary-strong text-[11px] font-semibold transition-colors"
               >
                 <Plus className="w-3 h-3" />
                 <span>New notebook</span>
@@ -837,7 +1105,7 @@ export function GisterStudio() {
             </div>
 
             {notebooks.length > 0 && (
-              <div className="max-h-32 overflow-y-auto space-y-1 pe-1">
+              <div className="lg:max-h-32 overflow-y-auto space-y-2 lg:space-y-1 lg:pe-1">
                 {notebooks.map((nb) => {
                   const isActive = nb.id === activeNotebookId;
                   return (
@@ -845,7 +1113,7 @@ export function GisterStudio() {
                       key={nb.id}
                       type="button"
                       onClick={() => void handleSelectNotebook(nb)}
-                      className={`w-full text-start px-2.5 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 transition-colors ${
+                      className={`w-full text-start px-4 py-4 lg:px-2.5 lg:py-2 rounded-xl border text-sm lg:text-xs flex items-center justify-between gap-2 transition-colors ${
                         isActive
                           ? 'border-primary bg-primary/12 text-foreground font-semibold'
                           : 'border-border/70 bg-background/60 hover:border-primary/50 text-muted-foreground'
@@ -855,7 +1123,7 @@ export function GisterStudio() {
                         {nb.title}
                       </span>
                       <span className="text-[10px] shrink-0 opacity-75">
-                        {nb.bookIds?.length || 0} books
+                        {nb.bookIds?.length ? `${nb.bookIds.length} ${nb.bookIds.length === 1 ? 'book' : 'books'}` : ''}
                       </span>
                     </button>
                   );
@@ -864,12 +1132,70 @@ export function GisterStudio() {
             )}
           </div>
 
-          {/* Book Sources Picker */}
-          <div className="border-t border-border pt-3 space-y-2">
+          {/* Every source of the open notebook: added files and links, then library books */}
+          {activeNotebookId && (
+            <div className="space-y-1 lg:border-t lg:border-border lg:pt-3">
+              <div className="flex items-center justify-between gap-2 py-2 lg:py-0">
+                <h2 className="text-base lg:text-xs font-semibold lg:font-bold lg:uppercase lg:tracking-wider lg:text-muted-foreground">
+                  Sources ({uploads.length + (activeNotebook?.bookIds?.length || 0)})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setAddView('home')}
+                  className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary text-primary-foreground text-[11px] font-semibold"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Add source</span>
+                </button>
+              </div>
+              {migrationRequired && (
+                <p className="rounded-xl bg-amber-500/15 px-3 py-2.5 text-xs text-foreground">
+                  Run supabase/migrations/0024_notebook_uploads.sql in the Supabase SQL Editor to turn on added sources.
+                </p>
+              )}
+              {error && mobileTab === 'sources' && (
+                <p role="alert" className="lg:hidden rounded-xl bg-red-500/10 px-3 py-2.5 text-xs text-red-700 dark:text-red-300">{error}</p>
+              )}
+              {uploads.map((u) => (
+                <UploadRow
+                  key={u.id}
+                  source={u}
+                  uploading={uploadingIds.includes(u.id)}
+                  stalled={stalled}
+                  onOpen={() => setPreview({ notebookId: u.notebook_id, sourceId: u.id, title: u.title })}
+                  onMenu={() => setMenuSourceId(u.id)}
+                />
+              ))}
+              {(activeNotebook?.bookIds || []).map((bookId) => {
+                const book = books.find((b) => b.id === bookId);
+                if (!book) return null;
+                return (
+                  <Link
+                    key={bookId}
+                    href={`/library/books/${book.slug}`}
+                    className="flex items-center gap-3 px-2 py-3 lg:py-2 rounded-xl hover:bg-muted"
+                  >
+                    <SourceIcon kind="book" />
+                    <span dir="rtl" className="min-w-0 flex-1 truncate text-start text-[15px] lg:text-xs font-arabic">
+                      {book.title_ar}
+                    </span>
+                  </Link>
+                );
+              })}
+              {uploads.length === 0 && !activeNotebook?.bookIds?.length && (
+                <p className="py-10 lg:py-3 text-center text-sm lg:text-xs text-muted-foreground">
+                  Add a PDF, photo, link, recording or library book to begin.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Book Sources Picker (phones use the Library view of the Add source sheet) */}
+          <div className="hidden lg:block border-t border-border pt-3 space-y-2">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-primary" />
-                Sources ({selectedBookIds.length}/{maxBooks})
+                Library books ({selectedBookIds.length}/{maxBooks})
               </h2>
               {selectedBookIds.length > 0 && (
                 <button
@@ -935,7 +1261,7 @@ export function GisterStudio() {
 
             <button
               type="button"
-              disabled={startingNotebook || selectedBookIds.length === 0}
+              disabled={startingNotebook || (selectedBookIds.length === 0 && !(activeNotebookId && uploads.length > 0))}
               onClick={() => void handleStartNotebook()}
               className="w-full rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-primary-foreground py-2.5 px-3 text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition-colors"
             >
@@ -948,23 +1274,23 @@ export function GisterStudio() {
             </button>
           </div>
 
-          <div className="border-t border-border pt-3 space-y-2">
+          <div className="hidden lg:block border-t border-border pt-3 space-y-2">
             <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5 text-primary" />
               Loaded Sources ({citations.length})
             </h2>
             {citations.length === 0 ? (
               <p className="text-xs text-muted-foreground">
-                Ask a Fiqh question to load up to 35 classical passages with direct reader links.
+                Passages used for the latest answer appear here.
               </p>
             ) : (
               <div className="space-y-1.5">
                 {citations.map((c, idx) => (
-                  <Link
+                  <button
+                    type="button"
                     key={`${c.text_block_id}-${idx}`}
-                    href={c.readerUrl}
-                    target="_blank"
-                    className="block rounded-xl border border-border bg-background/70 hover:border-primary/50 p-2.5 transition-colors"
+                    onClick={() => openCitation(c)}
+                    className="block w-full text-start rounded-xl border border-border bg-background/70 hover:border-primary/50 p-2.5 transition-colors"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <span dir="rtl" className="font-arabic text-xs font-semibold text-foreground line-clamp-1">
@@ -973,9 +1299,9 @@ export function GisterStudio() {
                       <ExternalLink className="w-3 h-3 text-muted-foreground shrink-0 mt-0.5" />
                     </div>
                     <div className="text-[11px] text-muted-foreground mt-0.5">
-                      Vol {c.volume_number} • Page {c.printed_page_number || c.page_number}
+                      {c.locator_label || `Vol ${c.volume_number} • Page ${c.printed_page_number || c.page_number}`}
                     </div>
-                  </Link>
+                  </button>
                 ))}
               </div>
             )}
@@ -984,11 +1310,11 @@ export function GisterStudio() {
 
         {/* CENTER PANEL: Deep Research Dossier Thread */}
         <section
-          className={`lg:col-span-6 rounded-2xl border border-border bg-surface flex flex-col min-h-[70vh] ${
-            mobileTab === 'dossier' ? 'flex' : 'hidden lg:flex'
+          className={`lg:col-span-6 lg:rounded-2xl lg:border border-border lg:bg-surface flex-col flex-1 min-h-0 lg:min-h-[70vh] print:flex ${
+            activeNotebookId && mobileTab === 'dossier' ? 'flex' : 'hidden lg:flex'
           }`}
         >
-          <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-5">
+          <div ref={threadRef} className="flex-1 min-h-0 p-4 sm:p-6 overflow-y-auto space-y-5">
             {/* Refresh Overview Prompt when sources are updated */}
             {sourcesChangedPrompt && activeNotebookId && (
               <div className="rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 flex items-center justify-between gap-3 flex-wrap print:hidden">
@@ -1020,7 +1346,7 @@ export function GisterStudio() {
             {generatingOverview && (
               <div className="rounded-2xl border border-primary/30 bg-primary/5 p-5 flex items-center gap-3 text-sm text-muted-foreground">
                 <Loader2 className="w-4 h-4 animate-spin text-primary shrink-0" />
-                <span>Generating Notebook Overview from selected books...</span>
+                <span>Writing an overview of your sources…</span>
               </div>
             )}
 
@@ -1139,10 +1465,10 @@ export function GisterStudio() {
                   <FileText className="w-6 h-6" />
                 </div>
                 <h2 className="text-lg font-bold text-foreground">
-                  Gister Deep Fiqh Research
+                  FUNOON NOTEBOOK
                 </h2>
                 <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                  Ask a complex Fiqh question in Arabic, Malayalam, or English. Gister scans up to 35 classical passages (including Hashiyahs) and compiles a structured dossier with a Comparison Matrix.
+                  Add your sources, then ask in Malayalam, Arabic or English. Answers come only from your sources and show where each point was found.
                 </p>
               </div>
             )}
@@ -1169,8 +1495,18 @@ export function GisterStudio() {
                         {activeNotebookId && turn.content && (
                           <button
                             type="button"
+                            onClick={() => void copyText(turn.content)}
+                            className="inline-flex items-center gap-1 px-2 py-1.5 lg:py-0.5 rounded-md border border-border hover:border-primary/60 text-foreground font-semibold transition-colors"
+                          >
+                            <Copy className="w-3 h-3 text-primary" />
+                            <span>Copy</span>
+                          </button>
+                        )}
+                        {activeNotebookId && turn.content && (
+                          <button
+                            type="button"
                             onClick={() => void handleSaveAnswerToNotebookNotes(turn)}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-border hover:border-primary/60 text-foreground font-semibold transition-colors"
+                            className="inline-flex items-center gap-1 px-2 py-1.5 lg:py-0.5 rounded-md border border-border hover:border-primary/60 text-foreground font-semibold transition-colors"
                           >
                             <Save className="w-3 h-3 text-primary" />
                             <span>Save to notes</span>
@@ -1178,24 +1514,28 @@ export function GisterStudio() {
                         )}
                       </div>
                     </div>
-                    <DossierMarkdown content={turn.content} />
+                    <DossierMarkdown
+                      content={turn.content}
+                      onRef={(n) => {
+                        const c = turn.citations?.find((x, i) => (x.ref ?? i + 1) === n);
+                        if (c) openCitation(c);
+                      }}
+                    />
                     {Array.isArray(turn.citations) && turn.citations.length > 0 && (
                       <div className="pt-2 border-t border-border/70 flex flex-wrap gap-1.5 print:hidden">
-                        {turn.citations.slice(0, 8).map((cit, ci) => (
-                          <Link
+                        {shownCitations(turn).map((cit, ci) => (
+                          <button
+                            type="button"
                             key={`${cit.text_block_id}-${ci}`}
-                            href={cit.readerUrl}
-                            target="_blank"
-                            className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg border border-primary/25 bg-primary/8 hover:bg-primary/15 text-primary-strong font-medium transition-colors"
+                            onClick={() => openCitation(cit)}
+                            className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1.5 lg:py-1 rounded-lg border border-primary/25 bg-primary/8 hover:bg-primary/15 text-primary-strong font-medium transition-colors"
                           >
-                            <span dir="rtl" className="font-arabic truncate max-w-[140px]">
+                            {cit.ref !== undefined && <strong>{cit.ref}</strong>}
+                            <span dir="auto" className="font-arabic truncate max-w-[140px]">
                               {cit.book_title_ar}
                             </span>
-                            <span>
-                              (ص {cit.printed_page_number || cit.page_number})
-                            </span>
-                            <ExternalLink className="w-2.5 h-2.5 shrink-0" />
-                          </Link>
+                            <span>({citationPlace(cit)})</span>
+                          </button>
                         ))}
                       </div>
                     )}
@@ -1208,7 +1548,7 @@ export function GisterStudio() {
               <div className="rounded-2xl border border-border bg-background/80 p-5 flex items-center gap-3 text-sm text-muted-foreground">
                 <Loader2 className="w-4 h-4 animate-spin text-primary shrink-0" />
                 <span>
-                  Scanning up to 35 classical chunks & compiling scholarly comparison dossier...
+                  Reading your sources…
                 </span>
               </div>
             )}
@@ -1220,15 +1560,11 @@ export function GisterStudio() {
             )}
           </div>
 
-          <div className="border-t border-border p-3 sm:p-4 bg-surface/95 rounded-b-2xl space-y-2.5 print:hidden">
+          <div className="shrink-0 lg:border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 lg:bg-surface/95 rounded-b-2xl space-y-2.5 print:hidden">
             {/* Quick Action Buttons + Model Picker + Output Language */}
-            <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="hidden lg:flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-1.5 flex-wrap">
-                {[
-                  { label: 'Summary', prompt: 'Provide a structured summary of the selected books.' },
-                  { label: 'Key points', prompt: 'List the key Fiqh rulings and main points from the selected books.' },
-                  { label: 'Suggest questions', prompt: 'Suggest 5 deep scholarly questions based on these selected books.' },
-                ].map((q) => (
+                {QUICK_PROMPTS.map((q) => (
                   <button
                     key={q.label}
                     type="button"
@@ -1254,13 +1590,7 @@ export function GisterStudio() {
                 </select>
 
                 <div className="inline-flex rounded-lg border border-border bg-background p-0.5">
-                  {(
-                    [
-                      { id: 'gemini', label: 'Gemini', pro: false },
-                      { id: 'claude', label: 'Claude', pro: true },
-                      { id: 'chatgpt', label: 'ChatGPT', pro: true },
-                    ] as const
-                  ).map((m) => {
+                  {MODEL_CHOICES.map((m) => {
                     const locked = m.pro && !isPremium && !isAdmin;
                     return (
                       <button
@@ -1284,17 +1614,22 @@ export function GisterStudio() {
               </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="flex items-end gap-2">
+            <p className="lg:hidden text-center text-[11px] text-muted-foreground">Answers can be wrong. Check the source.</p>
+            <form onSubmit={handleSubmit} className="flex items-end gap-1 lg:gap-2 rounded-[1.75rem] lg:rounded-none bg-muted lg:bg-transparent p-1.5 lg:p-0">
+              <button type="button" onClick={() => setOptionsOpen(true)} aria-label="Answer options" className="lg:hidden w-11 h-11 rounded-full flex items-center justify-center text-muted-foreground shrink-0">
+                <SlidersHorizontal className="w-5 h-5" />
+              </button>
               <textarea
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
-                rows={2}
+                rows={1}
+                dir="auto"
                 placeholder={
                   activeNotebookId
-                    ? 'Ask a question over your selected books...'
-                    : 'Select books on the left & click Start Notebook first...'
+                    ? 'Ask about your sources'
+                    : 'Add a source first'
                 }
-                className="flex-1 resize-none rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                className="flex-1 min-w-0 resize-none max-h-40 [field-sizing:content] lg:rounded-xl lg:border border-border bg-transparent lg:bg-background px-1 lg:px-3.5 py-2.5 text-base lg:text-sm text-foreground focus:outline-none lg:focus:ring-2 focus:ring-primary/40"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
@@ -1305,10 +1640,11 @@ export function GisterStudio() {
               <button
                 type="submit"
                 disabled={loading || question.trim().length < 2 || !activeNotebookId}
-                className="h-10 px-4 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-primary-foreground text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0"
+                aria-label="Ask"
+                className="w-11 h-11 lg:w-auto lg:h-10 lg:px-4 rounded-full lg:rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-primary-foreground text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
               >
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                <span>Ask</span>
+                <span className="hidden lg:inline">Ask</span>
               </button>
             </form>
           </div>
@@ -1316,8 +1652,8 @@ export function GisterStudio() {
 
         {/* RIGHT PANEL: NotebookLM-style 9-Tile Studio + Saved Notes & Export */}
         <aside
-          className={`lg:col-span-3 rounded-2xl border border-border bg-surface p-4 space-y-4 lg:sticky lg:top-20 max-h-[82vh] overflow-y-auto print:hidden ${
-            mobileTab === 'actions' ? 'block' : 'hidden lg:block'
+          className={`lg:col-span-3 lg:rounded-2xl lg:border border-border lg:bg-surface px-4 pb-6 pt-2 lg:p-4 space-y-4 lg:sticky lg:top-20 lg:max-h-[82vh] flex-1 min-h-0 overflow-y-auto print:hidden ${
+            activeNotebookId && mobileTab === 'actions' ? 'block' : 'hidden lg:block'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
@@ -1332,9 +1668,9 @@ export function GisterStudio() {
           {/* 2-Column NotebookLM-Style Studio Action Grid */}
           <div className="grid grid-cols-2 gap-2">
             {[
-              { id: 'audio_overview', label: 'Audio Overview', icon: AudioLines, color: 'text-indigo-600' },
+              { id: 'audio_overview', label: 'Audio script', icon: AudioLines, color: 'text-indigo-600' },
               { id: 'slide_deck', label: 'Slide Deck', icon: Presentation, color: 'text-pink-600' },
-              { id: 'video_overview', label: 'Video Overview', icon: Video, color: 'text-emerald-600' },
+              { id: 'video_overview', label: 'Video script', icon: Video, color: 'text-emerald-600' },
               { id: 'mind_map', label: 'Mind Map', icon: GitFork, color: 'text-violet-600' },
               { id: 'reports', label: 'Reports', icon: ClipboardList, color: 'text-rose-600' },
               { id: 'flashcards', label: 'Flashcards', icon: Layers, color: 'text-amber-600' },
@@ -1351,14 +1687,14 @@ export function GisterStudio() {
                   type="button"
                   disabled={!activeNotebookId || Boolean(generatingTool)}
                   onClick={() => void handleRunStudioTool(item.id)}
-                  className="rounded-xl border border-border bg-background hover:border-primary/60 hover:bg-primary/5 disabled:opacity-45 px-2.5 py-2.5 text-start flex items-center gap-2 transition-colors"
+                  className="rounded-3xl lg:rounded-xl lg:border border-border bg-muted lg:bg-background hover:border-primary/60 hover:bg-primary/5 disabled:opacity-45 px-4 py-5 lg:px-2.5 lg:py-2.5 text-start flex items-center gap-3 lg:gap-2 transition-colors"
                 >
                   {busy ? (
                     <Loader2 className="w-4 h-4 animate-spin text-primary shrink-0" />
                   ) : (
-                    <Icon className={`w-4 h-4 shrink-0 ${item.color}`} />
+                    <Icon className={`w-5 h-5 lg:w-4 lg:h-4 shrink-0 ${item.color}`} />
                   )}
-                  <span className="text-[11px] font-semibold text-foreground leading-tight truncate">
+                  <span className="text-sm lg:text-[11px] font-medium lg:font-semibold text-foreground leading-tight min-w-0">
                     {item.label}
                   </span>
                 </button>
@@ -1376,7 +1712,7 @@ export function GisterStudio() {
                 Click any Studio tool above or &quot;Save to notes&quot; on an answer to store outputs here.
               </p>
             ) : (
-              <div className="max-h-48 overflow-y-auto space-y-1.5 pe-1">
+              <div className="lg:max-h-48 overflow-y-auto space-y-1.5 lg:pe-1">
                 {studioNotes.map((n) => (
                   <div
                     key={n.id}
@@ -1432,13 +1768,159 @@ export function GisterStudio() {
             </div>
           </div>
 
-          {savedNotice && (
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs text-emerald-700 dark:text-emerald-300">
-              {savedNotice}
-            </div>
-          )}
         </aside>
       </div>
+
+      {/* Phone: quick ways to add a source */}
+      {activeNotebookId && mobileTab === 'sources' && (
+        <div className="lg:hidden shrink-0 flex items-center justify-center gap-2.5 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          {(
+            [
+              ['Photos and camera', Camera, 'home'],
+              ['Record voice', Mic, 'record'],
+              ['Write a note', NotebookPen, 'text'],
+            ] as const
+          ).map(([label, Icon, view]) => (
+            <button key={label} type="button" aria-label={label} onClick={() => setAddView(view)} className="w-14 h-14 rounded-full bg-muted flex items-center justify-center">
+              <Icon className="w-5 h-5" />
+            </button>
+          ))}
+          <button type="button" onClick={() => setAddView('home')} className="h-14 px-6 rounded-full bg-primary text-primary-foreground text-base font-semibold inline-flex items-center gap-2">
+            <Plus className="w-5 h-5" /> Source
+          </button>
+        </div>
+      )}
+
+      {savedNotice && (
+        <div role="status" className="fixed bottom-28 lg:bottom-8 inset-x-0 z-[1300] flex justify-center pointer-events-none print:hidden">
+          <span className="rounded-full bg-foreground text-background px-4 py-2 text-xs font-semibold shadow-lg">{savedNotice}</span>
+        </div>
+      )}
+
+      {addView && (
+        <AddSourceSheet
+          key={addView}
+          initialView={addView}
+          books={books}
+          selectedBookIds={activeNotebook?.bookIds || selectedBookIds}
+          maxBooks={maxBooks}
+          onClose={() => setAddView(null)}
+          onAddFile={async (file, title) => addFile(await ensureNotebook(), file, title)}
+          onAddUrl={async (url, title) => addUrl(await ensureNotebook(), url, title)}
+          onSetBooks={handleSetBooks}
+          onSearchWeb={handleSearchWeb}
+        />
+      )}
+
+      {menuSource && (
+        <SourceMenuSheet
+          key={menuSource.id}
+          source={menuSource}
+          stalled={stalled}
+          onClose={() => setMenuSourceId(null)}
+          onOpen={() => {
+            setMenuSourceId(null);
+            setPreview({ notebookId: menuSource.notebook_id, sourceId: menuSource.id, title: menuSource.title });
+          }}
+          onRename={(title) => renameUpload(menuSource, title)}
+          onRemove={() => removeUpload(menuSource)}
+          onResume={() => resumeUpload(menuSource)}
+        />
+      )}
+
+      {preview && (
+        <SourcePreviewSheet
+          key={`${preview.sourceId}-${preview.chunkIndex}`}
+          target={preview}
+          onClose={() => setPreview(null)}
+        />
+      )}
+
+      {optionsOpen && (
+        <NotebookSheet title="Answer options" onClose={() => setOptionsOpen(false)}>
+          <div className="space-y-4">
+            <div>
+              <p className="mb-2 text-xs font-semibold text-muted-foreground">Answer language</p>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ['ml', 'മലയാളം'],
+                    ['ar', 'العربية'],
+                    ['en', 'English'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button key={id} type="button" aria-pressed={outputLanguage === id} onClick={() => setOutputLanguage(id)} className={`rounded-xl py-3 text-sm font-semibold ${outputLanguage === id ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-semibold text-muted-foreground">AI model</p>
+              <div className="grid grid-cols-3 gap-2">
+                {MODEL_CHOICES.map((m) => {
+                  const locked = m.pro && !isPremium && !isAdmin;
+                  return (
+                    <button key={m.id} type="button" disabled={locked} aria-pressed={modelChoice === m.id} onClick={() => setModelChoice(m.id)} className={`rounded-xl py-3 text-sm font-semibold inline-flex items-center justify-center gap-1 disabled:opacity-45 ${modelChoice === m.id ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
+                      {locked && <Lock className="w-3 h-3" />}
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <p className="mb-1 text-xs font-semibold text-muted-foreground">Quick questions</p>
+              {QUICK_PROMPTS.map((q) => (
+                <button key={q.label} type="button" disabled={loading} className={menuItemClass} onClick={() => { setOptionsOpen(false); void sendNotebookQuestion(q.prompt); }}>
+                  <Sparkles className="w-5 h-5 text-primary" /> {q.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </NotebookSheet>
+      )}
+
+      {notebookMenu && activeNotebook && (
+        <NotebookSheet title={activeNotebook.title} onClose={() => setNotebookMenu(null)}>
+          {notebookMenu === 'menu' ? (
+            <div>
+              <button
+                type="button"
+                className={menuItemClass}
+                onClick={() => {
+                  setEditTitleInput(activeNotebook.title);
+                  setEditSummaryInput(activeNotebook.overview_summary || '');
+                  setEditingOverview(true);
+                  setNotebookMenu(null);
+                  setMobileTab('dossier');
+                  if (threadRef.current) threadRef.current.scrollTop = 0;
+                }}
+                disabled={!activeNotebook.overview_summary}
+              >
+                <Pencil className="w-5 h-5 text-primary" /> Edit title and overview
+              </button>
+              <button type="button" className={menuItemClass} disabled={generatingOverview} onClick={() => { setNotebookMenu(null); setMobileTab('dossier'); void generateNotebookOverview(activeNotebook.id); }}>
+                <RefreshCw className="w-5 h-5 text-primary" /> Write the overview again
+              </button>
+              <button type="button" className={menuItemClass} onClick={() => { setNotebookMenu(null); handleExportWordDoc(); }}>
+                <Download className="w-5 h-5 text-primary" /> Save as Word
+              </button>
+              <button type="button" className={`${menuItemClass} text-red-600 dark:text-red-400`} onClick={() => setNotebookMenu('delete')}>
+                <Trash2 className="w-5 h-5" /> Delete notebook
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm">Delete this notebook with its sources, chat and notes? This cannot be undone.</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setNotebookMenu(null)} className="rounded-xl border border-border py-3 text-sm font-semibold">Cancel</button>
+                <button type="button" onClick={() => void handleDeleteNotebook()} className="rounded-xl bg-red-600 text-white py-3 text-sm font-bold">Delete</button>
+              </div>
+            </div>
+          )}
+        </NotebookSheet>
+      )}
 
       <StudioNoteViewerModal
         note={activeStudioNote}

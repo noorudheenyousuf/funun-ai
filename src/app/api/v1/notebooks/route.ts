@@ -79,19 +79,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
 
-  let body: { title?: string; bookIds?: string[]; outputLanguage?: 'ml' | 'ar' | 'en' };
+  let body: {
+    title?: string;
+    bookIds?: string[];
+    outputLanguage?: 'ml' | 'ar' | 'en';
+    /** Start without library books, to add the user's own sources next */
+    allowEmpty?: boolean;
+  };
   try {
-    body = (await request.json()) as {
-      title?: string;
-      bookIds?: string[];
-      outputLanguage?: 'ml' | 'ar' | 'en';
-    };
+    body = (await request.json()) as typeof body;
   } catch {
     return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
   }
 
   const bookIds = Array.from(new Set((body.bookIds || []).filter(Boolean)));
-  if (bookIds.length === 0) {
+  if (bookIds.length === 0 && !(body.allowEmpty === true && ctx.isAdmin)) {
     return NextResponse.json({ error: 'Please select at least 1 book.' }, { status: 400 });
   }
 
@@ -142,7 +144,10 @@ export async function POST(request: Request) {
     book_id: bookId,
   }));
 
-  const { error: srcErr } = await supabase.from('notebook_sources').insert(sourceRows);
+  const { error: srcErr } =
+    sourceRows.length > 0
+      ? await supabase.from('notebook_sources').insert(sourceRows)
+      : { error: null };
   if (srcErr) {
     return NextResponse.json({ error: srcErr.message }, { status: 500 });
   }

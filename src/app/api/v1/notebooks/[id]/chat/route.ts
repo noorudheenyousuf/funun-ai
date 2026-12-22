@@ -1,3 +1,11 @@
+import {
+  citedRefs,
+  findUploadPassages,
+  readyUploads,
+  toCitations,
+  uploadsOnlyPrompt,
+  withUploadedSources,
+} from '@/lib/notebooks/uploadContext';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { prepareScholarlyRagPrompt } from '@/lib/ai/rag';
@@ -157,9 +165,10 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const bookIds = Array.from(new Set((sources || []).map((s) => s.book_id).filter(Boolean)));
-  if (bookIds.length === 0) {
+  const uploads = await readyUploads(supabase, notebookId, ctx.user.id);
+  if (bookIds.length === 0 && uploads.length === 0) {
     return Response.json(
-      { error: 'Please select at least 1 book and press Start before chatting.' },
+      { error: 'Please add at least one source first. A source still being read can be used when it is ready.' },
       { status: 400 }
     );
   }
@@ -229,24 +238,57 @@ export async function POST(request: Request, context: RouteContext) {
 
       try {
         // Retrieve strictly from selected books only (inside stream so SSE starts immediately)
-        const prepared = await prepareScholarlyRagPrompt({
-          supabase,
-          question,
-          provider: 'gemini',
-          scope: 'selected_books',
-          bookIds,
-          history,
-          isAdmin: ctx.isAdmin,
-        });
+        const [library, passages] = await Promise.all([
+          bookIds.length > 0
+            ? prepareScholarlyRagPrompt({
+                supabase,
+                question,
+                provider: 'gemini',
+                scope: 'selected_books',
+                bookIds,
+                history,
+                isAdmin: ctx.isAdmin,
+              })
+            : null,
+          uploads.length > 0
+            ? findUploadPassages({
+                supabase,
+                notebookId,
+                uploads,
+                question,
+                history,
+                isAdmin: ctx.isAdmin,
+                limit: bookIds.length > 0 ? 8 : 14,
+              })
+            : [],
+        ]);
+        // The library prompt says "nothing was found" when no book matched, so it is only used with hits
+        const useLibrary = library !== null && (library.citations.length > 0 || passages.length === 0);
+        const libraryCitations = useLibrary
+          ? library.citations.map((c, i) => ({ ...c, ref: i + 1 }))
+          : [];
+        const added = toCitations(uploads, passages, libraryCitations.length + 1);
+        const allCitations = [...libraryCitations, ...added];
+        const own = uploadsOnlyPrompt(added, question, history, langInstruction);
 
         sendEvent({
           type: 'meta',
-          citations: prepared.citations,
+          citations: allCitations,
           quota: quotaResult,
           isPremium: isUserPremium(ctx),
         });
 
-        const systemPrompt = `${prepared.systemPrompt}\n\nOUTPUT LANGUAGE OVERRIDE: ${langInstruction}\nStrict Rule: Answer ONLY using the selected notebook books in <SOURCES>. Include exact [Book Title, ج: X، ص: Y] citations.`;
+        const geminiMessages = useLibrary ? withUploadedSources(library.messages, added) : own.messages;
+        const groqMessages = useLibrary
+          ? withUploadedSources(library.groqMessages, added.slice(0, 2))
+          : own.groqMessages;
+        const systemPrompt = !useLibrary
+          ? own.systemPrompt
+          : `${library.systemPrompt}\n\nOUTPUT LANGUAGE OVERRIDE: ${langInstruction}\nStrict Rule: Answer ONLY using the selected notebook sources in <SOURCES>. ${
+              added.length > 0
+                ? 'Cite only by source number, e.g. [3].'
+                : 'Include exact [Book Title, ج: X، ص: Y] citations.'
+            }`;
 
         if ((modelChoice === 'claude' || modelChoice === 'chatgpt') && openRouterKey) {
           const targetOpenRouterModel = OPENROUTER_MODEL_BY_CHOICE[modelChoice];
@@ -255,7 +297,7 @@ export async function POST(request: Request, context: RouteContext) {
             apiKey: openRouterKey,
             model: targetOpenRouterModel,
             systemPrompt,
-            messages: prepared.messages,
+            messages: geminiMessages,
             maxTokens,
           })) {
             fullText += delta;
@@ -263,10 +305,10 @@ export async function POST(request: Request, context: RouteContext) {
           }
         } else {
           for await (const chunk of streamWithGeminiAndGroqFallback({
-            requestedModel: prepared.targetModel,
+            requestedModel: library?.targetModel,
             systemPrompt,
-            geminiMessages: prepared.messages,
-            groqMessages: prepared.groqMessages,
+            geminiMessages,
+            groqMessages,
             temperature: 0.0,
             maxTokens,
             isAdmin: ctx.isAdmin,
@@ -277,6 +319,8 @@ export async function POST(request: Request, context: RouteContext) {
           }
         }
 
+        const refs = citedRefs(fullText);
+        const cited = allCitations.filter((c) => refs.has(c.ref));
         const { data: savedMsg } = await supabase
           .from('notebook_messages')
           .insert({
@@ -285,7 +329,7 @@ export async function POST(request: Request, context: RouteContext) {
             role: 'assistant',
             content: fullText,
             model_used: usedModel,
-            citations: prepared.citations.slice(0, 15),
+            citations: (cited.length > 0 ? cited : allCitations).slice(0, 15),
           })
           .select('id')
           .single();

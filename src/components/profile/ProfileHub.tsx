@@ -338,7 +338,7 @@ export function ProfileHub({
         </div>
       </section>
 
-      {/* 3b. Funun AI LLM & FUNOON AI Pro (Admin-only during development) */}
+      {/* 3b. FUNOON NOTEBOOK & FUNOON AI Pro (Admin-only during development) */}
       {isAdmin && (
         <>
           <section className="pt-1">
@@ -353,9 +353,9 @@ export function ProfileHub({
                     <Sparkles className="w-4 h-4" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-foreground">Funun AI LLM</p>
+                    <p className="text-sm font-semibold text-foreground">FUNOON NOTEBOOK</p>
                     <p className="text-xs text-muted-foreground truncate">
-                      Notebook Workspace • Study classical books with AI
+                      Study your books, files and links with AI
                     </p>
                   </div>
                 </div>

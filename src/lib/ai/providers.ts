@@ -116,7 +116,7 @@ function cleanEnvKey(raw?: string): string {
   return (raw || '').trim().replace(/^["']|["']$/g, '').trim();
 }
 
-function getGeminiApiKey(isAdmin?: boolean): string {
+export function getGeminiApiKey(isAdmin?: boolean): string {
   if (isAdmin) {
     const adminKey = cleanEnvKey(process.env.GEMINI_ADMIN_API_KEY);
     if (adminKey && !adminKey.includes('your-')) return adminKey;

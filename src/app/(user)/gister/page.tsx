@@ -4,8 +4,8 @@ import { getAuthContext } from '@/lib/auth/guards';
 import { GisterStudio } from '@/components/gister/GisterStudio';
 
 export const metadata = {
-  title: 'Funun AI LLM — Funun AI',
-  description: 'Notebook Workspace powered by 35-chunk retrieval and scholarly synthesis.',
+  title: 'FUNOON NOTEBOOK — Funun AI',
+  description: 'Add books, files, links and recordings, then ask and study from them.',
 };
 
 export default async function GisterPage() {

@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createServiceRoleClient } from '@/lib/supabase/admin';
+import { removeSourceFiles } from '@/lib/notebooks/process';
 import { enforceNotebookBookLimit, isUserPremium, SafetyGuardError } from '@/lib/ai/safety';
 
 interface RouteContext {
@@ -153,6 +155,14 @@ export async function DELETE(_request: Request, context: RouteContext) {
   const { id } = await context.params;
   const supabase = await createServerSupabaseClient();
 
+  // Files still waiting to be read are not removed by the database cascade
+  const { data: unread } = await supabase
+    .from('notebook_uploads')
+    .select('id')
+    .eq('notebook_id', id)
+    .eq('user_id', ctx.user.id)
+    .neq('status', 'ready');
+
   const { error } = await supabase
     .from('notebooks')
     .delete()
@@ -162,6 +172,9 @@ export async function DELETE(_request: Request, context: RouteContext) {
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
+
+  const db = unread && unread.length > 0 ? createServiceRoleClient() : null;
+  if (db) await Promise.all(unread!.map((u) => removeSourceFiles(db, `${ctx.user!.id}/${u.id}`)));
 
   return NextResponse.json({ deleted: true });
 }
