@@ -20,7 +20,6 @@ import { getActivityPage } from '@/lib/admin/activity';
 import { getDashboardInsights, type DashboardInsights } from '@/lib/admin/insights';
 import {
   AreaChart,
-  BarList,
   CHART_COLORS,
   Delta,
   Donut,
@@ -28,9 +27,19 @@ import {
   Sparkline,
 } from '@/components/admin/charts';
 import { AdminStatusBadge } from '@/components/admin/AdminPrimitives';
+import { AdminGreeting, LocalTime, UsageTrend } from '@/components/admin/DashboardClient';
 
 // Free Supabase tier database size; the gauge warns as it fills.
 const DB_LIMIT_BYTES = 500 * 1024 * 1024;
+
+function activityIcon(kind: string): LucideIcon {
+  if (kind.startsWith('BOOK_STATUS') || kind.startsWith('BOOKS_')) return BookOpen;
+  if (kind.startsWith('USER_')) return UserRoundCog;
+  if (kind.includes('TEXT_REPORT')) return Flag;
+  if (kind.startsWith('AI_RATED') || kind.startsWith('FEEDBACK')) return ThumbsDown;
+  if (kind === 'SEARCHED') return Search;
+  return Sparkles;
+}
 
 const card = 'rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs';
 
@@ -99,7 +108,7 @@ function AttentionStrip({
       >
         <span className="flex items-center gap-2.5 text-sm font-bold">
           <CheckCircle2 className="w-5 h-5 shrink-0" />
-          All clear. Every report and poor rating has been reviewed.
+          All clear. Every report and poor rating is reviewed.
         </span>
         {helpful > 0 && (
           <span className="block text-xs text-white/85 mt-1 ps-7">
@@ -146,8 +155,15 @@ export default async function AdminOverviewPage() {
   ]);
 
   const { libraryStats, storage, aiUsage } = telemetry;
-  const now = new Date();
-  const dateText = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+
+  // Show runs of the same event once, with a count
+  const recent: { ev: (typeof activity)[number]; times: number }[] = [];
+  for (const ev of activity) {
+    const prev = recent[recent.length - 1];
+    if (prev && prev.ev.kind === ev.kind && prev.ev.detail === ev.detail && prev.ev.actor === ev.actor) prev.times += 1;
+    else recent.push({ ev, times: 1 });
+  }
+  const firstName = (ctx.profile?.full_name || '').trim().split(/\s+/)[0] || '';
 
   const days = insights?.days ?? [];
   const aiSeries = days.map((d) => d.ai);
@@ -163,10 +179,7 @@ export default async function AdminOverviewPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight text-[#292929]">Welcome</h1>
-        <p className="text-xs text-[#777777]">{dateText}</p>
-      </div>
+      <AdminGreeting name={firstName} />
 
       {insights && <AttentionStrip a={insights.attention} helpful={insights.feedbackUp} />}
 
@@ -209,35 +222,14 @@ export default async function AdminOverviewPage() {
         />
       </section>
 
-      {/* 30 day trend */}
-      <section className={`${card} p-4 sm:p-5`}>
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h2 className="text-sm font-bold text-[#292929] flex items-center gap-2">
-            <Activity className="w-4 h-4 text-[#C29D3D]" /> Usage, last 30 days
-          </h2>
-          <div className="flex items-center gap-4 text-xs text-[#777777]">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full" style={{ background: CHART_COLORS.gold }} /> AI questions{' '}
-              <b className="text-[#292929] tabular-nums">{sum(aiSeries)}</b>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full" style={{ background: CHART_COLORS.blue }} /> Searches{' '}
-              <b className="text-[#292929] tabular-nums">{sum(searchSeries)}</b>
-            </span>
-          </div>
-        </div>
-        {days.length > 0 ? (
-          <AreaChart
-            labels={days.map((d) => d.label)}
-            series={[
-              { name: 'AI questions', color: CHART_COLORS.gold, values: aiSeries },
-              { name: 'Searches', color: CHART_COLORS.blue, values: searchSeries },
-            ]}
-          />
-        ) : (
-          <p className="text-xs text-[#777777] py-8 text-center">Connect Supabase to see usage trends.</p>
-        )}
-      </section>
+      {/* Usage trend, 7 or 30 days */}
+      {days.length > 0 ? (
+        <UsageTrend labels={days.map((d) => d.label)} ai={aiSeries} searches={searchSeries} />
+      ) : (
+        <section className={`${card} p-5`}>
+          <p className="text-xs text-[#777777] py-6 text-center">Connect Supabase to see usage trends.</p>
+        </section>
+      )}
 
       {/* Breakdown row */}
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-3">
@@ -265,7 +257,26 @@ export default async function AdminOverviewPage() {
               Manage
             </Link>
           </div>
-          <BarList rows={(insights?.booksByCategory ?? []).map((c) => ({ label: c.name, value: c.count }))} />
+          {(insights?.booksByCategory ?? []).length === 0 ? (
+            <p className="text-xs text-[#777777]">No books filed yet.</p>
+          ) : (
+            <div className="space-y-3">
+              {(insights?.booksByCategory ?? []).map((c, i, arr) => (
+                <div key={c.name}>
+                  <div className="flex items-baseline justify-between gap-3 text-[13px]">
+                    <span className="text-[#292929] truncate">{c.name}</span>
+                    <b className="tabular-nums text-[#292929]">{c.count.toLocaleString()}</b>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-[#F7F0DE] mt-1.5 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#C29D3D] admin-grow origin-left"
+                      style={{ width: `${Math.max(2, (c.count / Math.max(1, arr[0].count)) * 100)}%`, animationDelay: `${i * 40}ms` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className={`${card} p-4 sm:p-5 space-y-4`}>
@@ -295,14 +306,16 @@ export default async function AdminOverviewPage() {
         <h2 className="text-sm font-bold text-[#292929] mb-4 flex items-center gap-2">
           <Database className="w-4 h-4 text-[#C29D3D]" /> System health
         </h2>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 items-start">
+        <div className="grid grid-cols-2 gap-4 max-w-md">
           <Gauge
+            size={96}
             value={dbBytes}
             max={DB_LIMIT_BYTES}
             label="Database"
-            sublabel={storage.database ? `${(dbBytes / 1048576).toFixed(0)} MB of 500 MB` : 'Storage stats unavailable'}
+            sublabel={storage.database ? `${(dbBytes / 1048576).toFixed(0)} of 500 MB` : 'Stats unavailable'}
           />
           <Gauge
+            size={96}
             value={libraryStats.totalUsers}
             max={maxBeta}
             label="Beta seats"
@@ -310,72 +323,68 @@ export default async function AdminOverviewPage() {
             warnAt={0.75}
             dangerAt={1}
           />
-          <div className="flex flex-col items-center text-center gap-2 pt-2">
-            <span className="w-14 h-14 rounded-2xl bg-[#F7F0DE] flex items-center justify-center">
-              <Sparkles className="w-6 h-6 text-[#967323]" />
-            </span>
-            <div>
-              <p className="text-xs font-bold text-[#292929]">Search index</p>
-              <div className="mt-1">
-                <AdminStatusBadge
-                  status={qd.reachable ? 'active' : 'failed'}
-                  label={qd.reachable ? 'Online' : 'Unreachable'}
-                />
-              </div>
-              <p className="text-[11px] text-[#777777] mt-1.5">
+        </div>
+        <div className="mt-4 divide-y divide-[#E8E3D6] text-[13px]">
+          <Link href="/admin/qdrant" className="flex items-center justify-between gap-3 py-3 hover:bg-[#FCFBF7] transition-colors">
+            <span className="min-w-0">
+              <span className="block font-semibold text-[#292929]">Search index</span>
+              <span className="block text-[11px] text-[#777777]">
                 {qd.pointsCount !== null ? `${qd.pointsCount.toLocaleString()} vectors` : 'No data'}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-col items-center text-center gap-2 pt-2">
-            <span className="w-14 h-14 rounded-2xl bg-[#F7F0DE] flex items-center justify-center">
-              <Cpu className="w-6 h-6 text-[#967323]" />
+              </span>
             </span>
-            <div>
-              <p className="text-xs font-bold text-[#292929]">AI model</p>
-              <div className="mt-1">
-                <AdminStatusBadge
-                  status={aiUsage.providerConfigured ? 'active' : 'pending'}
-                  label={aiUsage.providerConfigured ? 'Key set' : 'Key missing'}
-                />
-              </div>
-              <p className="text-[11px] text-[#777777] mt-1.5 truncate max-w-[10rem]">{aiUsage.activeModel}</p>
-            </div>
-          </div>
+            <AdminStatusBadge status={qd.reachable ? 'active' : 'failed'} label={qd.reachable ? 'Online' : 'Unreachable'} />
+          </Link>
+          <Link href="/admin/ai-config" className="flex items-center justify-between gap-3 py-3 hover:bg-[#FCFBF7] transition-colors">
+            <span className="min-w-0">
+              <span className="block font-semibold text-[#292929]">AI model</span>
+              <span className="block text-[11px] text-[#777777] truncate">{aiUsage.activeModel}</span>
+            </span>
+            <AdminStatusBadge
+              status={aiUsage.providerConfigured ? 'active' : 'pending'}
+              label={aiUsage.providerConfigured ? 'Key set' : 'Key missing'}
+            />
+          </Link>
         </div>
       </section>
 
       {/* Recent activity */}
-      <section className={`${card} p-4 sm:p-5 space-y-3`}>
-        <div className="flex items-center justify-between">
+      <section className={`${card} p-4 sm:p-5`}>
+        <div className="flex items-center justify-between mb-2">
           <h2 className="text-sm font-bold text-[#292929] flex items-center gap-2">
             <Activity className="w-4 h-4 text-[#C29D3D]" /> Recent activity
           </h2>
           <Link
             href="/admin/settings"
-            className="text-xs font-semibold text-[#967323] hover:underline inline-flex items-center gap-0.5"
+            className="h-8 px-3 rounded-full bg-[#F7F0DE] text-xs font-semibold text-[#7a5c17] inline-flex items-center gap-0.5 hover:bg-[#F1E6C6] transition-colors"
           >
             See all <ArrowUpRight className="w-3.5 h-3.5" />
           </Link>
         </div>
-        {activity.length === 0 ? (
+        {recent.length === 0 ? (
           <p className="text-xs text-[#777777]">Nothing recorded yet. Admin actions and reader activity show up here.</p>
         ) : (
-          <div className="divide-y divide-[#E8E3D6] text-xs">
-            {activity.map((ev) => (
-              <div key={ev.id} className="py-2.5 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-semibold text-[#292929] truncate">
-                    {ev.title} <span className="font-normal text-[#777777]">· {ev.actor}</span>
-                  </p>
-                  <p className="text-[11px] text-[#777777] truncate">{ev.detail}</p>
-                </div>
-                <span className="text-[10px] text-[#777777] whitespace-nowrap shrink-0">
-                  {new Date(ev.created_at).toLocaleString()}
-                </span>
-              </div>
-            ))}
-          </div>
+          <ul className="divide-y divide-[#F0EBDC]">
+            {recent.map(({ ev, times }) => {
+              const Icon = activityIcon(ev.kind);
+              return (
+                <li key={ev.id} className="flex items-center gap-3 py-2.5">
+                  <span className="w-9 h-9 rounded-xl bg-[#F7F0DE] text-[#967323] flex items-center justify-center shrink-0">
+                    <Icon className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1 text-[13px]">
+                    <p className="font-semibold text-[#292929] truncate">
+                      {ev.title}
+                      {times > 1 && <span className="font-normal text-[#777777]"> × {times}</span>}
+                    </p>
+                    <p dir="auto" className="text-[11px] text-[#777777] truncate">
+                      {ev.detail || ev.actor}
+                    </p>
+                  </div>
+                  <LocalTime iso={ev.created_at} />
+                </li>
+              );
+            })}
+          </ul>
         )}
       </section>
     </div>
