@@ -1,10 +1,19 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { X, ExternalLink, Check, Ban, RefreshCw, AlertTriangle } from 'lucide-react';
-import { AdminStatusBadge } from '@/components/admin/AdminPrimitives';
+import { AlertTriangle, Ban, Check, Loader2, RefreshCw } from 'lucide-react';
+import { AdminSheet } from '@/components/admin/AdminSheet';
+import {
+  FeedbackEmpty,
+  FeedbackRow,
+  isArabic,
+  listClass,
+  sheetButtonClass,
+  useLocalDate,
+} from '@/components/admin/AdminFeedbackList';
+import { wordDiff, type DiffPart } from '@/lib/arabic/wordDiff';
 
 export interface AdminTextReportRow {
   id: string;
@@ -23,349 +32,344 @@ export interface AdminTextReportRow {
 
 interface ReportDetail {
   report: {
-    id: string;
     status: string;
     selected_text: string;
     suggested_text: string | null;
-    note: string | null;
     admin_note: string | null;
-    page_number: number;
-    volume_number: number;
   };
-  book: { slug: string; title_ar: string } | null;
   page: { before: string; selected: string; after: string } | null;
   pageLoaded: boolean;
-  hasOverride: boolean;
 }
 
-const STATUS_BADGE: Record<string, string> = {
-  new: 'pending',
-  resolved: 'completed',
-  rejected: 'archived',
-  pending_reindex: 'failed',
+const STATUS: Record<string, { label: string; dot: string }> = {
+  new: { label: 'Open', dot: 'bg-[#d97706]' },
+  pending_reindex: { label: 'Corrected, search index not updated', dot: 'bg-[#c93a32]' },
+  resolved: { label: 'Resolved', dot: 'bg-[#2f8a62]' },
+  rejected: { label: 'Rejected', dot: 'bg-[#b9b3a3]' },
 };
+const statusOf = (s: string) => STATUS[s] ?? { label: s, dot: 'bg-[#b9b3a3]' };
+
+function DiffText({ parts }: { parts: DiffPart[] }) {
+  return (
+    <>
+      {parts.map((p, i) => (
+        <React.Fragment key={i}>
+          {i > 0 && ' '}
+          {p.type === 'del' ? (
+            <del className="rounded bg-[#fdeaea] text-[#b3261e] px-0.5">{p.text}</del>
+          ) : p.type === 'ins' ? (
+            <ins className="rounded bg-[#dcf3e5] text-[#146c3a] no-underline px-0.5">{p.text}</ins>
+          ) : (
+            p.text
+          )}
+        </React.Fragment>
+      ))}
+    </>
+  );
+}
+
+const hint = 'text-xs text-[#777777]';
+const passage =
+  'font-classical text-xl leading-[1.9] text-right text-[#292929] whitespace-pre-wrap break-words rounded-xl border border-[#E8E3D6] bg-white px-3 py-1.5 mt-1';
 
 export function AdminTextReportsClient({ reports }: { reports: AdminTextReportRow[] }) {
   const router = useRouter();
-  const [openId, setOpenId] = useState<string | null>(null);
+  const date = useLocalDate();
+  const [open, setOpen] = useState(false);
+  const [row, setRow] = useState<AdminTextReportRow | null>(null);
   const [detail, setDetail] = useState<ReportDetail | null>(null);
   const [loading, setLoading] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'accept' | 'reject' | 'retry' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [finalText, setFinalText] = useState('');
   const [rejectReason, setRejectReason] = useState('');
+  // Id of the report on screen: a slow reply for an earlier one must not land in this one's form
+  const current = useRef<string | null>(null);
 
-  const close = () => {
-    setOpenId(null);
-    setDetail(null);
-    setError(null);
-    setMessage(null);
-    setRejectReason('');
+  const diffs = useMemo(
+    () => new Map(reports.map((r) => [r.id, r.suggestedText === null ? null : wordDiff(r.selectedText, r.suggestedText)])),
+    [reports]
+  );
+  const rowDiff = useMemo(
+    () => (row && row.suggestedText !== null ? wordDiff(row.selectedText, row.suggestedText) : null),
+    [row]
+  );
+
+  const fetchDetail = async (id: string): Promise<ReportDetail> => {
+    const res = await fetch(`/api/v1/admin/text-reports/${id}`, { cache: 'no-store' });
+    const data = (await res.json().catch(() => ({}))) as ReportDetail & { error?: string };
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
   };
 
-  const open = async (id: string) => {
-    setOpenId(id);
+  const show = async (r: AdminTextReportRow) => {
+    current.current = r.id;
+    setRow(r);
+    setOpen(true);
     setDetail(null);
     setError(null);
     setMessage(null);
+    setBusy(null);
     setRejectReason('');
+    setFinalText('');
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/admin/text-reports/${id}`, { cache: 'no-store' });
-      const data = (await res.json().catch(() => ({}))) as ReportDetail & { error?: string };
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      const data = await fetchDetail(r.id);
+      if (current.current !== r.id) return;
       setDetail(data);
       setFinalText(data.report.suggested_text ?? data.page?.selected ?? data.report.selected_text);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load the report.');
+      if (current.current === r.id) setError(err instanceof Error ? err.message : 'Could not load the report.');
     } finally {
-      setLoading(false);
+      if (current.current === r.id) setLoading(false);
     }
   };
 
   const call = async (action: 'accept' | 'reject' | 'retry') => {
-    if (!openId) return;
-    setBusy(true);
+    if (!row) return;
+    const id = row.id;
+    setBusy(action);
     setError(null);
     setMessage(null);
     try {
-      const res = await fetch(`/api/v1/admin/text-reports/${openId}/${action}`, {
+      const res = await fetch(`/api/v1/admin/text-reports/${id}/${action}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(
           action === 'accept' ? { finalText } : action === 'reject' ? { reason: rejectReason } : {}
         ),
       });
-      const data = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        status?: string;
-        message?: string;
-      };
+      const data = (await res.json().catch(() => ({}))) as { error?: string; status?: string; message?: string };
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      if (data.status === 'pending_reindex') {
-        setMessage(
-          `Correction saved, but the Qdrant re-index failed: ${data.message || 'unknown error'}. Use "Retry re-index".`
-        );
-      } else if (data.status === 'resolved') {
-        setMessage('Done: the page text is corrected and re-indexed in Qdrant.');
-      } else {
-        setMessage('Report rejected.');
-      }
-      // refresh the list + this panel
       router.refresh();
-      const res2 = await fetch(`/api/v1/admin/text-reports/${openId}`, { cache: 'no-store' });
-      if (res2.ok) setDetail((await res2.json()) as ReportDetail);
+      if (current.current !== id) return;
+      setMessage(
+        data.status === 'pending_reindex'
+          ? {
+              ok: false,
+              text: `Correction saved, but the search index update failed: ${data.message || 'unknown error'}. Use "Retry index update".`,
+            }
+          : data.status === 'resolved'
+            ? { ok: true, text: 'The page text is corrected and the search index is updated.' }
+            : { ok: true, text: 'Report rejected.' }
+      );
+      // The action is done: show its new status even if reloading the page text fails
+      const status = data.status;
+      if (status) setDetail((d) => (d ? { ...d, report: { ...d.report, status } } : d));
+      const fresh = await fetchDetail(id).catch(() => null);
+      if (fresh && current.current === id) setDetail(fresh);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Action failed.');
+      if (current.current === id) setError(err instanceof Error ? err.message : 'Action failed.');
     } finally {
-      setBusy(false);
+      if (current.current === id) setBusy(null);
     }
   };
 
-  const status = detail?.report.status;
-  // Fixed format (UTC): toLocaleString differs between server and browser and breaks hydration
-  const fmt = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
+  const status = detail?.report.status ?? row?.status ?? '';
+  const adminNote = detail ? detail.report.admin_note : row?.adminNote;
 
   return (
     <>
-      <div className="space-y-2.5">
-        {reports.length === 0 && (
-          <div className="rounded-2xl border border-[#E8E3D6] bg-white p-8 text-center text-xs text-[#777777]">
-            No reports match these filters.
-          </div>
-        )}
-        {reports.map((r) => (
-          <button
-            key={r.id}
-            type="button"
-            onClick={() => void open(r.id)}
-            className="w-full text-left rounded-2xl border border-[#E8E3D6] bg-white p-4 hover:border-[#C29D3D] transition-colors space-y-2"
-          >
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#777777]">
-              <AdminStatusBadge status={STATUS_BADGE[r.status] || 'neutral'} label={r.status.replace('_', ' ')} />
-              <span className="font-semibold text-[#292929]" dir="auto">
-                {r.bookTitle}
-              </span>
-              <span>
-                vol {r.volumeNumber} · page {r.pageNumber}
-              </span>
-              <span className="ml-auto">
-                {r.reporter} · {fmt(r.createdAt)}
-              </span>
-            </div>
-            <p dir="rtl" className="font-arabic text-sm text-[#292929] line-clamp-2">
-              {r.selectedText}
-            </p>
-            {r.suggestedText && (
-              <p dir="rtl" className="font-arabic text-sm text-emerald-700 line-clamp-2">
-                → {r.suggestedText}
-              </p>
-            )}
-            {r.adminNote && <p className="text-[11px] text-red-600 line-clamp-2">{r.adminNote}</p>}
-          </button>
-        ))}
-      </div>
-
-      {openId && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/45 p-3 sm:p-6">
-          <div className="relative w-full max-w-4xl rounded-3xl border border-[#E8E3D6] bg-[#FFFDF7] shadow-2xl my-4">
-            <div className="flex items-center justify-between gap-3 border-b border-[#E8E3D6] px-5 py-3.5">
-              <div className="flex items-center gap-2 min-w-0 text-sm font-bold text-[#292929]">
-                <span className="truncate" dir="auto">
-                  {detail?.book?.title_ar || 'Text report'}
-                </span>
-                {detail && (
-                  <span className="text-[11px] font-medium text-[#777777] shrink-0">
-                    vol {detail.report.volume_number} · page {detail.report.page_number}
-                  </span>
-                )}
-                {status && (
-                  <AdminStatusBadge status={STATUS_BADGE[status] || 'neutral'} label={status.replace('_', ' ')} />
-                )}
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {detail?.book && (
-                  <Link
-                    href={`/read/${detail.book.slug}/${detail.report.page_number}`}
-                    target="_blank"
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#967323] hover:underline"
-                  >
-                    Open in reader <ExternalLink className="w-3 h-3" />
-                  </Link>
-                )}
-                <button
-                  type="button"
-                  onClick={close}
-                  aria-label="Close"
-                  className="p-1.5 rounded-xl hover:bg-[#C49A3A]/15 text-[#737373]"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="p-5 space-y-5">
-              {loading && <p className="text-xs text-[#777777]">Loading…</p>}
-
-              {detail && (
-                <>
-                  {/* The page, with the reported text highlighted */}
-                  <section className="space-y-1.5">
-                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#777777]">Page text</h3>
-                    {detail.page ? (
-                      <div
-                        dir="rtl"
-                        className="font-arabic text-base leading-loose text-[#292929] whitespace-pre-wrap rounded-2xl border border-[#E8E3D6] bg-white p-4 max-h-72 overflow-y-auto"
-                      >
-                        {detail.page.before}{' '}
-                        <mark className="rounded bg-[#F2D675]/70 px-0.5">{detail.page.selected}</mark>{' '}
-                        {detail.page.after}
-                      </div>
-                    ) : (
-                      <div
-                        className={`flex items-start gap-2 rounded-2xl border p-3 text-xs ${
-                          detail.pageLoaded && status !== 'new'
-                            ? 'border-[#E8E3D6] bg-[#FCFBF7] text-[#777777]'
-                            : 'border-amber-200 bg-amber-50 text-amber-800'
-                        }`}
-                      >
-                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                        <span>
-                          {!detail.pageLoaded
-                            ? 'The page text could not be loaded.'
-                            : status === 'new'
-                              ? 'The reported text was not found on the page any more (it may already be corrected). Accepting is disabled.'
-                              : 'This report is already handled, so the page text has changed and the original selection can no longer be highlighted. The columns below show the text as it was reported.'}
-                        </span>
-                      </div>
-                    )}
-                  </section>
-
-                  {/* Current vs suggested */}
-                  <section className="grid sm:grid-cols-2 gap-3">
-                    <div className="space-y-1.5">
-                      <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#777777]">
-                        {status === 'new' ? 'Current text' : 'Text as reported'}
-                      </h3>
-                      <p
-                        dir="rtl"
-                        className="font-arabic text-base leading-loose rounded-2xl border border-red-200 bg-red-50/60 p-3 whitespace-pre-wrap"
-                      >
-                        {detail.page?.selected || detail.report.selected_text}
-                      </p>
-                    </div>
-                    <div className="space-y-1.5">
-                      <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#777777]">
-                        Suggested by the reader
-                      </h3>
-                      <p
-                        dir="rtl"
-                        className="font-arabic text-base leading-loose rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3 whitespace-pre-wrap"
-                      >
-                        {detail.report.suggested_text ?? '—'}
-                      </p>
-                    </div>
-                  </section>
-
-                  {detail.report.note && (
-                    <p className="text-xs text-[#555555]" dir="auto">
-                      <span className="font-semibold">Reader note:</span> {detail.report.note}
-                    </p>
-                  )}
-                  {detail.report.admin_note && (
-                    <p className="text-xs text-red-600" dir="auto">
-                      <span className="font-semibold">Admin note:</span> {detail.report.admin_note}
-                    </p>
-                  )}
-
-                  {status === 'new' && (
-                    <>
-                      <section className="space-y-1.5">
-                        <label className="text-[11px] font-bold uppercase tracking-wider text-[#777777]">
-                          Final text (replaces the highlighted text)
-                        </label>
-                        <textarea
-                          dir="rtl"
-                          value={finalText}
-                          onChange={(e) => setFinalText(e.target.value)}
-                          rows={4}
-                          className="w-full rounded-2xl border border-[#E8E3D6] bg-white px-3.5 py-2.5 font-arabic text-base leading-loose text-[#292929] resize-y"
-                        />
-                        <p className="text-[11px] text-[#777777]">
-                          The highlighted text is replaced by exactly this text. Any layout marks inside the
-                          highlighted part (e.g. a footnote divider) are removed.
-                        </p>
-                      </section>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={busy || !detail.page}
-                          onClick={() => void call('accept')}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#C29D3D] hover:bg-[#967323] text-white text-xs font-semibold disabled:opacity-50"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          {busy ? 'Working…' : 'Accept & re-index'}
-                        </button>
-                        <input
-                          type="text"
-                          value={rejectReason}
-                          onChange={(e) => setRejectReason(e.target.value)}
-                          placeholder="Reason for rejecting (optional)"
-                          className="flex-1 min-w-[180px] rounded-xl border border-[#E8E3D6] bg-white px-3 py-2 text-xs"
-                        />
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void call('reject')}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#E8E3D6] bg-white text-xs font-semibold text-red-600 hover:border-red-300 disabled:opacity-50"
-                        >
-                          <Ban className="w-3.5 h-3.5" /> Reject
-                        </button>
-                      </div>
-                    </>
-                  )}
-
-                  {status === 'pending_reindex' && (
-                    <div className="space-y-2">
-                      <p className="text-xs text-[#555555]">
-                        The corrected text is already saved and shown to readers, but the Qdrant search index
-                        for this page is not updated yet.
-                      </p>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void call('retry')}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#C29D3D] hover:bg-[#967323] text-white text-xs font-semibold disabled:opacity-50"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" />
-                        {busy ? 'Working…' : 'Retry re-index'}
-                      </button>
-                    </div>
-                  )}
-                </>
-              )}
-
-              {message && (
-                <p
-                  role="status"
-                  className={`text-xs font-semibold ${
-                    message.startsWith('Correction saved') ? 'text-amber-700' : 'text-emerald-700'
-                  }`}
-                >
-                  {message}
-                </p>
-              )}
-              {error && (
-                <p role="alert" className="text-xs font-semibold text-red-600">
-                  {error}
-                </p>
-              )}
-            </div>
-          </div>
+      {reports.length === 0 ? (
+        <FeedbackEmpty>No reports with this status.</FeedbackEmpty>
+      ) : (
+        <div className={listClass}>
+          {reports.map((r) => {
+            const changes = diffs.get(r.id)?.filter((p) => p.type !== 'same');
+            const s = statusOf(r.status);
+            return (
+              <FeedbackRow
+                key={r.id}
+                dot={s.dot}
+                status={s.label}
+                arabic={isArabic(r.selectedText)}
+                main={changes?.length ? <DiffText parts={changes} /> : r.selectedText}
+                small={
+                  <>
+                    <bdi>{r.bookTitle}</bdi>, {r.volumeNumber}/{r.pageNumber}, {date(r.createdAt)}
+                  </>
+                }
+                onClick={() => void show(r)}
+              />
+            );
+          })}
         </div>
       )}
+
+      <AdminSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        title={row && <bdi className={isArabic(row.bookTitle) ? 'font-classical text-lg' : ''}>{row.bookTitle}</bdi>}
+      >
+        {row && (
+          <div className="space-y-3">
+            <p className={hint}>
+              <span className={`inline-block w-2 h-2 rounded-full me-1.5 ${statusOf(status).dot}`} />
+              {statusOf(status).label}. Vol {row.volumeNumber}, page {row.pageNumber}. {row.reporter},{' '}
+              {date(row.createdAt, true)}
+            </p>
+
+            {rowDiff && (
+              <div>
+                <p className={hint}>Changes</p>
+                <p dir="rtl" className={passage}>
+                  <DiffText parts={rowDiff} />
+                </p>
+              </div>
+            )}
+            <div>
+              <p className={hint}>Before</p>
+              <p dir="rtl" className={passage}>
+                {row.selectedText}
+              </p>
+            </div>
+            <div>
+              <p className={hint}>Suggested</p>
+              {row.suggestedText === null ? (
+                <p className="text-sm text-[#292929] mt-1">The reader did not suggest a text.</p>
+              ) : row.suggestedText.trim() === '' ? (
+                <p className="text-sm text-[#292929] mt-1">Remove this text.</p>
+              ) : (
+                <p dir="rtl" className={passage}>
+                  {row.suggestedText}
+                </p>
+              )}
+            </div>
+
+            {row.note && (
+              <div>
+                <p className={hint}>Reader note</p>
+                <p dir="auto" className="text-sm text-[#292929] whitespace-pre-wrap break-words mt-1">
+                  {row.note}
+                </p>
+              </div>
+            )}
+            {adminNote && (
+              <div>
+                <p className={hint}>Admin note</p>
+                <p dir="auto" className="text-sm text-red-600 whitespace-pre-wrap break-words mt-1">
+                  {adminNote}
+                </p>
+              </div>
+            )}
+
+            {loading && (
+              <p className={`${hint} flex items-center gap-1.5`}>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading the page text
+              </p>
+            )}
+
+            {detail?.page && (
+              <details>
+                <summary className={`${hint} cursor-pointer py-1`}>Show it on the full page</summary>
+                <p dir="rtl" className={`${passage} max-h-72 overflow-y-auto`}>
+                  {detail.page.before} <mark className="rounded bg-[#F2D675]/70 px-0.5">{detail.page.selected}</mark>{' '}
+                  {detail.page.after}
+                </p>
+              </details>
+            )}
+            {detail && !detail.page && status === 'new' && (
+              <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                {detail.pageLoaded
+                  ? 'The reported text is no longer on the page (it may already be corrected), so this report cannot be accepted.'
+                  : 'The page text could not be loaded, so this report cannot be accepted now.'}
+              </p>
+            )}
+
+            {detail && status === 'new' && (
+              <>
+                <label className={`block ${hint}`}>
+                  Final text (replaces the reported text exactly; layout marks inside it are removed)
+                  <textarea
+                    dir="rtl"
+                    value={finalText}
+                    onChange={(e) => setFinalText(e.target.value)}
+                    rows={3}
+                    className="block w-full mt-1 rounded-xl border border-[#E8E3D6] bg-white px-3 py-2 font-classical text-xl leading-[1.9] text-[#292929] resize-y focus:outline-none focus:border-[#C29D3D] focus:ring-2 focus:ring-[#C29D3D]/20"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={busy !== null || !detail.page}
+                  onClick={() => void call('accept')}
+                  className={`${sheetButtonClass} w-full border-[#2f8a62] bg-[#2f8a62] text-white`}
+                >
+                  {busy === 'accept' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                  Accept and correct the page
+                </button>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    placeholder="Reason (optional)"
+                    aria-label="Reason for rejecting (optional)"
+                    className="flex-1 min-w-0 h-11 rounded-xl border border-[#E8E3D6] bg-white px-3 text-sm text-[#292929] focus:outline-none focus:border-[#C29D3D]"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => void call('reject')}
+                    className={`${sheetButtonClass} !flex-none border-[#E8E3D6] bg-white text-red-600`}
+                  >
+                    {busy === 'reject' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Ban className="w-4 h-4" />}
+                    Reject
+                  </button>
+                </div>
+              </>
+            )}
+
+            {detail && status === 'pending_reindex' && (
+              <>
+                <p className={hint}>
+                  Readers already see the corrected text. Only the search index for this page still has the old text.
+                </p>
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => void call('retry')}
+                  className={`${sheetButtonClass} w-full border-[#2f8a62] bg-[#2f8a62] text-white`}
+                >
+                  {busy === 'retry' ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                  Retry index update
+                </button>
+              </>
+            )}
+
+            {message && (
+              <p role="status" className={`text-xs font-semibold ${message.ok ? 'text-[#146c3a]' : 'text-amber-700'}`}>
+                {message.text}
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="text-xs font-semibold text-red-600">
+                {error}
+              </p>
+            )}
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className={`${sheetButtonClass} border-[#E8E3D6] bg-white text-[#292929]`}
+              >
+                Close
+              </button>
+              {row.bookSlug && (
+                <Link
+                  href={`/read/${row.bookSlug}/${row.pageNumber}`}
+                  target="_blank"
+                  className={`${sheetButtonClass} border-[#292929] bg-[#292929] text-white`}
+                >
+                  Open page
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+      </AdminSheet>
     </>
   );
 }
