@@ -7,6 +7,7 @@ import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { requireAdminUser, requireAuthenticatedUser } from '@/lib/auth/guards';
+import { clearLoginAttempts, consumeLoginAttempt } from '@/lib/auth/loginThrottle';
 
 /**
  * Dynamically resolve the active site origin so OAuth & email callbacks
@@ -36,6 +37,15 @@ async function getRequestOrigin(): Promise<string> {
   return 'http://localhost:3000';
 }
 
+/** The visitor's address as set by Vercel's proxy (not something the visitor can choose there). */
+async function getClientIp(): Promise<string> {
+  const hdrs = await headers();
+  return hdrs.get('x-real-ip') || hdrs.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+}
+
+/** Used for User IDs that don't exist, so they fail exactly like a wrong password. */
+const UNKNOWN_ACCOUNT_EMAIL = 'unknown-user@funun.invalid';
+
 /**
  * Method B1: Sign in using either Funun User ID (e.g., FN-10001) OR Email + Password.
  */
@@ -52,11 +62,12 @@ export async function signInWithIdentifierAction(formData: FormData) {
   }
 
   let resolvedEmail = rawIdentifier;
+  let throttleAccount = rawIdentifier;
+  const adminClient = createServiceRoleClient();
 
   // If the user entered their internal Funun User ID (e.g. FN-10001) instead of an email
   if (!rawIdentifier.includes('@')) {
     const normalizedCode = rawIdentifier.toUpperCase();
-    const adminClient = createServiceRoleClient();
 
     if (!adminClient) {
       redirect('/login?error=user_id_lookup_requires_service_key');
@@ -64,19 +75,23 @@ export async function signInWithIdentifierAction(formData: FormData) {
 
     const { data: matchedProfile, error: lookupError } = await adminClient
       .from('profiles')
-      .select('email, is_active')
-      .ilike('user_code', normalizedCode)
+      .select('email')
+      .eq('user_code', normalizedCode)
       .maybeSingle();
 
-    if (lookupError || !matchedProfile) {
-      redirect('/login?error=invalid_user_id_or_password');
+    if (lookupError) {
+      console.error('[login] User ID lookup failed:', lookupError.message);
     }
 
-    if (!matchedProfile.is_active) {
-      redirect('/login?error=account_deactivated');
-    }
+    // An unknown ID (or a deactivated account, checked after the password) must not look different
+    // here, or the login form would reveal which IDs exist.
+    resolvedEmail = matchedProfile?.email || UNKNOWN_ACCOUNT_EMAIL;
+    throttleAccount = matchedProfile?.email || normalizedCode;
+  }
 
-    resolvedEmail = matchedProfile.email;
+  const clientIp = await getClientIp();
+  if (adminClient && !(await consumeLoginAttempt(adminClient, throttleAccount, clientIp))) {
+    redirect('/login?error=too_many_login_attempts');
   }
 
   const supabase = await createServerSupabaseClient();
@@ -87,6 +102,10 @@ export async function signInWithIdentifierAction(formData: FormData) {
 
   if (signInError || !authData.user) {
     redirect('/login?error=invalid_credentials');
+  }
+
+  if (adminClient) {
+    await clearLoginAttempts(adminClient, throttleAccount, clientIp);
   }
 
   // Verify account active status and role for routing

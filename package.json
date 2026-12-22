@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "backup": "node scripts/backup-supabase.mjs",
     "restore": "node scripts/restore-supabase.mjs",
-    "test": "node --test src/lib/arabic/__tests__/normalize.test.mjs src/lib/arabic/__tests__/textMatch.test.mjs src/lib/arabic/__tests__/wordDiff.test.mjs src/lib/admin/reindex/__tests__/chunker.test.mjs src/lib/notebooks/__tests__/sources.test.mjs"
+    "test": "node --test src/lib/arabic/__tests__/normalize.test.mjs src/lib/arabic/__tests__/textMatch.test.mjs src/lib/arabic/__tests__/wordDiff.test.mjs src/lib/admin/reindex/__tests__/chunker.test.mjs src/lib/notebooks/__tests__/sources.test.mjs src/lib/auth/__tests__/loginThrottle.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",
