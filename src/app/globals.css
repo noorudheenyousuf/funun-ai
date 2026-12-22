@@ -471,9 +471,10 @@ html[data-reader-mode='single'] .reader-canvas {
 /* Admin console: short fade when moving between pages (answers a click) */
 @keyframes adminPageIn {
   from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  to { opacity: 1; transform: none; }
 }
-.admin-page-in { animation: adminPageIn 220ms ease-out both; }
+/* backwards (not both): a transform kept after the animation would trap position:fixed sheets inside the page */
+.admin-page-in { animation: adminPageIn 220ms ease-out backwards; }
 @media (prefers-reduced-motion: reduce) {
   .admin-page-in { animation: none; }
 }
