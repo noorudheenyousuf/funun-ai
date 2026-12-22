@@ -8,11 +8,9 @@ import {
   Cpu,
   Database,
   Flag,
-  History,
   Search,
   Sparkles,
   UserRoundCog,
-  Wallet,
   ThumbsDown,
   type LucideIcon,
 } from 'lucide-react';
@@ -88,9 +86,7 @@ function AttentionStrip({
 }) {
   const items = [
     { n: a.openReports, label: 'text reports to review', href: '/admin/feedback', icon: Flag },
-    { n: a.badAnswers, label: 'poorly rated answers this week', href: '/admin/feedback?tab=ai&rating=down', icon: ThumbsDown },
-    { n: a.pendingPayments, label: 'payments waiting', href: '/admin/users', icon: Wallet },
-    { n: a.failedImports, label: 'failed imports (30 days)', href: '/admin/import', icon: History },
+    { n: a.badAnswers, label: 'poorly rated answers to review', href: '/admin/feedback?tab=ai&review=open', icon: ThumbsDown },
   ].filter((i) => i.n > 0);
 
   // One bad item turns the whole card red, however much good feedback there is.
@@ -102,7 +98,7 @@ function AttentionStrip({
       >
         <span className="flex items-center gap-2.5 text-sm font-bold">
           <CheckCircle2 className="w-5 h-5 shrink-0" />
-          All clear. No reports or poor ratings need review.
+          All clear. Every report and poor rating has been reviewed.
         </span>
         {helpful > 0 && (
           <span className="block text-xs text-white/85 mt-1 ps-7">

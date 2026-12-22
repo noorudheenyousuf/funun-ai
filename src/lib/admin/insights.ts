@@ -12,10 +12,11 @@ export interface DayPoint {
   signups: number;
 }
 
+// Only things an admin can resolve in the console belong here, so the card can turn green.
+// Payments and failed imports are left out until they have a resolve flow.
 export interface AttentionCounts {
   openReports: number;
-  pendingPayments: number;
-  failedImports: number;
+  /** Thumbs-down answers nobody has marked reviewed yet */
   badAnswers: number;
 }
 
@@ -92,9 +93,7 @@ export async function getDashboardInsights(): Promise<DashboardInsights> {
     signupRes,
     activeRes,
     openReports,
-    pendingPayments,
-    failedImports,
-    badAnswers,
+    badAnswersRes,
     upRes,
     downRes,
     suspended,
@@ -109,15 +108,11 @@ export async function getDashboardInsights(): Promise<DashboardInsights> {
     safeCount(
       supabase.from('text_reports').select('id', { count: 'exact', head: true }).in('status', ['new', 'pending_reindex'])
     ),
-    safeCount(
-      supabase.from('payment_orders').select('id', { count: 'exact', head: true }).eq('status', 'pending')
-    ),
-    safeCount(
-      supabase.from('import_jobs').select('id', { count: 'exact', head: true }).eq('status', 'failed').gte('created_at', startIso)
-    ),
-    safeCount(
-      supabase.from('ai_feedback').select('id', { count: 'exact', head: true }).eq('rating', 'down').gte('created_at', weekAgo)
-    ),
+    supabase
+      .from('ai_feedback')
+      .select('id', { count: 'exact', head: true })
+      .eq('rating', 'down')
+      .is('reviewed_at', null),
     safeCount(supabase.from('ai_feedback').select('id', { count: 'exact', head: true }).eq('rating', 'up')),
     safeCount(supabase.from('ai_feedback').select('id', { count: 'exact', head: true }).eq('rating', 'down')),
     safeCount(supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('is_active', false)),
@@ -154,8 +149,15 @@ export async function getDashboardInsights(): Promise<DashboardInsights> {
     .sort((a, b) => b.count - a.count)
     .slice(0, 8);
 
+  // Before migration 0021 there is no reviewed_at column; fall back to "down-votes this week".
+  const badAnswers = badAnswersRes.error
+    ? await safeCount(
+        supabase.from('ai_feedback').select('id', { count: 'exact', head: true }).eq('rating', 'down').gte('created_at', weekAgo)
+      )
+    : (badAnswersRes.count ?? 0);
+
   return {
-    attention: { openReports, pendingPayments, failedImports, badAnswers },
+    attention: { openReports, badAnswers },
     days,
     activeUsers7d: activeSet.size,
     totalUsers,

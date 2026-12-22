@@ -3,6 +3,7 @@ import { Flag, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { AdminPageHeader, AdminStatusBadge } from '@/components/admin/AdminPrimitives';
 import { BarList, CHART_COLORS, Donut } from '@/components/admin/charts';
+import { ReviewAllButton, ReviewButton } from '@/components/admin/AdminFeedbackReviewButton';
 import {
   AdminTextReportsClient,
   type AdminTextReportRow,
@@ -35,6 +36,7 @@ export default async function AdminFeedbackPage({
   const bookFilter = one(sp.book);
   const rating = one(sp.rating) === 'up' || one(sp.rating) === 'down' ? one(sp.rating) : '';
   const reason = (REASONS as readonly string[]).includes(one(sp.reason)) ? one(sp.reason) : '';
+  const review = one(sp.review) === 'open' || one(sp.review) === 'done' ? one(sp.review) : '';
 
   const supabase = await createServerSupabaseClient();
 
@@ -58,7 +60,7 @@ export default async function AdminFeedbackPage({
 
   const openTotal = Array.from(perBook.values()).reduce((n, e) => n + e.open, 0);
 
-  const filterParams = { status, book: bookFilter, rating, reason };
+  const filterParams = { status, book: bookFilter, rating, reason, review };
 
   // ---- summary charts (all ratings, not just the filtered page) ----
   const { data: fbAll } = await supabase.from('ai_feedback').select('rating, reason').limit(5000);
@@ -70,6 +72,11 @@ export default async function AdminFeedbackPage({
       reasonCounts.set(f.reason as string, (reasonCounts.get(f.reason as string) || 0) + 1);
     }
   }
+  const { count: openDownCount } = await supabase
+    .from('ai_feedback')
+    .select('id', { count: 'exact', head: true })
+    .eq('rating', 'down')
+    .is('reviewed_at', null);
   const statusCounts = new Map<string, number>();
   for (const r of allReports || []) {
     statusCounts.set(r.status as string, (statusCounts.get(r.status as string) || 0) + 1);
@@ -82,6 +89,7 @@ export default async function AdminFeedbackPage({
     created_at: string;
     rating: string;
     reason: string | null;
+    reviewed_at?: string | null;
     comment: string | null;
     question: string;
     answer: string;
@@ -127,15 +135,23 @@ export default async function AdminFeedbackPage({
       };
     });
   } else {
-    let query = supabase
-      .from('ai_feedback')
-      .select('id, user_id, created_at, rating, reason, comment, question, answer, model, source_ids')
-      .order('created_at', { ascending: false })
-      .limit(LIMIT);
-    if (rating) query = query.eq('rating', rating);
-    if (reason) query = query.eq('reason', reason);
-    const { data } = await query;
-    aiRows = (data || []) as typeof aiRows;
+    const build = (cols: string, withReview: boolean) => {
+      let q = supabase.from('ai_feedback').select(cols).order('created_at', { ascending: false }).limit(LIMIT);
+      if (rating) q = q.eq('rating', rating);
+      if (reason) q = q.eq('reason', reason);
+      if (withReview && review === 'open') q = q.eq('rating', 'down').is('reviewed_at', null);
+      if (withReview && review === 'done') q = q.not('reviewed_at', 'is', null);
+      return q;
+    };
+    const first = await build(
+      'id, user_id, created_at, rating, reason, reviewed_at, comment, question, answer, model, source_ids',
+      true
+    );
+    // Before migration 0021 the reviewed_at column does not exist: fall back so the page still loads.
+    const res = first.error
+      ? await build('id, user_id, created_at, rating, reason, comment, question, answer, model, source_ids', false)
+      : first;
+    aiRows = (res.data || []) as unknown as typeof aiRows;
   }
 
   const selectCls =
@@ -281,6 +297,11 @@ export default async function AdminFeedbackPage({
               <option value="down">Thumbs down</option>
               <option value="up">Thumbs up</option>
             </select>
+            <select name="review" defaultValue={review} className={selectCls}>
+              <option value="">Any review state</option>
+              <option value="open">Needs review</option>
+              <option value="done">Reviewed</option>
+            </select>
             <select name="reason" defaultValue={reason} className={selectCls}>
               <option value="">Any reason</option>
               {REASONS.map((r) => (
@@ -295,7 +316,8 @@ export default async function AdminFeedbackPage({
             >
               Filter
             </button>
-            {(rating || reason) && (
+            <ReviewAllButton openCount={openDownCount ?? 0} />
+            {(rating || reason || review) && (
               <Link href={tabHref('ai', {})} className="text-xs font-semibold text-[#967323] hover:underline">
                 Clear filters
               </Link>
@@ -323,6 +345,12 @@ export default async function AdminFeedbackPage({
                       <ThumbsUp className="w-4 h-4 text-emerald-600" />
                     )}
                     {f.reason && <AdminStatusBadge status="gold" label={f.reason.replace('_', ' ')} />}
+                    {f.rating === 'down' && (
+                      <AdminStatusBadge
+                        status={f.reviewed_at ? 'completed' : 'failed'}
+                        label={f.reviewed_at ? 'reviewed' : 'needs review'}
+                      />
+                    )}
                     <span dir="auto" className="text-sm font-semibold text-[#292929] line-clamp-1 flex-1 min-w-[160px]">
                       {f.question}
                     </span>
@@ -346,6 +374,11 @@ export default async function AdminFeedbackPage({
                         {f.answer}
                       </p>
                     </div>
+                    {f.rating === 'down' && (
+                      <div>
+                        <ReviewButton id={f.id} reviewed={Boolean(f.reviewed_at)} />
+                      </div>
+                    )}
                     <p className="text-[11px] text-[#777777]">
                       Model: {f.model || '—'} · Sources: {sources.length > 0 ? sources.join(', ') : 'none'}
                     </p>
