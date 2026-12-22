@@ -1,327 +1,392 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
-import { Search, Sparkles } from 'lucide-react';
-import { AdminEmptyState, AdminStatusBadge } from '@/components/admin/AdminPrimitives';
+import { useRouter } from 'next/navigation';
+import { AlertTriangle, Check, Copy, ExternalLink, Eye, Loader2, Search, Trash2 } from 'lucide-react';
+import { AdminEmptyState } from '@/components/admin/AdminPrimitives';
+import { AdminSheet } from '@/components/admin/AdminSheet';
+import { adminRemoveBookFromIndexAction } from '@/lib/admin/qdrantActions';
+import { normalizeArabicForSearch } from '@/lib/arabic/normalize';
 
 export interface QdrantBookRow {
   id: string;
   slug: string;
   title_ar: string;
   title_en: string;
-  publication_status: string;
-  dbPages: number;
-  qdrantVectors: number;
+  status: string;
+  categoryId: string | null;
+  vectors: number;
+  volumes: number;
+  volumesIndexed: number;
+  pages: number;
+  flagIndexed: boolean;
 }
 
-const SLICE_COLORS = [
-  '#C29D3D',
-  '#10B981',
-  '#3B82F6',
-  '#8B5CF6',
-  '#F59E0B',
-  '#F43F5E',
-  '#64748B',
-];
-
-export function AdminQdrantClient({
-  books,
-  totalQdrantPoints,
-}: {
+interface Props {
   books: QdrantBookRow[];
-  totalQdrantPoints: number;
-}) {
-  const [tab, setTab] = useState<'indexed' | 'not_indexed' | 'all'>('indexed');
+  countsKnown: boolean;
+  collection: string;
+  status: { reachable: boolean; state: string | null; points: number; vectorSize: number };
+}
+
+type Tab = 'in' | 'out' | 'all';
+const PAGE = 48;
+const COVERS = ['#6b3f2a', '#14503f', '#27476e', '#6d2e46', '#4a3b72', '#0f5663', '#7a5417', '#3f4a2a'];
+
+const norm = (s: string) => normalizeArabicForSearch(s.toLowerCase());
+const titleKey = (s: string) => norm(s).replace(/^ال(?=.{2})/, '');
+const n = (x: number) => x.toLocaleString('en-US');
+
+function coverColor(key: string | null): string {
+  if (!key) return COVERS[1];
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return COVERS[h % COVERS.length];
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes <= 0) return '0 B';
+  const mb = 1024 * 1024;
+  if (bytes >= mb) return `${(bytes / mb).toFixed(1)} MB`;
+  return `${Math.round(bytes / 1024)} KB`;
+}
+
+export function AdminQdrantClient({ books: initial, countsKnown, collection, status }: Props) {
+  const router = useRouter();
+  const [books, setBooks] = useState(initial);
+  React.useEffect(() => setBooks(initial), [initial]);
+
+  const [tab, setTab] = useState<Tab>('in');
   const [query, setQuery] = useState('');
+  const [visible, setVisible] = useState(PAGE);
+  const [sheet, setSheet] = useState<null | 'book' | 'remove'>(null);
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [pending, startTransition] = useTransition();
 
-  const indexedBooks = useMemo(
-    () =>
-      books
-        .filter((b) => b.qdrantVectors > 0)
-        .sort((a, b) => b.qdrantVectors - a.qdrantVectors),
-    [books]
-  );
+  const showToast = useCallback((m: string) => {
+    setToast(m);
+    window.setTimeout(() => setToast((t) => (t === m ? null : t)), 2200);
+  }, []);
 
-  const notIndexedBooks = useMemo(
-    () => books.filter((b) => b.qdrantVectors === 0),
-    [books]
-  );
+  const total = books.length;
+  const indexed = books.filter((b) => b.vectors > 0);
+  const done = indexed.length;
+  const pct = total ? (done / total) * 100 : 0;
+  const totalVectors = status.points || indexed.reduce((s, b) => s + b.vectors, 0);
+  const current = books.find((b) => b.id === currentId) || null;
+  const flagMismatch = countsKnown ? books.filter((b) => (b.vectors > 0) !== b.flagIndexed).length : 0;
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const base =
-      tab === 'indexed' ? indexedBooks : tab === 'not_indexed' ? notIndexedBooks : books;
-    if (!q) return base;
-    return base.filter(
-      (b) =>
-        b.title_ar.toLowerCase().includes(q) ||
-        (b.title_en || '').toLowerCase().includes(q) ||
-        b.slug.toLowerCase().includes(q)
-    );
-  }, [tab, indexedBooks, notIndexedBooks, books, query]);
+  const list = useMemo(() => {
+    const q = norm(query.trim());
+    return books
+      .filter((b) => (tab === 'all' ? true : tab === 'in' ? b.vectors > 0 : b.vectors === 0))
+      .filter((b) => !q || norm(`${b.title_ar} ${b.title_en} ${b.slug}`).includes(q))
+      .sort((a, b) =>
+        tab === 'out' || a.vectors === b.vectors
+          ? titleKey(a.title_ar).localeCompare(titleKey(b.title_ar), 'ar')
+          : b.vectors - a.vectors
+      );
+  }, [books, tab, query]);
 
-  // Build Donut Chart slices (top 6 indexed books + "Other Books")
-  const donutSlices = useMemo(() => {
-    const total = Math.max(
-      1,
-      indexedBooks.reduce((sum, b) => sum + b.qdrantVectors, 0)
-    );
-    const top = indexedBooks.slice(0, 6);
-    const restSum = indexedBooks.slice(6).reduce((sum, b) => sum + b.qdrantVectors, 0);
-
-    const items = top.map((b, i) => ({
-      id: b.id,
-      label: b.title_ar,
-      count: b.qdrantVectors,
-      pct: (b.qdrantVectors / total) * 100,
-      color: SLICE_COLORS[i % SLICE_COLORS.length],
-    }));
-
-    if (restSum > 0) {
-      items.push({
-        id: 'other',
-        label: `Other (${indexedBooks.length - 6} books)`,
-        count: restSum,
-        pct: (restSum / total) * 100,
-        color: SLICE_COLORS[6],
-      });
+  const copyCommand = async (b: QdrantBookRow) => {
+    try {
+      await navigator.clipboard.writeText(`python workers/importer/index_qdrant_vectors.py --book ${b.slug} --resume`);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+      showToast('Command copied. Run it in a terminal.');
+    } catch {
+      showToast('Could not copy.');
     }
+  };
 
-    // Compute SVG stroke-dasharray offsets
-    const radius = 38;
-    const circumference = 2 * Math.PI * radius;
-    let cumulative = 0;
-    return items.map((item) => {
-      const length = (item.pct / 100) * circumference;
-      const offset = -cumulative;
-      cumulative += length;
-      return { ...item, radius, circumference, length, offset };
+  const remove = () => {
+    if (!current) return;
+    const id = current.id;
+    setError(null);
+    startTransition(async () => {
+      const res = await adminRemoveBookFromIndexAction(id);
+      if (!res.ok) {
+        setError(res.error || 'Could not remove.');
+        return;
+      }
+      setBooks((prev) => prev.map((b) => (b.id === id ? { ...b, vectors: 0, volumesIndexed: 0, flagIndexed: false } : b)));
+      setSheet(null);
+      showToast('Removed from the index');
+      router.refresh();
     });
-  }, [indexedBooks]);
+  };
+
+  const stat = (value: React.ReactNode, label: string) => (
+    <div className="rounded-xl bg-white p-3 shadow-[0_1px_6px_rgba(61,50,16,0.07)]">
+      <b className="block text-lg font-bold tabular-nums text-[#292929]">{value}</b>
+      <span className="text-[11px] text-[#777777]">{label}</span>
+    </div>
+  );
+
+  const health = !status.reachable ? 'Offline' : (status.state || 'unknown');
+  const healthColor = !status.reachable || health === 'red' ? '#dc2626' : health === 'green' ? '#059669' : '#d97706';
 
   return (
-    <div className="space-y-6">
-      {/* Multi-Color Pie / Donut Distribution Card */}
-      <section className="rounded-2xl border border-[#E8E3D6] bg-white p-5 sm:p-6 shadow-2xs">
-        <div className="flex flex-col md:flex-row md:items-center gap-6">
-          <div className="flex flex-col items-center justify-center shrink-0">
-            <div className="relative w-36 h-36">
-              <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="38"
-                  fill="none"
-                  stroke="#F7F0DE"
-                  strokeWidth="14"
-                />
-                {donutSlices.map((s) => (
-                  <circle
-                    key={s.id}
-                    cx="50"
-                    cy="50"
-                    r={s.radius}
-                    fill="none"
-                    stroke={s.color}
-                    strokeWidth="14"
-                    strokeDasharray={`${s.length} ${s.circumference}`}
-                    strokeDashoffset={s.offset}
-                  />
-                ))}
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-lg font-extrabold text-[#292929]">
-                  {indexedBooks.length}
-                </span>
-                <span className="text-[10px] font-semibold text-[#777777]">BOOKS</span>
-              </div>
+    <div className="space-y-4 pb-10">
+      {/* Coverage */}
+      <section className="rounded-3xl bg-white p-4 shadow-[0_2px_14px_rgba(61,50,16,0.08)] space-y-4">
+        <div className="flex items-center gap-4">
+          <div
+            role="img"
+            aria-label={`${pct.toFixed(1)} percent of books indexed`}
+            className="w-24 h-24 shrink-0 rounded-full grid place-items-center"
+            style={{ background: `conic-gradient(#C29D3D ${done ? Math.max(pct, 1.5) : 0}%, #F1EBDA 0)` }}
+          >
+            <div className="w-[4.75rem] h-[4.75rem] rounded-full bg-white grid place-content-center text-center">
+              <b className="text-lg text-[#967323] leading-none">{countsKnown ? `${pct.toFixed(1)}%` : '—'}</b>
+              <small className="text-[11px] text-[#777777]">indexed</small>
             </div>
           </div>
-
-          <div className="flex-1 min-w-0 space-y-3">
-            <div>
-              <h2 className="text-sm font-bold text-[#292929]">
-                Qdrant Vector Distribution by Book
-              </h2>
-              <p className="text-xs text-[#777777]">
-                {indexedBooks.length} of {books.length} library books indexed ·{' '}
-                {totalQdrantPoints.toLocaleString()} total vectors in Qdrant
-              </p>
-            </div>
-
-            {donutSlices.length === 0 ? (
-              <p className="text-xs text-[#777777]">No indexed books found in Qdrant yet.</p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                {donutSlices.map((s) => (
-                  <div
-                    key={s.id}
-                    className="flex items-center justify-between gap-2 rounded-xl bg-[#FCFBF7] border border-[#E8E3D6] px-3 py-2"
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: s.color }}
-                      />
-                      <span dir="rtl" className="font-arabic font-semibold text-[#292929] truncate">
-                        {s.label}
-                      </span>
-                    </span>
-                    <span className="font-mono text-[11px] text-[#777777] shrink-0">
-                      {s.count.toLocaleString()} ({s.pct.toFixed(1)}%)
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <p className="text-sm text-[#555555] leading-relaxed min-w-0">
+            <b className="text-2xl text-[#292929] tabular-nums">{countsKnown ? done : '—'}</b>
+            <span className="text-[#777777]"> / {n(total)} books</span>
+            <br />
+            {countsKnown ? `${n(total - done)} waiting for search` : 'Index counts are unavailable right now'}
+          </p>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {stat(n(totalVectors), 'Vectors')}
+          {stat(formatBytes(totalVectors * status.vectorSize * 4), 'Est. raw size')}
+          {stat(
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full" style={{ background: healthColor }} />
+              <span className="capitalize">{health}</span>
+            </span>,
+            'Status'
+          )}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#777777]">
+          <span className="font-mono">{collection}</span>
+          <a
+            href="https://aistudio.google.com/app/apikey"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 font-semibold text-[#967323] hover:underline"
+          >
+            Gemini credits: check billing <ExternalLink className="w-3 h-3" />
+          </a>
         </div>
       </section>
 
-      {/* Filter Tabs & Search */}
-      <div className="rounded-2xl border border-[#E8E3D6] bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-        <div className="flex flex-wrap items-center gap-2">
-          {[
-            { id: 'indexed' as const, label: `Indexed in Qdrant (${indexedBooks.length})` },
-            { id: 'not_indexed' as const, label: `Not Indexed (${notIndexedBooks.length})` },
-            { id: 'all' as const, label: `All Books (${books.length})` },
-          ].map((t) => (
+      {!countsKnown && (
+        <div className="rounded-2xl bg-[#FDF0DC] px-4 py-3 text-xs text-[#7a5417] flex gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>Qdrant did not answer, so per-book counts are hidden instead of shown as zero. Refresh in a moment.</span>
+        </div>
+      )}
+      {flagMismatch > 0 && (
+        <p className="text-[11px] text-[#777777]">
+          {flagMismatch} books have an index flag that differs from Qdrant. Run <code className="font-mono">sync_qdrant_volume_status.py</code> to align them. This page always shows Qdrant's real counts.
+        </p>
+      )}
+
+      {/* Tabs and search */}
+      <div className="sticky top-14 lg:top-0 z-10 bg-[#FCFBF7] pt-1 pb-2 space-y-2">
+        <div className="flex rounded-2xl bg-[#F1EBDA] p-1 gap-1">
+          {(
+            [
+              ['in', 'Indexed', done],
+              ['out', 'Not indexed', total - done],
+              ['all', 'All', total],
+            ] as [Tab, string, number][]
+          ).map(([k, label, c]) => (
             <button
-              key={t.id}
+              key={k}
               type="button"
-              onClick={() => setTab(t.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                tab === t.id
-                  ? 'bg-[#C29D3D] text-white border-[#C29D3D]'
-                  : 'bg-[#FCFBF7] text-[#777777] border-[#E8E3D6] hover:border-[#C29D3D]'
+              aria-pressed={tab === k}
+              onClick={() => {
+                setTab(k);
+                setVisible(PAGE);
+              }}
+              className={`flex-1 h-10 rounded-xl text-[13px] font-semibold whitespace-nowrap transition-colors ${
+                tab === k ? 'bg-[#292929] text-white' : 'text-[#555555]'
               }`}
             >
-              {t.label}
+              {label} · {countsKnown || k === 'all' ? n(c) : '—'}
             </button>
           ))}
         </div>
-
-        <div className="relative flex-1 max-w-xs">
-          <Search className="w-4 h-4 text-[#777777] absolute start-3 top-1/2 -translate-y-1/2" />
+        <div className="relative">
+          <Search className="w-5 h-5 text-[#777777] absolute start-4 top-1/2 -translate-y-1/2" />
           <input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search book title..."
-            className="w-full rounded-xl border border-[#E8E3D6] bg-[#FCFBF7] ps-9 pe-3 py-2 text-xs text-[#292929] focus:outline-none focus:border-[#C29D3D]"
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setVisible(PAGE);
+            }}
+            placeholder="Search book title"
+            aria-label="Search book title"
+            className="w-full h-12 rounded-xl border border-[#E8E3D6] bg-white ps-12 pe-4 text-sm focus:outline-none focus:border-[#C29D3D] focus:ring-2 focus:ring-[#C29D3D]/20"
           />
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {list.length === 0 ? (
         <AdminEmptyState
-          icon={Sparkles}
-          title="No Matching Books"
-          description="No books match the selected Qdrant index filter or search query."
+          icon={Search}
+          title="No books match"
+          description={tab === 'in' && !done ? 'Nothing is indexed yet. Use add_book.bat to index a book.' : 'Try a different word or tab.'}
         />
       ) : (
-        <>
-          {/* Mobile Cards */}
-          <div className="md:hidden space-y-3">
-            {filtered.map((b) => {
-              const covPct =
-                b.dbPages > 0 ? Math.min(100, Math.round((b.qdrantVectors / b.dbPages) * 100)) : 0;
-              return (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+          {list.slice(0, visible).map((b) => {
+            const share = totalVectors ? (b.vectors / totalVectors) * 100 : 0;
+            const partly = b.vectors > 0 && b.volumes > 1 && b.volumesIndexed < b.volumes;
+            return (
+              <article
+                key={b.id}
+                dir="rtl"
+                tabIndex={0}
+                onClick={() => {
+                  setCurrentId(b.id);
+                  setSheet('book');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    setCurrentId(b.id);
+                    setSheet('book');
+                  }
+                }}
+                className="flex gap-3 rounded-2xl bg-white p-3 cursor-pointer shadow-[0_2px_12px_rgba(61,50,16,0.07)] hover:shadow-md active:scale-[0.99] transition-all motion-reduce:transition-none"
+              >
                 <div
-                  key={b.id}
-                  className="rounded-2xl border border-[#E8E3D6] bg-white p-4 space-y-2.5 shadow-2xs"
+                  aria-hidden
+                  className="w-12 min-h-[4.75rem] shrink-0 rounded-md rounded-s-lg grid place-items-center text-[#e3c77c] font-classical text-xl font-bold shadow-[inset_-4px_0_0_rgba(0,0,0,0.2)]"
+                  style={{ background: coverColor(b.categoryId) }}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <AdminStatusBadge
-                      status={b.qdrantVectors > 0 ? 'active' : 'neutral'}
-                      label={b.qdrantVectors > 0 ? 'Indexed' : 'Not Indexed'}
-                    />
-                    <Link
-                      href={`/library/books/${b.slug}`}
-                      dir="rtl"
-                      className="font-classical text-base font-bold text-[#292929] hover:text-[#C29D3D] text-right"
-                    >
-                      {b.title_ar}
-                    </Link>
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-[#777777]">
-                    <span>DB Pages: {b.dbPages.toLocaleString()}</span>
-                    <span className="font-mono font-bold text-[#967323]">
-                      Qdrant: {b.qdrantVectors.toLocaleString()} vectors
-                    </span>
-                  </div>
-                  <div className="w-full h-1.5 rounded-full bg-[#F7F0DE] overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#C29D3D]"
-                      style={{ width: `${covPct}%` }}
-                    />
-                  </div>
+                  {b.title_ar.trim().charAt(0)}
                 </div>
-              );
-            })}
-          </div>
-
-          {/* Desktop Table */}
-          <div className="hidden md:block rounded-2xl border border-[#E8E3D6] bg-white overflow-x-auto shadow-2xs">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#FCFBF7] border-b border-[#E8E3D6] text-[#777777]">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Arabic Title</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 font-semibold">DB Pages</th>
-                  <th className="px-4 py-3 font-semibold">Qdrant Vectors</th>
-                  <th className="px-4 py-3 font-semibold">Coverage</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E8E3D6]">
-                {filtered.map((b) => {
-                  const covPct =
-                    b.dbPages > 0
-                      ? Math.min(100, Math.round((b.qdrantVectors / b.dbPages) * 100))
-                      : 0;
-                  return (
-                    <tr key={b.id} className="hover:bg-[#FCFBF7]">
-                      <td className="px-4 py-3">
-                        <Link
-                          href={`/library/books/${b.slug}`}
-                          dir="rtl"
-                          className="font-classical text-base font-bold text-[#292929] hover:text-[#C29D3D] block text-right"
-                        >
-                          {b.title_ar}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-3">
-                        <AdminStatusBadge
-                          status={b.qdrantVectors > 0 ? 'active' : 'neutral'}
-                          label={b.qdrantVectors > 0 ? 'Indexed' : 'Not Indexed'}
-                        />
-                      </td>
-                      <td className="px-4 py-3 font-mono text-[#777777]">
-                        {b.dbPages.toLocaleString()}
-                      </td>
-                      <td className="px-4 py-3 font-mono font-bold text-[#967323]">
-                        {b.qdrantVectors.toLocaleString()}
-                      </td>
-                      <td className="px-4 py-3 min-w-[140px]">
-                        <div className="flex items-center gap-2">
-                          <div className="flex-1 h-1.5 rounded-full bg-[#F7F0DE] overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-[#C29D3D]"
-                              style={{ width: `${covPct}%` }}
-                            />
-                          </div>
-                          <span className="font-mono text-[11px] text-[#777777]">{covPct}%</span>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </>
+                <div className="min-w-0 flex-1 flex flex-col">
+                  <h3 lang="ar" className="font-classical text-lg font-bold leading-snug text-[#292929] line-clamp-2">
+                    {b.title_ar}
+                  </h3>
+                  <div dir="ltr" className="mt-auto pt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                    {!countsKnown ? (
+                      <span className="px-2.5 py-0.5 rounded-full bg-neutral-100 text-neutral-600">Unknown</span>
+                    ) : b.vectors > 0 ? (
+                      <>
+                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Indexed</span>
+                        {partly && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800">
+                            {b.volumesIndexed}/{b.volumes} volumes
+                          </span>
+                        )}
+                        <span className="ms-auto text-[#292929] tabular-nums">
+                          {n(b.vectors)} · {share.toFixed(1)}%
+                        </span>
+                      </>
+                    ) : (
+                      <span className="px-2.5 py-0.5 rounded-full bg-red-50 text-red-700">Not indexed</span>
+                    )}
+                    {b.status !== 'published' && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-neutral-100 text-neutral-600 capitalize">{b.status}</span>
+                    )}
+                  </div>
+                  {b.vectors > 0 && (
+                    <div dir="ltr" className="h-1 rounded-full bg-[#F7F0DE] mt-2 overflow-hidden">
+                      <div className="h-full rounded-full bg-[#C29D3D]" style={{ width: `${Math.max(1.5, share)}%` }} />
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
       )}
+
+      {list.length > visible && (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={() => setVisible((v) => v + PAGE)}
+            className="h-11 px-6 rounded-xl bg-white shadow-[0_1px_6px_rgba(61,50,16,0.1)] hover:bg-[#F7F0DE] text-sm font-semibold transition-colors"
+          >
+            Show more ({list.length - visible} left)
+          </button>
+        </div>
+      )}
+
+      {(toast || pending) && (
+        <div
+          role="status"
+          className="fixed left-1/2 -translate-x-1/2 z-[1300] bottom-[calc(6rem+env(safe-area-inset-bottom))] lg:bottom-8 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
+        >
+          {pending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+          {toast || 'Working'}
+        </div>
+      )}
+
+      {/* Book actions */}
+      <AdminSheet open={sheet === 'book' && !!current} onClose={() => setSheet(null)}>
+        {current && (
+          <div className="space-y-3">
+            <h2 dir="rtl" lang="ar" className="font-classical text-xl font-bold leading-snug">
+              {current.title_ar}
+            </h2>
+            <p className="text-xs text-[#777777]">
+              {current.vectors > 0 ? `${n(current.vectors)} vectors` : 'Not in the search index'}
+              {current.pages ? ` · ${n(current.pages)} pages` : ''}
+              {current.volumes > 1 ? ` · ${current.volumes} volumes` : ''}
+            </p>
+            <div className="grid gap-2">
+              <Link href={`/read/${current.slug}/1`} className="h-12 rounded-xl bg-[#C29D3D] text-white font-bold text-sm inline-flex items-center justify-center gap-2">
+                <Eye className="w-4 h-4" /> Read
+              </Link>
+              <button type="button" onClick={() => void copyCommand(current)} className="h-12 rounded-xl border border-[#E8E3D6] bg-white text-sm font-semibold inline-flex items-center justify-center gap-2">
+                {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                {current.vectors > 0 ? 'Copy command to index the missing parts' : 'Copy index command'}
+              </button>
+              {current.vectors > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setSheet('remove');
+                  }}
+                  className="h-12 rounded-xl border border-red-200 bg-white text-sm font-semibold text-red-700 inline-flex items-center justify-center gap-2"
+                >
+                  <Trash2 className="w-4 h-4" /> Remove from index
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-[#777777]">
+              Indexing runs on your computer with its own Gemini key, so this page copies the command instead of running it.
+            </p>
+          </div>
+        )}
+      </AdminSheet>
+
+      {/* Confirm removal */}
+      <AdminSheet open={sheet === 'remove' && !!current} onClose={() => setSheet(null)} title="Remove from the search index?">
+        {current && (
+          <div className="space-y-3">
+            <p dir="rtl" lang="ar" className="font-classical text-lg font-bold">{current.title_ar}</p>
+            <p className="text-sm text-[#555555]">
+              Its {n(current.vectors)} vectors are deleted and readers can no longer find this book in search or AI answers. The book stays in the library.
+              Putting it back means indexing it again, which uses Gemini quota.
+            </p>
+            {error && <p className="text-xs text-red-600">{error}</p>}
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setSheet(null)} className="flex-1 h-12 rounded-xl border border-[#E8E3D6] bg-white text-sm font-semibold">
+                Cancel
+              </button>
+              <button type="button" onClick={remove} disabled={pending} className="flex-1 h-12 rounded-xl bg-red-700 text-white text-sm font-bold disabled:opacity-60 inline-flex items-center justify-center gap-2">
+                {pending && <Loader2 className="w-4 h-4 animate-spin" />} Remove
+              </button>
+            </div>
+          </div>
+        )}
+      </AdminSheet>
     </div>
   );
 }

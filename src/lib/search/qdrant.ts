@@ -821,3 +821,68 @@ export async function getQdrantBookVectorCounts(
 
   return counts;
 }
+
+/**
+ * Vector count for every book in ONE request (Qdrant facet on the indexed `book_id` key).
+ * Returns null when the facet endpoint is unavailable or fails, so callers can say "unknown"
+ * instead of showing a timeout as "0 vectors".
+ */
+export async function getQdrantBookVectorCountsFast(): Promise<Record<string, number> | null> {
+  const { url, apiKey, collection } = getQdrantConfig();
+  if (!url || !apiKey) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch(`${url}/collections/${encodeURIComponent(collection)}/facet`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'api-key': apiKey },
+      body: JSON.stringify({ key: 'book_id', limit: 50000, exact: true }),
+      signal: controller.signal,
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { result?: { hits?: { value?: unknown; count?: number }[] } };
+    const hits = data.result?.hits;
+    if (!Array.isArray(hits)) return null;
+    const counts: Record<string, number> = {};
+    for (const h of hits) {
+      if (typeof h.value === 'string' && typeof h.count === 'number') counts[h.value] = h.count;
+    }
+    return counts;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Deletes every vector of one book from Qdrant (admin "Remove from index").
+ * The book can be indexed again later with index_qdrant_vectors.py.
+ */
+export async function deleteQdrantBookPoints(bookId: string): Promise<{ ok: boolean; error?: string }> {
+  const { url, apiKey, collection } = getQdrantConfig();
+  if (!url || !apiKey) return { ok: false, error: 'Qdrant is not configured.' };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    const res = await fetch(
+      `${url}/collections/${encodeURIComponent(collection)}/points/delete?wait=true`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'api-key': apiKey },
+        body: JSON.stringify({ filter: { must: [{ key: 'book_id', match: { value: bookId } }] } }),
+        signal: controller.signal,
+        cache: 'no-store',
+      }
+    );
+    if (!res.ok) return { ok: false, error: `Qdrant answered HTTP ${res.status}.` };
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Could not reach Qdrant. Try again.' };
+  } finally {
+    clearTimeout(timer);
+  }
+}

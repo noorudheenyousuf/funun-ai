@@ -52,6 +52,7 @@ const AUDIT_TEXT: Record<string, (m: Row, target: string) => { title: string; de
   CATEGORY_CREATED: (m) => ({ title: 'Added a discipline', detail: `${str(m.name)}${m.name_ar ? ` (${str(m.name_ar)})` : ''}` }),
   CATEGORY_UPDATED: (m) => ({ title: 'Edited a discipline', detail: m.from && m.from !== m.to ? `${str(m.from)} → ${str(m.to)}` : str(m.name) }),
   CATEGORY_DELETED: (m) => ({ title: 'Deleted a discipline', detail: `${str(m.name)}${Number(m.moved) ? ` · ${Number(m.moved)} books moved` : ''}` }),
+  BOOK_REMOVED_FROM_INDEX: (m, t) => ({ title: 'Removed a book from the search index', detail: str(m.name, t) }),
   CATEGORIES_REORDERED: () => ({ title: 'Reordered disciplines', detail: '' }),
   BOOKS_MOVED_CATEGORY: (m) => ({ title: `Moved ${Number(m.count) || 0} book${Number(m.count) === 1 ? '' : 's'}`, detail: `to ${str(m.to, 'another discipline')}` }),
   CATEGORIES_AUTO_ORGANIZED: (m) => ({ title: 'Auto-organised disciplines', detail: `${Number(m.count) || 0} books updated` }),
