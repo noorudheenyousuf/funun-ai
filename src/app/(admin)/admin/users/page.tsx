@@ -7,6 +7,7 @@ import { getPerUserStorageMap } from '@/lib/admin/telemetry';
 import { AdminPageHeader } from '@/components/admin/AdminPrimitives';
 import { AdminUsersClient, type AdminUserRow } from '@/components/admin/AdminUsersClient';
 import type { ProfileRecord } from '@/types/database';
+import { getFreeDailyAiLimit } from '@/lib/ai/providers';
 import { AreaChart, BarList, CHART_COLORS, Donut, Gauge } from '@/components/admin/charts';
 
 export default async function AdminUsersPage({
@@ -100,7 +101,7 @@ export default async function AdminUsersPage({
   const premiumCount = userRows.filter((u) => u.subscription_tier === 'premium').length;
   const maxBeta = Number(process.env.MAX_BETA_USERS) || 20;
   const storageLimitBytes = getUserStorageLimitBytes();
-  const dailyAiLimit = Math.max(5, Number(process.env.FREE_DAILY_AI_LIMIT || 15) || 15);
+  const dailyAiLimit = getFreeDailyAiLimit();
 
   return (
     <div className="space-y-6">

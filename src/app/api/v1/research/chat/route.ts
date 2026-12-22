@@ -2,7 +2,7 @@ import { NextResponse, after } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { extractQuotesByRef, findFirstQuoteRange } from '@/lib/arabic/quoteMatch';
-import { resolveModel, type ChatTurn } from '@/lib/ai/providers';
+import { getFreeDailyAiLimit, resolveModel, type ChatTurn } from '@/lib/ai/providers';
 import { runScholarlyRag, runScholarlyRagStream } from '@/lib/ai/rag';
 import { findUnsupportedNames, unsupportedNamesNote } from '@/lib/ai/nameGuard';
 import type { AIProviderKey } from '@/types/database';
@@ -134,7 +134,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const dailyLimit = Math.max(5, Number(process.env.FREE_DAILY_AI_LIMIT || 15) || 15);
+    const dailyLimit = getFreeDailyAiLimit();
     const { data: dailyAllowed } = await supabase.rpc('consume_rate_limit', {
       p_scope: 'ai_chat_daily',
       p_limit: dailyLimit,

@@ -730,6 +730,27 @@ export async function* streamWithGeminiAndGroqFallback(
   throw buildAllFailedError(state);
 }
 
+export interface ModelChainStep {
+  id: string;
+  vendor: 'Google Gemini' | 'Groq';
+  configured: boolean;
+}
+
+/** The models a reader's question goes through, in order. The first is the main one, the rest are backups. */
+export function getModelChain(): ModelChainStep[] {
+  const gemini = isProviderConfigured('gemini');
+  const groq = getGroqApiKey().length > 0;
+  return [
+    ...buildGeminiCandidates(undefined, false).map((id) => ({ id, vendor: 'Google Gemini' as const, configured: gemini })),
+    ...getGroqModels().map((id) => ({ id, vendor: 'Groq' as const, configured: groq })),
+  ];
+}
+
+/** Questions one reader may ask per day (admins are exempt). */
+export function getFreeDailyAiLimit(): number {
+  return Math.max(5, Number(process.env.FREE_DAILY_AI_LIMIT || 15) || 15);
+}
+
 export const streamWithFourLayerFallback = streamWithGeminiAndGroqFallback;
 
 // ---------------------------------------------------------------------------
