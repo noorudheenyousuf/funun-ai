@@ -45,9 +45,10 @@ export default async function AdminStoragePage() {
   const line = 'flex items-center justify-between gap-2 py-2.5 border-t border-[#f0ebdc] text-[13.5px]';
 
   return (
-    <div className="max-w-xl mx-auto space-y-3">
+    <div className="max-w-xl lg:max-w-none mx-auto space-y-3 lg:space-y-5">
       <AdminPageHeader title="Storage" icon={Database} />
 
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
       <StorageMonitor stats={db} />
 
       {db && tables.length > 0 && (
@@ -88,7 +89,7 @@ export default async function AdminStoragePage() {
         </section>
       )}
 
-      <section className={card}>
+      <section className={`${card} ${db ? 'lg:col-span-2' : ''}`}>
         <h2 className="text-[15px] font-bold text-[#292929] mb-2.5">Services</h2>
         <div className={line}>
           <span className="flex items-center gap-2.5 min-w-0">
@@ -125,6 +126,7 @@ export default async function AdminStoragePage() {
           </span>
         </div>
       </section>
+      </div>
     </div>
   );
 }

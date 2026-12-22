@@ -262,9 +262,6 @@ export function MobileNavDrawer({ open, onClose, user }: MobileNavDrawerProps) {
                   <Link href="/admin/books" onClick={onClose} className="py-2 text-sm text-muted-foreground hover:text-primary">
                     Book Management
                   </Link>
-                  <Link href="/admin/import" onClick={onClose} className="py-2 text-sm text-muted-foreground hover:text-primary">
-                    Shamela & File Import
-                  </Link>
                   <Link href="/admin/users" onClick={onClose} className="py-2 text-sm text-muted-foreground hover:text-primary">
                     User Management
                   </Link>

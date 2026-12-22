@@ -184,7 +184,8 @@ export function AdminCategoriesClient({
 
   return (
     <div className="space-y-4 pb-10">
-      <div className="flex gap-2">
+      <div className="space-y-4 xl:space-y-0 xl:flex xl:items-center xl:gap-3">
+      <div className="flex gap-2 xl:flex-1">
         <div className="relative flex-1 min-w-0">
           <Search className="w-5 h-5 text-[#777777] absolute start-4 top-1/2 -translate-y-1/2" />
           <input
@@ -205,7 +206,7 @@ export function AdminCategoriesClient({
         </button>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-2 xl:w-[27rem] shrink-0">
         <div className="rounded-xl bg-white p-3 shadow-[0_1px_6px_rgba(61,50,16,0.07)]">
           <b className="block text-xl font-bold tabular-nums">{cats.length}</b>
           <span className="text-[11px] text-[#777777]">Disciplines</span>
@@ -222,6 +223,7 @@ export function AdminCategoriesClient({
           <b className="block text-xl font-bold tabular-nums text-[#7a5417]">{review ? count(review.id) : 0}</b>
           <span className="text-[11px] text-[#7a5417]">Need review</span>
         </button>
+      </div>
       </div>
 
       <div className="flex flex-wrap gap-1.5">
@@ -254,7 +256,7 @@ export function AdminCategoriesClient({
         />
       ) : (
         // grid-cols-1 = minmax(0,1fr): without it a long name widens the list past the screen
-        <ul className="grid grid-cols-1 gap-2">
+        <ul className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-2 lg:gap-3">
           {list.map((c) => {
             const n = count(c.id);
             return (
@@ -322,7 +324,7 @@ export function AdminCategoriesClient({
       {(toast || pending) && (
         <div
           role="status"
-          className="fixed left-1/2 -translate-x-1/2 z-[1300] bottom-[calc(6rem+env(safe-area-inset-bottom))] lg:bottom-8 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
+          className="fixed left-1/2 lg:left-[calc(50%+8rem)] -translate-x-1/2 z-[1300] bottom-[calc(6rem+env(safe-area-inset-bottom))] lg:bottom-8 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
         >
           {pending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           {toast || 'Saving'}

@@ -73,12 +73,12 @@ const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
   {
     id: 'system',
     label: 'System',
-    subtitle: 'AI, search, feedback, logs',
+    subtitle: 'AI, search, logs',
     icon: Settings,
     items: [
       { href: '/admin/ai-config', label: 'AI models', icon: Cpu },
       { href: '/admin/qdrant', label: 'Search index', icon: Sparkles },
-      { href: '/admin/feedback', label: 'Feedback and reports', icon: Flag },
+      { href: '/admin/feedback', label: 'Feedback', icon: Flag },
       { href: '/admin/statistics', label: 'Storage', icon: Database },
       { href: '/admin/permissions', label: 'Display settings', icon: SlidersHorizontal },
       { href: '/admin/settings', label: 'Activity log', icon: ShieldCheck },
@@ -137,6 +137,23 @@ export function AdminDashboardShell({
     );
     setExpandedGroup(activeSection ? activeSection.id : null);
   }, [pathname, currentTab]);
+
+  // "/" jumps to the page's search box, unless the admin is typing or a dialog is open
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const at = e.target as HTMLElement | null;
+      if (at?.isContentEditable || at?.closest?.('input:not([type="checkbox"]), textarea, select')) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      const box = document.querySelector<HTMLInputElement>('main input[type="search"]');
+      if (!box) return;
+      e.preventDefault();
+      box.focus();
+      box.select();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const badgeFor = (href: string) => badges[href] ?? 0;
 
@@ -291,7 +308,7 @@ export function AdminDashboardShell({
   return (
     <div className="min-h-screen flex bg-[#FCFBF7] text-[#292929]">
       {/* Desktop Admin Sidebar (Light Mode) */}
-      <aside className="hidden lg:flex lg:w-[18.5rem] lg:flex-col fixed inset-y-0 start-0 z-30 border-e border-[#E8E3D6] bg-[#FCFBF7] shrink-0">
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col fixed inset-y-0 start-0 z-30 border-e border-[#E8E3D6] bg-[#FCFBF7] shrink-0">
         <div className="h-16 px-5 border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 flex items-center justify-between shrink-0">
           <Link href="/admin" className="flex items-baseline gap-2">
             <span className="font-serif text-lg font-bold tracking-tight">Funun AI</span>
@@ -305,19 +322,7 @@ export function AdminDashboardShell({
         <div className="px-4 py-3 border-b border-[#E8E3D6] bg-white shrink-0">
           <p className="text-xs font-bold text-[#292929] truncate">{fullName}</p>
           <p className="text-[11px] text-[#777777] truncate">{email}</p>
-          <div className="mt-2 flex items-center justify-between">
-            <span className="text-[10px] font-mono font-semibold text-[#967323]">
-              ID: {userCode}
-            </span>
-            <Link
-              href="/library"
-              prefetch={true}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#967323] hover:underline"
-            >
-              <ArrowLeft className="w-3 h-3" />
-              Back to Funun AI
-            </Link>
-          </div>
+          <p className="mt-1 text-[10px] font-mono font-semibold text-[#967323]">ID: {userCode}</p>
         </div>
 
         <nav className="flex-1 px-3 py-4 overflow-y-auto" aria-label="Admin Navigation">
@@ -338,8 +343,8 @@ export function AdminDashboardShell({
       </aside>
 
       {/* Main Content Area (No user-facing MobileBottomNav inside Admin Console) */}
-      <div className="flex-1 flex flex-col min-w-0 lg:ps-[18.5rem] pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))]">
-        <header className="fixed top-0 inset-x-0 lg:start-[18.5rem] z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 px-4 sm:px-8 flex items-center justify-between gap-4">
+      <div className="flex-1 flex flex-col min-w-0 lg:ps-64 pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))]">
+        <header className="fixed top-0 inset-x-0 lg:start-64 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <div className="min-w-0">
               <h2 className="text-sm font-bold flex items-center gap-2 truncate">
@@ -366,7 +371,7 @@ export function AdminDashboardShell({
           </div>
         )}
 
-        <main key={pathname} className="admin-page-in flex-1 p-4 sm:p-6 lg:p-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-8 max-w-7xl w-full mx-auto">{children}</main>
+        <main key={pathname} className="admin-page-in flex-1 p-4 sm:p-6 lg:p-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-8 max-w-7xl 2xl:max-w-[96rem] w-full mx-auto">{children}</main>
       </div>
 
       {/* Phone navigation: five tabs; groups open a floating panel above the bar */}

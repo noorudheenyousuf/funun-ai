@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { ArrowUpDown, Search, Sparkles } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Search, Sparkles } from 'lucide-react';
 import { AdminSheet } from '@/components/admin/AdminSheet';
 import type { ProfileRecord } from '@/types/database';
 import type { UserStorageBreakdown } from '@/lib/admin/telemetry';
@@ -76,7 +76,7 @@ const BLUE = '#4f7ff0';
 const RED = '#c93a32';
 
 type StatusFilter = 'all' | 'active' | 'suspended';
-type SortKey = 'ai' | 'recent' | 'name' | 'storage' | 'newest';
+type SortKey = 'ai' | 'deep' | 'recent' | 'name' | 'storage' | 'newest';
 
 const SORTS: { key: SortKey; label: string; compare: (a: AdminUserRow, b: AdminUserRow) => number }[] = [
   { key: 'ai', label: 'Most AI questions today', compare: (a, b) => b.storage.aiAnswersToday - a.storage.aiAnswersToday },
@@ -85,6 +85,7 @@ const SORTS: { key: SortKey; label: string; compare: (a: AdminUserRow, b: AdminU
     label: 'Recently active',
     compare: (a, b) => (b.storage.lastActiveAt || '').localeCompare(a.storage.lastActiveAt || ''),
   },
+  { key: 'deep', label: 'Most deep research used', compare: (a, b) => (b.credits?.used ?? -1) - (a.credits?.used ?? -1) },
   { key: 'name', label: 'Name', compare: (a, b) => a.full_name.localeCompare(b.full_name) },
   { key: 'storage', label: 'Most space used', compare: (a, b) => b.storage.totalBytes - a.storage.totalBytes },
   { key: 'newest', label: 'Newest accounts', compare: (a, b) => b.created_at.localeCompare(a.created_at) },
@@ -180,6 +181,137 @@ const Dot = ({ color }: { color: string }) => (
   <span aria-hidden className="inline-block w-[9px] h-[9px] shrink-0 rounded-full" style={{ background: color }} />
 );
 
+function MiniMeter({ value, ratio, color }: { value: React.ReactNode; ratio: number; color: string }) {
+  return (
+    <>
+      <span className="block font-semibold tabular-nums whitespace-nowrap text-[#292929]">{value}</span>
+      <span className="mt-1.5 block h-1.5 rounded-full bg-[#f5f0df] overflow-hidden">
+        {ratio > 0 && (
+          <span className="block h-full min-w-[5px] rounded-full" style={{ width: `${Math.min(100, ratio * 100)}%`, background: color }} />
+        )}
+      </span>
+    </>
+  );
+}
+
+const COLUMNS: { label: string; width: string; sort?: SortKey }[] = [
+  { label: 'User', width: '', sort: 'name' },
+  { label: 'AI today', width: 'w-[12%]', sort: 'ai' },
+  { label: 'Deep research', width: 'w-[14%]', sort: 'deep' },
+  { label: 'Space used', width: 'w-[17%]', sort: 'storage' },
+  { label: 'Last active', width: 'w-[14%]', sort: 'recent' },
+  { label: 'Status', width: 'w-[13%]' },
+];
+
+/** Desktop list: the same numbers as the phone cards, one reader per row */
+function UsersTable({
+  users,
+  dailyAiLimit,
+  storageLimitBytes,
+  sortBy,
+  reversed,
+  onSort,
+  onOpen,
+}: {
+  users: AdminUserRow[];
+  sortBy: SortKey;
+  reversed: boolean;
+  onSort: (key: SortKey) => void;
+  dailyAiLimit: number;
+  storageLimitBytes: number;
+  onOpen: (id: string) => void;
+}) {
+  const share = (used: number, max: number) => (max > 0 ? used / max : 0);
+  const cell = 'px-3 xl:px-4 py-3 align-middle';
+  return (
+    <div className="hidden lg:block rounded-2xl border border-[#E8E3D6] bg-white overflow-hidden">
+      <table className="w-full table-fixed text-start text-[12.5px] text-[#77736a]">
+        <thead className="bg-[#FCFBF7] border-b border-[#E8E3D6] text-xs">
+          <tr>
+            {COLUMNS.map(({ label, width, sort }) => {
+              const active = sort === sortBy;
+              // Names start A to Z, every other column starts with the highest or latest
+              const ascending = (sort === 'name') !== reversed;
+              const Icon = !active ? ArrowUpDown : ascending ? ArrowUp : ArrowDown;
+              return (
+                <th
+                  key={label}
+                  scope="col"
+                  aria-sort={active ? (ascending ? 'ascending' : 'descending') : undefined}
+                  className={`${cell} ${width} text-start font-semibold`}
+                >
+                  {sort ? (
+                    <button
+                      type="button"
+                      onClick={() => onSort(sort)}
+                      className={`inline-flex items-center gap-1 text-start hover:text-[#292929] ${active ? 'font-bold text-[#292929]' : ''}`}
+                    >
+                      {label}
+                      <Icon aria-hidden className={`w-3 h-3 shrink-0 ${active ? 'text-[#967323]' : 'opacity-40'}`} />
+                    </button>
+                  ) : (
+                    label
+                  )}
+                </th>
+              );
+            })}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-[#F0EBDC]">
+          {users.map((p) => {
+            const { storage: s, credits: c } = p;
+            const full = s.totalBytes >= storageLimitBytes;
+            return (
+              <tr key={p.id} onClick={() => onOpen(p.id)} className="cursor-pointer hover:bg-[#F7F0DE]/40 transition-colors">
+                <td className={cell}>
+                  <button type="button" className="flex w-full min-w-0 items-center gap-2.5 text-start">
+                    <span
+                      aria-hidden
+                      className="w-9 h-9 shrink-0 rounded-full bg-gradient-to-br from-[#bd9d4f] to-[#d2b465] text-white font-bold flex items-center justify-center"
+                    >
+                      {(p.full_name || p.email || '?').trim().charAt(0).toUpperCase()}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[13.5px] font-bold text-[#292929]">{p.full_name}</span>
+                      <span className="block truncate text-[11px]" title={p.email}>
+                        <span className="font-mono font-bold text-[#8a6a1f]">{p.user_code}</span> {p.email}
+                      </span>
+                    </span>
+                  </button>
+                </td>
+                <td className={cell}>
+                  <MiniMeter value={`${s.aiAnswersToday} / ${dailyAiLimit}`} ratio={share(s.aiAnswersToday, dailyAiLimit)} color={GREEN} />
+                </td>
+                <td className={cell}>
+                  <MiniMeter value={c ? `${c.used} / ${c.monthly}` : '–'} ratio={c ? share(c.used, c.monthly) : 0} color={GREEN} />
+                </td>
+                <td className={cell}>
+                  <MiniMeter
+                    value={
+                      <>
+                        {formatBytes(s.totalBytes)}
+                        <span className="hidden xl:inline"> / {formatBytes(storageLimitBytes)}</span>
+                      </>
+                    }
+                    ratio={share(s.totalBytes, storageLimitBytes)}
+                    color={full ? RED : BLUE}
+                  />
+                </td>
+                <td className={cell} suppressHydrationWarning>
+                  {ago(s.lastActiveAt).replace(/^Active /, '')}
+                </td>
+                <td className={cell}>
+                  <StatusPill active={p.is_active} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function AdminUsersClient({
   profiles,
   dailyAiLimit,
@@ -190,6 +322,7 @@ export function AdminUsersClient({
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
   const [sortBy, setSortBy] = useState<SortKey>('ai');
+  const [reversed, setReversed] = useState(false);
   const [sheet, setSheet] = useState<'sort' | 'user' | null>(null);
   // Kept while the sheet slides away, and looked up by id so it always shows fresh data
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -204,18 +337,20 @@ export function AdminUsersClient({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const { compare } = SORTS.find((s) => s.key === sortBy)!;
     return profiles
       .filter(
         (p) =>
           (status === 'all' || p.is_active === (status === 'active')) &&
           [p.full_name, p.user_code, p.email].some((v) => (v || '').toLowerCase().includes(q))
       )
-      .sort(SORTS.find((s) => s.key === sortBy)!.compare);
-  }, [profiles, query, status, sortBy]);
+      .sort((a, b) => (reversed ? compare(b, a) : compare(a, b)));
+  }, [profiles, query, status, sortBy, reversed]);
 
   return (
     <>
-      <div className="flex items-center gap-1.5 rounded-full border border-[#E8E3D6] bg-white py-1 pe-1 ps-3.5 shadow-[0_4px_14px_#5a47100f] focus-within:border-[#bd9d4f]">
+      <div className="space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:gap-3">
+      <div className="lg:flex-1 flex items-center gap-1.5 rounded-full border border-[#E8E3D6] bg-white py-1 pe-1 ps-3.5 shadow-[0_4px_14px_#5a47100f] focus-within:border-[#bd9d4f]">
         <Search aria-hidden className="w-[18px] h-[18px] shrink-0 text-[#77736a]" />
         <input
           type="search"
@@ -235,7 +370,7 @@ export function AdminUsersClient({
         </button>
       </div>
 
-      <div className="grid grid-cols-3 gap-[3px] rounded-full bg-[#f1ecdd] p-[3px]">
+      <div className="lg:w-[24rem] shrink-0 grid grid-cols-3 gap-[3px] rounded-full bg-[#f1ecdd] p-[3px]">
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -250,6 +385,25 @@ export function AdminUsersClient({
           </button>
         ))}
       </div>
+      </div>
+
+      {filtered.length > 0 && (
+        <UsersTable
+          users={filtered}
+          dailyAiLimit={dailyAiLimit}
+          storageLimitBytes={storageLimitBytes}
+          sortBy={sortBy}
+          reversed={reversed}
+          onSort={(key) => {
+            setReversed(key === sortBy && !reversed);
+            setSortBy(key);
+          }}
+          onOpen={(id) => {
+            setSelectedId(id);
+            setSheet('user');
+          }}
+        />
+      )}
 
       {filtered.map((p) => (
         <button
@@ -259,7 +413,7 @@ export function AdminUsersClient({
             setSelectedId(p.id);
             setSheet('user');
           }}
-          className="block w-full rounded-[22px] border border-[#E8E3D6] bg-white px-[13px] py-4 text-start transition-colors hover:border-[#bd9d4f]"
+          className="block lg:hidden w-full rounded-[22px] border border-[#E8E3D6] bg-white px-[13px] py-4 text-start transition-colors hover:border-[#bd9d4f]"
         >
           <div className="flex items-start gap-[9px]">
             <span
@@ -301,7 +455,7 @@ export function AdminUsersClient({
         </p>
       )}
 
-      <div className="flex flex-wrap gap-x-3.5 gap-y-1.5 text-xs text-[#77736a]">
+      <div className="lg:hidden flex flex-wrap gap-x-3.5 gap-y-1.5 text-xs text-[#77736a]">
         {BUCKETS.map((b) => (
           <span key={b.key} className="inline-flex items-center gap-[5px]">
             <Dot color={b.color} />
@@ -319,6 +473,7 @@ export function AdminUsersClient({
               aria-pressed={sortBy === s.key}
               onClick={() => {
                 setSortBy(s.key);
+                setReversed(false);
                 setSheet(null);
               }}
               className={`w-full rounded-xl border bg-white p-3 text-start text-sm text-[#292929] ${

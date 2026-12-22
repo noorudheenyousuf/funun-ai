@@ -184,7 +184,7 @@ export default async function AdminOverviewPage() {
       {insights && <AttentionStrip a={insights.attention} helpful={insights.feedbackUp} />}
 
       {/* KPIs with trend */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <section className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         <KpiCard
           label="AI questions today"
           value={String(last(aiSeries))}
@@ -222,18 +222,20 @@ export default async function AdminOverviewPage() {
         />
       </section>
 
-      {/* Usage trend, 7 or 30 days */}
-      {days.length > 0 ? (
-        <UsageTrend labels={days.map((d) => d.label)} ai={aiSeries} searches={searchSeries} />
-      ) : (
-        <section className={`${card} p-5`}>
-          <p className="text-xs text-[#777777] py-6 text-center">Connect Supabase to see usage trends.</p>
-        </section>
-      )}
+      {/* One grid: phones read top to bottom, wide screens put system health beside the trend */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3">
+        {/* Usage trend, 7 or 30 days */}
+        <div className="min-w-0 lg:col-span-2 xl:order-1 grid">
+          {days.length > 0 ? (
+            <UsageTrend labels={days.map((d) => d.label)} ai={aiSeries} searches={searchSeries} />
+          ) : (
+            <section className={`${card} p-5`}>
+              <p className="text-xs text-[#777777] py-6 text-center">Connect Supabase to see usage trends.</p>
+            </section>
+          )}
+        </div>
 
-      {/* Breakdown row */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-        <div className={`${card} p-4 sm:p-5 space-y-4`}>
+        <div className={`${card} min-w-0 xl:order-3 p-4 sm:p-5 space-y-4`}>
           <h2 className="text-sm font-bold text-[#292929]">Books by status</h2>
           <Donut
             centerValue={libraryStats.totalBooks.toLocaleString()}
@@ -250,7 +252,7 @@ export default async function AdminOverviewPage() {
           />
         </div>
 
-        <div className={`${card} p-4 sm:p-5 space-y-4`}>
+        <div className={`${card} min-w-0 xl:order-3 p-4 sm:p-5 space-y-4`}>
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-[#292929]">Books by discipline</h2>
             <Link href="/admin/categories" className="text-[11px] font-semibold text-[#967323] hover:underline">
@@ -279,7 +281,7 @@ export default async function AdminOverviewPage() {
           )}
         </div>
 
-        <div className={`${card} p-4 sm:p-5 space-y-4`}>
+        <div className={`${card} min-w-0 xl:order-3 p-4 sm:p-5 space-y-4`}>
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-[#292929]">Answer ratings</h2>
             <Link href="/admin/feedback?tab=ai" className="text-[11px] font-semibold text-[#967323] hover:underline">
@@ -299,14 +301,13 @@ export default async function AdminOverviewPage() {
             />
           )}
         </div>
-      </section>
 
       {/* Health */}
-      <section className={`${card} p-4 sm:p-5`}>
+      <section className={`${card} min-w-0 xl:order-2 p-4 sm:p-5`}>
         <h2 className="text-sm font-bold text-[#292929] mb-4 flex items-center gap-2">
           <Database className="w-4 h-4 text-[#C29D3D]" /> System health
         </h2>
-        <div className="grid grid-cols-2 gap-4 max-w-md">
+        <div className="grid grid-cols-2 gap-4 max-w-md mx-auto">
           <Gauge
             size={96}
             value={dbBytes}
@@ -348,7 +349,7 @@ export default async function AdminOverviewPage() {
       </section>
 
       {/* Recent activity */}
-      <section className={`${card} p-4 sm:p-5`}>
+      <section className={`${card} min-w-0 lg:col-span-2 xl:col-span-3 xl:order-4 p-4 sm:p-5`}>
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-sm font-bold text-[#292929] flex items-center gap-2">
             <Activity className="w-4 h-4 text-[#C29D3D]" /> Recent activity
@@ -376,7 +377,7 @@ export default async function AdminOverviewPage() {
                       {ev.title}
                       {times > 1 && <span className="font-normal text-[#777777]"> × {times}</span>}
                     </p>
-                    <p dir="auto" className="text-[11px] text-[#777777] truncate">
+                    <p dir="auto" className="text-[11px] text-[#777777] truncate lg:text-left">
                       {ev.detail || ev.actor}
                     </p>
                   </div>
@@ -387,6 +388,7 @@ export default async function AdminOverviewPage() {
           </ul>
         )}
       </section>
+      </div>
     </div>
   );
 }

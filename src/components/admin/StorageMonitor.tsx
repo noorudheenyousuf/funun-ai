@@ -101,14 +101,14 @@ export function StorageMonitor({ stats }: { stats: DatabaseStorageStats | null }
         </div>
       </section>
 
-      <section className="rounded-[20px] border border-[#e8e2d2] bg-white p-4">
+      <section className="rounded-[20px] border border-[#e8e2d2] bg-white p-4 flex flex-col">
         <h2 className="text-[15px] font-bold text-[#292929] mb-2.5">Breakdown</h2>
-        <div aria-hidden className="flex gap-0.5 h-3 rounded-full overflow-hidden mb-3">
+        <div aria-hidden className="lg:mt-auto flex gap-0.5 h-3 lg:h-5 rounded-full overflow-hidden mb-3">
           {parts.map((p) => (
             <span key={p.label} style={{ flex: `${p.bytes} 1 0%`, background: p.color }} />
           ))}
         </div>
-        <div className="grid grid-cols-3 text-xs text-[#77736a]">
+        <div className="lg:mb-auto grid grid-cols-3 text-xs text-[#77736a]">
           {parts.map((p) => (
             <div key={p.label}>
               <span className="inline-block w-2 h-2 rounded-full me-1.5" style={{ background: p.color }} />

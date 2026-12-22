@@ -119,14 +119,14 @@ export function FeedbackRow({
     <button
       type="button"
       onClick={onClick}
-      className="grid grid-cols-[8px_minmax(0,1fr)_auto] gap-2.5 items-center w-full px-3 py-[7px] text-start hover:bg-[#F7F0DE]/40 transition-colors"
+      className="grid grid-cols-[8px_minmax(0,1fr)_auto] gap-2.5 items-center w-full px-3 lg:px-4 py-[7px] lg:py-2.5 text-start hover:bg-[#F7F0DE]/40 transition-colors"
     >
       <span role="img" aria-label={status} title={status} className={`w-2 h-2 rounded-full ${dot}`} />
       <span className="min-w-0">
         <span
           dir={arabic ? 'rtl' : 'ltr'}
           className={`block truncate text-[#292929] ${
-            arabic ? 'font-classical text-[17px] leading-[1.7] text-right' : 'text-[13.5px] leading-[1.8] text-left'
+            arabic ? 'font-classical text-[17px] leading-[1.7] text-right lg:text-left' : 'text-[13.5px] leading-[1.8] text-left'
           }`}
         >
           {main}

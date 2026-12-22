@@ -32,8 +32,8 @@ export function ModelUsageView({ usage, dailyLimit }: { usage: ModelUsage; daily
   ];
 
   return (
-    <div className="max-w-xl mx-auto space-y-2.5">
-      <h1 className="text-xl font-bold text-[#292929]">AI models</h1>
+    <div className="max-w-xl lg:max-w-none mx-auto space-y-2.5 lg:space-y-3">
+      <h1 className="text-xl lg:text-2xl font-bold text-[#292929]">AI models</h1>
 
       <section className="flex items-center gap-3 rounded-[20px] border border-[#c9e7d8] bg-gradient-to-br from-[#f2fbf6] to-[#dcf1e6] p-3.5">
         <span className="w-[42px] h-[42px] shrink-0 rounded-[13px] bg-[#123d2c] text-white flex items-center justify-center">
@@ -52,6 +52,8 @@ export function ModelUsageView({ usage, dailyLimit }: { usage: ModelUsage; daily
         </p>
       )}
 
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
+      <div className="min-w-0 space-y-2.5 lg:space-y-3">
       <section className={card}>
         <h2 className={heading}>Who answered, last 30 days</h2>
         <div className="grid grid-cols-3 text-center divide-x divide-[#E8E3D6]">
@@ -65,7 +67,9 @@ export function ModelUsageView({ usage, dailyLimit }: { usage: ModelUsage; daily
       </section>
 
       <ModelWeekChart recent={usage.recent} />
+      </div>
 
+      <div className="min-w-0 space-y-2.5 lg:space-y-3">
       <section className={card}>
         <h2 className={heading}>Models, in the order they are tried</h2>
         {usage.models.map((m) => (
@@ -100,6 +104,8 @@ export function ModelUsageView({ usage, dailyLimit }: { usage: ModelUsage; daily
         </div>
         <b className="shrink-0 text-[#292929]">{dailyLimit} questions</b>
       </section>
+      </div>
+      </div>
     </div>
   );
 }

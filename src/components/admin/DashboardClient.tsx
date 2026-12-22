@@ -17,12 +17,16 @@ export function AdminGreeting({ name, children }: { name: string; children?: Rea
         aria-hidden="true"
         className="pointer-events-none absolute -top-7 -end-7 w-24 h-24 rounded-[14px] rotate-45 border-2 border-[#3f9369]/15 shadow-[0_0_0_14px_rgba(63,147,105,0.05)]"
       />
+      <div className="lg:flex lg:items-center lg:justify-between lg:gap-8">
+        <div className="min-w-0">
       <p className="text-[13px] text-[#56796a] min-h-4">
         {now ? now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : ''}
       </p>
       <p className="text-base text-[#2f6b51] mt-2.5">{now ? hello : 'Welcome'}{name ? ',' : ''}</p>
       {name && <h1 className="text-[26px] leading-tight font-bold text-[#123d2c] [overflow-wrap:anywhere]">{name}</h1>}
-      {children}
+        </div>
+        {children && <div className="relative lg:shrink-0 lg:max-w-md lg:me-12">{children}</div>}
+      </div>
     </section>
   );
 }

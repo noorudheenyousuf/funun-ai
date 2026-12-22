@@ -250,44 +250,6 @@ export function Donut({
   );
 }
 
-/* ------------------------------ BarList ----------------------------- */
-
-export function BarList({
-  rows,
-  color = CHART_COLORS.gold,
-  emptyText = 'No data yet.',
-}: {
-  rows: { label: string; value: number; hint?: string; display?: string }[];
-  color?: string;
-  emptyText?: string;
-}) {
-  if (rows.length === 0) return <p className="text-xs text-[#777777]">{emptyText}</p>;
-  const max = Math.max(1, ...rows.map((r) => r.value));
-  return (
-    <ul className="space-y-2.5">
-      {rows.map((r) => (
-        <li key={r.label} className="space-y-1">
-          <div className="flex items-center justify-between gap-3 text-xs">
-            <span dir="auto" className="font-semibold text-[#292929] truncate">
-              {r.label}
-            </span>
-            <span className="font-mono tabular-nums text-[#777777] shrink-0">
-              {r.display ?? r.value.toLocaleString()}
-              {r.hint ? ` · ${r.hint}` : ''}
-            </span>
-          </div>
-          <div className="h-2 rounded-full bg-[#F7F0DE] overflow-hidden">
-            <div
-              className="h-full rounded-full admin-grow"
-              style={{ width: `${Math.max(3, (r.value / max) * 100)}%`, background: color }}
-            />
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /* ------------------------------ Gauge ------------------------------- */
 
 export function Gauge({

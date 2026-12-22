@@ -55,8 +55,10 @@ export default async function AdminFeedbackPage({ searchParams }: { searchParams
   ];
 
   return (
-    <div className="max-w-2xl mx-auto">
-      <h1 className="text-xl font-bold text-[#292929] mb-2">Feedback</h1>
+    <div className="max-w-2xl xl:max-w-none mx-auto">
+      <h1 className="text-xl lg:text-2xl font-bold text-[#292929] mb-2 lg:mb-4">Feedback</h1>
+      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:gap-5 xl:items-start">
+      <div className="xl:col-start-2 xl:row-start-1 xl:sticky xl:top-20">
       <FeedbackSummary
         rated={allRatings.length}
         helpful={allRatings.length - down}
@@ -64,8 +66,10 @@ export default async function AdminFeedbackPage({ searchParams }: { searchParams
         reports={allReports.length}
         resolved={allReports.filter((r) => r.status === 'resolved').length}
       />
+      </div>
+      <div className="min-w-0 xl:col-start-1 xl:row-start-1">
 
-      <div className="sticky z-20 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] -mx-4 px-4 mt-1.5 bg-[#FCFBF7] border-b border-[#E8E3D6] grid grid-cols-2">
+      <div className="sticky z-20 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] -mx-4 px-4 lg:mx-0 lg:px-0 mt-1.5 xl:mt-0 bg-[#FCFBF7] border-b border-[#E8E3D6] grid grid-cols-2">
         {tabs.map((t) => (
           <Link
             key={t.key}
@@ -90,6 +94,8 @@ export default async function AdminFeedbackPage({ searchParams }: { searchParams
       </div>
 
       <div className="space-y-2 pt-2">{tab === 'reports' ? await renderReports() : await renderRatings()}</div>
+      </div>
+      </div>
     </div>
   );
 

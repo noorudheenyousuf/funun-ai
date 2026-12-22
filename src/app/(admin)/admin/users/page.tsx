@@ -104,7 +104,7 @@ export default async function AdminUsersPage({
 
   const signupTotal = signupDays.reduce((sum, d) => sum + d.n, 0);
   const activePct = userRows.length ? (activeCount / userRows.length) * 100 : 0;
-  const box = 'flex flex-col min-w-0 rounded-2xl border border-[#E8E3D6] bg-white p-[11px]';
+  const box = 'flex flex-col min-w-0 rounded-2xl border border-[#E8E3D6] bg-white p-[11px] lg:p-4';
   const accountRows = [
     { label: 'Active', n: activeCount },
     { label: 'Suspended', n: userRows.length - activeCount },
@@ -112,8 +112,8 @@ export default async function AdminUsersPage({
   ];
 
   return (
-    <div className="max-w-xl mx-auto space-y-2.5">
-      <h1 className="text-xl font-bold text-[#292929]">Users</h1>
+    <div className="max-w-xl lg:max-w-none mx-auto space-y-2.5 lg:space-y-4">
+      <h1 className="text-xl lg:text-2xl font-bold text-[#292929]">Users</h1>
 
       {params.message === 'user_status_updated' && (
         <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 flex items-center gap-2">
@@ -129,7 +129,7 @@ export default async function AdminUsersPage({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2 lg:gap-3">
         <section className={box}>
           <h2 className="mb-1.5 flex items-center justify-between gap-1 text-[12.5px] font-bold text-[#292929]">
             Sign-ups

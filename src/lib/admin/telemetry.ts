@@ -9,7 +9,7 @@ import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { getQdrantCollectionStatus, type QdrantCollectionTelemetry } from '@/lib/search/qdrant';
 import { getDefaultGeminiModel, isProviderConfigured } from '@/lib/ai/providers';
 import type { DatabaseStorageStats } from '@/components/admin/StorageMonitor';
-import type { AuditLogRecord, BookRecord, ImportJobRecord } from '@/types/database';
+import type { AuditLogRecord, BookRecord } from '@/types/database';
 
 export interface DailyMetricPoint {
   dateKey: string;
@@ -35,7 +35,6 @@ export interface AdminTelemetrySnapshot {
     totalPages: number;
     totalAuthors: number;
     totalCategories: number;
-    totalImportJobs: number;
     totalUsers: number;
   };
   storage: {
@@ -61,7 +60,6 @@ export interface AdminTelemetrySnapshot {
   };
   recentActivity: {
     recentBooks: Pick<BookRecord, 'id' | 'slug' | 'title_ar' | 'publication_status' | 'created_at' | 'updated_at'>[];
-    recentImports: Pick<ImportJobRecord, 'id' | 'source_name' | 'source_type' | 'status' | 'processed_items' | 'total_items' | 'failed_items' | 'created_at'>[];
     recentAudits: Pick<AuditLogRecord, 'id' | 'action' | 'target_table' | 'created_at'>[];
   };
 }
@@ -153,7 +151,6 @@ export async function getAdminTelemetry(isConfigured: boolean): Promise<AdminTel
         totalPages: 0,
         totalAuthors: 0,
         totalCategories: 0,
-        totalImportJobs: 0,
         totalUsers: 0,
       },
       storage: {
@@ -178,7 +175,6 @@ export async function getAdminTelemetry(isConfigured: boolean): Promise<AdminTel
       },
       recentActivity: {
         recentBooks: [],
-        recentImports: [],
         recentAudits: [],
       },
     };
@@ -193,13 +189,11 @@ export async function getAdminTelemetry(isConfigured: boolean): Promise<AdminTel
     pagesRes,
     authorsRes,
     categoriesRes,
-    importJobsCountRes,
     usersRes,
     storageRes,
     aiMessagesRes,
     searchHistoryRes,
     recentBooksRes,
-    recentImportsRes,
     recentAuditsRes,
     qdrant,
     fileStorage,
@@ -210,7 +204,6 @@ export async function getAdminTelemetry(isConfigured: boolean): Promise<AdminTel
     supabase.from('pages').select('id', { count: 'exact', head: true }),
     supabase.from('authors').select('id', { count: 'exact', head: true }),
     supabase.from('categories').select('id', { count: 'exact', head: true }),
-    supabase.from('import_jobs').select('id', { count: 'exact', head: true }),
     supabase.from('profiles').select('id', { count: 'exact', head: true }),
     supabase.rpc('get_database_storage_stats'),
     supabase
@@ -225,11 +218,6 @@ export async function getAdminTelemetry(isConfigured: boolean): Promise<AdminTel
     supabase
       .from('books')
       .select('id, slug, title_ar, publication_status, created_at, updated_at')
-      .order('created_at', { ascending: false })
-      .limit(5),
-    supabase
-      .from('import_jobs')
-      .select('id, source_name, source_type, status, processed_items, total_items, failed_items, created_at')
       .order('created_at', { ascending: false })
       .limit(5),
     supabase
@@ -290,7 +278,6 @@ export async function getAdminTelemetry(isConfigured: boolean): Promise<AdminTel
       totalPages: pagesRes.count ?? database?.pages_count ?? 0,
       totalAuthors: authorsRes.count ?? 0,
       totalCategories: categoriesRes.count ?? 0,
-      totalImportJobs: importJobsCountRes.count ?? 0,
       totalUsers: usersRes.count ?? 0,
     },
     storage: {
@@ -315,7 +302,6 @@ export async function getAdminTelemetry(isConfigured: boolean): Promise<AdminTel
     },
     recentActivity: {
       recentBooks: (recentBooksRes.data as AdminTelemetrySnapshot['recentActivity']['recentBooks']) ?? [],
-      recentImports: (recentImportsRes.data as AdminTelemetrySnapshot['recentActivity']['recentImports']) ?? [],
       recentAudits: (recentAuditsRes.data as AdminTelemetrySnapshot['recentActivity']['recentAudits']) ?? [],
     },
   };

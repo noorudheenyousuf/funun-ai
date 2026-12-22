@@ -178,10 +178,11 @@ export function AdminAuditLogsClient({ initial, people }: { initial: ActivityPag
   const shown = detail?.[0];
 
   return (
-    <div className="max-w-2xl mx-auto">
-      <div className="sticky z-20 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] -mx-4 -mt-4 sm:-mt-6 lg:-mt-8 px-4 pt-3 bg-[#FCFBF7] border-b border-[#E8E3D6]">
-        <h1 className="text-xl font-bold text-[#292929] mb-2">Activity log</h1>
-        <div className="flex gap-2">
+    <div className="max-w-2xl lg:max-w-none mx-auto">
+      <div className="sticky z-20 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] -mx-4 -mt-4 sm:-mt-6 lg:-mt-8 px-4 lg:-mx-8 lg:px-8 pt-3 lg:pt-5 bg-[#FCFBF7] border-b border-[#E8E3D6]">
+        <div className="lg:flex lg:items-center lg:justify-between lg:gap-6">
+        <h1 className="text-xl lg:text-2xl font-bold text-[#292929] mb-2 lg:mb-0">Activity log</h1>
+        <div className="flex gap-2 lg:w-[26rem]">
           <input
             type="search"
             value={text}
@@ -210,7 +211,8 @@ export function AdminAuditLogsClient({ initial, people }: { initial: ActivityPag
             )}
           </button>
         </div>
-        <div className="grid grid-cols-4 mt-1.5">
+        </div>
+        <div className="grid grid-cols-4 lg:w-[26rem] mt-1.5">
           {TABS.map((t) => (
             <button
               key={t.key}
@@ -247,7 +249,7 @@ export function AdminAuditLogsClient({ initial, people }: { initial: ActivityPag
                     <span className="text-xs font-normal text-[#777777] text-end">
                       {sel === null
                         ? `${items.length}${key === partialDay ? '+' : ''} ${items.length === 1 && key !== partialDay ? 'entry' : 'entries'}`
-                        : `Showing ${pad(sel)}:00 hour. Tap the bar again for all`}
+                        : `Showing ${pad(sel)}:00 hour. Select the bar again for all`}
                     </span>
                   </h2>
                   <div className="grid grid-cols-[repeat(24,minmax(0,1fr))] gap-0.5 h-[34px] mt-2">
@@ -287,7 +289,7 @@ export function AdminAuditLogsClient({ initial, people }: { initial: ActivityPag
                         setDetail(group);
                         setDetailOpen(true);
                       }}
-                      className="grid grid-cols-[38px_14px_minmax(0,1fr)_auto] gap-2 items-center w-full min-h-[58px] text-start hover:bg-[#F7F0DE]/40 transition-colors"
+                      className="grid grid-cols-[38px_14px_minmax(0,1fr)_auto] gap-2 items-center w-full min-h-[58px] lg:min-h-[46px] text-start hover:bg-[#F7F0DE]/40 transition-colors"
                     >
                       <time dateTime={e.created_at} className="text-xs text-[#777777] tabular-nums">
                         {timeOf(e)}
@@ -298,11 +300,11 @@ export function AdminAuditLogsClient({ initial, people }: { initial: ActivityPag
                           <span className={`block w-2.5 h-2.5 ${markClass(e)}`} />
                         </span>
                       </span>
-                      <span className="min-w-0 py-1.5 border-b border-[#F0EBDC]">
+                      <span className="min-w-0 py-1.5 border-b border-[#F0EBDC] lg:self-stretch lg:grid lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-6 lg:items-center">
                         <span
                           dir={arabic ? 'rtl' : 'ltr'}
                           className={`block truncate text-[#292929] ${
-                            arabic ? 'font-classical font-bold text-[17px] leading-[1.6] text-right' : 'text-[13px] leading-[1.8] text-left'
+                            arabic ? 'font-classical font-bold text-[17px] leading-[1.6] text-right lg:text-left' : 'text-[13px] leading-[1.8] text-left'
                           }`}
                         >
                           {main}

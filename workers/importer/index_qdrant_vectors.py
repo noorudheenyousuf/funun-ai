@@ -42,6 +42,8 @@ def _ipv4_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
 
 
 socket.getaddrinfo = _ipv4_getaddrinfo
+# A stalled connection must fail (and be retried) instead of hanging the run forever.
+socket.setdefaulttimeout(90)
 
 DEFAULT_HF_CDN = "https://huggingface.co/datasets/noorudheenmuzammil09/funun-library/resolve/main"
 CHUNK_SIZE = 1800
@@ -610,7 +612,7 @@ def fetch_target_books(
 def fetch_book_volumes(sb_url: str, sb_key: str, book_id: str) -> list[dict]:
     base = sb_url.rstrip("/")
     _, rows = http_json(
-        f"{base}/rest/v1/volumes?select=volume_number,storage_path,is_indexed_in_qdrant&book_id=eq.{book_id}&order=volume_number.asc",
+        f"{base}/rest/v1/volumes?select=volume_number,storage_path,is_indexed_in_qdrant,expected_chunks&book_id=eq.{book_id}&order=volume_number.asc",
         "GET",
         headers=sb_headers(sb_key),
     )
@@ -744,6 +746,9 @@ def run_indexing(
                 vol_num = int(v.get("volume_number") or 1)
                 storage_path = str(v["storage_path"])
                 vol_key = f"{slug}:v{vol_num}"
+
+                if record_counts and v.get("expected_chunks"):
+                    continue  # already counted on an earlier run
 
                 if resume and vol_key in done_volumes:
                     print(f"  [Skip] {vol_key} already indexed.")

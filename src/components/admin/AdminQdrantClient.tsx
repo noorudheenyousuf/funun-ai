@@ -135,8 +135,9 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
   return (
     <div className="space-y-4 pb-10">
       {/* Coverage */}
-      <section className="rounded-3xl bg-white p-4 shadow-[0_2px_14px_rgba(61,50,16,0.08)] space-y-4">
-        <div className="flex items-center gap-4">
+      <section className="rounded-3xl bg-white p-4 shadow-[0_2px_14px_rgba(61,50,16,0.08)] space-y-4 lg:p-5">
+        <div className="space-y-4 lg:space-y-0 lg:flex lg:items-center lg:gap-8">
+        <div className="flex items-center gap-4 shrink-0">
           <div
             role="img"
             aria-label={`${pct.toFixed(1)} percent of books indexed`}
@@ -155,7 +156,7 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
             {countsKnown ? `${n(total - done)} waiting for search` : 'Index counts are unavailable right now'}
           </p>
         </div>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-2 lg:flex-1">
           {stat(n(totalVectors), 'Vectors')}
           {stat(formatBytes(totalVectors * status.vectorSize * 4), 'Est. raw size')}
           {stat(
@@ -165,6 +166,7 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
             </span>,
             'Status'
           )}
+        </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#777777]">
           <span className="font-mono">{collection}</span>
@@ -192,8 +194,8 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
       )}
 
       {/* Tabs and search */}
-      <div className="sticky top-14 lg:top-0 z-10 bg-[#FCFBF7] pt-1 pb-2 space-y-2">
-        <div className="flex rounded-2xl bg-[#F1EBDA] p-1 gap-1">
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] z-10 bg-[#FCFBF7] pt-1 pb-2 space-y-2 lg:space-y-0 lg:flex lg:items-center lg:gap-3">
+        <div className="flex lg:w-[26rem] shrink-0 rounded-2xl bg-[#F1EBDA] p-1 gap-1">
           {(
             [
               ['in', 'Indexed', done],
@@ -217,7 +219,7 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
             </button>
           ))}
         </div>
-        <div className="relative">
+        <div className="relative lg:flex-1">
           <Search className="w-5 h-5 text-[#777777] absolute start-4 top-1/2 -translate-y-1/2" />
           <input
             type="search"
@@ -240,7 +242,7 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
           description={tab === 'in' && !done ? 'Nothing is indexed yet. Use add_book.bat to index a book.' : 'Try a different word or tab.'}
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
           {list.slice(0, visible).map((b) => {
             const progress = b.expected ? Math.min(100, (b.vectors / b.expected) * 100) : null;
             const partly = b.vectors > 0 && b.volumes > 1 && b.volumesIndexed < b.volumes;
@@ -321,7 +323,7 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
       {(toast || pending) && (
         <div
           role="status"
-          className="fixed left-1/2 -translate-x-1/2 z-[1300] bottom-[calc(6rem+env(safe-area-inset-bottom))] lg:bottom-8 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
+          className="fixed left-1/2 lg:left-[calc(50%+8rem)] -translate-x-1/2 z-[1300] bottom-[calc(6rem+env(safe-area-inset-bottom))] lg:bottom-8 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
         >
           {pending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           {toast || 'Working'}

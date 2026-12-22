@@ -198,6 +198,7 @@ export function AdminTextReportsClient({ reports }: { reports: AdminTextReportRo
       )}
 
       <AdminSheet
+        wide
         open={open}
         onClose={() => setOpen(false)}
         title={row && <bdi className={isArabic(row.bookTitle) ? 'font-classical text-lg' : ''}>{row.bookTitle}</bdi>}
@@ -218,13 +219,14 @@ export function AdminTextReportsClient({ reports }: { reports: AdminTextReportRo
                 </p>
               </div>
             )}
-            <div>
+            <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-4">
+            <div className="min-w-0">
               <p className={hint}>Before</p>
               <p dir="rtl" className={passage}>
                 {row.selectedText}
               </p>
             </div>
-            <div>
+            <div className="min-w-0">
               <p className={hint}>Suggested</p>
               {row.suggestedText === null ? (
                 <p className="text-sm text-[#292929] mt-1">The reader did not suggest a text.</p>
@@ -235,6 +237,7 @@ export function AdminTextReportsClient({ reports }: { reports: AdminTextReportRo
                   {row.suggestedText}
                 </p>
               )}
+            </div>
             </div>
 
             {row.note && (

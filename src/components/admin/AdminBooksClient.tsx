@@ -319,7 +319,8 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
         </span>
       </h1>
 
-      <div className="flex gap-2">
+      <div className="space-y-4 xl:space-y-0 xl:flex xl:items-center xl:gap-3">
+      <div className="flex gap-2 xl:flex-1">
         <div className="relative flex-1 min-w-0">
           <Search className="w-5 h-5 text-[#777777] absolute start-4 top-1/2 -translate-y-1/2" />
           <input
@@ -339,9 +340,10 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
             setAuthorQuery('');
             setSheet('filter');
           }}
-          className="relative w-12 h-12 shrink-0 rounded-xl bg-[#C29D3D] hover:bg-[#967323] text-white flex items-center justify-center transition-colors"
+          className="relative w-12 lg:w-auto lg:px-4 h-12 shrink-0 rounded-xl bg-[#C29D3D] hover:bg-[#967323] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
         >
           <SlidersHorizontal className="w-5 h-5" />
+          <span className="hidden lg:inline">Filters</span>
           {active.length > 0 && (
             <span className="absolute -top-1.5 -end-1.5 min-w-5 h-5 px-1 rounded-full bg-[#292929] text-white text-[11px] font-bold flex items-center justify-center">
               {active.length}
@@ -350,10 +352,11 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
         </button>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-2 xl:w-[27rem] shrink-0">
         {stat('all', counts.all, 'All books', f.status === 'all' && f.index === 'all', Library, () => apply({ status: 'all', index: 'all' }))}
         {stat('pub', counts.published, 'Published', f.status === 'published', CheckCircle2, () => apply({ status: 'published', index: 'all' }))}
         {stat('idx', counts.indexed, 'Indexed', f.index === 'indexed', CircleCheck, () => apply({ index: 'indexed', status: 'all' }))}
+      </div>
       </div>
 
       {active.length > 0 && (
@@ -383,7 +386,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
           }
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
           {shown.map((b) => {
             const isSel = selected.has(b.id);
             return (
@@ -402,6 +405,17 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
                   isSel ? 'bg-[#F7F0DE] ring-2 ring-[#C29D3D]' : 'bg-white hover:shadow-md'
                 } shadow-[0_2px_12px_rgba(61,50,16,0.07)]`}
               >
+                {/* Mouse users tick the cover; phones long-press the card */}
+                <input
+                  type="checkbox"
+                  checked={isSel}
+                  onChange={() => toggle(b.id)}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  aria-label={`Select ${b.title_ar}`}
+                  className="hidden lg:block absolute z-10 top-3.5 start-3.5 w-5 h-5 cursor-pointer accent-[#C29D3D]"
+                />
                 <div
                   aria-hidden
                   className="w-14 min-h-[5.25rem] shrink-0 rounded-md rounded-s-lg grid place-items-center shadow-[inset_-4px_0_0_rgba(0,0,0,0.2)]"
@@ -457,7 +471,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
 
       {/* Selection bar, above the phone tab bar */}
       <div
-        className={`fixed inset-x-0 z-[1050] bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-0 lg:start-[18.5rem] transition-all duration-200 motion-reduce:transition-none ${
+        className={`fixed inset-x-0 z-[1050] bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-0 lg:start-64 transition-all duration-200 motion-reduce:transition-none ${
           bulk ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'
         }`}
       >
@@ -501,7 +515,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
       {(toast || pending) && (
         <div
           role="status"
-          className="fixed left-1/2 -translate-x-1/2 z-[1300] bottom-[calc(9rem+env(safe-area-inset-bottom))] lg:bottom-16 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
+          className="fixed left-1/2 lg:left-[calc(50%+8rem)] -translate-x-1/2 z-[1300] bottom-[calc(9rem+env(safe-area-inset-bottom))] lg:bottom-16 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
         >
           {pending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           {toast || 'Saving'}
@@ -637,8 +651,8 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
       </AdminSheet>
 
       {/* ---------- Discipline picker (one book, or the selection) ---------- */}
-      <AdminSheet open={sheet === 'discipline'} onClose={() => setSheet(null)} title="Move to discipline">
-        <div className="grid gap-1.5">
+      <AdminSheet wide open={sheet === 'discipline'} onClose={() => setSheet(null)} title="Move to discipline">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-1.5">
           {categories.map((c) => {
             const ids = currentId ? [currentId] : [...selected];
             const here = currentId ? current?.categoryId === c.id : false;

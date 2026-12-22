@@ -20,11 +20,14 @@ export function AdminSheet({
   open,
   onClose,
   title,
+  wide = false,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title?: React.ReactNode;
+  /** Roomier dialog on desktop, for long text or many choices */
+  wide?: boolean;
   children: React.ReactNode;
 }) {
   const [rendered, setRendered] = useState(open);
@@ -67,7 +70,7 @@ export function AdminSheet({
         className={`absolute inset-0 bg-black/40 transition-opacity duration-200 ${closing ? 'opacity-0' : 'opacity-100'}`}
       />
       <div
-        className={`relative w-full sm:max-w-md min-w-0 max-h-[88vh] overflow-y-auto overflow-x-hidden bg-[#FCFBF7] rounded-t-[1.75rem] sm:rounded-3xl px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl transition-all duration-200 motion-reduce:transition-none ${
+        className={`relative w-full sm:max-w-md ${wide ? 'lg:max-w-3xl' : ''} min-w-0 max-h-[88vh] overflow-y-auto overflow-x-hidden bg-[#FCFBF7] rounded-t-[1.75rem] sm:rounded-3xl px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] lg:p-6 shadow-2xl transition-all duration-200 motion-reduce:transition-none ${
           closing ? 'translate-y-6 opacity-0' : 'translate-y-0 opacity-100'
         } admin-sheet-in`}
       >

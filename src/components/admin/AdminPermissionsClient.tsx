@@ -109,7 +109,7 @@ export function AdminPermissionsClient({
         </div>
       )}
 
-      <div className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs divide-y divide-[#E8E3D6]">
+      <div className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs divide-y divide-[#E8E3D6] lg:grid lg:grid-cols-2 lg:divide-y-0 lg:divide-x">
         <Row
           icon={BookOpen}
           title="English title and author on book cards"

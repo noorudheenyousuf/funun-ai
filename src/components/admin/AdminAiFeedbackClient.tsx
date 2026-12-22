@@ -77,7 +77,7 @@ export function AdminAiFeedbackClient({ rows, openCount }: { rows: AdminAiFeedba
           type="button"
           disabled={busy !== null}
           onClick={() => void run('all', { all: true })}
-          className="w-full h-10 rounded-xl bg-[#e5f5eb] text-[#146c3a] text-[13px] font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+          className="w-full lg:w-auto lg:px-5 h-10 rounded-xl bg-[#e5f5eb] text-[#146c3a] text-[13px] font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
         >
           {busy === 'all' ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCheck className="w-4 h-4" />}
           Mark all {openCount} reviewed
@@ -114,7 +114,7 @@ export function AdminAiFeedbackClient({ rows, openCount }: { rows: AdminAiFeedba
         </div>
       )}
 
-      <AdminSheet open={open} onClose={() => setOpen(false)} title={row ? row.reason || stateOf(row).label : ''}>
+      <AdminSheet wide open={open} onClose={() => setOpen(false)} title={row ? row.reason || stateOf(row).label : ''}>
         {row && (
           <div className="space-y-3 text-sm text-[#292929]">
             <p className="text-xs text-[#777777]">
@@ -141,7 +141,7 @@ export function AdminAiFeedbackClient({ rows, openCount }: { rows: AdminAiFeedba
               <p className="text-xs text-[#777777] mb-1">Answer</p>
               <p
                 dir="auto"
-                className="whitespace-pre-wrap break-words max-h-64 overflow-y-auto rounded-xl border border-[#E8E3D6] bg-white p-3 text-[13px] leading-relaxed"
+                className="whitespace-pre-wrap break-words max-h-64 lg:max-h-[45vh] overflow-y-auto rounded-xl border border-[#E8E3D6] bg-white p-3 text-[13px] leading-relaxed"
               >
                 {row.answer}
               </p>
