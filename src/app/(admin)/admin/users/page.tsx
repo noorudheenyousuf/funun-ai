@@ -1,14 +1,13 @@
 import { getUserStorageLimitBytes } from '@/lib/library/quota';
-import { UserRoundCog, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, ShieldAlert } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { adminToggleUserStatusAction } from '@/lib/auth/actions';
 import { getPerUserStorageMap } from '@/lib/admin/telemetry';
-import { AdminPageHeader } from '@/components/admin/AdminPrimitives';
 import { AdminUsersClient, type AdminUserRow } from '@/components/admin/AdminUsersClient';
 import type { ProfileRecord } from '@/types/database';
 import { getFreeDailyAiLimit } from '@/lib/ai/providers';
-import { AreaChart, BarList, CHART_COLORS, Donut, Gauge } from '@/components/admin/charts';
+import { Sparkline } from '@/components/admin/charts';
 
 export default async function AdminUsersPage({
   searchParams,
@@ -89,7 +88,7 @@ export default async function AdminUsersPage({
     d.setUTCDate(d.getUTCDate() - i);
     signupDays.push({
       key: d.toISOString().slice(0, 10),
-      label: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }),
+      label: d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
       n: 0,
     });
   }
@@ -103,13 +102,18 @@ export default async function AdminUsersPage({
   const storageLimitBytes = getUserStorageLimitBytes();
   const dailyAiLimit = getFreeDailyAiLimit();
 
+  const signupTotal = signupDays.reduce((sum, d) => sum + d.n, 0);
+  const activePct = userRows.length ? (activeCount / userRows.length) * 100 : 0;
+  const box = 'flex flex-col min-w-0 rounded-2xl border border-[#E8E3D6] bg-white p-[11px]';
+  const accountRows = [
+    { label: 'Active', n: activeCount },
+    { label: 'Suspended', n: userRows.length - activeCount },
+    { label: 'Premium', n: premiumCount },
+  ];
+
   return (
-    <div className="space-y-6">
-      <AdminPageHeader
-        title="User Management"
-        subtitle="Who is using the app, how much of their daily AI limit and credits they have used, and how much space they take. Open a card for details."
-        icon={UserRoundCog}
-      />
+    <div className="max-w-xl mx-auto space-y-2.5">
+      <h1 className="text-xl font-bold text-[#292929]">Users</h1>
 
       {params.message === 'user_status_updated' && (
         <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 flex items-center gap-2">
@@ -125,38 +129,59 @@ export default async function AdminUsersPage({
         </div>
       )}
 
-      {userRows.length > 0 && (
-        <section className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-          <div className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs p-4 sm:p-5 lg:col-span-2">
-            <h2 className="text-sm font-bold text-[#292929] mb-3">New sign-ups, last 30 days</h2>
-            <AreaChart
-              height={150}
-              labels={signupDays.map((d) => d.label)}
-              series={[{ name: 'Sign-ups', color: CHART_COLORS.green, values: signupDays.map((d) => d.n) }]}
-            />
+      <div className="grid grid-cols-2 gap-2">
+        <section className={box}>
+          <h2 className="mb-1.5 flex items-center justify-between gap-1 text-[12.5px] font-bold text-[#292929]">
+            Sign-ups
+            <span className="text-[11.5px] font-semibold text-[#77736a] whitespace-nowrap">{signupTotal} in 30d</span>
+          </h2>
+          <div
+            className="mt-auto"
+            role="img"
+            aria-label={
+              signupDays.filter((d) => d.n > 0).map((d) => `${d.label}: ${d.n}`).join(', ') || 'No sign-ups in the last 30 days'
+            }
+          >
+            <Sparkline values={signupDays.map((d) => d.n)} color="#3f9369" height={54} />
           </div>
-          <div className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs p-4 sm:p-5 space-y-4">
-            <h2 className="text-sm font-bold text-[#292929]">Accounts</h2>
-            <Donut
-              size={110}
-              centerValue={String(userRows.length)}
-              centerLabel="users"
-              segments={[
-                { label: 'Active', value: activeCount, color: CHART_COLORS.gold },
-                { label: 'Suspended', value: userRows.length - activeCount, color: CHART_COLORS.red },
-              ]}
-            />
-            <div className="flex items-center justify-between text-xs text-[#777777] border-t border-[#E8E3D6] pt-3">
-              <span>Beta seats</span>
-              <b className="text-[#292929] tabular-nums">{userRows.length} / {maxBeta}</b>
-            </div>
-            <div className="flex items-center justify-between text-xs text-[#777777]">
-              <span>Premium</span>
-              <b className="text-[#292929] tabular-nums">{premiumCount}</b>
-            </div>
-          </div>
+          <p className="mt-1 flex justify-between text-[10.5px] text-[#77736a]">
+            <span>{signupDays[0].label}</span>
+            <span>{signupDays[signupDays.length - 1].label}</span>
+          </p>
         </section>
-      )}
+
+        <section className={box}>
+          <h2 className="mb-1.5 text-[12.5px] font-bold text-[#292929]">Accounts</h2>
+          <div className="flex items-center gap-2">
+            <div
+              className="w-[52px] h-[52px] shrink-0 rounded-full flex items-center justify-center"
+              style={{
+                background: userRows.length
+                  ? `conic-gradient(#bd9d4f ${activePct}%, #c93a32 0)`
+                  : '#f1ecdd',
+              }}
+            >
+              <span className="w-[38px] h-[38px] rounded-full bg-white flex items-center justify-center text-lg font-extrabold text-[#292929] tabular-nums">
+                {userRows.length}
+              </span>
+            </div>
+            <ul className="flex-1 min-w-0 text-[11px] text-[#77736a]">
+              {accountRows.map((r) => (
+                <li key={r.label} className="flex justify-between gap-1">
+                  {r.label}
+                  <b className="text-[#292929] tabular-nums">{r.n}</b>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <p className="mt-auto flex justify-between pt-2 text-[11.5px] text-[#77736a]">
+            <span>Beta seats</span>
+            <b className="text-[#292929] tabular-nums">
+              {userRows.length} / {maxBeta}
+            </b>
+          </p>
+        </section>
+      </div>
 
       <AdminUsersClient
         profiles={userRows}
