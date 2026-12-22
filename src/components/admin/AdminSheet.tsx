@@ -2,6 +2,16 @@
 
 import React, { useEffect, useState } from 'react';
 
+// Two sheets overlap for a moment when one opens the next, so count them: the page scrolls again
+// only when the last one is gone. (Saving and restoring the old value left the page locked.)
+let openSheets = 0;
+function lockPageScroll(): () => void {
+  if (++openSheets === 1) document.body.style.overflow = 'hidden';
+  return () => {
+    if (--openSheets === 0) document.body.style.overflow = '';
+  };
+}
+
 /**
  * Bottom sheet on phones, centred dialog from sm up. Sits above the admin bottom bar.
  * Closes on Escape, a tap outside, or onClose.
@@ -40,13 +50,13 @@ export function AdminSheet({
     if (!rendered) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prev;
-    };
+    return () => window.removeEventListener('keydown', onKey);
   }, [rendered, onClose]);
+
+  useEffect(() => {
+    if (!rendered) return;
+    return lockPageScroll();
+  }, [rendered]);
 
   if (!rendered) return null;
 
