@@ -28,7 +28,7 @@ export interface BookRowProps {
   actionSlot?: React.ReactNode;
   isFavorited?: boolean;
   onToggleFavorite?: () => void;
-  /** Puts the cover on the right and the chevron on the left, in every UI language. */
+  /** Larger cover on the right and no chevron, in every UI language. */
   coverRight?: boolean;
 }
 
@@ -177,12 +177,12 @@ export function BookRow({
           <img
             src={coverImageUrl}
             alt={titleAr}
-            className={`w-11 h-14 rounded-xl object-cover border border-[#E8D5A5]/80 shrink-0 ${coverRight ? 'order-last' : ''}`}
+            className={`rounded-xl object-cover border border-[#E8D5A5]/80 shrink-0 ${coverRight ? 'order-last w-16 h-[88px]' : 'w-11 h-14'}`}
           />
         ) : (
           <div
             aria-hidden="true"
-            className={`w-11 h-14 rounded-xl bg-gradient-to-br border flex items-center justify-center shrink-0 font-classical text-xl font-bold ${tileClass} ${coverRight ? 'order-last' : ''}`}
+            className={`rounded-xl bg-gradient-to-br border flex items-center justify-center shrink-0 font-classical font-bold ${tileClass} ${coverRight ? 'order-last w-16 h-[88px] text-3xl' : 'w-11 h-14 text-xl'}`}
           >
             {initial}
           </div>
@@ -289,7 +289,7 @@ export function BookRow({
           )}
         </div>
 
-        <ChevronLeft className={`w-4 h-4 text-muted-foreground shrink-0 ${coverRight ? 'order-first' : ''}`} />
+        {!coverRight && <ChevronLeft className="w-4 h-4 text-muted-foreground shrink-0" />}
       </Link>
       {actionSlot && (
         <div className="absolute top-2 left-2 z-10">{actionSlot}</div>
