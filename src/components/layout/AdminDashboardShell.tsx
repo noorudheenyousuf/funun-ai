@@ -16,8 +16,6 @@ import {
   Settings,
   SlidersHorizontal,
   ShieldCheck,
-  Menu,
-  X,
   LogOut,
   ArrowLeft,
   ChevronDown,
@@ -111,7 +109,7 @@ export function AdminDashboardShell({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const currentTab = searchParams.get('tab');
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
 
@@ -127,6 +125,7 @@ export function AdminDashboardShell({
 
   useEffect(() => {
     setPendingHref(null);
+    setOpenGroup(null);
     // Auto-expand the section matching the current route
     const activeSection = ADMIN_NAV_SECTIONS.find((sec) =>
       sec.items?.some((item) => {
@@ -143,7 +142,7 @@ export function AdminDashboardShell({
 
   const badgeFor = (href: string) => badges[href] ?? 0;
 
-  const renderNav = (isMobile: boolean) => (
+  const renderNav = () => (
     <ul className="space-y-1">
       {ADMIN_NAV_SECTIONS.map((section) => {
         const Icon = section.icon;
@@ -217,7 +216,6 @@ export function AdminDashboardShell({
                 prefetch={true}
                 onClick={() => {
                   setPendingHref(section.href!);
-                  if (isMobile) setMobileOpen(false);
                 }}
                 className={rowCls}
               >
@@ -254,8 +252,7 @@ export function AdminDashboardShell({
                           tabIndex={isOpen ? 0 : -1}
                           onClick={() => {
                             setPendingHref(item.href);
-                            if (isMobile) setMobileOpen(false);
-                          }}
+                                    }}
                           style={{ transitionDelay: isOpen ? `${idx * 40}ms` : '0ms' }}
                           className={`relative flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-semibold transition-all duration-300 motion-reduce:transition-none ${
                             isOpen ? 'translate-x-0 opacity-100' : '-translate-x-2 opacity-0'
@@ -326,7 +323,7 @@ export function AdminDashboardShell({
         </div>
 
         <nav className="flex-1 px-3 py-4 overflow-y-auto" aria-label="Admin Navigation">
-          {renderNav(false)}
+          {renderNav()}
         </nav>
 
         <div className="p-3.5 border-t border-[#E8E3D6] bg-white shrink-0">
@@ -342,69 +339,10 @@ export function AdminDashboardShell({
         </div>
       </aside>
 
-      {/* Mobile Admin Slide Drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-[1100] lg:hidden flex flex-col bg-[#FCFBF7]">
-          <div className="h-14 sm:h-16 px-4 border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5" />
-              <span className="font-bold text-base">Admin Console</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setMobileOpen(false)}
-              className="w-9 h-9 rounded-xl bg-[#FCFBF7]/45 flex items-center justify-center text-[#292929]"
-              aria-label="Close Admin Menu"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          <div className="px-4 py-3 border-b border-[#E8E3D6] bg-white flex items-center justify-between gap-2 shrink-0">
-            <div className="min-w-0">
-              <p className="text-xs font-bold truncate text-[#292929]">{fullName}</p>
-              <p className="text-[11px] text-[#777777] truncate">{userCode}</p>
-            </div>
-            <Link
-              href="/library"
-              onClick={() => setMobileOpen(false)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E8E3D6] bg-[#FCFBF7] text-xs font-semibold text-[#967323] shrink-0"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Funun AI</span>
-            </Link>
-          </div>
-
-          <nav className="flex-1 p-4 overflow-y-auto pb-10">
-            {renderNav(true)}
-          </nav>
-
-          <div className="p-4 border-t border-[#E8E3D6] bg-white shrink-0">
-            <form action={signOutAction}>
-              <button
-                type="submit"
-                className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-[#E8E3D6] text-xs font-semibold text-[#777777] hover:text-[#292929]"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Sign Out</span>
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
       {/* Main Content Area (No user-facing MobileBottomNav inside Admin Console) */}
       <div className="flex-1 flex flex-col min-w-0 lg:ps-[18.5rem] pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))]">
         <header className="fixed top-0 inset-x-0 lg:start-[18.5rem] z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              className="lg:hidden w-9 h-9 rounded-xl border border-[#292929]/20 bg-[#FCFBF7]/45 hover:bg-[#FCFBF7]/70 flex items-center justify-center text-[#292929] shrink-0"
-              aria-label="Open Admin Menu"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
             <div className="min-w-0">
               <h2 className="text-sm font-bold flex items-center gap-2 truncate">
                 <span>Funun AI Admin Console</span>
@@ -430,7 +368,171 @@ export function AdminDashboardShell({
           </div>
         )}
 
-        <main key={pathname} className="admin-page-in flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">{children}</main>
+        <main key={pathname} className="admin-page-in flex-1 p-4 sm:p-6 lg:p-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-8 max-w-7xl w-full mx-auto">{children}</main>
+      </div>
+
+      {/* Phone navigation: five tabs; groups open a floating panel above the bar */}
+      <div className="lg:hidden">
+        <div
+          aria-hidden={!openGroup}
+          onClick={() => setOpenGroup(null)}
+          className={`fixed inset-0 z-[1090] bg-black/25 transition-opacity duration-200 motion-reduce:transition-none ${
+            openGroup ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          }`}
+        />
+
+        {ADMIN_NAV_SECTIONS.filter((sec) => sec.items).map((sec) => {
+          const open = openGroup === sec.id;
+          return (
+            <div
+              key={sec.id}
+              role="menu"
+              aria-label={sec.label}
+              className={`fixed z-[1095] inset-x-3 mx-auto max-w-sm bottom-[calc(4.5rem+env(safe-area-inset-bottom)+0.5rem)] rounded-2xl border border-[#E8E3D6] bg-white shadow-xl p-2 origin-bottom transition-all duration-250 ease-out motion-reduce:transition-none ${
+                open ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-3 scale-95 pointer-events-none'
+              }`}
+            >
+              <p className="px-3 pt-1.5 pb-2 text-xs font-bold text-[#777777]">{sec.label}</p>
+              {sec.items!.map((item, idx) => {
+                const SubIcon = item.icon;
+                const active = isSubItemActive(item);
+                const count = badgeFor(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    prefetch={true}
+                    role="menuitem"
+                    tabIndex={open ? 0 : -1}
+                    onClick={() => setPendingHref(item.href)}
+                    style={{ transitionDelay: open ? `${idx * 35}ms` : '0ms' }}
+                    className={`flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-semibold transition-all duration-300 motion-reduce:transition-none ${
+                      open ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
+                    } ${active ? 'bg-[#F7F0DE] text-[#7a5c17]' : 'text-[#292929] hover:bg-[#FCFBF7]'}`}
+                  >
+                    <span
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                        active ? 'bg-gradient-to-br from-[#C29D3D] to-[#D6B45F] text-white' : 'bg-[#F7F0DE] text-[#967323]'
+                      }`}
+                    >
+                      <SubIcon className="w-4 h-4" />
+                    </span>
+                    <span className="flex-1 truncate">{item.label}</span>
+                    {count > 0 && (
+                      <span className="min-w-5 h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">
+                        {count}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+              {sec.id === 'system' && (
+                <div className="mt-1 pt-2 border-t border-[#E8E3D6] flex items-center gap-2 px-1">
+                  <Link
+                    href="/library"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 h-10 rounded-xl border border-[#E8E3D6] text-xs font-semibold text-[#967323]"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" /> Back to app
+                  </Link>
+                  <form action={signOutAction} className="flex-1">
+                    <button
+                      type="submit"
+                      className="w-full inline-flex items-center justify-center gap-1.5 h-10 rounded-xl border border-[#E8E3D6] text-xs font-semibold text-[#777777]"
+                    >
+                      <LogOut className="w-3.5 h-3.5" /> Sign out
+                    </button>
+                  </form>
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        <nav
+          aria-label="Admin sections"
+          className="fixed bottom-0 inset-x-0 z-[1100] bg-white border-t border-[#E8E3D6] pb-[env(safe-area-inset-bottom)]"
+        >
+          <ul className="grid grid-cols-5 h-[4.5rem] max-w-lg mx-auto px-1">
+            {ADMIN_NAV_SECTIONS.map((sec) => {
+              const Icon = sec.icon;
+              const direct =
+                Boolean(sec.href) &&
+                (pendingHref
+                  ? pendingHref === sec.href
+                  : sec.href === '/admin'
+                    ? pathname === '/admin'
+                    : pathname === sec.href || pathname.startsWith(`${sec.href}/`));
+              const child = sec.items?.some((it) => isSubItemActive(it)) ?? false;
+              const active = direct || child || openGroup === sec.id;
+              const badge = sec.href
+                ? badgeFor(sec.href)
+                : (sec.items ?? []).reduce((n, it) => n + badgeFor(it.href), 0);
+              const short = sec.id === 'library-setup' ? 'Library' : sec.label;
+              const inner = (
+                <>
+                  <span
+                    aria-hidden
+                    className={`absolute top-0 inset-x-5 h-[2.5px] rounded-full bg-[#C29D3D] transition-transform duration-300 origin-center motion-reduce:transition-none ${
+                      active ? 'scale-x-100' : 'scale-x-0'
+                    }`}
+                  />
+                  <span className="relative">
+                    <Icon
+                      className={`w-5 h-5 transition-transform duration-200 motion-reduce:transition-none ${
+                        active ? 'text-[#C29D3D] -translate-y-0.5' : ''
+                      }`}
+                    />
+                    {badge > 0 && (
+                      <span className="absolute -top-1.5 -end-2.5 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[9px] font-bold flex items-center justify-center">
+                        {badge}
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-[11px] leading-none truncate max-w-full px-1">{short}</span>
+                  {sec.items && (
+                    <ChevronDown
+                      aria-hidden
+                      className={`absolute bottom-1 w-3 h-3 transition-transform duration-300 motion-reduce:transition-none ${
+                        openGroup === sec.id ? '' : 'rotate-180'
+                      } ${active ? 'text-[#C29D3D]' : 'text-[#bbb]'}`}
+                    />
+                  )}
+                </>
+              );
+              const cls = `relative w-full h-full flex flex-col items-center justify-center gap-1 rounded-xl min-h-[48px] transition-colors ${
+                active ? 'text-[#7a5c17] font-semibold' : 'text-[#777777]'
+              }`;
+              return (
+                <li key={sec.id}>
+                  {sec.href ? (
+                    <Link
+                      href={sec.href}
+                      prefetch={true}
+                      aria-current={direct ? 'page' : undefined}
+                      onClick={() => {
+                        setPendingHref(sec.href!);
+                        setOpenGroup(null);
+                      }}
+                      className={cls}
+                    >
+                      {inner}
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-expanded={openGroup === sec.id}
+                      aria-haspopup="menu"
+                      onClick={() => setOpenGroup((g) => (g === sec.id ? null : sec.id))}
+                      className={cls}
+                    >
+                      {inner}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
       </div>
     </div>
   );

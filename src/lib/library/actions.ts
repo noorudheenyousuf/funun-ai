@@ -4,6 +4,7 @@ import { revalidatePath, updateTag } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { fetchAllRows } from '@/lib/supabase/pagination';
+import { writeAdminAudit } from '@/lib/admin/audit';
 import { requireAdminUser, requireAuthenticatedUser } from '@/lib/auth/guards';
 
 /** Invalidates the cached library catalog / book bundles immediately (admin edits must show at once). */
@@ -40,6 +41,11 @@ export async function adminSetBookStatusAction(formData: FormData) {
   }
 
   const supabase = await createServerSupabaseClient();
+  const { data: before } = await supabase
+    .from('books')
+    .select('title_ar, publication_status')
+    .eq('id', bookId)
+    .maybeSingle();
   const { error } = await supabase
     .from('books')
     .update({ publication_status: nextStatus })
@@ -49,18 +55,58 @@ export async function adminSetBookStatusAction(formData: FormData) {
     redirect(`/admin/books?error=${encodeURIComponent(error.message)}`);
   }
 
-  await supabase.from('audit_logs').insert({
-    actor_user_id: ctx.user.id,
+  await writeAdminAudit(supabase, {
+    actorId: ctx.user.id,
     action: `BOOK_STATUS_${nextStatus.toUpperCase()}`,
-    target_table: 'books',
-    target_record_id: bookId,
-    metadata: { publication_status: nextStatus },
+    table: 'books',
+    recordId: bookId,
+    metadata: { name: before?.title_ar ?? null, from: before?.publication_status ?? null, to: nextStatus },
   });
 
   revalidatePath('/admin/books');
   invalidateLibraryCatalog();
   revalidatePath('/library');
   redirect('/admin/books?message=book_status_updated');
+}
+
+/**
+ * Admin Action: publish, unpublish or archive one or many books without leaving the page.
+ */
+export async function adminSetBooksStatusAction(params: {
+  bookIds: string[];
+  status: 'draft' | 'published' | 'archived';
+}): Promise<{ ok: boolean; error?: string; count?: number }> {
+  const ctx = await requireAdminUser();
+  if (!ctx.isConfigured || !ctx.user) return { ok: false, error: 'Admin access required.' };
+  if (!['draft', 'published', 'archived'].includes(params.status)) {
+    return { ok: false, error: 'Invalid status.' };
+  }
+  const ids = params.bookIds.filter((id) => UUID_RE.test(id)).slice(0, 500);
+  if (ids.length === 0) return { ok: false, error: 'Select at least one book.' };
+
+  const supabase = await createServerSupabaseClient();
+  const single =
+    ids.length === 1
+      ? (await supabase.from('books').select('title_ar, publication_status').eq('id', ids[0]).maybeSingle()).data
+      : null;
+  const { error } = await supabase.from('books').update({ publication_status: params.status }).in('id', ids);
+  if (error) return { ok: false, error: error.message };
+
+  await writeAdminAudit(supabase, {
+    actorId: ctx.user.id,
+    action: `BOOK_STATUS_${params.status.toUpperCase()}`,
+    table: 'books',
+    recordId: ids.length === 1 ? ids[0] : null,
+    metadata:
+      ids.length === 1
+        ? { name: single?.title_ar ?? null, from: single?.publication_status ?? null, to: params.status }
+        : { count: ids.length, to: params.status },
+  });
+
+  revalidatePath('/admin/books');
+  invalidateLibraryCatalog();
+  revalidatePath('/library');
+  return { ok: true, count: ids.length };
 }
 
 /**
@@ -495,6 +541,13 @@ export async function adminCreateCategoryAction(params: {
 
   if (error) return { ok: false, error: error.message };
 
+  await writeAdminAudit(supabase, {
+    actorId: ctx.user.id,
+    action: 'CATEGORY_CREATED',
+    table: 'categories',
+    metadata: { name: nameEn, name_ar: nameAr },
+  });
+
   revalidatePath('/admin/categories');
   revalidatePath('/admin/books');
   invalidateLibraryCatalog();
@@ -518,6 +571,11 @@ export async function adminUpdateCategoryAction(params: {
   }
 
   const supabase = await createServerSupabaseClient();
+  const { data: before } = await supabase
+    .from('categories')
+    .select('name_en, name_ar, sort_order')
+    .eq('id', params.id)
+    .maybeSingle();
   const { error } = await supabase
     .from('categories')
     .update({
@@ -528,6 +586,14 @@ export async function adminUpdateCategoryAction(params: {
     .eq('id', params.id);
 
   if (error) return { ok: false, error: error.message };
+
+  await writeAdminAudit(supabase, {
+    actorId: ctx.user.id,
+    action: 'CATEGORY_UPDATED',
+    table: 'categories',
+    recordId: params.id,
+    metadata: { name: params.name_en.trim(), from: before?.name_en ?? null, to: params.name_en.trim() },
+  });
 
   revalidatePath('/admin/categories');
   revalidatePath('/admin/books');
@@ -547,10 +613,19 @@ export async function adminDeleteCategoryAction(id: string): Promise<{ ok: boole
   }
 
   const supabase = await createServerSupabaseClient();
+  const { data: before } = await supabase.from('categories').select('name_en').eq('id', id).maybeSingle();
   await supabase.from('books').update({ category_id: null }).eq('category_id', id);
   const { error } = await supabase.from('categories').delete().eq('id', id);
 
   if (error) return { ok: false, error: error.message };
+
+  await writeAdminAudit(supabase, {
+    actorId: ctx.user.id,
+    action: 'CATEGORY_DELETED',
+    table: 'categories',
+    recordId: id,
+    metadata: { name: before?.name_en ?? null },
+  });
 
   revalidatePath('/admin/categories');
   revalidatePath('/admin/books');
@@ -595,6 +670,19 @@ export async function adminMoveBooksCategoryAction(params: {
       return { ok: false, error: error.message };
     }
   }
+
+  const { data: target } = await supabase
+    .from('categories')
+    .select('name_en')
+    .eq('id', params.categoryId)
+    .maybeSingle();
+  await writeAdminAudit(supabase, {
+    actorId: ctx.user.id,
+    action: 'BOOKS_MOVED_CATEGORY',
+    table: 'books',
+    recordId: validIds.length === 1 ? validIds[0] : null,
+    metadata: { count: validIds.length, to: target?.name_en ?? null },
+  });
 
   revalidatePath('/admin/books');
   revalidatePath('/admin/categories');
@@ -751,6 +839,13 @@ export async function adminAutoOrganizeCategoriesAction(): Promise<{
       if (!error) updatedCount += batch.length;
     }
   }
+
+  await writeAdminAudit(supabase, {
+    actorId: ctx.user.id,
+    action: 'CATEGORIES_AUTO_ORGANIZED',
+    table: 'books',
+    metadata: { count: updatedCount, created: createdCategories },
+  });
 
   revalidatePath('/admin/categories');
   revalidatePath('/admin/books');

@@ -15,7 +15,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
-import { getAdminTelemetry, getUnifiedActivityFeed } from '@/lib/admin/telemetry';
+import { getAdminTelemetry } from '@/lib/admin/telemetry';
+import { getActivityPage } from '@/lib/admin/activity';
 import { getDashboardInsights, type DashboardInsights } from '@/lib/admin/insights';
 import {
   AreaChart,
@@ -140,7 +141,7 @@ export default async function AdminOverviewPage() {
   const configured = ctx.isConfigured;
   const [telemetry, activity, insights] = await Promise.all([
     getAdminTelemetry(configured),
-    configured ? getUnifiedActivityFeed(6) : Promise.resolve([]),
+    configured ? getActivityPage({ limit: 6 }).then((p) => p.events) : Promise.resolve([]),
     configured ? getDashboardInsights() : Promise.resolve(null),
   ]);
 
@@ -365,9 +366,9 @@ export default async function AdminOverviewPage() {
               <div key={ev.id} className="py-2.5 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-semibold text-[#292929] truncate">
-                    <span className="text-[#967323]">{ev.action.replace(/_/g, ' ').toLowerCase()}</span> · {ev.actor}
+                    {ev.title} <span className="font-normal text-[#777777]">· {ev.actor}</span>
                   </p>
-                  <p className="text-[11px] text-[#777777] truncate">{ev.details}</p>
+                  <p className="text-[11px] text-[#777777] truncate">{ev.detail}</p>
                 </div>
                 <span className="text-[10px] text-[#777777] whitespace-nowrap shrink-0">
                   {new Date(ev.created_at).toLocaleString()}

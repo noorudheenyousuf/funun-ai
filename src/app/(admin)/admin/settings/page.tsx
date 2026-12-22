@@ -1,22 +1,24 @@
 import { ShieldCheck } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
-import { getUnifiedActivityFeed } from '@/lib/admin/telemetry';
+import { getActivityPage } from '@/lib/admin/activity';
 import { AdminPageHeader } from '@/components/admin/AdminPrimitives';
 import { AdminAuditLogsClient } from '@/components/admin/AdminAuditLogsClient';
 
+export const dynamic = 'force-dynamic';
+
 export default async function AdminSettingsPage() {
   const ctx = await getAuthContext();
-  const events = ctx.isConfigured ? await getUnifiedActivityFeed(100) : [];
+  const first = ctx.isConfigured ? await getActivityPage({ limit: 40 }) : { events: [], nextBefore: null };
 
   return (
     <div className="space-y-6">
       <AdminPageHeader
-        title="Activity & Audit Logs"
-        subtitle="Chronological log of both administrator actions and user activities (bookmarks, notes, AI chats, and imports) with exact date, time, and actor."
+        title="Activity log"
+        subtitle="Every change an administrator makes, and what readers do. Newest first; load more to go back in time."
         icon={ShieldCheck}
       />
 
-      <AdminAuditLogsClient events={events} />
+      <AdminAuditLogsClient initial={first} />
     </div>
   );
 }

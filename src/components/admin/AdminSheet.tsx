@@ -1,0 +1,70 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+
+/**
+ * Bottom sheet on phones, centred dialog from sm up. Sits above the admin bottom bar.
+ * Closes on Escape, a tap outside, or onClose.
+ */
+export function AdminSheet({
+  open,
+  onClose,
+  title,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const [rendered, setRendered] = useState(open);
+  const [closing, setClosing] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+      setClosing(false);
+      return;
+    }
+    if (rendered) {
+      setClosing(true);
+      const t = setTimeout(() => {
+        setRendered(false);
+        setClosing(false);
+      }, 180);
+      return () => clearTimeout(t);
+    }
+  }, [open, rendered]);
+
+  useEffect(() => {
+    if (!rendered) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [rendered, onClose]);
+
+  if (!rendered) return null;
+
+  return (
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[1200] flex items-end sm:items-center justify-center sm:p-4">
+      <div
+        onClick={onClose}
+        className={`absolute inset-0 bg-black/40 transition-opacity duration-200 ${closing ? 'opacity-0' : 'opacity-100'}`}
+      />
+      <div
+        className={`relative w-full sm:max-w-md max-h-[88vh] overflow-y-auto bg-[#FCFBF7] rounded-t-[1.75rem] sm:rounded-3xl px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl transition-all duration-200 motion-reduce:transition-none ${
+          closing ? 'translate-y-6 opacity-0' : 'translate-y-0 opacity-100'
+        } admin-sheet-in`}
+      >
+        <span aria-hidden className="block w-10 h-1 rounded-full bg-[#d8d1bd] mx-auto mb-3 sm:hidden" />
+        {title && <h2 className="text-base font-bold text-[#292929] mb-3">{title}</h2>}
+        {children}
+      </div>
+    </div>
+  );
+}

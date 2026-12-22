@@ -489,3 +489,7 @@ html[data-reader-mode='single'] .reader-canvas {
   .admin-draw, .admin-grow { animation: none; }
   .admin-gauge { transition: none; }
 }
+
+@keyframes adminSheetIn { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@media (max-width: 639px) { .admin-sheet-in { animation: adminSheetIn 240ms cubic-bezier(.2,.8,.2,1) both; } }
+@media (prefers-reduced-motion: reduce) { .admin-sheet-in { animation: none; } }

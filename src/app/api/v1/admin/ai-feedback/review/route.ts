@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { isUuid, requireAdminApi } from '@/lib/admin/adminApi';
+import { writeAdminAudit } from '@/lib/admin/audit';
 
 /**
  * POST /api/v1/admin/ai-feedback/review  { id?: string, all?: boolean, undo?: boolean }  (admin only)
@@ -40,5 +41,12 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
+  await writeAdminAudit(admin, {
+    actorId: guard.adminId,
+    action: body.undo === true ? 'FEEDBACK_REOPENED' : 'FEEDBACK_REVIEWED',
+    table: 'ai_feedback',
+    recordId: typeof body.id === 'string' && isUuid(body.id) ? body.id : null,
+    metadata: { all: body.all === true },
+  });
   return NextResponse.json({ ok: true });
 }

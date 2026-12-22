@@ -1,95 +1,91 @@
-import { BookOpen } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { fetchAllRows } from '@/lib/supabase/pagination';
-import { adminSetBookStatusAction } from '@/lib/library/actions';
-import { AdminPageHeader } from '@/components/admin/AdminPrimitives';
 import { AdminBooksClient, type AdminBookRow } from '@/components/admin/AdminBooksClient';
-import type { BookRecord, CategoryRecord } from '@/types/database';
 
-export default async function AdminBooksPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ status?: string }>;
-}) {
+export const dynamic = 'force-dynamic';
+
+type SP = Record<string, string | string[] | undefined>;
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || '';
+
+export default async function AdminBooksPage({ searchParams }: { searchParams: Promise<SP> }) {
   const ctx = await getAuthContext();
-  const params = await searchParams;
-  const initialStatus =
-    params.status === 'published' || params.status === 'draft' || params.status === 'archived'
-      ? params.status
-      : 'all';
+  const sp = await searchParams;
 
-  let bookRows: AdminBookRow[] = [];
-  let categories: Pick<CategoryRecord, 'id' | 'name_en' | 'name_ar'>[] = [];
+  const initial = {
+    q: one(sp.q),
+    status: ['published', 'draft', 'archived'].includes(one(sp.status)) ? one(sp.status) : 'all',
+    index: ['indexed', 'pending'].includes(one(sp.index)) ? one(sp.index) : 'all',
+    cat: one(sp.cat) || 'all',
+    author: one(sp.author) || 'all',
+    sort: ['newest', 'oldest', 'title', 'volumes'].includes(one(sp.sort)) ? one(sp.sort) : 'newest',
+  };
+
+  let books: AdminBookRow[] = [];
+  let categories: { id: string; name_en: string; name_ar: string }[] = [];
   let authors: { id: string; name_ar: string }[] = [];
 
   if (ctx.isConfigured) {
     const supabase = await createServerSupabaseClient();
-    const [rawBooks, catsRes, authors, bookAuthors] = await Promise.all([
-      fetchAllRows<BookRecord>((from, to) =>
+    // Only the columns the list needs: sending every column of every book made the page heavy.
+    const [rawBooks, catsRes, authorRows, bookAuthors] = await Promise.all([
+      fetchAllRows<{
+        id: string;
+        slug: string;
+        title_ar: string;
+        title_en: string | null;
+        publication_status: string;
+        category_id: string | null;
+        madhhab: string | null;
+        total_volumes: number;
+        is_indexed_in_qdrant: boolean | null;
+        created_at: string;
+      }>((from, to) =>
         supabase
           .from('books')
-          .select('*')
+          .select('id, slug, title_ar, title_en, publication_status, category_id, madhhab, total_volumes, is_indexed_in_qdrant, created_at')
           .order('created_at', { ascending: false })
           .order('id', { ascending: true })
           .range(from, to)
       ),
       supabase.from('categories').select('id, name_en, name_ar').order('sort_order', { ascending: true }),
       fetchAllRows<{ id: string; name_ar: string }>((from, to) =>
-        supabase
-          .from('authors')
-          .select('id, name_ar')
-          .order('name_ar', { ascending: true })
-          .order('id', { ascending: true })
-          .range(from, to)
+        supabase.from('authors').select('id, name_ar').order('name_ar', { ascending: true }).order('id', { ascending: true }).range(from, to)
       ),
       fetchAllRows<{ book_id: string; author_id: string }>((from, to) =>
-        supabase
-          .from('book_authors')
-          .select('book_id, author_id')
-          .order('book_id', { ascending: true })
-          .order('author_id', { ascending: true })
-          .range(from, to)
+        supabase.from('book_authors').select('book_id, author_id').order('book_id', { ascending: true }).order('author_id', { ascending: true }).range(from, to)
       ),
     ]);
 
-    categories = (catsRes.data as Pick<CategoryRecord, 'id' | 'name_en' | 'name_ar'>[]) ?? [];
-
-    const catMap = new Map(categories.map((c) => [c.id, c.name_en]));
-    const authorMap = new Map(authors.map((a) => [a.id, a.name_ar]));
-    const bookToAuthors = new Map<string, string[]>();
+    categories = (catsRes.data as typeof categories) ?? [];
+    const authorName = new Map(authorRows.map((a) => [a.id, a.name_ar]));
+    const byBook = new Map<string, string[]>();
     for (const rel of bookAuthors) {
-      const list = bookToAuthors.get(rel.book_id) || [];
+      const list = byBook.get(rel.book_id) || [];
       list.push(rel.author_id);
-      bookToAuthors.set(rel.book_id, list);
+      byBook.set(rel.book_id, list);
     }
-
-    bookRows = rawBooks.map((b) => {
-      const aIds = bookToAuthors.get(b.id) || [];
+    const usedAuthors = new Set<string>();
+    books = rawBooks.map((b) => {
+      const ids = byBook.get(b.id) || [];
+      ids.forEach((i) => usedAuthors.add(i));
       return {
-        ...b,
-        categoryName: b.category_id ? catMap.get(b.category_id) || null : null,
-        authorIds: aIds,
-        authorNames: aIds.map((id) => authorMap.get(id)).filter(Boolean) as string[],
+        id: b.id,
+        slug: b.slug,
+        title_ar: b.title_ar,
+        title_en: b.title_en || '',
+        status: b.publication_status,
+        categoryId: b.category_id,
+        madhhab: b.madhhab || '',
+        volumes: b.total_volumes || 1,
+        indexed: Boolean(b.is_indexed_in_qdrant),
+        createdAt: b.created_at,
+        authorIds: ids,
+        authorNames: ids.map((i) => authorName.get(i)).filter(Boolean) as string[],
       };
     });
+    authors = authorRows.filter((a) => usedAuthors.has(a.id));
   }
 
-  return (
-    <div className="space-y-6">
-      <AdminPageHeader
-        title="All Books"
-        subtitle="Search, filter, publish, or unpublish books in the shared Islamic library."
-        icon={BookOpen}
-      />
-
-      <AdminBooksClient
-        books={bookRows}
-        categories={categories}
-        authors={authors}
-        initialStatus={initialStatus}
-        toggleStatusAction={adminSetBookStatusAction}
-      />
-    </div>
-  );
+  return <AdminBooksClient books={books} categories={categories} authors={authors} initial={initial} />;
 }
