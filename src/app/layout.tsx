@@ -12,6 +12,7 @@ import './globals.css';
 import { UIProvider } from '@/components/layout/UIProvider';
 import { AppLaunchCover } from '@/components/layout/AppLaunchCover';
 import { getServerI18n } from '@/lib/i18n/server';
+import { getDisplaySettings } from '@/lib/admin/displaySettings';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -97,7 +98,7 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { locale, dir } = await getServerI18n();
+  const [{ locale, dir }, display] = await Promise.all([getServerI18n(), getDisplaySettings()]);
 
   return (
     <html
@@ -111,7 +112,11 @@ export default async function RootLayout({
           locale === 'ar' ? 'font-arabic' : 'font-sans'
         }`}
       >
-        <UIProvider initialLocale={locale}>
+        <UIProvider
+          initialLocale={locale}
+          showBookEnglishNames={display.showBookEnglishNames}
+          showCategoryLocalNames={display.showCategoryLocalNames}
+        >
           {children}
           <AppLaunchCover />
         </UIProvider>

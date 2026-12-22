@@ -23,6 +23,9 @@ interface UIContextValue {
   dict: Dictionary;
   sidebarExpanded: boolean;
   hapticsEnabled: boolean;
+  /** Admin display switches (Admin > Display settings). */
+  showBookEnglishNames: boolean;
+  showCategoryLocalNames: boolean;
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
   setLocale: (locale: Locale) => void;
@@ -44,6 +47,8 @@ const UIContext = createContext<UIContextValue>({
   dict: getDictionary('en'),
   sidebarExpanded: false,
   hapticsEnabled: true,
+  showBookEnglishNames: true,
+  showCategoryLocalNames: true,
   toggleTheme: () => {},
   setTheme: () => {},
   setLocale: () => {},
@@ -71,9 +76,13 @@ function applyThemeToDOM(mode: ThemeMode): 'light' | 'dark' {
 export function UIProvider({
   children,
   initialLocale = 'en',
+  showBookEnglishNames = true,
+  showCategoryLocalNames = true,
 }: {
   children: React.ReactNode;
   initialLocale?: Locale;
+  showBookEnglishNames?: boolean;
+  showCategoryLocalNames?: boolean;
 }) {
   const router = useRouter();
   const [theme, setThemeState] = useState<ThemeMode>('light');
@@ -249,6 +258,8 @@ export function UIProvider({
         dict,
         sidebarExpanded,
         hapticsEnabled,
+        showBookEnglishNames,
+        showCategoryLocalNames,
         toggleTheme,
         setTheme,
         setLocale,

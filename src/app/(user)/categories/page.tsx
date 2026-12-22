@@ -4,6 +4,7 @@ import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { getServerI18n } from '@/lib/i18n/server';
 import type { CategoryRecord } from '@/types/database';
+import { getDisplaySettings } from '@/lib/admin/displaySettings';
 import { categoryHelpName } from '@/lib/i18n/categoryNames';
 
 const SEEDED_CATEGORIES_FALLBACK: Array<{
@@ -98,6 +99,7 @@ const SEEDED_CATEGORIES_FALLBACK: Array<{
 
 export default async function UserCategoriesPage() {
   const { locale, dict } = await getServerI18n();
+  const { showCategoryLocalNames } = await getDisplaySettings();
   let categories = SEEDED_CATEGORIES_FALLBACK;
 
   if (isSupabaseConfigured()) {
@@ -149,7 +151,7 @@ export default async function UserCategoriesPage() {
                 >
                   {cat.name_ar}
                 </h2>
-                {locale !== 'ar' && (
+                {locale !== 'ar' && showCategoryLocalNames && (
                   <p dir="ltr" lang={locale} className="text-right text-xs text-muted-foreground">
                     {categoryHelpName(cat, locale)}
                   </p>

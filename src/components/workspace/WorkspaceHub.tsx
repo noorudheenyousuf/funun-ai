@@ -513,6 +513,8 @@ export function WorkspaceHub({
                   key={item.slug}
                   href={`/read/${item.slug}/${item.page_number || 1}?from=saved`}
                   titleAr={matched?.title_ar || item.title_ar}
+                  titleEn={matched?.title_en}
+                  authorEn={matched?.authorNameEn}
                   authorAr={
                     matched?.authorNameAr ||
                     item.author_name_ar ||
@@ -755,6 +757,8 @@ export function WorkspaceHub({
                   href={slug ? `/library/books/${slug}` : '/library'}
                   titleAr={matched?.title_ar || fav.titleAr}
                   authorAr={matched?.authorNameAr || fav.authorAr || null}
+                  titleEn={matched?.title_en}
+                  authorEn={matched?.authorNameEn}
                   coverImageUrl={matched?.cover_image_url}
                   disciplineKey={matched?.categorySlug || matched?.madhhab}
                   disciplineLabel={matched?.categoryNameAr}

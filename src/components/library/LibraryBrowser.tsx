@@ -175,7 +175,7 @@ export function LibraryBrowser({
         ? 'books'
         : 'disciplines';
 
-  const { locale } = useUI();
+  const { locale, showCategoryLocalNames } = useUI();
   const t = STRINGS[locale];
   const [activeTab, setActiveTabRaw] = useState<BrowseTab>(initialTab);
   const [, startTransition] = useTransition();
@@ -482,7 +482,9 @@ export function LibraryBrowser({
                       key={book.id}
                       href={`/library/books/${book.slug}`}
                       titleAr={book.title_ar}
+                      titleEn={book.title_en}
                       authorAr={book.authorNameAr}
+                      authorEn={book.authorNameEn}
                       coverImageUrl={book.cover_image_url}
                       disciplineKey={book.categorySlug || book.madhhab}
                       disciplineLabel={book.categoryNameAr || madhhabNameAr(book.madhhab)}
@@ -514,7 +516,7 @@ export function LibraryBrowser({
             {filteredCategories.length > 0 ? (
               filteredCategories.map((cat) => {
                 const count = categoryCounts.get(cat.id) ?? 0;
-                const helpName = categoryHelpName(cat, locale);
+                const helpName = showCategoryLocalNames ? categoryHelpName(cat, locale) : null;
                 const DiscIcon = getDisciplineIcon(cat.slug);
                 return (
                   <button
