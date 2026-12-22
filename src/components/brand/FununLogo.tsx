@@ -2,13 +2,42 @@
 
 import React, { useId } from 'react';
 import { useUI } from '@/components/layout/UIProvider';
+import { SLOGAN, WORDMARK } from '@/components/brand/wordmarkPaths';
 
 interface FununLogoProps {
   size?: 'sm' | 'md' | 'lg';
-  showSubtitle?: boolean;
+  /** Small slogan line under the name (not in Arabic) */
+  withSlogan?: boolean;
   iconOnly?: boolean;
   onGold?: boolean;
   className?: string;
+}
+
+/** Brand lettering in the current text colour; `scale` is relative to the original artwork. */
+export function BrandLettering({
+  art,
+  scale,
+  label,
+  className = '',
+}: {
+  art: typeof WORDMARK;
+  scale: number;
+  label: string;
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox={`0 0 ${art.width} ${art.height}`}
+      width={art.width * scale}
+      height={art.height * scale}
+      fill="currentColor"
+      role="img"
+      aria-label={label}
+      className={`shrink-0 ${className}`}
+    >
+      <path fillRule="evenodd" d={art.d} />
+    </svg>
+  );
 }
 
 /**
@@ -18,12 +47,12 @@ interface FununLogoProps {
  */
 export function FununLogo({
   size = 'md',
-  showSubtitle = false,
+  withSlogan = false,
   iconOnly = false,
   onGold = false,
   className = '',
 }: FununLogoProps) {
-  const { locale, dict } = useUI();
+  const { locale } = useUI();
   const uid = useId().replace(/:/g, '');
   const goldMainId = `funun-gold-main-${uid}`;
   const goldHighlightId = `funun-gold-hi-${uid}`;
@@ -31,9 +60,9 @@ export function FununLogo({
   const starGoldId = `funun-star-gold-${uid}`;
 
   const dimensions = {
-    sm: { box: 'w-8 h-8', titleEn: 'text-base', titleAr: 'text-lg' },
-    md: { box: 'w-9 h-9', titleEn: 'text-lg', titleAr: 'text-xl' },
-    lg: { box: 'w-12 h-12', titleEn: 'text-2xl', titleAr: 'text-3xl' },
+    sm: { box: 'w-8 h-8', scale: withSlogan ? 0.245 : 0.3, titleAr: 'text-lg' },
+    md: { box: 'w-9 h-9', scale: 0.32, titleAr: 'text-xl' },
+    lg: { box: 'w-12 h-12', scale: 0.42, titleAr: 'text-3xl' },
   }[size];
 
   return (
@@ -113,30 +142,16 @@ export function FununLogo({
               </span>
             </span>
           ) : (
-            <span
-              className={`font-extrabold tracking-tight inline-flex items-center gap-1.5 ${
-                onGold ? 'text-[#1A140B]' : 'text-foreground'
-              } ${dimensions.titleEn}`}
-            >
-              <span>FUNUN</span>
-              <span
-                className={
-                  onGold
-                    ? 'px-1.5 py-0.5 rounded-md bg-[#1F1A11] text-[#F3E2B3] text-[10px] font-extrabold tracking-wider leading-none'
-                    : 'font-extrabold text-primary-strong'
-                }
-              >
-                AI
-              </span>
-            </span>
-          )}
-          {showSubtitle && (
-            <span
-              className={`text-[11px] truncate ${
-                onGold ? 'text-[#292929]/75 dark:text-[#A3A3A3]' : 'text-muted-foreground'
-              }`}
-            >
-              {dict.brand.tagline}
+            <span className={`flex flex-col gap-[7px] ${onGold ? 'text-[#1A140B]' : 'text-foreground'}`}>
+              <BrandLettering art={WORDMARK} scale={dimensions.scale} label="Funoon AI" />
+              {withSlogan && (
+                <BrandLettering
+                  art={SLOGAN}
+                  scale={dimensions.scale}
+                  label="Knowledge, intelligence, discovery"
+                  className="max-[349px]:hidden"
+                />
+              )}
             </span>
           )}
         </div>
