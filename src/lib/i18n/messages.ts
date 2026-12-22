@@ -81,8 +81,11 @@ const MESSAGES: Record<string, Translation> = {
   // Sign-in, registration and password reset
   missing_credentials: { ml: 'യൂസർ ID (അല്ലെങ്കിൽ ഇമെയിൽ), പാസ്‌വേഡ് എന്നിവ നൽകുക.', ar: 'أدخل المعرّف أو البريد وكلمة المرور.' },
   user_id_lookup_requires_service_key: GENERIC_DOWN,
-  invalid_user_id_or_password: { ml: 'യൂസർ ID അല്ലെങ്കിൽ പാസ്‌വേഡ് തെറ്റാണ്.', ar: 'المعرّف أو كلمة المرور غير صحيحة.' },
   invalid_credentials: { ml: 'ഇമെയിൽ/യൂസർ ID അല്ലെങ്കിൽ പാസ്‌വേഡ് തെറ്റാണ്.', ar: 'البريد/المعرّف أو كلمة المرور غير صحيحة.' },
+  too_many_login_attempts: {
+    ml: 'പലതവണ ശ്രമിച്ചു. 15 മിനിറ്റ് കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കുക, അല്ലെങ്കിൽ Google വഴി ലോഗിൻ ചെയ്യുക.',
+    ar: 'محاولات كثيرة. أعد المحاولة بعد 15 دقيقة، أو ادخل عبر Google.',
+  },
   account_deactivated: {
     ml: 'ഈ അക്കൗണ്ട് അഡ്മിൻ നിർത്തിവെച്ചിരിക്കുന്നു. സഹായത്തിന് ബന്ധപ്പെടുക.',
     ar: 'أوقفت الإدارة هذا الحساب. تواصل مع الدعم.',
@@ -114,8 +117,8 @@ const CODES_EN: Record<string, string> = {
   supabase_not_configured: 'The service is not available right now. Please try again later.',
   missing_credentials: 'Please enter your Funun User ID (or email) and password.',
   user_id_lookup_requires_service_key: 'Signing in with a User ID is not available right now. Use your email.',
-  invalid_user_id_or_password: 'That User ID or password is incorrect.',
   invalid_credentials: 'Invalid email/User ID or password.',
+  too_many_login_attempts: 'Too many sign-in attempts. Try again in 15 minutes, or continue with Google.',
   account_deactivated: 'An administrator has deactivated this account. Please contact support.',
   google_oauth_failed: 'Could not start Google sign-in. Please try again.',
   oauth_callback_failed: 'Google sign-in was not completed. Please try again.',

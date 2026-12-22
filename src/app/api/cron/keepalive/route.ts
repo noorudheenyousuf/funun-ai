@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
+import { purgeOldLoginAttempts } from '@/lib/auth/loginThrottle';
 import { getQdrantCollectionStatus, isQdrantConfigured } from '@/lib/search/qdrant';
 
 export const maxDuration = 30;
@@ -28,6 +29,7 @@ export async function GET(request: Request) {
     if (db) {
       const { error } = await db.from('app_settings').select('key').limit(1);
       supabaseOk = !error;
+      if (supabaseOk) await purgeOldLoginAttempts(db);
     }
   } catch {
     supabaseOk = false;
