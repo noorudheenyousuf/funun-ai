@@ -13,7 +13,7 @@ import {
   Heart,
   Highlighter,
   Loader2,
-  MoreHorizontal,
+  MoreVertical,
   Pencil,
   Search,
   StickyNote,
@@ -105,6 +105,45 @@ function toFavoriteView(n: PersonalNoteRecord): FavoriteView {
     authorAr: tags.find((t) => t.startsWith('author:'))?.slice(7) || '',
     createdAt: n.created_at,
   };
+}
+
+/** Note card: content reads right-to-left, the options button sits in the left column. */
+function NoteCard({
+  href,
+  menuLabel,
+  onMenu,
+  children,
+}: {
+  href: string | null;
+  menuLabel: string;
+  onMenu: () => void;
+  children: React.ReactNode;
+}) {
+  const bodyClass = 'block flex-1 min-w-0 py-3.5 pr-3.5 pl-1 space-y-1.5 text-right';
+  return (
+    <div
+      dir="ltr"
+      className="flex items-stretch rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-primary/70 transition-colors"
+    >
+      <button
+        type="button"
+        onClick={onMenu}
+        aria-label={menuLabel}
+        className="shrink-0 w-10 flex items-center justify-center rounded-l-2xl text-muted-foreground hover:text-foreground hover:bg-muted"
+      >
+        <MoreVertical className="w-4 h-4" />
+      </button>
+      {href ? (
+        <Link dir="rtl" href={href} className={bodyClass}>
+          {children}
+        </Link>
+      ) : (
+        <div dir="rtl" className={bodyClass}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function WorkspaceHub({
@@ -638,9 +677,9 @@ export function WorkspaceHub({
                               ص {pageObj.page_number}
                             </span>
                           )}
-                          <span className="truncate">{new Date(bm.created_at).toLocaleDateString()}</span>
+                          <bdi dir="ltr" className="truncate">{new Date(bm.created_at).toLocaleDateString()}</bdi>
                         </div>
-                        {bm.label && <p dir="auto" className="text-xs font-semibold text-foreground truncate text-start">{bm.label}</p>}
+                        {bm.label && <p dir="auto" className="text-xs font-semibold text-foreground truncate text-right">{bm.label}</p>}
                         {bm.quoted_original_text && (
                           <blockquote
                             dir="rtl"
@@ -653,26 +692,14 @@ export function WorkspaceHub({
                       </>
                     );
                     return (
-                      <div
+                      <NoteCard
                         key={`bm-${bm.id}`}
-                        className="relative rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-primary/70 transition-colors"
+                        href={href}
+                        menuLabel={locale === 'ar' ? 'خيارات' : 'Options'}
+                        onMenu={() => openBookmarkModal(bm)}
                       >
-                        {href ? (
-                          <Link href={href} className="block p-3.5 pe-12 space-y-1.5">
-                            {body}
-                          </Link>
-                        ) : (
-                          <div className="p-3.5 pe-12 space-y-1.5">{body}</div>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => openBookmarkModal(bm)}
-                          aria-label={locale === 'ar' ? 'خيارات' : 'Options'}
-                          className="absolute top-1.5 end-1.5 w-9 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted"
-                        >
-                          <MoreHorizontal className="w-4 h-4" />
-                        </button>
-                      </div>
+                        {body}
+                      </NoteCard>
                     );
                   }
 
@@ -689,7 +716,7 @@ export function WorkspaceHub({
                             ص {ann.page}
                           </span>
                         )}
-                        <span className="truncate">{new Date(ann.updatedAt).toLocaleDateString()}</span>
+                        <bdi dir="ltr" className="truncate">{new Date(ann.updatedAt).toLocaleDateString()}</bdi>
                       </div>
                       <blockquote
                         dir="rtl"
@@ -704,29 +731,14 @@ export function WorkspaceHub({
                     </>
                   );
                   return (
-                    <div
+                    <NoteCard
                       key={`ann-${ann.id}`}
-                      className="relative rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-primary/70 transition-colors"
+                      href={ann.slug ? `/read/${ann.slug}/${ann.page}?from=saved` : null}
+                      menuLabel={locale === 'ar' ? 'خيارات' : 'Options'}
+                      onMenu={() => openAnnotationModal(ann)}
                     >
-                      {ann.slug ? (
-                        <Link
-                          href={`/read/${ann.slug}/${ann.page}?from=saved`}
-                          className="block p-3.5 pe-12 space-y-1.5"
-                        >
-                          {annBody}
-                        </Link>
-                      ) : (
-                        <div className="p-3.5 pe-12 space-y-1.5">{annBody}</div>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => openAnnotationModal(ann)}
-                        aria-label={locale === 'ar' ? 'خيارات' : 'Options'}
-                        className="absolute top-1.5 end-1.5 w-9 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted"
-                      >
-                        <MoreHorizontal className="w-4 h-4" />
-                      </button>
-                    </div>
+                      {annBody}
+                    </NoteCard>
                   );
                 })}
               </section>
