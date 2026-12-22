@@ -18,7 +18,7 @@ export default async function AdminBooksPage({ searchParams }: { searchParams: P
     index: ['indexed', 'pending'].includes(one(sp.index)) ? one(sp.index) : 'all',
     cat: one(sp.cat) || 'all',
     author: one(sp.author) || 'all',
-    sort: ['newest', 'oldest', 'title', 'volumes'].includes(one(sp.sort)) ? one(sp.sort) : 'newest',
+    sort: ['newest', 'oldest', 'title', 'volumes'].includes(one(sp.sort)) ? one(sp.sort) : 'title',
   };
 
   let books: AdminBookRow[] = [];

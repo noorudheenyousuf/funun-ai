@@ -7,7 +7,7 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
-  CircleDashed,
+  CircleCheck,
   Copy,
   Eye,
   FolderInput,
@@ -55,7 +55,7 @@ interface Props {
   initial: Filters;
 }
 
-const DEFAULTS: Filters = { q: '', status: 'all', index: 'all', cat: 'all', author: 'all', sort: 'newest' };
+const DEFAULTS: Filters = { q: '', status: 'all', index: 'all', cat: 'all', author: 'all', sort: 'title' };
 const PAGE = 48;
 const COVERS = ['#6b3f2a', '#14503f', '#27476e', '#6d2e46', '#4a3b72', '#0f5663', '#7a5417', '#3f4a2a'];
 
@@ -74,6 +74,8 @@ function coverColor(key: string | null): string {
 }
 
 const normalize = (s: string) => normalizeArabicForSearch(s.toLowerCase());
+/** A-Z key: ignores harakat, alif variants and a leading "ال", so «الأم» files under ا with «أحكام». */
+const titleKey = (s: string) => normalize(s).replace(/^ال(?=.{2})/, '');
 
 function Seg({
   value,
@@ -155,7 +157,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
       const by: Record<string, (a: AdminBookRow, b: AdminBookRow) => number> = {
         newest: (a, b) => (a.createdAt < b.createdAt ? 1 : -1),
         oldest: (a, b) => (a.createdAt < b.createdAt ? -1 : 1),
-        title: (a, b) => a.title_ar.localeCompare(b.title_ar, 'ar'),
+        title: (a, b) => titleKey(a.title_ar).localeCompare(titleKey(b.title_ar), 'ar'),
         volumes: (a, b) => b.volumes - a.volumes,
       };
       return list.sort(by[o.sort] || by.newest);
@@ -171,7 +173,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
     () => ({
       all: books.length,
       published: books.filter((b) => b.status === 'published').length,
-      notIndexed: books.filter((b) => !b.indexed).length,
+      indexed: books.filter((b) => b.indexed).length,
     }),
     [books]
   );
@@ -187,10 +189,10 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
 
   const chipLabel = (k: keyof Filters) => {
     if (k === 'status') return STATUS_LABEL[f.status] || f.status;
-    if (k === 'index') return f.index === 'indexed' ? 'Searchable' : 'Not indexed';
+    if (k === 'index') return f.index === 'indexed' ? 'Indexed' : 'Not indexed';
     if (k === 'cat') return catName.get(f.cat) || 'Discipline';
     if (k === 'author') return authorName.get(f.author) || 'Author';
-    return { newest: 'Newest', oldest: 'Oldest', title: 'Title A-Z', volumes: 'Most volumes' }[f.sort] || f.sort;
+    return { newest: 'Newest', oldest: 'Oldest', title: 'Title A to Z', volumes: 'Most volumes' }[f.sort] || f.sort;
   };
 
   /* ---------- actions ---------- */
@@ -351,7 +353,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
       <div className="grid grid-cols-3 gap-2">
         {stat('all', counts.all, 'All books', f.status === 'all' && f.index === 'all', Library, () => apply({ status: 'all', index: 'all' }))}
         {stat('pub', counts.published, 'Published', f.status === 'published', CheckCircle2, () => apply({ status: 'published', index: 'all' }))}
-        {stat('noidx', counts.notIndexed, 'Not indexed', f.index === 'pending', CircleDashed, () => apply({ index: 'pending', status: 'all' }))}
+        {stat('idx', counts.indexed, 'Indexed', f.index === 'indexed', CircleCheck, () => apply({ index: 'indexed', status: 'all' }))}
       </div>
 
       {active.length > 0 && (
@@ -430,7 +432,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
                         b.indexed ? 'bg-emerald-50 text-emerald-700' : 'bg-neutral-100 text-neutral-600'
                       }`}
                     >
-                      {b.indexed ? 'Searchable' : 'Not indexed'}
+                      {b.indexed ? 'Indexed' : 'Not indexed'}
                     </span>
                     {b.volumes > 1 && <span className="text-[#777777] font-medium">{b.volumes} vols</span>}
                   </div>
@@ -515,7 +517,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
           </div>
           <div className="space-y-2">
             <p className="text-xs font-bold text-[#777777]">Search index</p>
-            <Seg value={draft.index} onChange={(v) => setDraft({ ...draft, index: v })} options={[['all', 'Any'], ['indexed', 'Searchable'], ['pending', 'Not indexed']]} />
+            <Seg value={draft.index} onChange={(v) => setDraft({ ...draft, index: v })} options={[['all', 'Any'], ['indexed', 'Indexed'], ['pending', 'Not indexed']]} />
           </div>
           <div className="space-y-2">
             <p className="text-xs font-bold text-[#777777]">Discipline</p>
@@ -569,9 +571,9 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
           <div className="space-y-2">
             <p className="text-xs font-bold text-[#777777]">Sort</p>
             <select value={draft.sort} onChange={(e) => setDraft({ ...draft, sort: e.target.value })} className="w-full h-12 rounded-xl border border-[#E8E3D6] bg-white px-3 text-sm">
+              <option value="title">Title A to Z</option>
               <option value="newest">Newest first</option>
               <option value="oldest">Oldest first</option>
-              <option value="title">Title A to Z</option>
               <option value="volumes">Most volumes</option>
             </select>
           </div>
