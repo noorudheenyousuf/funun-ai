@@ -20,6 +20,7 @@ import {
   ChevronDown,
   type LucideIcon,
 } from 'lucide-react';
+import { FununLogo } from '@/components/brand/FununLogo';
 import { signOutAction } from '@/lib/auth/actions';
 
 interface AdminSubItem {
@@ -310,8 +311,8 @@ export function AdminDashboardShell({
       {/* Desktop Admin Sidebar (Light Mode) */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col fixed inset-y-0 start-0 z-30 border-e border-[#E8E3D6] bg-[#FCFBF7] shrink-0">
         <div className="h-16 px-5 border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 flex items-center justify-between shrink-0">
-          <Link href="/admin" className="flex items-baseline gap-2">
-            <span className="font-serif text-lg font-bold tracking-tight">Funun AI</span>
+          <Link href="/admin" aria-label="Funun AI admin" className="flex items-center">
+            <FununLogo size="sm" onGold />
           </Link>
           <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#292929] text-[#FCFBF7]">
             <ShieldCheck className="w-3 h-3 text-[#D6B45F]" />
@@ -346,11 +347,15 @@ export function AdminDashboardShell({
       <div className="flex-1 flex flex-col min-w-0 lg:ps-64 pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))]">
         <header className="fixed top-0 inset-x-0 lg:start-64 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold flex items-center gap-2 truncate">
-                <span>Funun AI Admin Console</span>
-              </h2>
-            </div>
+            {/* Phones have no sidebar, so the logo lives here; on desktop the sidebar carries it */}
+            <Link href="/admin" aria-label="Funun AI admin" className="lg:hidden flex items-center gap-2.5 min-w-0">
+              <FununLogo size="sm" onGold />
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#292929] text-[#FCFBF7]">
+                <ShieldCheck className="w-3 h-3 text-[#D6B45F]" />
+                ADMIN
+              </span>
+            </Link>
+            <h2 className="hidden lg:block text-sm font-bold truncate">Admin Console</h2>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">

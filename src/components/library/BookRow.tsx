@@ -28,8 +28,6 @@ export interface BookRowProps {
   actionSlot?: React.ReactNode;
   isFavorited?: boolean;
   onToggleFavorite?: () => void;
-  /** Larger cover on the right and no chevron, in every UI language. */
-  coverRight?: boolean;
 }
 
 const TILE_PALETTES = [
@@ -73,7 +71,6 @@ export function BookRow({
   actionSlot,
   isFavorited = false,
   onToggleFavorite,
-  coverRight = false,
 }: BookRowProps) {
   const { locale, showBookEnglishNames } = useUI();
   const resolvedTitleEn = showBookEnglishNames
@@ -169,7 +166,6 @@ export function BookRow({
         href={href}
         onPointerEnter={(e) => e.pointerType === 'mouse' && warmBookFromHref(href)}
         onPointerDown={() => warmBookFromHref(href)}
-        dir={coverRight ? 'ltr' : undefined}
         className="flex items-center gap-3.5 px-3.5 py-3 min-h-[72px] focus-visible:rounded-2xl"
       >
         {coverImageUrl ? (
@@ -177,12 +173,12 @@ export function BookRow({
           <img
             src={coverImageUrl}
             alt={titleAr}
-            className={`rounded-xl object-cover border border-[#E8D5A5]/80 shrink-0 ${coverRight ? 'order-last w-16 h-[88px]' : 'w-11 h-14'}`}
+            className="w-11 h-14 rounded-xl object-cover border border-[#E8D5A5]/80 shrink-0"
           />
         ) : (
           <div
             aria-hidden="true"
-            className={`rounded-xl bg-gradient-to-br border flex items-center justify-center shrink-0 font-classical font-bold ${tileClass} ${coverRight ? 'order-last w-16 h-[88px] text-3xl' : 'w-11 h-14 text-xl'}`}
+            className={`w-11 h-14 rounded-xl bg-gradient-to-br border flex items-center justify-center shrink-0 font-classical text-xl font-bold ${tileClass}`}
           >
             {initial}
           </div>
@@ -289,7 +285,7 @@ export function BookRow({
           )}
         </div>
 
-        {!coverRight && <ChevronLeft className="w-4 h-4 text-muted-foreground shrink-0" />}
+        <ChevronLeft className="w-4 h-4 text-muted-foreground shrink-0" />
       </Link>
       {actionSlot && (
         <div className="absolute top-2 left-2 z-10">{actionSlot}</div>
