@@ -11,6 +11,8 @@ export interface RecentBookEntry {
   author_name_ar?: string;
   volume_label?: string;
   page_number: number;
+  /** Last page number of the whole book, for the progress bar. */
+  total_pages?: number;
   openedAt: number;
 }
 

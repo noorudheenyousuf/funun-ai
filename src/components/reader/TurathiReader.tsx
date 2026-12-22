@@ -740,7 +740,8 @@ function renderReaderHighlightedText(
       volume_label: volDisplay,
       page_number: page.page_number,
     };
-    recordRecentBook(entry);
+    // total_pages stays on this device only; the profile API does not need it
+    recordRecentBook({ ...entry, total_pages: maxBookPage });
 
     if (!userId) return;
     void fetch('/api/v1/auth/profile', {
@@ -750,7 +751,7 @@ function renderReaderHighlightedText(
         recentBook: { ...entry, openedAt: Date.now() },
       }),
     }).catch(() => {});
-  }, [book.slug, book.title_ar, book.author_name_ar, volDisplay, page.page_number, userId]);
+  }, [book.slug, book.title_ar, book.author_name_ar, volDisplay, page.page_number, userId, maxBookPage]);
 
   const loadMorePages = useCallback(async () => {
     if (loadingMoreScroll || !hasMoreScroll) return;

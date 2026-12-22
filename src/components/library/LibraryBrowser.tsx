@@ -18,6 +18,7 @@ import {
   Library,
 } from 'lucide-react';
 import { BookRow } from '@/components/library/BookRow';
+import { ContinueReadingCard } from '@/components/library/ContinueReadingCard';
 import { useUI } from '@/components/layout/UIProvider';
 import {
   RECENT_BOOKS_STORAGE_KEY,
@@ -367,13 +368,10 @@ export function LibraryBrowser({
       {lastRead && !searchQuery.trim() && (
         <section aria-label={t.continueReading} className="space-y-2">
           <h2 className="text-sm font-bold text-foreground">{t.continueReading}</h2>
-          <BookRow
-            href={`/read/${lastRead.slug}/${lastRead.page_number || 1}`}
-            titleAr={lastRead.title_ar}
-            authorAr={lastRead.author_name_ar || null}
-            volumeLabel={lastRead.volume_label}
-            pageNumber={lastRead.page_number}
-            coverRight
+          <ContinueReadingCard
+            book={lastRead}
+            categorySlug={books.find((b) => b.slug === lastRead.slug)?.categorySlug}
+            coverImageUrl={books.find((b) => b.slug === lastRead.slug)?.cover_image_url}
           />
         </section>
       )}
