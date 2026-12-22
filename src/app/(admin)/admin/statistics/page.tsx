@@ -4,11 +4,13 @@ import { getAuthContext } from '@/lib/auth/guards';
 import { getAdminTelemetry } from '@/lib/admin/telemetry';
 import { StorageMonitor, formatBytes } from '@/components/admin/StorageMonitor';
 import { LargestTables } from '@/components/admin/LargestTables';
+import { getHfStorageStats } from '@/lib/admin/hfStorage';
+import { HfStorageCard } from '@/components/admin/HfStorageCard';
 import { AdminPageHeader } from '@/components/admin/AdminPrimitives';
 
 export default async function AdminStoragePage() {
   const ctx = await getAuthContext();
-  const telemetry = await getAdminTelemetry(ctx.isConfigured);
+  const [telemetry, hf] = await Promise.all([getAdminTelemetry(ctx.isConfigured), getHfStorageStats()]);
   const { storage } = telemetry;
   const db = storage.database;
   const totalDbBytes = db?.total_db_bytes || 0;
@@ -88,6 +90,8 @@ export default async function AdminStoragePage() {
           })}
         </section>
       )}
+
+      <HfStorageCard stats={hf} />
 
       <section className={`${card} ${db ? 'lg:col-span-2' : ''}`}>
         <h2 className="text-[15px] font-bold text-[#292929] mb-2.5">Services</h2>
