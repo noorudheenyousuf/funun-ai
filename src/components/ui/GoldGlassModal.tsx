@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { pick } from '@/lib/i18n/locale';
+import { useUI } from '@/components/layout/UIProvider';
 
 interface GoldGlassModalProps {
   open: boolean;
@@ -20,6 +22,7 @@ export function GoldGlassModal({
   children,
   maxWidthClass = 'max-w-sm',
 }: GoldGlassModalProps) {
+  const { locale } = useUI();
   const [rendered, setRendered] = useState(open);
   const [closing, setClosing] = useState(false);
 
@@ -81,7 +84,7 @@ export function GoldGlassModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={pick(locale, 'Close', 'അടയ്ക്കുക', 'إغلاق')}
             className="p-1.5 rounded-xl hover:bg-[#C49A3A]/15 text-[#737373] hover:text-[#171717] dark:text-[#A3A3A3] dark:hover:text-white transition-colors shrink-0"
           >
             <X className="w-4 h-4" />

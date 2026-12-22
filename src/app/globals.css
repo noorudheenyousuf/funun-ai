@@ -510,3 +510,13 @@ html[data-reader-mode='single'] .reader-canvas {
     visibility: hidden;
   }
 }
+
+/* Letter-spacing breaks joined Arabic letters and spreads Malayalam signs apart; Malayalam also needs
+   more line height so vowel signs above and below are not cut off. */
+html[lang='ar'] :is(.tracking-tight, .tracking-wide, .tracking-wider, .tracking-widest),
+html[lang='ml'] :is(.tracking-tight, .tracking-wide, .tracking-wider, .tracking-widest) {
+  letter-spacing: 0;
+}
+html[lang='ml'] :is(.leading-none, .leading-tight) {
+  line-height: 1.4;
+}

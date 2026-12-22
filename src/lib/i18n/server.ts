@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
-import { getDictionary, type Locale, type Dictionary } from './dictionaries';
+import { getDictionary, type Dictionary } from './dictionaries';
+import { isLocale, localeDir, type Locale } from './locale';
 
 export const LOCALE_COOKIE_NAME = 'funun_locale';
 
@@ -7,7 +8,7 @@ export async function getServerLocale(): Promise<Locale> {
   try {
     const cookieStore = await cookies();
     const raw = cookieStore.get(LOCALE_COOKIE_NAME)?.value;
-    if (raw === 'ar' || raw === 'en') {
+    if (isLocale(raw)) {
       return raw;
     }
   } catch {
@@ -24,7 +25,7 @@ export async function getServerI18n(): Promise<{
   const locale = await getServerLocale();
   return {
     locale,
-    dir: locale === 'ar' ? 'rtl' : 'ltr',
+    dir: localeDir(locale),
     dict: getDictionary(locale),
   };
 }

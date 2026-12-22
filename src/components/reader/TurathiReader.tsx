@@ -51,6 +51,9 @@ import { useTabState } from '@/components/layout/TabStateProvider';
 import { recordRecentBook } from '@/components/home/RecentBooksSection';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
+import { pick } from '@/lib/i18n/locale';
+import { translateMessage } from '@/lib/i18n/messages';
+import { madhhabNameAr } from '@/lib/i18n/categoryNames';
 
 export interface ReaderBlock {
   id: string;
@@ -269,11 +272,11 @@ export function TurathiReader({
   const horizScrollRafRef = useRef<number | null>(null);
 
 const SELECTION_COLORS = [
-  { id: 'yellow', label: 'Yellow', hex: '#FDE047' },
-  { id: 'red', label: 'Red', hex: '#FDA4AF' },
-  { id: 'blue', label: 'Blue', hex: '#93C5FD' },
-  { id: 'green', label: 'Green', hex: '#86EFAC' },
-  { id: 'orange', label: 'Orange', hex: '#FDBA74' },
+  { id: 'yellow', label: { en: 'Yellow', ml: 'മഞ്ഞ', ar: 'أصفر' }, hex: '#FDE047' },
+  { id: 'red', label: { en: 'Red', ml: 'ചുവപ്പ്', ar: 'أحمر' }, hex: '#FDA4AF' },
+  { id: 'blue', label: { en: 'Blue', ml: 'നീല', ar: 'أزرق' }, hex: '#93C5FD' },
+  { id: 'green', label: { en: 'Green', ml: 'പച്ച', ar: 'أخضر' }, hex: '#86EFAC' },
+  { id: 'orange', label: { en: 'Orange', ml: 'ഓറഞ്ച്', ar: 'برتقالي' }, hex: '#FDBA74' },
 ] as const;
 
 interface PhraseHighlight {
@@ -926,17 +929,13 @@ function renderReaderHighlightedText(
       setIsFavorited(res.favorited);
       setAnnotateToast(
         res.favorited
-          ? locale === 'ar'
-            ? 'تمت الإضافة إلى المفضلة'
-            : 'Added to Favorites'
-          : locale === 'ar'
-            ? 'تمت الإزالة من المفضلة'
-            : 'Removed from Favorites'
+          ? pick(locale, 'Added to Favorites', 'ഇഷ്ടപ്പെട്ടവയിൽ ചേർത്തു', 'تمت الإضافة إلى المفضلة')
+          : pick(locale, 'Removed from Favorites', 'ഇഷ്ടപ്പെട്ടവയിൽനിന്ന് മാറ്റി', 'تمت الإزالة من المفضلة')
       );
       setTimeout(() => setAnnotateToast(null), 2000);
     } else {
       setIsFavorited(prev);
-      setAnnotateToast(res.error || 'Sign in to save Favorites');
+      setAnnotateToast(translateMessage(res.error || 'Sign in to save Favorites', locale));
       setTimeout(() => setAnnotateToast(null), 2000);
     }
   };
@@ -1022,9 +1021,7 @@ function renderReaderHighlightedText(
 
     if (!userId) {
       setAnnotateToast(
-        locale === 'ar'
-          ? 'سجّل الدخول لحفظ التظليل في مساحتك'
-          : 'Sign in to save highlights to your Workspace'
+        pick(locale, 'Sign in to save highlights', 'ഹൈലൈറ്റ് സേവ് ചെയ്യാൻ ലോഗിൻ ചെയ്യുക', 'سجّل الدخول لحفظ التظليل')
       );
       setTimeout(() => setAnnotateToast(null), 2500);
       return;
@@ -1058,14 +1055,12 @@ function renderReaderHighlightedText(
         prev.map((item) => (item.id === tempId ? { ...item, id: savedId } : item))
       );
       setAnnotateToast(
-        locale === 'ar'
-          ? 'تم التظليل والحفظ في مساحتك'
-          : 'Highlighted & saved to your Workspace'
+        pick(locale, 'Highlighted and saved to My Shelf', 'ഹൈലൈറ്റ് ചെയ്തു, ഷെൽഫിൽ സേവ് ആയി', 'تم التظليل والحفظ في رفّك')
       );
       setTimeout(() => setAnnotateToast(null), 2500);
     } else {
       setPhraseHighlights((prev) => prev.filter((item) => item.id !== tempId));
-      setAnnotateToast(res.error || 'Could not save highlight.');
+      setAnnotateToast(translateMessage(res.error || 'Could not save highlight.', locale));
       setTimeout(() => setAnnotateToast(null), 2500);
     }
   };
@@ -1106,9 +1101,7 @@ function renderReaderHighlightedText(
     const target = Number.parseInt(goToPageInput.trim(), 10);
     if (!Number.isFinite(target) || target < 1 || target > maxBookPage) {
       setGoToPageError(
-        locale === 'ar'
-          ? `أدخل رقم صفحة بين 1 و ${maxBookPage}`
-          : `Enter a page between 1 and ${maxBookPage}`
+        pick(locale, `Enter a page between 1 and ${maxBookPage}`, `1 മുതൽ ${maxBookPage} വരെയുള്ള പേജ് നമ്പർ നൽകുക`, `أدخل رقم صفحة بين 1 و ${maxBookPage}`)
       );
       return;
     }
@@ -1148,7 +1141,7 @@ function renderReaderHighlightedText(
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         await navigator.clipboard.writeText(shareBody);
         setAnnotateToast(
-          locale === 'ar' ? 'تم نسخ نص الصفحة والرابط' : 'Page text & link copied to clipboard'
+          pick(locale, 'Page text & link copied to clipboard', 'പേജും ലിങ്കും കോപ്പി ചെയ്തു', 'تم نسخ نص الصفحة والرابط')
         );
         setTimeout(() => setAnnotateToast(null), 2200);
       }
@@ -1406,12 +1399,8 @@ function renderReaderHighlightedText(
     if (ok) setReportDraft(null);
     setAnnotateToast(
       ok
-        ? locale === 'ar'
-          ? 'شكرًا، تم إرسال البلاغ'
-          : 'Thanks, your report was sent'
-        : locale === 'ar'
-          ? 'تعذّر إرسال البلاغ'
-          : 'Could not send the report'
+        ? pick(locale, 'Thanks, your report was sent', 'നന്ദി, റിപ്പോർട്ട് അയച്ചു', 'شكرًا، تم إرسال البلاغ')
+        : pick(locale, 'Could not send the report', 'റിപ്പോർട്ട് അയക്കാനായില്ല', 'تعذّر إرسال البلاغ')
     );
     setTimeout(() => setAnnotateToast(null), 2500);
   };
@@ -1471,8 +1460,8 @@ function renderReaderHighlightedText(
           <button
             type="button"
             onClick={() => setLeftDrawerOpen(true)}
-            aria-label="Reading Settings & Book Info"
-            title="Reading Settings & Book Info"
+            aria-label={pick(locale, 'Reading Settings & Book Info', 'വായനാ സെറ്റിങ്സ്', 'إعدادات القراءة')}
+            title={pick(locale, 'Reading Settings & Book Info', 'വായനാ സെറ്റിങ്സ്', 'إعدادات القراءة')}
             className="w-9 h-9 rounded-xl border border-[#E8D5A5] rdark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors shrink-0"
           >
             <SlidersHorizontal className="w-4 h-4 text-primary-strong" />
@@ -1483,7 +1472,7 @@ function renderReaderHighlightedText(
             type="button"
             onClick={() => setSubHeaderOpen((v) => !v)}
             aria-expanded={subHeaderOpen}
-            aria-label="Toggle book title and commentary filters"
+            aria-label={pick(locale, 'Toggle book title and commentary filters', 'കിതാബിന്റെ പേരും ശർഹുകളും കാണിക്കുക', 'إظهار اسم الكتاب والشروح')}
             className="flex-1 min-w-0 h-9 px-2.5 rounded-xl hover:bg-[#C49A3A]/10 flex items-center justify-center gap-1.5 text-foreground transition-colors"
           >
             <span
@@ -1507,8 +1496,8 @@ function renderReaderHighlightedText(
               onClick={() =>
                 router.push(`/?mode=ai&books=${encodeURIComponent(book.id)}`)
               }
-              aria-label="AI Search"
-              title="AI Search"
+              aria-label={pick(locale, 'AI Search', 'AI തിരയൽ', 'البحث الذكي')}
+              title={pick(locale, 'AI Search', 'AI തിരയൽ', 'البحث الذكي')}
               className="w-9 h-9 rounded-xl border border-[#E8D5A5] rdark:border-border bg-surface hover:border-primary flex items-center justify-center text-foreground transition-colors"
             >
               <Sparkles className="w-4 h-4 text-primary-strong" />
@@ -1625,8 +1614,8 @@ function renderReaderHighlightedText(
                     type="button"
                     onClick={() => void handleApplyPhraseColor(c.hex)}
                     style={{ backgroundColor: c.hex }}
-                    aria-label={`Highlight ${c.label}`}
-                    title={`Highlight ${c.label} & Save to Workspace`}
+                    aria-label={pick(locale, `Highlight ${c.label.en}`, `${c.label.ml} ഹൈലൈറ്റ്`, `تظليل ${c.label.ar}`)}
+                    title={pick(locale, `Highlight ${c.label.en}`, `${c.label.ml} ഹൈലൈറ്റ്`, `تظليل ${c.label.ar}`)}
                     className="w-6 h-6 rounded-full border border-black/15 hover:scale-110 active:scale-95 transition-transform shadow-2xs"
                   />
                 ))}
@@ -1640,7 +1629,7 @@ function renderReaderHighlightedText(
                       book.title_ar
                     );
                   }}
-                  aria-label="Copy selected text"
+                  aria-label={pick(locale, 'Copy selected text', 'തിരഞ്ഞെടുത്തത് കോപ്പി ചെയ്യുക', 'نسخ النص المحدد')}
                   className="p-1 rounded-lg text-muted-foreground hover:text-primary-strong"
                 >
                   {copiedId === 'selection' ? (
@@ -1653,12 +1642,12 @@ function renderReaderHighlightedText(
                   <button
                     type="button"
                     onClick={() => openTextReport(selectionPopover.text, selectionPopover.pageNum)}
-                    aria-label="Report error"
-                    title={locale === 'ar' ? 'إبلاغ عن خطأ' : 'Report error'}
+                    aria-label={pick(locale, 'Report error', 'തെറ്റ് അറിയിക്കുക', 'إبلاغ عن خطأ')}
+                    title={pick(locale, 'Report error', 'തെറ്റ് അറിയിക്കുക', 'إبلاغ عن خطأ')}
                     className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg text-[11px] font-semibold text-muted-foreground hover:text-primary-strong"
                   >
                     <Flag className="w-3.5 h-3.5" />
-                    <span>{locale === 'ar' ? 'إبلاغ عن خطأ' : 'Report error'}</span>
+                    <span>{pick(locale, 'Report error', 'തെറ്റ് അറിയിക്കുക', 'إبلاغ عن خطأ')}</span>
                   </button>
                 )}
                 <button
@@ -1666,7 +1655,7 @@ function renderReaderHighlightedText(
                   onClick={() => {
                     setSelectionPopover(null);
                   }}
-                  aria-label="Close highlight bar"
+                  aria-label={pick(locale, 'Close highlight bar', 'അടയ്ക്കുക', 'إغلاق')}
                   className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -1735,7 +1724,7 @@ function renderReaderHighlightedText(
                       <div
                         dir="rtl"
                         className="my-10 -mx-2 sm:-mx-4 py-3.5 px-4 bg-white/90 rdark:bg-[#222222]/90 border-y border-[#E8D5A5]/50 rdark:border-border flex items-center gap-3 select-none"
-                        aria-label={`Page ${entryPageNum}`}
+                        aria-label={pick(locale, `Page ${entryPageNum}`, `പേജ് ${entryPageNum}`, `صفحة ${entryPageNum}`)}
                       >
                         <span className="h-px flex-1 bg-[#C49A3A]/40" />
                         <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border border-[#C49A3A]/45 bg-[#FBF6EA] rdark:bg-[#2A2316] text-[11px] font-arabic font-bold text-primary-strong shadow-2xs shrink-0">
@@ -1925,7 +1914,7 @@ function renderReaderHighlightedText(
                   >
                     {loadingMoreScroll && <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />}
                     <span>
-                      {locale === 'ar' ? 'تحميل الصفحات التالية' : 'Load More Pages'}
+                      {pick(locale, 'Load More Pages', 'കൂടുതൽ പേജുകൾ', 'تحميل الصفحات التالية')}
                     </span>
                   </button>
                 )}
@@ -1997,12 +1986,12 @@ function renderReaderHighlightedText(
               {/* Top Bar */}
               <div className="flex items-center justify-between border-b border-[#C49A3A]/25 pb-3">
                 <span className="text-sm font-bold">
-                  {locale === 'ar' ? 'إعدادات القراءة' : 'Reading Settings'}
+                  {pick(locale, 'Reading Settings', 'വായനാ സെറ്റിങ്സ്', 'إعدادات القراءة')}
                 </span>
                 <button
                   type="button"
                   onClick={() => setLeftDrawerOpen(false)}
-                  aria-label="Close"
+                  aria-label={pick(locale, 'Close', 'അടയ്ക്കുക', 'إغلاق')}
                   className="p-1.5 rounded-xl hover:bg-[#C49A3A]/20"
                 >
                   <X className="w-4 h-4" />
@@ -2015,7 +2004,7 @@ function renderReaderHighlightedText(
                   htmlFor="reader-goto-page"
                   className="block text-xs font-semibold opacity-80"
                 >
-                  {locale === 'ar' ? `الانتقال إلى صفحة (1 - ${maxBookPage})` : `Go to page (1 - ${maxBookPage})`}
+                  {pick(locale, `Go to page (1 - ${maxBookPage})`, `പേജിലേക്ക് പോകുക (1 - ${maxBookPage})`, `الانتقال إلى صفحة (1 - ${maxBookPage})`)}
                 </label>
                 <div className="flex items-center gap-2">
                   <input
@@ -2034,7 +2023,7 @@ function renderReaderHighlightedText(
                     type="submit"
                     className="px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold shrink-0"
                   >
-                    {locale === 'ar' ? 'انتقال' : 'Go'}
+                    {pick(locale, 'Go', 'പോകുക', 'انتقال')}
                   </button>
                 </div>
                 {goToPageError && (
@@ -2068,12 +2057,8 @@ function renderReaderHighlightedText(
                 >
                   <span className="truncate">
                     {isFavorited
-                      ? locale === 'ar'
-                        ? 'مفضلة'
-                        : 'Favorited'
-                      : locale === 'ar'
-                        ? 'المفضلة'
-                        : 'Favorite'}
+                      ? pick(locale, 'Favorited', 'ഇഷ്ടപ്പെട്ടത്', 'في المفضلة')
+                      : pick(locale, 'Favorite', 'ഇഷ്ടം', 'المفضلة')}
                   </span>
                   <Heart
                     className={`w-4 h-4 shrink-0 transition-colors ${
@@ -2086,7 +2071,7 @@ function renderReaderHighlightedText(
               {/* 2b. Reading Mode (Vertical Scroll vs Horizontal Page Flip) */}
               <div className="space-y-1.5">
                 <span className="block text-xs font-semibold opacity-80">
-                  {locale === 'ar' ? 'وضع القراءة' : 'Reading Mode'}
+                  {pick(locale, 'Reading Mode', 'വായനാ രീതി', 'وضع القراءة')}
                 </span>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -2098,7 +2083,7 @@ function renderReaderHighlightedText(
                     }`}
                   >
                     {pageMode === 'single' && <Check className="w-3.5 h-3.5 shrink-0 text-primary-strong" />}
-                    <span>{locale === 'ar' ? 'تقليب أفقي' : 'Horizontal Flip'}</span>
+                    <span>{pick(locale, 'Horizontal Flip', 'പേജ് മറിക്കൽ', 'تقليب أفقي')}</span>
                   </button>
                   <button
                     type="button"
@@ -2109,7 +2094,7 @@ function renderReaderHighlightedText(
                     }`}
                   >
                     {pageMode === 'scrollable' && <Check className="w-3.5 h-3.5 shrink-0 text-primary-strong" />}
-                    <span>{locale === 'ar' ? 'تمرير عمودي' : 'Scrollable'}</span>
+                    <span>{pick(locale, 'Scrollable', 'സ്ക്രോൾ', 'تمرير عمودي')}</span>
                   </button>
                 </div>
               </div>
@@ -2135,7 +2120,7 @@ function renderReaderHighlightedText(
               {/* 4. Font size (ZoomOut / current px / ZoomIn) */}
               <div className="space-y-1.5">
                 <span className="block text-xs font-semibold opacity-80">
-                  {locale === 'ar' ? 'حجم الخط' : 'Font Size'}
+                  {pick(locale, 'Font Size', 'അക്ഷര വലുപ്പം', 'حجم الخط')}
                 </span>
                 <div className="flex items-center justify-between gap-2 rounded-xl gold-glass-item px-3 py-2">
                   <button
@@ -2144,7 +2129,7 @@ function renderReaderHighlightedText(
                     onClick={() =>
                       setCustomFontSize(Math.max(minFontSize, activeFontSize - 1))
                     }
-                    aria-label="Decrease Font Size"
+                    aria-label={pick(locale, 'Decrease Font Size', 'അക്ഷരം ചെറുതാക്കുക', 'تصغير الخط')}
                     className="p-1.5 rounded-lg hover:bg-[#C49A3A]/20 disabled:opacity-35"
                   >
                     <ZoomOut className="w-4 h-4 text-primary-strong" />
@@ -2158,7 +2143,7 @@ function renderReaderHighlightedText(
                     onClick={() =>
                       setCustomFontSize(Math.min(maxFontSize, activeFontSize + 1))
                     }
-                    aria-label="Increase Font Size"
+                    aria-label={pick(locale, 'Increase Font Size', 'അക്ഷരം വലുതാക്കുക', 'تكبير الخط')}
                     className="p-1.5 rounded-lg hover:bg-[#C49A3A]/20 disabled:opacity-35"
                   >
                     <ZoomIn className="w-4 h-4 text-primary-strong" />
@@ -2169,7 +2154,7 @@ function renderReaderHighlightedText(
               {/* 5. Line spacing slider (1.7 to 2.6, step 0.1) */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs font-semibold opacity-80">
-                  <span>{locale === 'ar' ? 'تباعد الأسطر' : 'Line Spacing'}</span>
+                  <span>{pick(locale, 'Line Spacing', 'വരി അകലം', 'تباعد الأسطر')}</span>
                   <span className="font-mono font-bold tabular-nums">
                     {activeLineHeight.toFixed(1)}
                   </span>
@@ -2184,7 +2169,7 @@ function renderReaderHighlightedText(
                     onChange={(e) =>
                       setCustomLineHeight(Number(Number.parseFloat(e.target.value).toFixed(1)))
                     }
-                    aria-label="Line Spacing"
+                    aria-label={pick(locale, 'Line Spacing', 'വരി അകലം', 'تباعد الأسطر')}
                     className="w-full accent-[#C49A3A] cursor-pointer"
                   />
                 </div>
@@ -2193,13 +2178,13 @@ function renderReaderHighlightedText(
               {/* 6. Reader style (Digital | Book) */}
               <div className="space-y-1.5">
                 <span className="block text-xs font-semibold opacity-80">
-                  {locale === 'ar' ? 'نمط القراءة' : 'Reading style'}
+                  {pick(locale, 'Reading style', 'പേജ് സ്റ്റൈൽ', 'نمط القراءة')}
                 </span>
                 <div className="grid grid-cols-2 gap-2">
                   {(
                     [
-                      { id: 'digital', label: locale === 'ar' ? 'رقمي' : 'Digital' },
-                      { id: 'book', label: locale === 'ar' ? 'كتاب' : 'Book' },
+                      { id: 'digital', label: pick(locale, 'Digital', 'ഡിജിറ്റൽ', 'رقمي') },
+                      { id: 'book', label: pick(locale, 'Book', 'കിതാബ്', 'كتاب') },
                     ] as const
                   ).map((opt) => {
                     const selected = readerStyle === opt.id;
@@ -2229,8 +2214,9 @@ function renderReaderHighlightedText(
                 onClick={() => setReaderTone(readerIsDark ? 'light' : 'dark')}
                 className="w-full rounded-xl gold-glass-item px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold"
               >
-                <span>{locale === 'ar' ? 'القراءة الليلية' : 'Night reading'}</span>
+                <span>{pick(locale, 'Night reading', 'രാത്രി വായന', 'القراءة الليلية')}</span>
                 <span
+                  dir="ltr"
                   className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
                     readerIsDark ? 'bg-[#C49A3A]' : 'bg-black/20 rdark:bg-white/20'
                   }`}
@@ -2251,8 +2237,9 @@ function renderReaderHighlightedText(
                 onClick={() => setHeavierText((v) => !v)}
                 className="w-full rounded-xl gold-glass-item px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold"
               >
-                <span>{locale === 'ar' ? 'خط أثقل' : 'Heavier text'}</span>
+                <span>{pick(locale, 'Heavier text', 'കട്ടിയുള്ള അക്ഷരം', 'تثخين الخط')}</span>
                 <span
+                  dir="ltr"
                   className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
                     heavierText ? 'bg-[#C49A3A]' : 'bg-black/20 rdark:bg-white/20'
                   }`}
@@ -2273,8 +2260,9 @@ function renderReaderHighlightedText(
                 onClick={() => setShowHarakat((v) => !v)}
                 className="w-full rounded-xl gold-glass-item px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold"
               >
-                <span>{locale === 'ar' ? 'إظهار التشكيل' : 'Show Harakat'}</span>
+                <span>{pick(locale, 'Show Harakat', 'ഹറകത്ത് കാണിക്കുക', 'إظهار التشكيل')}</span>
                 <span
+                  dir="ltr"
                   className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
                     showHarakat ? 'bg-[#C49A3A]' : 'bg-black/20 rdark:bg-white/20'
                   }`}
@@ -2293,7 +2281,7 @@ function renderReaderHighlightedText(
                 onClick={() => void handleSharePage()}
                 className="w-full rounded-xl gold-glass-item px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold"
               >
-                <span>{locale === 'ar' ? 'مشاركة الصفحة' : 'Share Page'}</span>
+                <span>{pick(locale, 'Share Page', 'പേജ് ഷെയർ ചെയ്യുക', 'مشاركة الصفحة')}</span>
                 <Share2 className="w-4 h-4 text-primary-strong shrink-0" />
               </button>
             </div>
@@ -2306,7 +2294,7 @@ function renderReaderHighlightedText(
                 className="w-full rounded-xl gold-glass-item px-3.5 py-2.5 flex items-center justify-center gap-2 text-xs font-bold text-primary-strong hover:bg-[#C49A3A]/15"
               >
                 <RotateCcw className="w-4 h-4 shrink-0" />
-                <span>{locale === 'ar' ? 'استعادة الافتراضي' : 'Reset to Default'}</span>
+                <span>{pick(locale, 'Reset to Default', 'പഴയപടിയാക്കുക', 'استعادة الافتراضي')}</span>
               </button>
             </div>
           </aside>
@@ -2331,7 +2319,7 @@ function renderReaderHighlightedText(
               <button
                 type="button"
                 onClick={() => setRightIndexOpen(false)}
-                aria-label="Close"
+                aria-label={pick(locale, 'Close', 'അടയ്ക്കുക', 'إغلاق')}
                 className="p-1.5 rounded-xl hover:bg-[#C49A3A]/20"
               >
                 <X className="w-4 h-4" />
@@ -2428,7 +2416,7 @@ function renderReaderHighlightedText(
 
       <TextReportModal
         open={reportDraft !== null}
-        locale={locale === 'ar' ? 'ar' : 'en'}
+        locale={locale}
         selectedText={reportDraft?.text ?? ''}
         submitting={reportSubmitting}
         onClose={() => setReportDraft(null)}
@@ -2516,7 +2504,7 @@ function renderReaderHighlightedText(
       <GoldGlassModal
         open={activeModal === 'ai'}
         onClose={() => setActiveModal('none')}
-        title={locale === 'ar' ? 'البحث الذكي في هذا الكتاب' : 'AI Search in This Book'}
+        title={pick(locale, 'AI Search in This Book', 'ഈ കിതാബിൽ AI തിരയൽ', 'البحث الذكي في هذا الكتاب')}
         icon={<Sparkles className="w-4 h-4 text-primary-strong" />}
         maxWidthClass="max-w-md"
       >
@@ -2536,9 +2524,7 @@ function renderReaderHighlightedText(
             value={aiQuery}
             onChange={(e) => setAiQuery(e.target.value)}
             placeholder={
-              locale === 'ar'
-                ? `اسأل عن مسألة في ${book.title_ar}...`
-                : `Ask a scholarly question about ${book.title_ar}...`
+              pick(locale, 'Ask a question about this book...', 'ഈ കിതാബിനെക്കുറിച്ച് ചോദിക്കൂ...', 'اسأل عن مسألة في هذا الكتاب...')
             }
             className="w-full rounded-xl border border-[#C49A3A]/35 bg-surface px-3.5 py-2.5 text-sm font-arabic text-foreground focus:outline-none focus:border-primary resize-none"
           />
@@ -2546,7 +2532,7 @@ function renderReaderHighlightedText(
             type="submit"
             className="w-full rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground py-2.5 text-xs font-semibold"
           >
-            {locale === 'ar' ? 'إرسال إلى البحث الذكي' : 'Continue to AI Search'}
+            {pick(locale, 'Continue to AI Search', 'AI-യോട് ചോദിക്കുക', 'إرسال إلى البحث الذكي')}
           </button>
         </form>
       </GoldGlassModal>
@@ -2554,38 +2540,35 @@ function renderReaderHighlightedText(
       <GoldGlassModal
         open={activeModal === 'about_book'}
         onClose={() => setActiveModal('none')}
-        title={locale === 'ar' ? 'بطاقة الكتاب' : 'About the Book'}
+        title={pick(locale, 'About the Book', 'കിതാബിനെക്കുറിച്ച്', 'بطاقة الكتاب')}
         icon={<Info className="w-4 h-4 text-primary-strong" />}
         maxWidthClass="max-w-lg"
       >
         <div className="space-y-3 text-xs max-h-[70vh] overflow-y-auto">
           <div className="rounded-xl gold-glass-item p-3.5 space-y-1">
-            <span className="text-[11px] opacity-75">Title (Arabic &amp; English)</span>
+            <span className="text-[11px] opacity-75">{pick(locale, 'Title', 'കിതാബ്', 'الكتاب')}</span>
             <p dir="rtl" lang="ar" className="font-classical text-lg font-bold">
               {book.title_ar}
             </p>
-            {book.title_en && <p className="font-semibold">{book.title_en}</p>}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="rounded-xl gold-glass-item p-3 space-y-0.5">
-              <span className="text-[11px] opacity-75">Author</span>
+              <span className="text-[11px] opacity-75">{pick(locale, 'Author', 'മുസന്നിഫ്', 'المؤلف')}</span>
               <p dir="rtl" lang="ar" className="font-arabic font-bold">
                 {book.author_name_ar || '—'}
               </p>
-              {book.author_name_en && <p>{book.author_name_en}</p>}
             </div>
 
             <div className="rounded-xl gold-glass-item p-3 space-y-0.5">
-              <span className="text-[11px] opacity-75">Publisher</span>
+              <span className="text-[11px] opacity-75">{pick(locale, 'Publisher', 'പ്രസാധകർ', 'الناشر')}</span>
               <p dir="rtl" lang="ar" className="font-arabic font-bold">
                 {book.publisher_ar || book.publisher_en || '—'}
               </p>
-              {book.publisher_en && book.publisher_ar && <p>{book.publisher_en}</p>}
             </div>
 
             <div className="rounded-xl gold-glass-item p-3 space-y-0.5">
-              <span className="text-[11px] opacity-75">Edition</span>
+              <span className="text-[11px] opacity-75">{pick(locale, 'Edition', 'പതിപ്പ്', 'الطبعة')}</span>
               <p dir="rtl" lang="ar" className="font-arabic font-bold">
                 {book.edition_number || book.edition_name_ar || '—'}
               </p>
@@ -2597,7 +2580,7 @@ function renderReaderHighlightedText(
             </div>
 
             <div className="rounded-xl gold-glass-item p-3 space-y-0.5">
-              <span className="text-[11px] opacity-75">Publication Year</span>
+              <span className="text-[11px] opacity-75">{pick(locale, 'Publication Year', 'പ്രസിദ്ധീകരിച്ച വർഷം', 'سنة النشر')}</span>
               <p className="font-bold">
                 {book.publication_year_hijri || book.publication_year_gregorian
                   ? `${book.publication_year_hijri ? `${book.publication_year_hijri} هـ` : ''}${
@@ -2608,18 +2591,18 @@ function renderReaderHighlightedText(
             </div>
 
             <div className="rounded-xl gold-glass-item p-3 space-y-0.5">
-              <span className="text-[11px] opacity-75">Investigator (المحقق)</span>
+              <span className="text-[11px] opacity-75">{pick(locale, 'Editor (Muhaqqiq)', 'മുഹഖ്ഖിഖ്', 'المحقق')}</span>
               <p dir="rtl" lang="ar" className="font-arabic font-bold">
                 {book.investigator_ar || '—'}
               </p>
             </div>
 
             <div className="rounded-xl gold-glass-item p-3 space-y-0.5">
-              <span className="text-[11px] opacity-75">Discipline / Madhhab / Source</span>
+              <span className="text-[11px] opacity-75">{pick(locale, 'Discipline / Madhhab / Source', 'ഫന്ന് / മദ്ഹബ് / ഉറവിടം', 'الفن / المذهب / المصدر')}</span>
               <p className="font-bold">
                 {[
-                  book.category_name_en || book.category_name_ar,
-                  book.madhhab,
+                  book.category_name_ar,
+                  madhhabNameAr(book.madhhab),
                   book.original_source?.toUpperCase(),
                 ]
                   .filter(Boolean)
@@ -2630,13 +2613,13 @@ function renderReaderHighlightedText(
 
           {(book.description_ar || book.description_en) && (
             <div className="rounded-xl gold-glass-item p-3.5 space-y-1">
-              <span className="text-[11px] opacity-75">Description</span>
+              <span className="text-[11px] opacity-75">{pick(locale, 'Description', 'വിവരണം', 'نبذة')}</span>
               {book.description_ar && (
                 <p dir="rtl" lang="ar" className="font-arabic leading-relaxed">
                   {book.description_ar}
                 </p>
               )}
-              {book.description_en && <p className="opacity-85">{book.description_en}</p>}
+              {book.description_en && locale !== 'ar' && <p className="opacity-85">{book.description_en}</p>}
             </div>
           )}
         </div>
@@ -2645,7 +2628,7 @@ function renderReaderHighlightedText(
       <GoldGlassModal
         open={activeModal === 'about_author'}
         onClose={() => setActiveModal('none')}
-        title={locale === 'ar' ? 'ترجمة المؤلف' : 'About the Author'}
+        title={pick(locale, 'About the Author', 'മുസന്നിഫിനെക്കുറിച്ച്', 'ترجمة المؤلف')}
         icon={<User className="w-4 h-4 text-primary-strong" />}
         maxWidthClass="max-w-lg"
       >
@@ -2654,7 +2637,6 @@ function renderReaderHighlightedText(
             <p dir="rtl" lang="ar" className="font-classical text-lg font-bold">
               {book.author_name_ar || '—'}
             </p>
-            {book.author_name_en && <p className="font-semibold">{book.author_name_en}</p>}
             {(book.author_kunya_ar || book.author_laqab_ar) && (
               <p dir="rtl" lang="ar" className="font-arabic opacity-80">
                 {[book.author_kunya_ar, book.author_laqab_ar].filter(Boolean).join(' • ')}
@@ -2664,11 +2646,11 @@ function renderReaderHighlightedText(
 
           <div className="grid grid-cols-2 gap-2.5">
             <div className="rounded-xl gold-glass-item p-3 space-y-0.5">
-              <span className="text-[11px] opacity-75">Madhhab</span>
-              <p className="font-bold">{book.author_madhhab || book.madhhab || '—'}</p>
+              <span className="text-[11px] opacity-75">{pick(locale, 'Madhhab', 'മദ്ഹബ്', 'المذهب')}</span>
+              <p className="font-bold">{madhhabNameAr(book.author_madhhab || book.madhhab) || '—'}</p>
             </div>
             <div className="rounded-xl gold-glass-item p-3 space-y-0.5">
-              <span className="text-[11px] opacity-75">Death Year</span>
+              <span className="text-[11px] opacity-75">{pick(locale, 'Death Year', 'വഫാത്ത്', 'سنة الوفاة')}</span>
               <p className="font-bold">
                 {book.author_death_hijri || book.author_death_gregorian
                   ? `${book.author_death_hijri ? `${book.author_death_hijri} هـ` : ''}${
@@ -2681,13 +2663,13 @@ function renderReaderHighlightedText(
 
           {(book.author_biography_ar || book.author_biography_en) && (
             <div className="rounded-xl gold-glass-item p-3.5 space-y-1.5">
-              <span className="text-[11px] opacity-75">Biography</span>
+              <span className="text-[11px] opacity-75">{pick(locale, 'Biography', 'ജീവചരിത്രം', 'الترجمة')}</span>
               {book.author_biography_ar && (
                 <p dir="rtl" lang="ar" className="font-arabic leading-relaxed">
                   {book.author_biography_ar}
                 </p>
               )}
-              {book.author_biography_en && (
+              {book.author_biography_en && locale !== 'ar' && (
                 <p className="opacity-85 leading-relaxed">{book.author_biography_en}</p>
               )}
             </div>

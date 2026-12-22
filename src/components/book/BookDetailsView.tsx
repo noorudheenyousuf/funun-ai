@@ -22,12 +22,16 @@ import { BookStats } from '@/components/book/BookStats';
 import { BookActions } from '@/components/book/BookActions';
 import { BookTabs, type BookTabKey } from '@/components/book/BookTabs';
 import { AuthorSection } from '@/components/book/AuthorSection';
+import { pick } from '@/lib/i18n/locale';
+import { useUI } from '@/components/layout/UIProvider';
+import { translateMessage } from '@/lib/i18n/messages';
 
 interface BookDetailsViewProps {
   book: BookDetailData;
 }
 
 export function BookDetailsView({ book }: BookDetailsViewProps) {
+  const { locale } = useUI();
   const [activeTab, setActiveTab] = useState<BookTabKey>('volumes');
   const [menuOpen, setMenuOpen] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
@@ -56,10 +60,14 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
     });
     if (res.ok) {
       setIsFavorited(res.favorited);
-      showToast(res.favorited ? 'Added to Favorites' : 'Removed from Favorites');
+      showToast(
+        res.favorited
+          ? pick(locale, 'Added to Favorites', 'ഇഷ്ടപ്പെട്ടവയിൽ ചേർത്തു', 'تمت الإضافة إلى المفضلة')
+          : pick(locale, 'Removed from Favorites', 'ഇഷ്ടപ്പെട്ടവയിൽനിന്ന് മാറ്റി', 'تمت الإزالة من المفضلة')
+      );
     } else {
       setIsFavorited(prev);
-      showToast(res.error || 'Sign in to save Favorites');
+      showToast(translateMessage(res.error || 'Sign in to save Favorites', locale));
     }
   };
 
@@ -144,7 +152,7 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
     }
     try {
       await navigator.clipboard.writeText(shareUrl);
-      showToast('Book link copied');
+      showToast(pick(locale, 'Book link copied', 'ലിങ്ക് കോപ്പി ചെയ്തു', 'تم نسخ الرابط'));
     } catch {
       // Ignore
     }
@@ -154,7 +162,7 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
     setMenuOpen(false);
     try {
       await navigator.clipboard.writeText(book.title_ar);
-      showToast('Arabic title copied');
+      showToast(pick(locale, 'Title copied', 'പേര് കോപ്പി ചെയ്തു', 'تم نسخ العنوان'));
     } catch {
       // Ignore
     }
@@ -176,18 +184,18 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
         <div className="max-w-[1440px] mx-auto h-12 flex items-center justify-between gap-2">
           <Link
             href="/library?view=books"
-            aria-label="Back to Library"
+            aria-label={pick(locale, 'Back to Library', 'ലൈബ്രറിയിലേക്ക്', 'العودة إلى المكتبة')}
             className="inline-flex items-center gap-1 min-h-[44px] px-1 text-xs font-semibold text-primary-strong hover:underline"
           >
-            <ChevronLeft className="w-4 h-4 shrink-0" />
-            <span>Library</span>
+            <ChevronLeft className="w-4 h-4 shrink-0 rtl:rotate-180" />
+            <span>{pick(locale, 'Library', 'ലൈബ്രറി', 'المكتبة')}</span>
           </Link>
 
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => void handleToggleFavorite()}
-              aria-label={isFavorited ? 'Remove from Favorites' : 'Add to Favorites'}
+              aria-label={isFavorited ? pick(locale, 'Remove from Favorites', 'ഇഷ്ടപ്പെട്ടവയിൽനിന്ന് മാറ്റുക', 'إزالة من المفضلة') : pick(locale, 'Add to Favorites', 'ഇഷ്ടപ്പെട്ടവയിൽ ചേർക്കുക', 'إضافة إلى المفضلة')}
               className="w-11 h-11 rounded-xl flex items-center justify-center text-foreground hover:bg-[#C49A3A]/15 transition-colors"
             >
               <Heart
@@ -199,7 +207,7 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
             <button
               type="button"
               onClick={() => void handleShare()}
-              aria-label="Share book"
+              aria-label={pick(locale, 'Share book', 'കിതാബ് ഷെയർ ചെയ്യുക', 'مشاركة الكتاب')}
               className="w-11 h-11 rounded-xl flex items-center justify-center text-foreground hover:bg-[#C49A3A]/15 transition-colors"
             >
               <Share2 className="w-4 h-4" />
@@ -209,32 +217,39 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
               <button
                 type="button"
                 onClick={() => setMenuOpen((v) => !v)}
-                aria-label="More book actions"
+                aria-label={pick(locale, 'More book actions', 'കൂടുതൽ ഓപ്ഷനുകൾ', 'خيارات أخرى')}
                 className="w-11 h-11 rounded-xl flex items-center justify-center text-foreground hover:bg-[#C49A3A]/15 transition-colors"
               >
                 <MoreHorizontal className="w-4 h-4" />
               </button>
 
               {menuOpen && (
-                <div className="absolute right-0 mt-1 w-48 rounded-2xl gold-glass-surface p-1.5 shadow-xl z-40">
+                <div className="absolute end-0 mt-1 w-52 rounded-2xl gold-glass-surface p-1.5 shadow-xl z-40">
                   <button
                     type="button"
                     onClick={() => void handleCopyTitle()}
                     className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-foreground hover:bg-[#C49A3A]/15 transition-colors"
                   >
                     <Copy className="w-3.5 h-3.5 text-[#C49A3A]" />
-                    <span>Copy Arabic Title</span>
+                    <span>{pick(locale, 'Copy title', 'പേര് കോപ്പി ചെയ്യുക', 'نسخ العنوان')}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
-                      showToast('Use Workspace → Notes or Feedback to report an issue');
+                      showToast(
+                        pick(
+                          locale,
+                          'While reading, select the text and tap Report error',
+                          'വായിക്കുമ്പോൾ ആ ഭാഗം തിരഞ്ഞെടുത്ത് "തെറ്റ് അറിയിക്കുക" തൊടുക',
+                          'أثناء القراءة حدّد النص ثم اضغط «إبلاغ عن خطأ»'
+                        )
+                      );
                     }}
                     className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-foreground hover:bg-[#C49A3A]/15 transition-colors"
                   >
                     <Flag className="w-3.5 h-3.5 text-[#C49A3A]" />
-                    <span>Report Issue</span>
+                    <span>{pick(locale, 'Report Issue', 'പ്രശ്നം അറിയിക്കുക', 'الإبلاغ عن مشكلة')}</span>
                   </button>
                 </div>
               )}
@@ -245,7 +260,7 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
 
       {/* Subtle Toast Notice */}
       {statusNotice && (
-        <div className="fixed top-28 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#292929] text-[#FFFDF7] text-xs font-semibold shadow-lg flex items-center gap-1.5">
+        <div className="fixed top-28 left-1/2 -translate-x-1/2 z-50 w-max max-w-[90vw] px-4 py-2 rounded-2xl bg-[#292929] text-[#FFFDF7] text-xs font-semibold shadow-lg flex items-center gap-1.5">
           <Check className="w-3.5 h-3.5 text-[#E8D5A5]" />
           <span>{statusNotice}</span>
         </div>
@@ -297,12 +312,12 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
           {(book.edition?.name_ar || book.edition?.publisher_ar || book.edition?.investigator_ar) && (
             <div className="rounded-2xl border border-border bg-surface p-4 space-y-2.5">
               <h3 className="text-xs font-bold uppercase tracking-wider text-primary-strong">
-                Edition Details
+                {pick(locale, 'Edition Details', 'പതിപ്പിന്റെ വിവരങ്ങൾ', 'بيانات الطبعة')}
               </h3>
               <dl className="space-y-2 text-xs">
                 {book.edition?.name_ar && (
                   <div className="rounded-xl bg-background border border-border p-2.5 space-y-0.5">
-                    <dt className="text-[11px] text-muted-foreground">Edition</dt>
+                    <dt className="text-[11px] text-muted-foreground">{pick(locale, 'Edition', 'പതിപ്പ്', 'الطبعة')}</dt>
                     <dd dir="rtl" lang="ar" className="font-arabic font-semibold text-foreground text-right">
                       {book.edition.name_ar}
                     </dd>
@@ -310,7 +325,7 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
                 )}
                 {book.edition?.publisher_ar && (
                   <div className="rounded-xl bg-background border border-border p-2.5 space-y-0.5">
-                    <dt className="text-[11px] text-muted-foreground">Publisher</dt>
+                    <dt className="text-[11px] text-muted-foreground">{pick(locale, 'Publisher', 'പ്രസാധകർ', 'الناشر')}</dt>
                     <dd dir="rtl" lang="ar" className="font-arabic font-semibold text-foreground text-right">
                       {book.edition.publisher_ar}
                     </dd>
@@ -318,7 +333,7 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
                 )}
                 {book.edition?.investigator_ar && (
                   <div className="rounded-xl bg-background border border-border p-2.5 space-y-0.5">
-                    <dt className="text-[11px] text-muted-foreground">Investigator (المحقق)</dt>
+                    <dt className="text-[11px] text-muted-foreground">{pick(locale, 'Editor (Muhaqqiq)', 'മുഹഖ്ഖിഖ്', 'المحقق')}</dt>
                     <dd dir="rtl" lang="ar" className="font-arabic font-semibold text-foreground text-right">
                       {book.edition.investigator_ar}
                     </dd>

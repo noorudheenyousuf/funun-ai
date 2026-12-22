@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { extractQuotesByRef, findFirstQuoteRange } from '@/lib/arabic/quoteMatch';
@@ -312,17 +312,39 @@ export async function POST(request: Request) {
     const sse = (event: string, data: unknown) =>
       encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
+    // The answer must be finished and saved even when the phone switches app or the page is left,
+    // so writes to a closed stream are ignored instead of aborting the work.
+    let resolveDone: () => void = () => {};
+    const donePromise = new Promise<void>((resolve) => {
+      resolveDone = resolve;
+    });
+    after(() => donePromise);
+
     const streamBody = new ReadableStream({
       async start(controller) {
+        const safeEnqueue = (chunk: Uint8Array) => {
+          try {
+            controller.enqueue(chunk);
+          } catch {
+            // client left; keep generating and saving
+          }
+        };
+        const safeClose = () => {
+          try {
+            controller.close();
+          } catch {
+            // already closed
+          }
+        };
         try {
           // Immediate 0ms first-byte heartbeat so Vercel never aborts pre-stream
-          controller.enqueue(sse('status', { stage: 'searching' }));
+          safeEnqueue(sse('status', { stage: 'searching' }));
 
           const ragStream = await runScholarlyRagStream({
             startedAt,
             onStatus: (stage, info) => {
               try {
-                controller.enqueue(sse('status', { stage, ...(info || {}) }));
+                safeEnqueue(sse('status', { stage, ...(info || {}) }));
               } catch {
                 // stream already closed
               }
@@ -342,7 +364,7 @@ export async function POST(request: Request) {
 
           const compactCitations = compactCitationsForStorage(ragStream.citations);
 
-          controller.enqueue(
+          safeEnqueue(
             sse('meta', {
               conversationId,
               title: conversationTitle,
@@ -362,7 +384,7 @@ export async function POST(request: Request) {
             fullText += part.delta;
             finalModel = part.model;
             finalProvider = part.provider === 'groq' ? 'groq' : 'gemini';
-            controller.enqueue(sse('chunk', { delta: part.delta }));
+            safeEnqueue(sse('chunk', { delta: part.delta }));
             // The function is killed at 60 s: stop at 54 s so what was written is still saved
             if (Date.now() - startedAt > 54_000) {
               cutForTime = true;
@@ -373,7 +395,7 @@ export async function POST(request: Request) {
             const note =
               '\n\n⚠ تم اختصار الجواب لضيق الوقت، أعد السؤال للحصول على جواب كامل. / സമയപരിധി കാരണം ഉത്തരം ചുരുക്കി, പൂർണ്ണ ഉത്തരത്തിന് വീണ്ടും ചോദിക്കുക.';
             fullText += note;
-            controller.enqueue(sse('chunk', { delta: note }));
+            safeEnqueue(sse('chunk', { delta: note }));
           }
 
           const strippedAnswer = stripInvalidRefNumbers(fullText, ragStream.citations.length).trim();
@@ -402,10 +424,10 @@ export async function POST(request: Request) {
             .single();
 
           if (assistantErr) {
-            controller.enqueue(
+            safeEnqueue(
               sse('error', { error: assistantErr.message || 'Failed to save AI response.' })
             );
-            controller.close();
+            safeClose();
             return;
           }
 
@@ -422,20 +444,22 @@ export async function POST(request: Request) {
             .eq('id', conversationId)
             .eq('user_id', userId);
 
-          controller.enqueue(
+          safeEnqueue(
             sse('done', {
               assistantMessage: assistantMsgRow,
               provider: finalProvider,
               model: finalModel,
             })
           );
-          controller.close();
+          safeClose();
         } catch (err) {
           const rawMessage = err instanceof Error ? err.message : 'AI streaming failed.';
           // Model-by-model details stay in the server log (and admin view); users get the short sentence
           const message = ctx.isAdmin ? rawMessage : rawMessage.replace(/\s*\(.*\)\s*$/s, '');
-          controller.enqueue(sse('error', { error: message, conversationId, userMessage: userMsgRow }));
-          controller.close();
+          safeEnqueue(sse('error', { error: message, conversationId, userMessage: userMsgRow }));
+          safeClose();
+        } finally {
+          resolveDone();
         }
       },
     });

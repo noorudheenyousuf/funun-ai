@@ -35,6 +35,8 @@ import {
 } from '@/components/research/RecentChatsModal';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 import type { AIProviderKey, ConversationRecord } from '@/types/database';
+import { countBooks, pick, type Locale } from '@/lib/i18n/locale';
+import { translateMessage } from '@/lib/i18n/messages';
 
 type MainSearchMode = 'ai' | 'text';
 type TextSearchScope = 'content' | 'titles' | 'authors';
@@ -78,7 +80,7 @@ function GroupedBookSearchCard({
   group: BookSearchGroup;
   queryForHighlight: string;
   activeMatchMode: 'keyword' | 'phrase';
-  locale: string;
+  locale: Locale;
   openExactPageLabel: string;
   onLoadMoreForBook: (bookId: string, offset: number) => Promise<void>;
 }) {
@@ -123,9 +125,7 @@ function GroupedBookSearchCard({
           {group.author_name_ar ? ` — ${group.author_name_ar}` : ''}
         </div>
         <span className="font-mono text-[11px] px-2 py-0.5 rounded-full bg-muted text-foreground shrink-0">
-          {locale === 'ar'
-            ? `ج ${hit.volume_label || hit.volume_number} / ص ${hit.printed_page_number ?? hit.page_number}`
-            : `Vol. ${hit.volume_label || hit.volume_number} · p. ${hit.printed_page_number ?? hit.page_number}`}
+          {pick(locale, `Vol. ${hit.volume_label || hit.volume_number} · p. ${hit.printed_page_number ?? hit.page_number}`, `വാല്യം ${hit.volume_label || hit.volume_number} · പേജ് ${hit.printed_page_number ?? hit.page_number}`, `ج ${hit.volume_label || hit.volume_number} / ص ${hit.printed_page_number ?? hit.page_number}`)}
         </span>
       </div>
 
@@ -156,10 +156,10 @@ function GroupedBookSearchCard({
             type="button"
             onClick={() => void handleStep(-1)}
             disabled={safeIndex === 0 || loadingMoreBook}
-            aria-label="Previous match in book"
+            aria-label={pick(locale, 'Previous match in book', 'മുമ്പത്തേത്', 'النتيجة السابقة')}
             className="w-8 h-8 rounded-lg border border-border bg-muted/40 hover:bg-primary/10 hover:border-primary/50 disabled:opacity-35 flex items-center justify-center transition-colors"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
           </button>
 
           <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-muted-foreground">
@@ -173,10 +173,10 @@ function GroupedBookSearchCard({
             type="button"
             onClick={() => void handleStep(1)}
             disabled={safeIndex >= group.totalMatches - 1 || loadingMoreBook}
-            aria-label="Next match in book"
+            aria-label={pick(locale, 'Next match in book', 'അടുത്തത്', 'النتيجة التالية')}
             className="w-8 h-8 rounded-lg border border-border bg-muted/40 hover:bg-primary/10 hover:border-primary/50 disabled:opacity-35 flex items-center justify-center transition-colors"
           >
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-4 h-4 rtl:rotate-180" />
           </button>
         </div>
       )}
@@ -482,13 +482,13 @@ function UnifiedSearchInner({
       id: 'gemini-3.8-flash',
       provider: 'gemini',
       label: 'Gemini Flash',
-      desc: locale === 'ar' ? 'سريع ومناسب للبحث اليومي (الافتراضي)' : 'Fast Everyday Search (Default)',
+      desc: pick(locale, 'Fast Everyday Search (Default)', 'വേഗത്തിലുള്ള സാധാരണ തിരയൽ', 'سريع ومناسب للبحث اليومي (الافتراضي)'),
     },
     {
       id: 'gemini-4-hydrogen',
       provider: 'gemini',
       label: 'Gemini 4 Hydrogen',
-      desc: locale === 'ar' ? 'تحليل فقهي معمق' : 'Deep Fiqh Research',
+      desc: pick(locale, 'Deep Fiqh Research', 'ആഴത്തിലുള്ള ഫിഖ്ഹ് പഠനം', 'تحليل فقهي معمق'),
     },
   ];
 
@@ -868,23 +868,19 @@ interface DisciplineOption {
             {mode === 'ai' ? (
               <>
                 <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5]">
-                  {locale === 'ar' ? 'استكشف المعرفة الإسلامية' : 'Explore Islamic Knowledge'}
+                  {pick(locale, 'Explore Islamic Knowledge', 'ഇസ്‌ലാമിക വിജ്ഞാനം തേടാം', 'استكشف المعرفة الإسلامية')}
                 </h1>
                 <p className="text-sm sm:text-base text-[#292929]/85 dark:text-[#A3A3A3] max-w-xl mx-auto">
-                  {locale === 'ar'
-                    ? 'اكتشف التراث الإسلامي الكلاسيكي عبر البحث الذكي والبحث النصي.'
-                    : 'Discover classical Islamic knowledge through intelligent search.'}
+                  {pick(locale, 'Discover classical Islamic knowledge through intelligent search.', 'ചോദ്യം ചോദിക്കൂ, കിതാബുകളിൽനിന്ന് ഉത്തരം കണ്ടെത്തൂ.', 'اسأل، واحصل على الجواب من أمهات الكتب.')}
                 </p>
               </>
             ) : (
               <>
                 <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5]">
-                  {locale === 'ar' ? 'انتقل مباشرةً إلى المصدر' : 'Go Straight to the Source'}
+                  {pick(locale, 'Go Straight to the Source', 'നേരെ മൂലഗ്രന്ഥത്തിലേക്ക്', 'انتقل مباشرةً إلى المصدر')}
                 </h1>
                 <p className="text-sm sm:text-base text-[#292929]/85 dark:text-[#A3A3A3] max-w-xl mx-auto">
-                  {locale === 'ar'
-                    ? 'مطابقات دقيقة في كل الكتب، مع رقم الصفحة والجزء واسم المؤلف.'
-                    : 'Exact matches across every book, with the page, the volume, and the author.'}
+                  {pick(locale, 'Exact matches across every book, with the page, the volume, and the author.', 'എല്ലാ കിതാബുകളിലും തിരയാം; വാല്യവും പേജും മുസന്നിഫും സഹിതം.', 'مطابقات دقيقة في كل الكتب، مع رقم الصفحة والجزء واسم المؤلف.')}
                 </p>
               </>
             )}
@@ -898,7 +894,7 @@ interface DisciplineOption {
             <div className="flex justify-center">
             <div
               role="tablist"
-              aria-label="Search Modes"
+              aria-label={pick(locale, 'Search Modes', 'തിരയുന്ന രീതി', 'نوع البحث')}
               className="inline-grid grid-cols-2 rounded-2xl border border-[#A77D24]/30 dark:border-border bg-[#FFFDF7]/90 dark:bg-surface p-1.5 shadow-sm w-full max-w-xs"
             >
               <button
@@ -909,7 +905,7 @@ interface DisciplineOption {
                   setMode('ai');
                   setAiStatusMsg(null);
                 }}
-                className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
                   mode === 'ai'
                     ? 'bg-[#C49A3A] text-white dark:text-[#171717] shadow-xs'
                     : 'text-[#292929]/75 dark:text-muted-foreground hover:text-[#292929] dark:hover:text-foreground'
@@ -924,7 +920,7 @@ interface DisciplineOption {
                 role="tab"
                 aria-selected={mode === 'text'}
                 onClick={() => setMode('text')}
-                className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
                   mode === 'text'
                     ? 'bg-[#C49A3A] text-white dark:text-[#171717] shadow-xs'
                     : 'text-[#292929]/75 dark:text-muted-foreground hover:text-[#292929] dark:hover:text-foreground'
@@ -945,6 +941,7 @@ interface DisciplineOption {
                 className="rounded-2xl border border-[#A77D24]/30 dark:border-border bg-surface p-4 sm:p-5 space-y-3 shadow-md focus-within:border-[#A77D24] transition-colors"
               >
                 <SelectedScopeBadges
+                  locale={locale}
                   books={filterBooks}
                   authors={filterAuthors}
                   categories={filterCategories}
@@ -976,9 +973,7 @@ interface DisciplineOption {
                     }
                   }}
                   placeholder={
-                    locale === 'ar'
-                      ? 'اطرح سؤالك العلمي بالعربية أو المالايالامية أو الإنجليزية...'
-                      : 'Ask a scholarly question in Arabic, Malayalam, or English...'
+                    pick(locale, 'Ask a scholarly question in Arabic, Malayalam, or English...', 'മലയാളത്തിലോ അറബിയിലോ ഇംഗ്ലീഷിലോ ചോദിക്കൂ...', 'اطرح سؤالك العلمي...')
                   }
                   className="w-full resize-none bg-transparent text-sm sm:text-base text-foreground placeholder:text-muted-foreground focus:outline-none leading-relaxed font-arabic"
                 />
@@ -990,8 +985,8 @@ interface DisciplineOption {
                       type="button"
                       data-haptic="selection"
                       onClick={() => void openRecentChatsModal()}
-                      aria-label={locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
-                      title={locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
+                      aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
+                      title={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
                       className="w-9 h-9 rounded-xl border border-border bg-background hover:border-primary text-foreground flex items-center justify-center transition-colors shrink-0"
                     >
                       <History className="w-4 h-4 text-primary" />
@@ -1004,8 +999,8 @@ interface DisciplineOption {
                       type="button"
                       data-haptic="selection"
                       onClick={() => setScopeSheetOpen(true)}
-                      aria-label="Search scope"
-                      title={locale === 'ar' ? 'نطاق البحث' : 'Search scope'}
+                      aria-label={pick(locale, 'Search scope', 'തിരയേണ്ട ഇടം', 'نطاق البحث')}
+                      title={pick(locale, 'Search scope', 'തിരയേണ്ട ഇടം', 'نطاق البحث')}
                       className={`relative w-9 h-9 rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
                         activeFilterCount > 0
                           ? 'border-primary bg-primary/15 text-primary-strong'
@@ -1096,11 +1091,10 @@ interface DisciplineOption {
                           : 'border-[#292929]/20 bg-[#FFFDF7]/85 text-[#292929] hover:bg-[#FFFDF7] dark:border-border dark:bg-surface dark:text-muted-foreground dark:hover:text-foreground'
                       }`}
                     >
-                      {locale === 'ar' ? 'الكل' : 'All Disciplines'}
+                      {pick(locale, 'All Disciplines', 'എല്ലാം', 'الكل')}
                     </button>
                     {disciplines.map((disc) => {
                       const isActive = selectedDisciplineId === disc.id;
-                      const shortEn = disc.name_en.replace(/\s*\(.*?\)\s*/g, '').trim();
                       return (
                         <button
                           key={disc.id}
@@ -1117,8 +1111,8 @@ interface DisciplineOption {
                               : 'border-[#292929]/20 bg-[#FFFDF7]/85 text-[#292929] hover:bg-[#FFFDF7] dark:border-border dark:bg-surface dark:text-muted-foreground dark:hover:text-foreground'
                           }`}
                         >
-                          <span className={locale === 'ar' ? 'font-arabic' : ''}>
-                            {locale === 'ar' ? disc.name_ar : shortEn}
+                          <span lang="ar" className="font-arabic">
+                            {disc.name_ar}
                           </span>
                           <span className="ms-1 opacity-70">({disc.book_count})</span>
                         </button>
@@ -1140,9 +1134,7 @@ interface DisciplineOption {
                     <BookOpen className="w-3.5 h-3.5 shrink-0" />
                     <span dir="rtl" lang="ar" className="font-arabic truncate max-w-[260px]">
                       {textScopedBookTitle ||
-                        (locale === 'ar'
-                          ? `ضمن كتاب محدد (${textScopedBookIds.length})`
-                          : `Scoped to ${textScopedBookIds.length} book`)}
+                        (pick(locale, 'In the selected book only', 'തിരഞ്ഞെടുത്ത കിതാബിൽ മാത്രം', 'في الكتاب المحدد فقط'))}
                     </span>
                     <span className="ms-1 opacity-80">×</span>
                   </button>
@@ -1181,7 +1173,7 @@ interface DisciplineOption {
 
               {error && (
                 <div className="rounded-xl border border-red-500/40 bg-surface p-3.5 text-xs text-red-700 dark:text-red-300 shadow-xs">
-                  {error}
+                  {translateMessage(error, locale)}
                 </div>
               )}
 
@@ -1196,8 +1188,7 @@ interface DisciplineOption {
                         )}
                         {groupedBookResults.length > 0 && (
                           <span className="ms-1.5 opacity-80">
-                            ({groupedBookResults.length}{' '}
-                            {locale === 'ar' ? 'كتاب' : groupedBookResults.length === 1 ? 'book' : 'books'})
+                            ({countBooks(groupedBookResults.length, locale)})
                           </span>
                         )}
                       </span>
@@ -1205,9 +1196,7 @@ interface DisciplineOption {
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFFDF7]/80 dark:bg-surface border border-border text-[11px]">
                           <Loader2 className="w-3 h-3 animate-spin text-primary" />
                           <span>
-                            {locale === 'ar'
-                              ? `جاري البحث (${scanProgress.scannedBooks}/${scanProgress.totalBooks})`
-                              : `Scanning (${scanProgress.scannedBooks}/${scanProgress.totalBooks})`}
+                            {pick(locale, `Scanning (${scanProgress.scannedBooks}/${scanProgress.totalBooks})`, `തിരയുന്നു (${scanProgress.scannedBooks}/${scanProgress.totalBooks})`, `جاري البحث (${scanProgress.scannedBooks}/${scanProgress.totalBooks})`)}
                           </span>
                         </span>
                       )}
@@ -1294,12 +1283,8 @@ interface DisciplineOption {
                         ) : null}
                         <span>
                           {loadingMore
-                            ? locale === 'ar'
-                              ? 'جارٍ التحميل...'
-                              : 'Loading...'
-                            : locale === 'ar'
-                              ? 'تحميل المزيد'
-                              : 'Load More'}
+                            ? pick(locale, 'Loading...', 'ലോഡ് ചെയ്യുന്നു...', 'جارٍ التحميل...')
+                            : pick(locale, 'Load More', 'കൂടുതൽ കാണുക', 'تحميل المزيد')}
                         </span>
                       </button>
                     </div>

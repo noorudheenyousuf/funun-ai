@@ -3,6 +3,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Check, Loader2, Search, Tag, Users, X } from 'lucide-react';
 import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
+import { countBooks, pick, type Locale } from '@/lib/i18n/locale';
+import { categoryMatches } from '@/lib/i18n/categoryNames';
 
 export interface ScopeBookItem {
   id: string;
@@ -30,7 +32,7 @@ export interface ScopeCategoryItem {
 interface SearchScopeSheetProps {
   open: boolean;
   onClose: () => void;
-  locale: 'ar' | 'en';
+  locale: Locale;
   loading?: boolean;
   books: ScopeBookItem[];
   authors: ScopeAuthorItem[];
@@ -119,8 +121,7 @@ export function SearchScopeSheet({
     if (!q) return categories;
     return categories.filter(
       (c) =>
-        c.name_ar.toLowerCase().includes(q) ||
-        c.name_en.toLowerCase().includes(q) ||
+        categoryMatches({ ...c, slug: c.slug || '' }, q) ||
         (c.slug || '').toLowerCase().includes(q)
     );
   }, [categories, q]);
@@ -133,17 +134,17 @@ export function SearchScopeSheet({
   const tabs: Array<{ key: ScopeTab; label: string; count: number }> = [
     {
       key: 'books',
-      label: locale === 'ar' ? 'الكتب' : 'Books',
+      label: pick(locale, 'Books', 'കിതാബ്', 'الكتب'),
       count: selectedBookIds.length,
     },
     {
       key: 'authors',
-      label: locale === 'ar' ? 'المؤلفون' : 'Authors',
+      label: pick(locale, 'Authors', 'മുസന്നിഫ്', 'المؤلفون'),
       count: selectedAuthorIds.length,
     },
     {
       key: 'categories',
-      label: locale === 'ar' ? 'الفنون' : 'Categories',
+      label: pick(locale, 'Categories', 'ഫന്ന്', 'الفنون'),
       count: selectedCategoryIds.length,
     },
   ];
@@ -153,7 +154,7 @@ export function SearchScopeSheet({
       className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Search scope"
+      aria-label={pick(locale, 'Search scope', 'തിരയേണ്ട ഇടം', 'نطاق البحث')}
     >
       <div
         onClick={onClose}
@@ -169,7 +170,7 @@ export function SearchScopeSheet({
         {/* Header: Search scope + Clear / Done */}
         <div className="px-5 pt-3 pb-3 flex items-center justify-between gap-3 shrink-0">
           <h2 className="text-lg font-bold text-[#171717] dark:text-[#F5F5F5] tracking-tight">
-            {locale === 'ar' ? 'نطاق البحث' : 'Search scope'}
+            {pick(locale, 'Search scope', 'തിരയേണ്ട ഇടം', 'نطاق البحث')}
           </h2>
           <div className="flex items-center gap-3 shrink-0">
             {totalSelected > 0 && (
@@ -179,7 +180,7 @@ export function SearchScopeSheet({
                 onClick={onClearAll}
                 className="text-xs font-semibold text-[#737373] hover:text-[#171717] dark:text-[#A3A3A3] dark:hover:text-white transition-colors"
               >
-                {locale === 'ar' ? 'مسح الكل' : 'Clear'}
+                {pick(locale, 'Clear', 'മായ്ക്കുക', 'مسح الكل')}
               </button>
             )}
             <button
@@ -188,7 +189,7 @@ export function SearchScopeSheet({
               onClick={onClose}
               className="text-sm font-bold text-[#A77D24] hover:text-[#84611B] dark:text-[#D4AF5A] transition-colors"
             >
-              {locale === 'ar' ? 'تم' : 'Done'}
+              {pick(locale, 'Done', 'ശരി', 'تم')}
             </button>
           </div>
         </div>
@@ -203,9 +204,7 @@ export function SearchScopeSheet({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={
-                locale === 'ar'
-                  ? 'ابحث عن كتاب أو مؤلف أو فن...'
-                  : 'Search books, authors or categories'
+                pick(locale, 'Search books, authors or categories', 'കിതാബ്, മുസന്നിഫ്, ഫന്ന് തിരയൂ...', 'ابحث عن كتاب أو مؤلف أو فن...')
               }
               className="w-full rounded-2xl border border-[#D8CCA8] dark:border-[#3D3D3D] bg-white dark:bg-[#262626] ps-10 pe-9 py-2.5 text-sm text-[#171717] dark:text-[#F5F5F5] placeholder:text-[#737373] focus:outline-none focus:border-[#C49A3A] transition-colors"
             />
@@ -213,7 +212,7 @@ export function SearchScopeSheet({
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                aria-label="Clear search"
+                aria-label={pick(locale, 'Clear search', 'തിരയൽ മായ്ക്കുക', 'مسح البحث')}
                 className="absolute end-3 top-1/2 -translate-y-1/2 text-[#737373] hover:text-[#171717]"
               >
                 <X className="w-4 h-4" />
@@ -272,7 +271,7 @@ export function SearchScopeSheet({
                     type="button"
                     data-haptic="selection"
                     onClick={() => onToggleBook(book.id)}
-                    className="w-full py-3 px-2 flex items-center gap-3.5 text-left hover:bg-[#F5EFE0]/60 dark:hover:bg-[#2A2A2A] rounded-xl transition-colors"
+                    className="w-full py-3 px-2 flex items-center gap-3.5 text-start hover:bg-[#F5EFE0]/60 dark:hover:bg-[#2A2A2A] rounded-xl transition-colors"
                   >
                     <span
                       className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
@@ -298,7 +297,7 @@ export function SearchScopeSheet({
               })
             ) : (
               <p className="text-xs text-[#737373] text-center py-10">
-                {locale === 'ar' ? 'لا توجد كتب مطابقة' : 'No matching books'}
+                {pick(locale, 'No matching books', 'കിതാബ് കണ്ടെത്തിയില്ല', 'لا توجد كتب مطابقة')}
               </p>
             )
           ) : activeTab === 'authors' ? (
@@ -311,7 +310,7 @@ export function SearchScopeSheet({
                     type="button"
                     data-haptic="selection"
                     onClick={() => onToggleAuthor(author.id)}
-                    className="w-full py-3 px-2 flex items-center gap-3.5 text-left hover:bg-[#F5EFE0]/60 dark:hover:bg-[#2A2A2A] rounded-xl transition-colors"
+                    className="w-full py-3 px-2 flex items-center gap-3.5 text-start hover:bg-[#F5EFE0]/60 dark:hover:bg-[#2A2A2A] rounded-xl transition-colors"
                   >
                     <span
                       className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
@@ -327,7 +326,7 @@ export function SearchScopeSheet({
                         {author.name_ar}
                       </div>
                       <div className="text-xs text-[#737373] dark:text-[#A3A3A3]">
-                        {author.bookIds.length} {locale === 'ar' ? 'كتاب' : 'book(s)'}
+                        <bdi>{countBooks(author.bookIds.length, locale)}</bdi>
                       </div>
                     </div>
                   </button>
@@ -335,7 +334,7 @@ export function SearchScopeSheet({
               })
             ) : (
               <p className="text-xs text-[#737373] text-center py-10">
-                {locale === 'ar' ? 'لا يوجد مؤلفون مطابقون' : 'No matching authors'}
+                {pick(locale, 'No matching authors', 'മുസന്നിഫിനെ കണ്ടെത്തിയില്ല', 'لا يوجد مؤلفون مطابقون')}
               </p>
             )
           ) : filteredCategories.length > 0 ? (
@@ -348,7 +347,7 @@ export function SearchScopeSheet({
                   type="button"
                   data-haptic="selection"
                   onClick={() => onToggleCategory(cat.id)}
-                  className="w-full py-3 px-2 flex items-center gap-3.5 text-left hover:bg-[#F5EFE0]/60 dark:hover:bg-[#2A2A2A] rounded-xl transition-colors"
+                  className="w-full py-3 px-2 flex items-center gap-3.5 text-start hover:bg-[#F5EFE0]/60 dark:hover:bg-[#2A2A2A] rounded-xl transition-colors"
                 >
                   <span
                     className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
@@ -359,25 +358,20 @@ export function SearchScopeSheet({
                   >
                     {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                   </span>
-                  <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
-                    <div className="min-w-0 text-left">
-                      <div className="text-sm font-semibold text-[#171717] dark:text-[#F5F5F5] truncate">
-                        {cat.name_en}
-                      </div>
-                      <div className="text-[11px] text-[#737373] dark:text-[#A3A3A3]">
-                        {count} {locale === 'ar' ? 'كتاب' : 'book(s)'}
-                      </div>
-                    </div>
-                    <span dir="rtl" className="font-arabic text-sm font-semibold text-[#A77D24] dark:text-[#E2BF6B] shrink-0">
+                  <div dir="rtl" className="flex-1 min-w-0 text-right space-y-0.5">
+                    <div lang="ar" className="font-arabic text-[15px] font-semibold text-[#171717] dark:text-[#F5F5F5] leading-snug">
                       {cat.name_ar}
-                    </span>
+                    </div>
+                    <div className="text-xs text-[#737373] dark:text-[#A3A3A3]">
+                      <bdi>{countBooks(count, locale)}</bdi>
+                    </div>
                   </div>
                 </button>
               );
             })
           ) : (
             <p className="text-xs text-[#737373] text-center py-10">
-              {locale === 'ar' ? 'لا توجد فنون مطابقة' : 'No matching categories'}
+              {pick(locale, 'No matching categories', 'ഫന്ന് കണ്ടെത്തിയില്ല', 'لا توجد فنون مطابقة')}
             </p>
           )}
         </div>
@@ -387,6 +381,7 @@ export function SearchScopeSheet({
 }
 
 interface SelectedScopeBadgesProps {
+  locale: Locale;
   books: ScopeBookItem[];
   authors: ScopeAuthorItem[];
   categories: ScopeCategoryItem[];
@@ -399,6 +394,7 @@ interface SelectedScopeBadgesProps {
 }
 
 export function SelectedScopeBadges({
+  locale,
   books,
   authors,
   categories,
@@ -434,7 +430,7 @@ export function SelectedScopeBadges({
             <button
               type="button"
               onClick={() => onRemoveBook(id)}
-              aria-label={`Remove ${b.title_ar}`}
+              aria-label={pick(locale, `Remove ${b.title_ar}`, `${b.title_ar} മാറ്റുക`, `إزالة ${b.title_ar}`)}
               className="hover:text-[#E2BF6B] transition-colors shrink-0"
             >
               <X className="w-3 h-3" />
@@ -458,7 +454,7 @@ export function SelectedScopeBadges({
             <button
               type="button"
               onClick={() => onRemoveAuthor(id)}
-              aria-label={`Remove ${a.name_ar}`}
+              aria-label={pick(locale, `Remove ${a.name_ar}`, `${a.name_ar} മാറ്റുക`, `إزالة ${a.name_ar}`)}
               className="hover:text-[#E2BF6B] transition-colors shrink-0"
             >
               <X className="w-3 h-3" />
@@ -476,11 +472,11 @@ export function SelectedScopeBadges({
             className="inline-flex items-center gap-1.5 max-w-full rounded-full bg-[#292929] dark:bg-[#333333] text-[#FFFDF7] px-2.5 py-1 text-[11px] font-medium shadow-xs"
           >
             <Tag className="w-3 h-3 text-[#E2BF6B] shrink-0" />
-            <span className="truncate max-w-[150px]">{c.name_ar || c.name_en}</span>
+            <span className="truncate max-w-[150px]">{c.name_ar}</span>
             <button
               type="button"
               onClick={() => onRemoveCategory(id)}
-              aria-label={`Remove ${c.name_en}`}
+              aria-label={pick(locale, `Remove ${c.name_ar}`, `${c.name_ar} മാറ്റുക`, `إزالة ${c.name_ar}`)}
               className="hover:text-[#E2BF6B] transition-colors shrink-0"
             >
               <X className="w-3 h-3" />

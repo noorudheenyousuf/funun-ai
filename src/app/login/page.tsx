@@ -7,42 +7,26 @@ import {
 } from '@/lib/auth/actions';
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
-
-const ERROR_MESSAGES: Record<string, string> = {
-  supabase_not_configured:
-    'Supabase environment variables are not configured yet in .env.local. Copy .env.example to .env.local and add your project credentials.',
-  missing_credentials: 'Please enter your Funun User ID (or email) and password.',
-  user_id_lookup_requires_service_key:
-    'Logging in via Funun User ID (FN-XXXXX) requires SUPABASE_SERVICE_ROLE_KEY in .env.local.',
-  invalid_user_id_or_password:
-    'No active scholar profile matched that Funun User ID, or the password was incorrect.',
-  invalid_credentials: 'Invalid email/User ID or password. Please verify your credentials.',
-  account_deactivated:
-    'Your account has been deactivated by an administrator. Please contact support.',
-  google_oauth_failed:
-    'Could not initiate Google OAuth sign-in. Ensure Google Provider is enabled in Supabase Auth.',
-  oauth_callback_failed: 'OAuth authentication callback could not be verified.',
-};
-
-const INFO_MESSAGES: Record<string, string> = {
-  verification_email_sent:
-    'Registration successful! Please check your email inbox to confirm your account; your unique Funun User ID (FN-XXXXX) has been assigned.',
-};
+import { pick } from '@/lib/i18n/locale';
+import { getServerLocale } from '@/lib/i18n/server';
+import { translateMessage } from '@/lib/i18n/messages';
+import { LanguageMenu } from '@/components/layout/LanguageMenu';
 
 export default async function LoginPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string; message?: string; next?: string }>;
 }) {
-  const params = await searchParams;
+  const [params, locale] = await Promise.all([searchParams, getServerLocale()]);
   const configured = isSupabaseConfigured();
   const rawError = params.error || '';
   const errorMsg = rawError
-    ? rawError.toLowerCase().includes('pkce') || rawError.toLowerCase().includes('code verifier')
-      ? 'Your Google sign-in session expired. Please click "Continue with Google" again.'
-      : ERROR_MESSAGES[rawError] || rawError
+    ? translateMessage(
+        /pkce|code verifier/i.test(rawError) ? 'google_session_expired' : rawError,
+        locale
+      )
     : null;
-  const infoMsg = params.message ? INFO_MESSAGES[params.message] || params.message : null;
+  const infoMsg = params.message ? translateMessage(params.message, locale) : null;
 
   return (
     <div className="min-h-screen flex flex-col bg-gold-hero text-foreground">
@@ -51,10 +35,13 @@ export default async function LoginPage({
           href="/"
           className="inline-flex items-center gap-2 text-sm font-semibold text-[#292929] hover:opacity-80 dark:text-[#F5F5F5] transition-opacity"
         >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back to Funun AI</span>
+          <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
+          <span>{pick(locale, 'Back to Funun AI', 'ഹോമിലേക്ക്', 'العودة إلى فنون AI')}</span>
         </Link>
-        <AuthThemeButton />
+        <div className="flex items-center gap-2">
+          <LanguageMenu className="border-[#292929]/20 bg-[#FFFDF7]/35 text-[#292929] dark:border-[#383838] dark:bg-[#292929] dark:text-[#F5F5F5]" />
+          <AuthThemeButton />
+        </div>
       </header>
 
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
@@ -64,10 +51,10 @@ export default async function LoginPage({
               <FununLogo size="md" />
             </div>
             <h1 className="text-2xl font-bold text-foreground">
-              Sign In
+              {pick(locale, 'Sign In', 'ലോഗിൻ', 'تسجيل الدخول')}
             </h1>
             <p className="text-xs text-muted-foreground">
-              Sign in with Google or your internal Funun User ID
+              {pick(locale, 'Sign in with Google or your Funun User ID', 'Google വഴിയോ Funun യൂസർ ID വഴിയോ ലോഗിൻ ചെയ്യാം', 'ادخل عبر Google أو بمعرّف فنون')}
             </p>
           </div>
 
@@ -112,7 +99,7 @@ export default async function LoginPage({
           <div className="relative flex py-1 items-center">
             <div className="flex-grow border-t border-border" />
             <span className="flex-shrink mx-3 text-[11px] uppercase tracking-wider text-muted-foreground">
-              Or Login with User ID / Email
+              {pick(locale, 'Or Login with User ID / Email', 'അല്ലെങ്കിൽ യൂസർ ID / ഇമെയിൽ', 'أو بالمعرّف / البريد')}
             </span>
             <div className="flex-grow border-t border-border" />
           </div>
@@ -124,17 +111,17 @@ export default async function LoginPage({
                 htmlFor="identifier"
                 className="block text-xs font-semibold text-foreground"
               >
-                Funun User ID or Email Address
+                {pick(locale, 'Funun User ID or Email Address', 'Funun യൂസർ ID അല്ലെങ്കിൽ ഇമെയിൽ', 'معرّف فنون أو البريد الإلكتروني')}
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-muted-foreground absolute left-3 top-3" />
+                <Mail className="w-4 h-4 text-muted-foreground absolute start-3 top-3" />
                 <input
                   id="identifier"
                   name="identifier"
                   type="text"
                   required
                   placeholder="example@gmail.com"
-                  className="w-full rounded-xl border border-border bg-background pl-9 pr-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  className="w-full rounded-xl border border-border bg-background ps-9 pe-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
             </div>
@@ -145,24 +132,24 @@ export default async function LoginPage({
                   htmlFor="password"
                   className="block text-xs font-semibold text-foreground"
                 >
-                  Password
+                  {pick(locale, 'Password', 'പാസ്‌വേഡ്', 'كلمة المرور')}
                 </label>
                 <Link
                   href="/forgot-password"
                   className="text-xs font-medium text-primary hover:underline"
                 >
-                  Forgot password?
+                  {pick(locale, 'Forgot password?', 'പാസ്‌വേഡ് മറന്നോ?', 'نسيت كلمة المرور؟')}
                 </Link>
               </div>
               <div className="relative">
-                <KeyRound className="w-4 h-4 text-muted-foreground absolute left-3 top-3" />
+                <KeyRound className="w-4 h-4 text-muted-foreground absolute start-3 top-3" />
                 <input
                   id="password"
                   name="password"
                   type="password"
                   required
                   placeholder="••••••••"
-                  className="w-full rounded-xl border border-border bg-background pl-9 pr-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  className="w-full rounded-xl border border-border bg-background ps-9 pe-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
             </div>
@@ -171,14 +158,14 @@ export default async function LoginPage({
               type="submit"
               className="w-full rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground font-semibold py-2.5 text-sm shadow-sm transition-colors"
             >
-              Sign In to Funun AI
+              {pick(locale, 'Sign In to Funun AI', 'ലോഗിൻ ചെയ്യുക', 'دخول')}
             </button>
           </form>
 
           <p className="text-center text-xs text-muted-foreground pt-2">
-            Don&apos;t have a scholar account?{' '}
+            {pick(locale, "Don't have an account?", 'അക്കൗണ്ട് ഇല്ലേ?', 'ليس لديك حساب؟')}{' '}
             <Link href="/register" className="font-semibold text-primary hover:underline">
-              Create an Account
+              {pick(locale, 'Create an Account', 'പുതിയ അക്കൗണ്ട്', 'إنشاء حساب')}
             </Link>
           </p>
         </div>

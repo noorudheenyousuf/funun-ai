@@ -108,7 +108,7 @@ export function ReadingPreferencesForm({
           <span className="block text-xs font-semibold text-foreground">
             {dict.settingsPage.readerTheme}
           </span>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
             {surfaceOptions.map((opt) => {
               const active = readerTheme === opt.id;
               return (
@@ -117,7 +117,7 @@ export function ReadingPreferencesForm({
                   type="button"
                   data-haptic="selection"
                   onClick={() => setReaderTheme(opt.id)}
-                  className={`rounded-xl border px-3 py-2.5 flex items-center gap-2.5 text-xs font-semibold transition-all ${
+                  className={`rounded-xl border px-2 sm:px-3 py-2.5 flex items-center justify-center gap-1.5 sm:gap-2.5 text-xs font-semibold transition-all ${
                     active
                       ? 'border-primary bg-primary-soft text-foreground shadow-xs'
                       : 'border-border bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground'

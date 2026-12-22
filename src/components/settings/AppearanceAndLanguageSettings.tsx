@@ -16,6 +16,7 @@ export function AppearanceAndLanguageSettings() {
 
   const langOptions: Array<{ id: Locale; title: string; desc: string }> = [
     { id: 'en', title: dict.settingsPage.langEnglish, desc: dict.settingsPage.langEnglishDesc },
+    { id: 'ml', title: dict.settingsPage.langMalayalam, desc: dict.settingsPage.langMalayalamDesc },
     { id: 'ar', title: dict.settingsPage.langArabic, desc: dict.settingsPage.langArabicDesc },
   ];
 
@@ -73,7 +74,7 @@ export function AppearanceAndLanguageSettings() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {langOptions.map((opt) => {
             const active = locale === opt.id;
             return (

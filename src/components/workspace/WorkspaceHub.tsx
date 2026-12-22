@@ -40,6 +40,7 @@ import {
   type RecentBookEntry,
 } from '@/components/home/RecentBooksSection';
 import type { BookmarkRecord, PersonalNoteRecord } from '@/types/database';
+import { formatDate, pick } from '@/lib/i18n/locale';
 
 interface BookmarkWithPage extends BookmarkRecord {
   pages?:
@@ -375,7 +376,7 @@ export function WorkspaceHub({
         const book = catalogByBookId.get(b.book_id);
         add(
           book?.slug || `bm-${b.book_id}`,
-          book?.title_ar || b.label || 'Bookmark',
+          book?.title_ar || b.label || pick(locale, 'Bookmark', 'ബുക്ക്മാർക്ക്', 'الإشارة المرجعية'),
           { kind: 'bookmark', id: b.id, sortAt: new Date(b.created_at).getTime(), item: b },
           `${b.label || ''} ${b.quoted_original_text || ''}`
         );
@@ -395,9 +396,9 @@ export function WorkspaceHub({
     const list = Array.from(groups.values());
     for (const g of list) g.entries.sort((x, y) => y.sortAt - x.sortAt);
     return list.sort((x, y) => y.entries[0].sortAt - x.entries[0].sortAt);
-  }, [bookmarks, annotations, savedFilter, noteQuery, catalogByBookId, catalogBySlug]);
+  }, [bookmarks, annotations, savedFilter, noteQuery, catalogByBookId, catalogBySlug, locale]);
 
-  const shelfName = locale === 'ar' ? 'رفّي' : 'My Shelf';
+  const shelfName = pick(locale, 'My Shelf', 'എന്റെ ഷെൽഫ്', 'رفّي');
 
   return (
     <div className="max-w-5xl mx-auto space-y-5">
@@ -406,18 +407,14 @@ export function WorkspaceHub({
           {shelfName}
         </h1>
         <p className="text-xs text-muted-foreground">
-          {locale === 'ar'
-            ? 'تابع قراءتك، وكتبك المفضلة، وإشاراتك وتظليلاتك.'
-            : 'Pick up your reading, favorite books, bookmarks and highlights.'}
+          {pick(locale, 'Pick up your reading, favorite books, bookmarks and highlights.', 'വായന, ഇഷ്ടപ്പെട്ട കിതാബുകൾ, ബുക്ക്മാർക്കുകൾ, ഹൈലൈറ്റുകൾ.', 'تابع قراءتك، وكتبك المفضلة، وإشاراتك وتظليلاتك.')}
         </p>
       </div>
 
       {!isAuthenticated && (
         <div className="rounded-2xl border border-[#E8D5A5] dark:border-primary/40 bg-[#FAF3E0]/70 dark:bg-primary-soft/60 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
           <span className="text-foreground font-medium">
-            {locale === 'ar'
-              ? 'سجّل الدخول لمزامنة محفوظاتك عبر أجهزتك.'
-              : 'Sign in to sync your saved items privately across devices.'}
+            {pick(locale, 'Sign in to sync your saved items privately across devices.', 'സേവ് ചെയ്തവ എല്ലാ ഫോണിലും കിട്ടാൻ ലോഗിൻ ചെയ്യുക.', 'سجّل الدخول لمزامنة محفوظاتك عبر أجهزتك.')}
           </span>
           <Link
             href="/login"
@@ -438,19 +435,19 @@ export function WorkspaceHub({
           [
             {
               id: 'reading' as const,
-              label: locale === 'ar' ? 'القراءة' : 'Reading',
+              label: pick(locale, 'Reading', 'വായന', 'القراءة'),
               count: recentBooks.length,
               icon: Clock,
             },
             {
               id: 'favorites' as const,
-              label: locale === 'ar' ? 'المفضلة' : 'Favorites',
+              label: pick(locale, 'Favorites', 'ഇഷ്ടപ്പെട്ടവ', 'المفضلة'),
               count: favorites.length,
               icon: Heart,
             },
             {
               id: 'notes' as const,
-              label: locale === 'ar' ? 'الملاحظات' : 'Notes',
+              label: pick(locale, 'Notes', 'കുറിപ്പുകൾ', 'الملاحظات'),
               count: bookmarks.length + annotations.length,
               icon: Bookmark,
             },
@@ -501,7 +498,7 @@ export function WorkspaceHub({
           {recentBooks.length > 1 && (
             <section className="space-y-2.5">
               <h2 className="text-sm font-bold text-foreground">
-                {locale === 'ar' ? 'الأخيرة' : 'Recent'}
+                {pick(locale, 'Recent', 'ഈയിടെ വായിച്ചവ', 'الأخيرة')}
               </h2>
             <div className="space-y-2.5">
             {recentBooks.slice(1).map((item) => {
@@ -516,17 +513,14 @@ export function WorkspaceHub({
                   key={item.slug}
                   href={`/read/${item.slug}/${item.page_number || 1}?from=saved`}
                   titleAr={matched?.title_ar || item.title_ar}
-                  titleEn={matched?.title_en}
                   authorAr={
                     matched?.authorNameAr ||
-                    matched?.authorNameEn ||
                     item.author_name_ar ||
                     null
                   }
-                  authorEn={matched?.authorNameEn}
                   coverImageUrl={matched?.cover_image_url || cover?.coverUrl}
                   disciplineKey={matched?.categorySlug || matched?.madhhab || cover?.disciplineKey}
-                  disciplineLabel={matched?.categoryNameEn || matched?.madhhab}
+                  disciplineLabel={matched?.categoryNameAr}
                   volumeCount={matched?.total_volumes}
                   deathYearHijri={matched?.authorDeathHijri}
                   volumeLabel={item.volume_label}
@@ -582,19 +576,19 @@ export function WorkspaceHub({
       {tab === 'notes' && (
         <div className="space-y-3 pb-20">
           <div className="fixed inset-x-0 bottom-[calc(78px+env(safe-area-inset-bottom))] lg:bottom-6 z-30 flex justify-center pointer-events-none">
-            <div className="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-full border border-[#E8D5A5] dark:border-border bg-surface/95 backdrop-blur-md shadow-lg text-xs font-semibold">
+            <div className="pointer-events-auto inline-flex items-center gap-0.5 sm:gap-1 p-1 rounded-full border border-[#E8D5A5] dark:border-border bg-surface/95 backdrop-blur-md shadow-lg text-xs font-semibold">
               {(
                 [
-                  { id: 'all' as const, label: locale === 'ar' ? 'الكل' : 'All', count: bookmarks.length + annotations.length },
-                  { id: 'bookmarks' as const, label: locale === 'ar' ? 'الإشارات' : 'Bookmarks', count: bookmarks.length },
-                  { id: 'highlights' as const, label: locale === 'ar' ? 'التظليلات' : 'Highlights', count: annotations.length },
+                  { id: 'all' as const, label: pick(locale, 'All', 'എല്ലാം', 'الكل'), count: bookmarks.length + annotations.length },
+                  { id: 'bookmarks' as const, label: pick(locale, 'Bookmarks', 'ബുക്ക്മാർക്ക്', 'الإشارات'), count: bookmarks.length },
+                  { id: 'highlights' as const, label: pick(locale, 'Highlights', 'ഹൈലൈറ്റ്', 'التظليلات'), count: annotations.length },
                 ] as const
               ).map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => setSavedFilter(opt.id)}
-                  className={`px-3.5 py-2 rounded-full transition-colors inline-flex items-center gap-1.5 ${
+                  className={`px-2.5 sm:px-3.5 py-2 rounded-full whitespace-nowrap transition-colors inline-flex items-center gap-1 sm:gap-1.5 ${
                     savedFilter === opt.id
                       ? 'bg-primary text-primary-foreground'
                       : 'text-muted-foreground hover:text-foreground'
@@ -619,15 +613,15 @@ export function WorkspaceHub({
               type="search"
               value={noteQuery}
               onChange={(e) => setNoteQuery(e.target.value)}
-              placeholder={locale === 'ar' ? 'ابحث في الإشارات والتظليلات...' : 'Search bookmarks and highlights...'}
-              aria-label={locale === 'ar' ? 'بحث في الملاحظات' : 'Search notes'}
+              placeholder={pick(locale, 'Search bookmarks and highlights...', 'ബുക്ക്മാർക്കും ഹൈലൈറ്റും തിരയൂ...', 'ابحث في الإشارات والتظليلات...')}
+              aria-label={pick(locale, 'Search notes', 'കുറിപ്പുകൾ തിരയുക', 'بحث في الملاحظات')}
               className="flex-1 min-w-0 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
             />
             {noteQuery && (
               <button
                 type="button"
                 onClick={() => setNoteQuery('')}
-                aria-label={locale === 'ar' ? 'مسح' : 'Clear'}
+                aria-label={pick(locale, 'Clear', 'മായ്ക്കുക', 'مسح')}
                 className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
               >
                 <X className="w-4 h-4" />
@@ -639,13 +633,11 @@ export function WorkspaceHub({
             <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-2">
               <Bookmark className="w-8 h-8 text-primary mx-auto" />
               <p className="text-sm font-bold text-foreground">
-                {noteQuery ? (locale === 'ar' ? 'لا توجد نتائج' : 'No matches') : dict.bookmarksPage.emptyTitle}
+                {noteQuery ? (pick(locale, 'No matches', 'ഒന്നും കണ്ടെത്തിയില്ല', 'لا توجد نتائج')) : dict.bookmarksPage.emptyTitle}
               </p>
               <p className="text-xs text-muted-foreground">
                 {noteQuery
-                  ? locale === 'ar'
-                    ? 'جرّب كلمات أخرى.'
-                    : 'Try different words.'
+                  ? pick(locale, 'Try different words.', 'മറ്റു വാക്കുകൾ നോക്കൂ.', 'جرّب كلمات أخرى.')
                   : dict.bookmarksPage.emptyDesc}
               </p>
             </div>
@@ -677,7 +669,7 @@ export function WorkspaceHub({
                               ص {pageObj.page_number}
                             </span>
                           )}
-                          <bdi dir="ltr" className="truncate">{new Date(bm.created_at).toLocaleDateString()}</bdi>
+                          <bdi className="truncate">{formatDate(bm.created_at, locale)}</bdi>
                         </div>
                         {bm.label && <p dir="auto" className="text-xs font-semibold text-foreground truncate text-right">{bm.label}</p>}
                         {bm.quoted_original_text && (
@@ -695,7 +687,7 @@ export function WorkspaceHub({
                       <NoteCard
                         key={`bm-${bm.id}`}
                         href={href}
-                        menuLabel={locale === 'ar' ? 'خيارات' : 'Options'}
+                        menuLabel={pick(locale, 'Options', 'ഓപ്ഷനുകൾ', 'خيارات')}
                         onMenu={() => openBookmarkModal(bm)}
                       >
                         {body}
@@ -716,7 +708,7 @@ export function WorkspaceHub({
                             ص {ann.page}
                           </span>
                         )}
-                        <bdi dir="ltr" className="truncate">{new Date(ann.updatedAt).toLocaleDateString()}</bdi>
+                        <bdi className="truncate">{formatDate(ann.updatedAt, locale)}</bdi>
                       </div>
                       <blockquote
                         dir="rtl"
@@ -734,7 +726,7 @@ export function WorkspaceHub({
                     <NoteCard
                       key={`ann-${ann.id}`}
                       href={ann.slug ? `/read/${ann.slug}/${ann.page}?from=saved` : null}
-                      menuLabel={locale === 'ar' ? 'خيارات' : 'Options'}
+                      menuLabel={pick(locale, 'Options', 'ഓപ്ഷനുകൾ', 'خيارات')}
                       onMenu={() => openAnnotationModal(ann)}
                     >
                       {annBody}
@@ -762,12 +754,10 @@ export function WorkspaceHub({
                   key={fav.id}
                   href={slug ? `/library/books/${slug}` : '/library'}
                   titleAr={matched?.title_ar || fav.titleAr}
-                  titleEn={matched?.title_en}
-                  authorAr={matched?.authorNameAr || matched?.authorNameEn || fav.authorAr || null}
-                  authorEn={matched?.authorNameEn}
+                  authorAr={matched?.authorNameAr || fav.authorAr || null}
                   coverImageUrl={matched?.cover_image_url}
                   disciplineKey={matched?.categorySlug || matched?.madhhab}
-                  disciplineLabel={matched?.categoryNameEn || matched?.madhhab}
+                  disciplineLabel={matched?.categoryNameAr}
                   volumeCount={matched?.total_volumes}
                   deathYearHijri={matched?.authorDeathHijri}
                   isFavorited={true}
@@ -786,12 +776,10 @@ export function WorkspaceHub({
             <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-2">
               <Heart className="w-8 h-8 text-red-500 mx-auto" />
               <p className="text-sm font-bold text-foreground">
-                {locale === 'ar' ? 'لا توجد كتب مفضلة بعد' : 'No Favorite Books Yet'}
+                {pick(locale, 'No Favorite Books Yet', 'ഇഷ്ടപ്പെട്ട കിതാബുകളൊന്നും ഇല്ല', 'لا توجد كتب مفضلة بعد')}
               </p>
               <p className="text-xs text-muted-foreground">
-                {locale === 'ar'
-                  ? 'اضغط على أيقونة القلب في أي كتاب لإضافته إلى المفضلة.'
-                  : 'Tap the heart icon on any book to add it to your Favorites.'}
+                {pick(locale, 'Tap the heart icon on any book to add it to your Favorites.', 'കിതാബിലെ ഹൃദയ ചിഹ്നം തൊട്ടാൽ ഇവിടെ ചേരും.', 'اضغط على أيقونة القلب في أي كتاب لإضافته إلى المفضلة.')}
               </p>
             </div>
           )}
@@ -806,14 +794,10 @@ export function WorkspaceHub({
         }}
         title={
           annMode === 'edit'
-            ? locale === 'ar'
-              ? 'تعديل التظليل'
-              : 'Edit Highlight'
+            ? pick(locale, 'Edit Highlight', 'ഹൈലൈറ്റ് തിരുത്തുക', 'تعديل التظليل')
             : annMode === 'confirm_delete'
-              ? locale === 'ar'
-                ? 'حذف التظليل؟'
-                : 'Delete Highlight?'
-              : activeAnn?.title || (locale === 'ar' ? 'التظليل' : 'Highlight')
+              ? pick(locale, 'Delete Highlight?', 'ഹൈലൈറ്റ് ഡിലീറ്റ് ചെയ്യണോ?', 'حذف التظليل؟')
+              : activeAnn?.title || (pick(locale, 'Highlight', 'ഹൈലൈറ്റ്', 'التظليل'))
         }
         icon={<Highlighter className="w-4 h-4 text-primary-strong" />}
         maxWidthClass="max-w-md"
@@ -841,7 +825,7 @@ export function WorkspaceHub({
                   onClick={() => setActiveAnn(null)}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-surface hover:border-primary text-xs font-semibold text-foreground"
                 >
-                  <span>{locale === 'ar' ? 'فتح الصفحة' : 'Open Page'}</span>
+                  <span>{pick(locale, 'Open Page', 'പേജ് തുറക്കുക', 'فتح الصفحة')}</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </Link>
               )}
@@ -851,7 +835,7 @@ export function WorkspaceHub({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
               >
                 <Pencil className="w-3.5 h-3.5" />
-                <span>{locale === 'ar' ? 'تعديل' : 'Edit'}</span>
+                <span>{pick(locale, 'Edit', 'തിരുത്തുക', 'تعديل')}</span>
               </button>
               <button
                 type="button"
@@ -859,7 +843,7 @@ export function WorkspaceHub({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-xs font-semibold"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>{locale === 'ar' ? 'حذف' : 'Delete'}</span>
+                <span>{pick(locale, 'Delete', 'ഡിലീറ്റ്', 'حذف')}</span>
               </button>
             </div>
           </div>
@@ -883,7 +867,7 @@ export function WorkspaceHub({
                     disabled={busy}
                     onClick={() => setEditDraftHex(c)}
                     style={{ backgroundColor: c }}
-                    aria-label={`Select color ${c}`}
+                    aria-label={pick(locale, `Select color ${c}`, `നിറം ${c}`, `اللون ${c}`)}
                     className={`w-6 h-6 rounded-full border border-black/15 transition-transform flex items-center justify-center ${
                       editDraftHex === c ? 'scale-110 ring-2 ring-foreground/60' : ''
                     }`}
@@ -899,7 +883,7 @@ export function WorkspaceHub({
                   onClick={() => setAnnMode('actions')}
                   className="px-3 py-1.5 rounded-xl border border-border text-xs font-semibold text-foreground"
                 >
-                  {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+                  {pick(locale, 'Cancel', 'വേണ്ട', 'إلغاء')}
                 </button>
                 <button
                   type="button"
@@ -907,7 +891,7 @@ export function WorkspaceHub({
                   onClick={() => void handleSaveEdit()}
                   className="px-4 py-1.5 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
                 >
-                  {busy ? '...' : locale === 'ar' ? 'حفظ' : 'Save'}
+                  {busy ? '...' : pick(locale, 'Save', 'സേവ്', 'حفظ')}
                 </button>
               </div>
             </div>
@@ -917,9 +901,7 @@ export function WorkspaceHub({
         {activeAnn && annMode === 'confirm_delete' && (
           <div className="space-y-4">
             <p className="text-xs text-muted-foreground">
-              {locale === 'ar'
-                ? 'سيتم حذف هذا التظليل من رفّي ومن صفحة الكتاب أيضاً.'
-                : 'This highlight will be deleted from My Shelf and removed from the book page too.'}
+              {pick(locale, 'This highlight will be deleted from My Shelf and removed from the book page too.', 'ഈ ഹൈലൈറ്റ് ഷെൽഫിൽനിന്നും കിതാബിലെ പേജിൽനിന്നും മാഞ്ഞുപോകും.', 'سيتم حذف هذا التظليل من رفّي ومن صفحة الكتاب أيضاً.')}
             </p>
             <div className="flex items-center justify-end gap-2">
               <button
@@ -928,7 +910,7 @@ export function WorkspaceHub({
                 onClick={() => setAnnMode('actions')}
                 className="px-3.5 py-2 rounded-xl border border-border text-xs font-semibold text-foreground"
               >
-                {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+                {pick(locale, 'Cancel', 'വേണ്ട', 'إلغاء')}
               </button>
               <button
                 type="button"
@@ -937,7 +919,7 @@ export function WorkspaceHub({
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold"
               >
                 {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{locale === 'ar' ? 'تأكيد الحذف' : 'Delete'}</span>
+                <span>{pick(locale, 'Delete', 'ഡിലീറ്റ്', 'تأكيد الحذف')}</span>
               </button>
             </div>
           </div>
@@ -955,14 +937,10 @@ export function WorkspaceHub({
         }}
         title={
           bmMode === 'edit'
-            ? locale === 'ar'
-              ? 'تعديل الإشارة المرجعية'
-              : 'Edit Bookmark'
+            ? pick(locale, 'Edit Bookmark', 'ബുക്ക്മാർക്ക് തിരുത്തുക', 'تعديل الإشارة المرجعية')
             : bmMode === 'confirm_delete'
-              ? locale === 'ar'
-                ? 'حذف الإشارة المرجعية؟'
-                : 'Delete Bookmark?'
-              : activeBm?.label || (locale === 'ar' ? 'الإشارة المرجعية' : 'Bookmark')
+              ? pick(locale, 'Delete Bookmark?', 'ബുക്ക്മാർക്ക് ഡിലീറ്റ് ചെയ്യണോ?', 'حذف الإشارة المرجعية؟')
+              : activeBm?.label || (pick(locale, 'Bookmark', 'ബുക്ക്മാർക്ക്', 'الإشارة المرجعية'))
         }
         icon={<Bookmark className="w-4 h-4 text-primary-strong" />}
         maxWidthClass="max-w-md"
@@ -987,7 +965,7 @@ export function WorkspaceHub({
                     onClick={() => setActiveBm(null)}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-surface hover:border-primary text-xs font-semibold text-foreground"
                   >
-                    <span>{locale === 'ar' ? 'فتح الصفحة' : 'Open Page'}</span>
+                    <span>{pick(locale, 'Open Page', 'പേജ് തുറക്കുക', 'فتح الصفحة')}</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </Link>
                 ) : null;
@@ -998,7 +976,7 @@ export function WorkspaceHub({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
               >
                 <Pencil className="w-3.5 h-3.5" />
-                <span>{locale === 'ar' ? 'تعديل' : 'Edit'}</span>
+                <span>{pick(locale, 'Edit', 'തിരുത്തുക', 'تعديل')}</span>
               </button>
               <button
                 type="button"
@@ -1006,7 +984,7 @@ export function WorkspaceHub({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-xs font-semibold"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>{locale === 'ar' ? 'حذف' : 'Delete'}</span>
+                <span>{pick(locale, 'Delete', 'ഡിലീറ്റ്', 'حذف')}</span>
               </button>
             </div>
           </div>
@@ -1016,7 +994,7 @@ export function WorkspaceHub({
           <div className="space-y-3">
             <div className="space-y-1">
               <label className="text-xs font-semibold text-muted-foreground block">
-                {locale === 'ar' ? 'العنوان / الملاحظة' : 'Label / Note'}
+                {pick(locale, 'Label / Note', 'പേര് / കുറിപ്പ്', 'العنوان / الملاحظة')}
               </label>
               <input
                 type="text"
@@ -1028,7 +1006,7 @@ export function WorkspaceHub({
             </div>
             <div className="space-y-1">
               <label className="text-xs font-semibold text-muted-foreground block">
-                {locale === 'ar' ? 'النص المحفوظ' : 'Saved Text'}
+                {pick(locale, 'Saved Text', 'സേവ് ചെയ്ത ഭാഗം', 'النص المحفوظ')}
               </label>
               <textarea
                 rows={3}
@@ -1045,7 +1023,7 @@ export function WorkspaceHub({
                 onClick={() => setBmMode('actions')}
                 className="px-3 py-1.5 rounded-xl border border-border text-xs font-semibold text-foreground"
               >
-                {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+                {pick(locale, 'Cancel', 'വേണ്ട', 'إلغاء')}
               </button>
               <button
                 type="button"
@@ -1053,7 +1031,7 @@ export function WorkspaceHub({
                 onClick={() => void handleSaveBookmarkEdit()}
                 className="px-4 py-1.5 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
               >
-                {busy ? '...' : locale === 'ar' ? 'حفظ' : 'Save'}
+                {busy ? '...' : pick(locale, 'Save', 'സേവ്', 'حفظ')}
               </button>
             </div>
           </div>
@@ -1062,9 +1040,7 @@ export function WorkspaceHub({
         {activeBm && bmMode === 'confirm_delete' && (
           <div className="space-y-4">
             <p className="text-xs text-muted-foreground">
-              {locale === 'ar'
-                ? 'هل تريد حذف هذه الإشارة المرجعية نهائياً؟'
-                : 'Remove this bookmark permanently from My Shelf?'}
+              {pick(locale, 'Remove this bookmark permanently from My Shelf?', 'ഈ ബുക്ക്മാർക്ക് ഷെൽഫിൽനിന്ന് മാഞ്ഞുപോകും. ഡിലീറ്റ് ചെയ്യണോ?', 'هل تريد حذف هذه الإشارة المرجعية نهائياً؟')}
             </p>
             <div className="flex items-center justify-end gap-2">
               <button
@@ -1073,7 +1049,7 @@ export function WorkspaceHub({
                 onClick={() => setBmMode('actions')}
                 className="px-3.5 py-2 rounded-xl border border-border text-xs font-semibold text-foreground"
               >
-                {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+                {pick(locale, 'Cancel', 'വേണ്ട', 'إلغاء')}
               </button>
               <button
                 type="button"
@@ -1082,7 +1058,7 @@ export function WorkspaceHub({
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold"
               >
                 {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{locale === 'ar' ? 'تأكيد الحذف' : 'Delete'}</span>
+                <span>{pick(locale, 'Delete', 'ഡിലീറ്റ്', 'تأكيد الحذف')}</span>
               </button>
             </div>
           </div>
@@ -1095,7 +1071,7 @@ export function WorkspaceHub({
         onClose={() => {
           if (!busy) setActiveFav(null);
         }}
-        title={activeFav?.titleAr || (locale === 'ar' ? 'المفضلة' : 'Favorite Book')}
+        title={activeFav?.titleAr || (pick(locale, 'Favorite Book', 'ഇഷ്ടപ്പെട്ട കിതാബ്', 'المفضلة'))}
         icon={<Heart className="w-4 h-4 text-red-500 fill-red-500" />}
         maxWidthClass="max-w-md"
       >
@@ -1114,7 +1090,7 @@ export function WorkspaceHub({
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
-                  <span>{locale === 'ar' ? 'فتح الكتاب' : 'Open Book'}</span>
+                  <span>{pick(locale, 'Open Book', 'കിതാബ് തുറക്കുക', 'فتح الكتاب')}</span>
                 </Link>
               )}
               <button
@@ -1124,7 +1100,7 @@ export function WorkspaceHub({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-xs font-semibold"
               >
                 {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                <span>{locale === 'ar' ? 'إزالة من المفضلة' : 'Remove'}</span>
+                <span>{pick(locale, 'Remove', 'മാറ്റുക', 'إزالة من المفضلة')}</span>
               </button>
             </div>
           </div>

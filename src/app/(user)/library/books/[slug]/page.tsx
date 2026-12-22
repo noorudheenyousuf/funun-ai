@@ -10,6 +10,8 @@ import type {
   BookDetailNote,
   BookDetailVolume,
 } from '@/components/book/types';
+import { getServerLocale } from '@/lib/i18n/server';
+import { pick } from '@/lib/i18n/locale';
 
 export default async function BookDetailsPage({
   params,
@@ -67,6 +69,7 @@ export default async function BookDetailsPage({
 
   const totalPages = typeof pagesCount === 'number' && pagesCount > 0 ? pagesCount : null;
 
+  const locale = await getServerLocale();
   const mappedNotes: BookDetailNote[] = [];
 
   if (Array.isArray(bookmarksRes.data)) {
@@ -75,7 +78,7 @@ export default async function BookDetailsPage({
       mappedNotes.push({
         id: `bm-${bm.id}`,
         kind: 'bookmark',
-        title: bm.label || 'Bookmarked Page',
+        title: bm.label || pick(locale, 'Bookmarked Page', 'ബുക്ക്മാർക്ക് ചെയ്ത പേജ്', 'صفحة محفوظة'),
         excerpt: bm.quoted_original_text || null,
         page_number: pageObj?.page_number ?? null,
         volume_number: pageObj?.volume_number ?? null,
@@ -90,7 +93,7 @@ export default async function BookDetailsPage({
       mappedNotes.push({
         id: `note-${note.id}`,
         kind: 'note',
-        title: note.title || 'Scholarly Note',
+        title: note.title || pick(locale, 'Note', 'കുറിപ്പ്', 'ملاحظة'),
         excerpt: note.content || null,
         page_number: pageObj?.page_number ?? null,
         volume_number: pageObj?.volume_number ?? null,
@@ -158,7 +161,7 @@ export default async function BookDetailsPage({
     cover_image_url: book.cover_image_url,
     madhhab: book.madhhab,
     language: book.language,
-    disciplineLabel: category?.name_en || category?.name_ar || null,
+    disciplineLabel: category?.name_ar || null,
     disciplineSlug: category?.slug || null,
     edition: edition
       ? {

@@ -4,18 +4,21 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { BookOpen, User } from 'lucide-react';
 import type { BookDetailData } from '@/components/book/types';
+import { useUI } from '@/components/layout/UIProvider';
+import { pick } from '@/lib/i18n/locale';
+import { madhhabNameAr } from '@/lib/i18n/categoryNames';
 
 interface BookHeroProps {
   book: BookDetailData;
 }
 
-const LANGUAGE_LABELS: Record<string, string> = {
-  ar: 'Arabic',
-  en: 'English',
-  multilingual: 'Multilingual',
-};
-
 export function BookHero({ book }: BookHeroProps) {
+  const { locale } = useUI();
+  const languageLabels: Record<string, string> = {
+    ar: pick(locale, 'Arabic', 'അറബി', 'العربية'),
+    en: pick(locale, 'English', 'ഇംഗ്ലീഷ്', 'الإنجليزية'),
+    multilingual: pick(locale, 'Multilingual', 'പല ഭാഷകൾ', 'متعدد اللغات'),
+  };
   const [imgFailed, setImgFailed] = useState(false);
   const showRealCover = Boolean(book.cover_image_url) && !imgFailed;
 
@@ -58,7 +61,7 @@ export function BookHero({ book }: BookHeroProps) {
           )}
         </div>
 
-        {/* Arabic Title & Optional English Title */}
+        {/* Title (always Arabic) */}
         <div className="w-full max-w-xl space-y-1.5">
           <h1
             dir="rtl"
@@ -67,11 +70,6 @@ export function BookHero({ book }: BookHeroProps) {
           >
             {book.title_ar}
           </h1>
-          {book.title_en && (
-            <p className="text-xs sm:text-sm font-medium text-muted-foreground">
-              {book.title_en}
-            </p>
-          )}
         </div>
 
         {/* Tappable Author Row */}
@@ -96,18 +94,18 @@ export function BookHero({ book }: BookHeroProps) {
         {/* Metadata Chips Row */}
         <div className="flex flex-wrap items-center justify-center gap-2">
           {book.disciplineLabel && (
-            <span className="px-3 py-1 rounded-full bg-[#C49A3A]/15 border border-[#C49A3A]/30 text-primary-strong text-xs font-semibold">
+            <span lang="ar" className="px-3 py-1 rounded-full bg-[#C49A3A]/15 border border-[#C49A3A]/30 text-primary-strong text-xs font-arabic font-semibold">
               {book.disciplineLabel}
             </span>
           )}
           {book.madhhab && (
-            <span className="px-3 py-1 rounded-full bg-surface border border-border text-foreground text-xs font-medium">
-              {book.madhhab}
+            <span lang="ar" className="px-3 py-1 rounded-full bg-surface border border-border text-foreground text-xs font-arabic font-medium">
+              {madhhabNameAr(book.madhhab)}
             </span>
           )}
           {book.language && (
             <span className="px-3 py-1 rounded-full bg-surface border border-border text-muted-foreground text-xs font-medium">
-              {LANGUAGE_LABELS[book.language] || book.language.toUpperCase()}
+              {languageLabels[book.language] || book.language.toUpperCase()}
             </span>
           )}
           {editionChip && (

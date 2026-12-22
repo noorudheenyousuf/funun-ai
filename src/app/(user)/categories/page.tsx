@@ -4,6 +4,7 @@ import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { getServerI18n } from '@/lib/i18n/server';
 import type { CategoryRecord } from '@/types/database';
+import { categoryHelpName } from '@/lib/i18n/categoryNames';
 
 const SEEDED_CATEGORIES_FALLBACK: Array<{
   slug: string;
@@ -141,28 +142,19 @@ export default async function UserCategoriesPage() {
                 <ArrowIcon className="w-4 h-4 text-muted-foreground group-hover:text-primary-strong transition-colors" />
               </div>
 
-              <div className="flex items-baseline justify-between gap-2">
+              <div dir="rtl" className="space-y-0.5">
                 <h2
-                  className={`font-bold text-foreground group-hover:text-primary-strong transition-colors ${
-                    locale === 'ar' ? 'font-classical text-2xl' : 'text-lg'
-                  }`}
+                  lang="ar"
+                  className="font-classical text-2xl font-bold text-foreground group-hover:text-primary-strong transition-colors"
                 >
-                  {locale === 'ar' ? cat.name_ar : cat.name_en}
+                  {cat.name_ar}
                 </h2>
-                {locale === 'en' && (
-                  <span
-                    dir="rtl"
-                    lang="ar"
-                    className="font-classical text-xl font-bold text-primary-strong shrink-0"
-                  >
-                    {cat.name_ar}
-                  </span>
+                {locale !== 'ar' && (
+                  <p dir="ltr" lang={locale} className="text-right text-xs text-muted-foreground">
+                    {categoryHelpName(cat, locale)}
+                  </p>
                 )}
               </div>
-
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                {locale === 'ar' ? cat.description_ar : cat.description_en}
-              </p>
             </div>
 
             <div className="pt-2 text-xs font-semibold text-primary-strong inline-flex items-center gap-1">

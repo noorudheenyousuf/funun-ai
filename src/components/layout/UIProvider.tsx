@@ -2,7 +2,8 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { getDictionary, type Dictionary, type Locale } from '@/lib/i18n/dictionaries';
+import { getDictionary, type Dictionary } from '@/lib/i18n/dictionaries';
+import { isLocale, localeDir, LOCALE_OPTIONS, type Locale } from '@/lib/i18n/locale';
 import {
   isHapticsEnabled,
   isValidHapticType,
@@ -22,8 +23,6 @@ interface UIContextValue {
   dict: Dictionary;
   sidebarExpanded: boolean;
   hapticsEnabled: boolean;
-  showBookEnglishNames: boolean;
-  setShowBookEnglishNames: (show: boolean) => void;
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
   setLocale: (locale: Locale) => void;
@@ -45,8 +44,6 @@ const UIContext = createContext<UIContextValue>({
   dict: getDictionary('en'),
   sidebarExpanded: false,
   hapticsEnabled: true,
-  showBookEnglishNames: true,
-  setShowBookEnglishNames: () => {},
   toggleTheme: () => {},
   setTheme: () => {},
   setLocale: () => {},
@@ -74,11 +71,9 @@ function applyThemeToDOM(mode: ThemeMode): 'light' | 'dark' {
 export function UIProvider({
   children,
   initialLocale = 'en',
-  initialShowBookEnglishNames = true,
 }: {
   children: React.ReactNode;
   initialLocale?: Locale;
-  initialShowBookEnglishNames?: boolean;
 }) {
   const router = useRouter();
   const [theme, setThemeState] = useState<ThemeMode>('light');
@@ -86,20 +81,13 @@ export function UIProvider({
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
   const [sidebarExpanded, setSidebarExpandedState] = useState<boolean>(false);
   const [hapticsEnabled, setHapticsEnabledState] = useState<boolean>(true);
-  const [showBookEnglishNames, setShowBookEnglishNames] = useState<boolean>(
-    initialShowBookEnglishNames
-  );
 
-  useEffect(() => {
-    setShowBookEnglishNames(initialShowBookEnglishNames);
-  }, [initialShowBookEnglishNames]);
-
-  const direction: DirectionMode = locale === 'ar' ? 'rtl' : 'ltr';
+  const direction: DirectionMode = localeDir(locale);
   const dict = useMemo(() => getDictionary(locale), [locale]);
 
   useEffect(() => {
     const savedTheme = localStorage.getItem('funun_theme') as ThemeMode | null;
-    const savedLocale = localStorage.getItem('funun_locale') as Locale | null;
+    const savedLocale = localStorage.getItem('funun_locale');
     const savedSidebar = localStorage.getItem('funun_sidebar_expanded');
 
     if (savedTheme === 'dark' || savedTheme === 'light' || savedTheme === 'system') {
@@ -109,14 +97,14 @@ export function UIProvider({
       setResolvedTheme(applyThemeToDOM('light'));
     }
 
-    if (savedLocale === 'ar' || savedLocale === 'en') {
+    if (isLocale(savedLocale)) {
       setLocaleState(savedLocale);
       document.documentElement.lang = savedLocale;
-      document.documentElement.dir = savedLocale === 'ar' ? 'rtl' : 'ltr';
+      document.documentElement.dir = localeDir(savedLocale);
       document.cookie = `funun_locale=${savedLocale}; path=/; max-age=31536000; SameSite=Lax`;
     } else {
       document.documentElement.lang = initialLocale;
-      document.documentElement.dir = initialLocale === 'ar' ? 'rtl' : 'ltr';
+      document.documentElement.dir = localeDir(initialLocale);
     }
 
     if (savedSidebar === 'true') {
@@ -196,17 +184,18 @@ export function UIProvider({
     (nextLocale: Locale) => {
       setLocaleState(nextLocale);
       localStorage.setItem('funun_locale', nextLocale);
-      localStorage.setItem('funun_dir', nextLocale === 'ar' ? 'rtl' : 'ltr');
+      localStorage.setItem('funun_dir', localeDir(nextLocale));
       document.cookie = `funun_locale=${nextLocale}; path=/; max-age=31536000; SameSite=Lax`;
       document.documentElement.lang = nextLocale;
-      document.documentElement.dir = nextLocale === 'ar' ? 'rtl' : 'ltr';
+      document.documentElement.dir = localeDir(nextLocale);
       router.refresh();
     },
     [router]
   );
 
   const toggleLocale = useCallback(() => {
-    setLocale(locale === 'en' ? 'ar' : 'en');
+    const idx = LOCALE_OPTIONS.findIndex((o) => o.id === locale);
+    setLocale(LOCALE_OPTIONS[(idx + 1) % LOCALE_OPTIONS.length].id);
   }, [locale, setLocale]);
 
   const setDirection = useCallback(
@@ -260,8 +249,6 @@ export function UIProvider({
         dict,
         sidebarExpanded,
         hapticsEnabled,
-        showBookEnglishNames,
-        setShowBookEnglishNames,
         toggleTheme,
         setTheme,
         setLocale,

@@ -5,6 +5,8 @@ import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { getCachedBookStaticBundle } from '@/lib/library/bookCache';
 import { loadCompressedVolume, loadPageBlocksFromStorage } from '@/lib/library/compressedStorage';
 import { TurathiReader } from '@/components/reader/TurathiReader';
+import { pick } from '@/lib/i18n/locale';
+import { getServerLocale } from '@/lib/i18n/server';
 
 export default async function BookReaderPage({
   params,
@@ -148,19 +150,20 @@ export default async function BookReaderPage({
 
   if (!pageRow) {
     if (volumes && volumes.length > 0) {
+      const locale = await getServerLocale();
       return (
         <div className="max-w-xl mx-auto my-12 rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center space-y-3 shadow-sm">
           <h1 dir="rtl" lang="ar" className="font-arabic text-xl font-bold text-foreground">
             {book.title_ar}
           </h1>
           <p className="text-sm text-muted-foreground">
-            This book&apos;s compressed volume is still syncing to CDN storage. Please finish uploading or try again shortly.
+            {pick(locale, 'This volume is not available yet. Please try again shortly.', 'ഈ വാല്യം ഇപ്പോൾ ലഭ്യമല്ല. അൽപം കഴിഞ്ഞ് ശ്രമിക്കുക.', 'هذا المجلد غير متاح الآن. حاول بعد قليل.')}
           </p>
           <Link
             href="/library"
             className="inline-flex items-center px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold"
           >
-            Back to Library
+            {pick(locale, 'Back to Library', 'ലൈബ്രറിയിലേക്ക്', 'العودة إلى المكتبة')}
           </Link>
         </div>
       );

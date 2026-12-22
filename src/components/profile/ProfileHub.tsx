@@ -26,6 +26,8 @@ import { useUI, type ThemeMode } from '@/components/layout/UIProvider';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import { signOutAction, updateProfileAction } from '@/lib/auth/actions';
 import type { Locale } from '@/lib/i18n/dictionaries';
+import { pick } from '@/lib/i18n/locale';
+import { translateMessage } from '@/lib/i18n/messages';
 
 export type ProfileTabId = 'account' | 'reading' | 'preferences';
 
@@ -117,11 +119,11 @@ export function ProfileHub({
 
   const langOptions: Array<{ id: Locale; title: string; desc: string }> = [
     { id: 'en', title: dict.settingsPage.langEnglish, desc: dict.settingsPage.langEnglishDesc },
+    { id: 'ml', title: dict.settingsPage.langMalayalam, desc: dict.settingsPage.langMalayalamDesc },
     { id: 'ar', title: dict.settingsPage.langArabic, desc: dict.settingsPage.langArabicDesc },
   ];
 
-  const currentLangLabel =
-    locale === 'ar' ? dict.settingsPage.langArabic : dict.settingsPage.langEnglish;
+  const currentLangLabel = langOptions.find((o) => o.id === locale)?.title;
 
   return (
     <div className="max-w-5xl mx-auto space-y-5 pb-10">
@@ -136,7 +138,7 @@ export function ProfileHub({
       {error && (
         <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3.5 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{decodeURIComponent(error)}</span>
+          <span>{translateMessage(error, locale)}</span>
         </div>
       )}
 
@@ -253,7 +255,7 @@ export function ProfileHub({
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+            <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0 rtl:rotate-180" />
           </button>
         </div>
       </section>
@@ -283,11 +285,11 @@ export function ProfileHub({
                 )}
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-foreground">Theme</p>
+                <p className="text-sm font-semibold text-foreground">{pick(locale, 'Theme', 'തീം', 'المظهر')}</p>
                 <p className="text-xs text-muted-foreground truncate">{currentThemeLabel}</p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+            <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0 rtl:rotate-180" />
           </button>
 
           {/* Language */}
@@ -308,7 +310,7 @@ export function ProfileHub({
                 <p className="text-xs text-muted-foreground truncate">{currentLangLabel}</p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+            <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0 rtl:rotate-180" />
           </button>
 
           {/* Haptic Feedback */}
@@ -331,7 +333,7 @@ export function ProfileHub({
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+            <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0 rtl:rotate-180" />
           </button>
         </div>
       </section>
@@ -357,7 +359,7 @@ export function ProfileHub({
                     </p>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+                <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0 rtl:rotate-180" />
               </Link>
             </div>
           </section>
@@ -380,7 +382,7 @@ export function ProfileHub({
                     </p>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+                <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0 rtl:rotate-180" />
               </Link>
             </div>
           </section>
@@ -468,7 +470,7 @@ export function ProfileHub({
               onClick={() => setActiveModal('none')}
               className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:text-foreground"
             >
-              Cancel
+              {pick(locale, 'Cancel', 'വേണ്ട', 'إلغاء')}
             </button>
             <button
               type="submit"
@@ -485,7 +487,7 @@ export function ProfileHub({
       <GoldGlassModal
         open={activeModal === 'theme'}
         onClose={() => setActiveModal('none')}
-        title="Theme"
+        title={pick(locale, 'Theme', 'തീം', 'المظهر')}
         icon={<Sun className="w-4 h-4 text-primary" />}
         maxWidthClass="max-w-sm"
       >
@@ -520,7 +522,7 @@ export function ProfileHub({
               onClick={() => setActiveModal('none')}
               className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:text-foreground"
             >
-              Cancel
+              {pick(locale, 'Cancel', 'വേണ്ട', 'إلغاء')}
             </button>
             <button
               type="button"
@@ -531,7 +533,7 @@ export function ProfileHub({
               }}
               className="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
             >
-              OK
+              {pick(locale, 'OK', 'ശരി', 'موافق')}
             </button>
           </div>
         </div>
@@ -577,7 +579,7 @@ export function ProfileHub({
               onClick={() => setActiveModal('none')}
               className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:text-foreground"
             >
-              Cancel
+              {pick(locale, 'Cancel', 'വേണ്ട', 'إلغاء')}
             </button>
             <button
               type="button"
@@ -588,7 +590,7 @@ export function ProfileHub({
               }}
               className="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
             >
-              Save
+              {pick(locale, 'Save', 'സേവ്', 'حفظ')}
             </button>
           </div>
         </div>
@@ -635,7 +637,7 @@ export function ProfileHub({
               onClick={() => setActiveModal('none')}
               className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:text-foreground"
             >
-              Cancel
+              {pick(locale, 'Cancel', 'വേണ്ട', 'إلغاء')}
             </button>
             <button
               type="button"
@@ -645,7 +647,7 @@ export function ProfileHub({
               }}
               className="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
             >
-              OK
+              {pick(locale, 'OK', 'ശരി', 'موافق')}
             </button>
           </div>
         </div>

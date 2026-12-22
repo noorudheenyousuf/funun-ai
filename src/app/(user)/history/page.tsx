@@ -4,9 +4,10 @@ import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { getServerI18n } from '@/lib/i18n/server';
 import type { ConversationRecord, SearchHistoryRecord } from '@/types/database';
+import { formatDate } from '@/lib/i18n/locale';
 
 export default async function UserChatHistoryPage() {
-  const [ctx, { dict }] = await Promise.all([getAuthContext(), getServerI18n()]);
+  const [ctx, { dict, locale }] = await Promise.all([getAuthContext(), getServerI18n()]);
   let conversations: ConversationRecord[] = [];
   let searches: SearchHistoryRecord[] = [];
 
@@ -63,7 +64,7 @@ export default async function UserChatHistoryPage() {
                     </p>
                     <p className="text-[11px] text-muted-foreground">
                       {dict.historyPage.resultsCount.replace('{count}', String(item.results_count))}{' '}
-                      • {new Date(item.created_at).toLocaleDateString()}
+                      • {formatDate(item.created_at, locale)}
                     </p>
                   </div>
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary-strong shrink-0">
@@ -108,7 +109,7 @@ export default async function UserChatHistoryPage() {
                     </p>
                   </div>
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary-strong shrink-0">
-                    <span>{new Date(conv.updated_at).toLocaleDateString()}</span>
+                    <span>{formatDate(conv.updated_at, locale)}</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </span>
                 </Link>

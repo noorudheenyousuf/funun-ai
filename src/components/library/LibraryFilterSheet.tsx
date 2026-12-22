@@ -6,6 +6,8 @@ import type { CategoryRecord } from '@/types/database';
 import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
 import { useUI } from '@/components/layout/UIProvider';
 import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
+import { madhhabNameAr } from '@/lib/i18n/categoryNames';
+import { countBooks } from '@/lib/i18n/locale';
 
 export type LibrarySortOption = 'recent' | 'title' | 'author' | 'death_year';
 
@@ -47,7 +49,27 @@ const STRINGS = {
     searchAuthor: 'Search author...',
     madhhab: 'School of Thought (Madhhab)',
     all: 'All',
-    showBooks: (n: number) => `Show ${n.toLocaleString()} ${n === 1 ? 'book' : 'books'}`,
+    showBooks: (n: number) => `Show ${countBooks(n, 'en')}`,
+  },
+  ml: {
+    dialog: 'ലൈബ്രറി ക്രമവും ഫിൽറ്ററും',
+    title: 'ക്രമവും ഫിൽറ്ററും',
+    reset: 'പഴയപടി',
+    sortBy: 'ക്രമം',
+    sortTitle: 'പേര് (أ–ي)',
+    sortAuthor: 'മുസന്നിഫ്',
+    sortDeath: 'മുസന്നിഫിന്റെ വഫാത്ത്',
+    sortRecent: 'പുതുതായി ചേർത്തവ',
+    discipline: 'ഫന്ന്',
+    selectDiscipline: 'ഫന്ന് തിരഞ്ഞെടുക്കുക',
+    allDisciplines: 'എല്ലാ ഫന്നുകളും',
+    author: 'മുസന്നിഫ്',
+    selectAuthor: 'മുസന്നിഫിനെ തിരഞ്ഞെടുക്കുക',
+    allAuthors: 'എല്ലാ മുസന്നിഫുമാരും',
+    searchAuthor: 'മുസന്നിഫിനെ തിരയൂ...',
+    madhhab: 'മദ്ഹബ്',
+    all: 'എല്ലാം',
+    showBooks: (n: number) => `${countBooks(n, 'ml')} കാണിക്കുക`,
   },
   ar: {
     dialog: 'ترتيب وتصفية المكتبة',
@@ -67,7 +89,7 @@ const STRINGS = {
     searchAuthor: 'ابحث عن مؤلف...',
     madhhab: 'المذهب',
     all: 'الكل',
-    showBooks: (n: number) => `عرض ${n.toLocaleString('ar')} ${n === 1 ? 'كتاباً' : 'كتب'}`,
+    showBooks: (n: number) => `عرض ${countBooks(n, 'ar')}`,
   },
 } as const;
 
@@ -85,7 +107,7 @@ export function LibraryFilterSheet({
   const { locale } = useUI();
   if (!open) return null;
 
-  const t = STRINGS[locale === 'ar' ? 'ar' : 'en'];
+  const t = STRINGS[locale];
   const isDirty =
     filters.sort !== defaultSort ||
     Boolean(filters.categorySlug || filters.authorId || filters.madhhab);
@@ -180,7 +202,7 @@ export function LibraryFilterSheet({
                 { value: '', label: t.allDisciplines },
                 ...categories.map((c) => ({
                   value: c.slug,
-                  label: c.name_en ? `${c.name_ar} — ${c.name_en}` : c.name_ar,
+                  label: c.name_ar,
                 })),
               ]}
             />
@@ -240,7 +262,7 @@ export function LibraryFilterSheet({
                       filters.madhhab === m ? 'gold-glass-item-active' : 'gold-glass-item'
                     }`}
                   >
-                    {m}
+                    <span lang="ar" className="font-arabic">{madhhabNameAr(m)}</span>
                   </button>
                 ))}
               </div>

@@ -6,6 +6,8 @@ import { ChevronDown, Bookmark, StickyNote, ListTree } from 'lucide-react';
 import type { BookDetailData } from '@/components/book/types';
 import { VolumeGrid } from '@/components/book/VolumeGrid';
 import { AuthorSection } from '@/components/book/AuthorSection';
+import { pick } from '@/lib/i18n/locale';
+import { useUI } from '@/components/layout/UIProvider';
 
 export type BookTabKey = 'volumes' | 'about' | 'author' | 'notes';
 
@@ -22,13 +24,14 @@ export function BookTabs({
   onTabChange,
   currentVolumeNumber,
 }: BookTabsProps) {
+  const { locale } = useUI();
   const [tocOpen, setTocOpen] = useState(false);
 
   const tabs: Array<{ key: BookTabKey; label: string; count?: number }> = [
-    { key: 'volumes', label: 'Volumes', count: book.totalVolumes },
-    { key: 'about', label: 'About' },
-    { key: 'author', label: 'Author' },
-    { key: 'notes', label: 'My Notes', count: book.notes.length },
+    { key: 'volumes', label: pick(locale, 'Volumes', 'വാല്യം', 'المجلدات'), count: book.totalVolumes },
+    { key: 'about', label: pick(locale, 'About', 'വിവരം', 'نبذة') },
+    { key: 'author', label: pick(locale, 'Author', 'മുസന്നിഫ്', 'المؤلف') },
+    { key: 'notes', label: pick(locale, 'My Notes', 'കുറിപ്പ്', 'ملاحظاتي'), count: book.notes.length },
   ];
 
   const hasEditionDetails = Boolean(
@@ -44,8 +47,8 @@ export function BookTabs({
       <div className="sticky top-[104px] sm:top-[112px] lg:top-[7.5rem] z-10 bg-background/95 backdrop-blur-md border-y lg:border lg:rounded-2xl border-border px-4 sm:px-6 lg:px-2 py-2">
         <div
           role="tablist"
-          aria-label="Book sections"
-          className="max-w-3xl lg:max-w-none mx-auto grid grid-cols-4 gap-1 p-1 rounded-2xl bg-muted/70 border border-border"
+          aria-label={pick(locale, 'Book sections', 'കിതാബിന്റെ ഭാഗങ്ങൾ', 'أقسام الكتاب')}
+          className="max-w-3xl lg:max-w-none mx-auto flex gap-1 p-1 rounded-2xl bg-muted/70 border border-border"
         >
           {tabs.map((tab) => {
             const active = activeTab === tab.key;
@@ -57,7 +60,7 @@ export function BookTabs({
                 aria-selected={active}
                 data-haptic="selection"
                 onClick={() => onTabChange(tab.key)}
-                className={`min-h-[40px] px-2 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1 truncate ${
+                className={`flex-auto min-w-0 min-h-[40px] px-1.5 sm:px-2 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1 truncate ${
                   active
                     ? 'bg-surface text-foreground shadow-xs ring-1 ring-[#C49A3A]/40'
                     : 'text-muted-foreground hover:text-foreground'
@@ -66,7 +69,7 @@ export function BookTabs({
                 <span className="truncate">{tab.label}</span>
                 {typeof tab.count === 'number' && tab.count > 0 && (
                   <span
-                    className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
+                    className={`text-[10px] font-bold px-1 py-0.2 rounded-full ${
                       active
                         ? 'bg-[#C49A3A]/15 text-primary-strong'
                         : 'bg-background/80 text-muted-foreground'
@@ -98,7 +101,7 @@ export function BookTabs({
             {(book.description_ar || book.description_en) ? (
               <div className="rounded-2xl border border-border bg-surface p-4 sm:p-5 space-y-3">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-primary-strong">
-                  About this book
+                  {pick(locale, 'About this book', 'ഈ കിതാബിനെക്കുറിച്ച്', 'عن الكتاب')}
                 </h3>
                 {book.description_ar && (
                   <p
@@ -109,7 +112,7 @@ export function BookTabs({
                     {book.description_ar}
                   </p>
                 )}
-                {book.description_en && (
+                {book.description_en && locale !== 'ar' && (
                   <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
                     {book.description_en}
                   </p>
@@ -120,12 +123,12 @@ export function BookTabs({
             {hasEditionDetails && (
               <div className="rounded-2xl border border-border bg-surface p-4 sm:p-5 space-y-2.5">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-primary-strong">
-                  Edition Details
+                  {pick(locale, 'Edition Details', 'പതിപ്പിന്റെ വിവരങ്ങൾ', 'بيانات الطبعة')}
                 </h3>
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   {book.edition?.name_ar && (
                     <div className="rounded-xl bg-background border border-border p-3 space-y-0.5">
-                      <dt className="text-muted-foreground">Edition</dt>
+                      <dt className="text-muted-foreground">{pick(locale, 'Edition', 'പതിപ്പ്', 'الطبعة')}</dt>
                       <dd dir="rtl" lang="ar" className="font-arabic font-semibold text-foreground text-right">
                         {book.edition.name_ar}
                       </dd>
@@ -133,7 +136,7 @@ export function BookTabs({
                   )}
                   {book.edition?.publisher_ar && (
                     <div className="rounded-xl bg-background border border-border p-3 space-y-0.5">
-                      <dt className="text-muted-foreground">Publisher</dt>
+                      <dt className="text-muted-foreground">{pick(locale, 'Publisher', 'പ്രസാധകർ', 'الناشر')}</dt>
                       <dd dir="rtl" lang="ar" className="font-arabic font-semibold text-foreground text-right">
                         {book.edition.publisher_ar}
                       </dd>
@@ -141,7 +144,7 @@ export function BookTabs({
                   )}
                   {book.edition?.investigator_ar && (
                     <div className="rounded-xl bg-background border border-border p-3 space-y-0.5">
-                      <dt className="text-muted-foreground">Investigator (المحقق)</dt>
+                      <dt className="text-muted-foreground">{pick(locale, 'Editor (Muhaqqiq)', 'മുഹഖ്ഖിഖ്', 'المحقق')}</dt>
                       <dd dir="rtl" lang="ar" className="font-arabic font-semibold text-foreground text-right">
                         {book.edition.investigator_ar}
                       </dd>
@@ -149,7 +152,7 @@ export function BookTabs({
                   )}
                   {book.edition?.year_hijri && (
                     <div className="rounded-xl bg-background border border-border p-3 space-y-0.5">
-                      <dt className="text-muted-foreground">Publication Year</dt>
+                      <dt className="text-muted-foreground">{pick(locale, 'Publication Year', 'പ്രസിദ്ധീകരിച്ച വർഷം', 'سنة النشر')}</dt>
                       <dd dir="rtl" className="font-arabic font-semibold text-foreground text-right">
                         <bdi>{book.edition.year_hijri}</bdi> هـ
                       </dd>
@@ -170,10 +173,7 @@ export function BookTabs({
                 >
                   <span className="flex items-center gap-2">
                     <ListTree className="w-4 h-4 text-[#C49A3A]" />
-                    <span>Table of Contents</span>
-                    <span dir="rtl" lang="ar" className="font-arabic text-primary-strong">
-                      (الفهرس)
-                    </span>
+                    <span>{pick(locale, 'Table of Contents', 'ഉള്ളടക്കം', 'الفهرس')}</span>
                     <span className="text-muted-foreground font-normal">
                       ({book.sections.length})
                     </span>
@@ -215,7 +215,7 @@ export function BookTabs({
               !hasEditionDetails &&
               book.sections.length === 0 && (
                 <div className="rounded-2xl border border-dashed border-border bg-surface p-6 text-center text-xs text-muted-foreground">
-                  No additional description or table of contents has been added for this book yet.
+                  {pick(locale, 'No more details have been added for this book yet.', 'കൂടുതൽ വിവരങ്ങൾ ചേർത്തിട്ടില്ല.', 'لا توجد معلومات إضافية بعد.')}
                 </div>
               )}
           </div>
@@ -253,7 +253,9 @@ export function BookTabs({
                         ) : (
                           <StickyNote className="w-3.5 h-3.5" />
                         )}
-                        <span>{item.kind === 'bookmark' ? 'Bookmark' : 'Note'}</span>
+                        <span>{item.kind === 'bookmark'
+                            ? pick(locale, 'Bookmark', 'ബുക്ക്മാർക്ക്', 'إشارة')
+                            : pick(locale, 'Note', 'കുറിപ്പ്', 'ملاحظة')}</span>
                       </span>
 
                       {item.page_number ? (
@@ -283,7 +285,7 @@ export function BookTabs({
             ) : (
               <div className="rounded-2xl border border-dashed border-border bg-surface p-6 text-center space-y-1">
                 <p className="text-xs font-medium text-muted-foreground">
-                  No notes yet. Notes you take while reading will appear here.
+                  {pick(locale, 'No notes yet. Notes you take while reading will appear here.', 'കുറിപ്പുകളൊന്നും ഇല്ല. വായിക്കുമ്പോൾ എഴുതുന്നവ ഇവിടെ കാണാം.', 'لا توجد ملاحظات بعد. سيظهر هنا ما تكتبه أثناء القراءة.')}
                 </p>
               </div>
             )}

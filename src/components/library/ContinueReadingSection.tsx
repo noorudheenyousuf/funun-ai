@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { BookOpen, MoreHorizontal, Play, Trash2 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import type { RecentBookEntry } from '@/components/home/RecentBooksSection';
+import { formatRelativeTime, pick } from '@/lib/i18n/locale';
 
 interface ContinueReadingSectionProps {
   recentBooks: RecentBookEntry[];
@@ -13,26 +14,12 @@ interface ContinueReadingSectionProps {
   coverBySlug?: Record<string, { coverUrl?: string | null; disciplineKey?: string | null }>;
 }
 
-function formatRelativeTime(timestamp: number | undefined, ar: boolean): string {
-  if (!timestamp) return ar ? 'مؤخراً' : 'Recently';
-  const diffMs = Math.max(0, Date.now() - timestamp);
-  const mins = Math.floor(diffMs / 60_000);
-  if (mins < 1) return ar ? 'الآن' : 'Just now';
-  if (mins < 60) return ar ? `منذ ${mins} د` : `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return ar ? `منذ ${hours} س` : `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return ar ? `منذ ${days} يوم` : `${days}d ago`;
-  return new Date(timestamp).toLocaleDateString();
-}
-
 export function ContinueReadingSection({
   recentBooks,
   onRemoveBook,
   onBrowseBooks,
 }: ContinueReadingSectionProps) {
   const { locale } = useUI();
-  const ar = locale === 'ar';
   const [openMenuSlug, setOpenMenuSlug] = useState<string | null>(null);
 
   const featured = recentBooks[0] || null;
@@ -44,7 +31,7 @@ export function ContinueReadingSection({
           id="continue-reading-heading"
           className="text-base font-bold text-foreground"
         >
-          {ar ? 'تابع القراءة' : 'Continue Reading'}
+          {pick(locale, 'Continue Reading', 'വായന തുടരുക', 'تابع القراءة')}
         </h2>
       </div>
 
@@ -55,12 +42,10 @@ export function ContinueReadingSection({
           </div>
           <div className="space-y-1">
             <p className="text-sm font-semibold text-foreground">
-              {ar ? 'لم تبدأ القراءة بعد' : "You haven't started reading yet"}
+              {pick(locale, "You haven't started reading yet", 'വായന തുടങ്ങിയിട്ടില്ല', 'لم تبدأ القراءة بعد')}
             </p>
             <p className="text-xs text-muted-foreground">
-              {ar
-                ? 'افتح أي كتاب من المكتبة ليظهر هنا مكان توقفك.'
-                : 'Open any book from the Library and your place will be kept here.'}
+              {pick(locale, 'Open any book from the Library and your place will be kept here.', 'ലൈബ്രറിയിൽനിന്ന് ഒരു കിതാബ് തുറന്നാൽ നിർത്തിയ പേജ് ഇവിടെ കാണാം.', 'افتح أي كتاب من المكتبة ليظهر هنا مكان توقفك.')}
             </p>
           </div>
           <button
@@ -68,7 +53,7 @@ export function ContinueReadingSection({
             onClick={onBrowseBooks}
             className="inline-flex items-center justify-center px-4 min-h-[44px] rounded-xl bg-[#C49A3A] hover:bg-[#A77D24] text-white text-xs font-semibold transition-colors"
           >
-            {ar ? 'تصفح الكتب' : 'Browse Books'}
+            {pick(locale, 'Browse Books', 'കിതാബുകൾ കാണുക', 'تصفح الكتب')}
           </button>
         </div>
       ) : (
@@ -77,7 +62,7 @@ export function ContinueReadingSection({
           <div className="relative rounded-2xl border border-[#C49A3A]/55 bg-gradient-to-br from-white via-[#FFFDF7] to-[#FAF3E0]/80 dark:from-surface dark:to-surface-elevated p-4 shadow-xs space-y-3">
             <div className="flex items-start justify-between gap-2">
               <span className="text-[11px] font-medium text-muted-foreground">
-                {formatRelativeTime(featured.openedAt, ar)}
+                {formatRelativeTime(featured.openedAt, locale)}
               </span>
 
               <div className="relative">
@@ -88,13 +73,13 @@ export function ContinueReadingSection({
                       prev === featured.slug ? null : featured.slug
                     )
                   }
-                  aria-label={ar ? 'خيارات' : 'Recent book options'}
+                  aria-label={pick(locale, 'Recent book options', 'ഓപ്ഷനുകൾ', 'خيارات')}
                   className="w-9 h-9 -m-1.5 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
                 >
                   <MoreHorizontal className="w-4 h-4" />
                 </button>
                 {openMenuSlug === featured.slug && (
-                  <div className="absolute right-0 mt-1 z-20 w-44 rounded-xl gold-glass-surface p-1 shadow-lg">
+                  <div className="absolute end-0 mt-1 z-20 w-44 rounded-xl gold-glass-surface p-1 shadow-lg">
                     <button
                       type="button"
                       onClick={() => {
@@ -104,7 +89,7 @@ export function ContinueReadingSection({
                       className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/10"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>{ar ? 'إزالة من السجل' : 'Remove from history'}</span>
+                      <span>{pick(locale, 'Remove from history', 'ഇവിടെനിന്ന് മാറ്റുക', 'إزالة من السجل')}</span>
                     </button>
                   </div>
                 )}
@@ -137,7 +122,7 @@ export function ContinueReadingSection({
                 className="inline-flex items-center justify-center gap-2 px-4 min-h-[44px] rounded-xl bg-[#C49A3A] hover:bg-[#A77D24] text-white text-xs font-bold transition-colors shrink-0"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
-                <span>{ar ? 'متابعة' : 'Resume'}</span>
+                <span>{pick(locale, 'Resume', 'തുടരുക', 'متابعة')}</span>
               </Link>
 
               <p

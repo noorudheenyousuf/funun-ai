@@ -6,12 +6,12 @@ import {
   Noto_Naskh_Arabic,
   IBM_Plex_Sans_Arabic,
   Playfair_Display,
+  Noto_Sans_Malayalam,
 } from 'next/font/google';
 import './globals.css';
 import { UIProvider } from '@/components/layout/UIProvider';
 import { AppLaunchCover } from '@/components/layout/AppLaunchCover';
 import { getServerI18n } from '@/lib/i18n/server';
-import { getShowBookEnglishNames } from '@/lib/admin/displaySettings';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -54,6 +54,15 @@ const playfair = Playfair_Display({
   display: 'swap',
 });
 
+// Not preloaded: the browser fetches it only when Malayalam text is on the page.
+const malayalam = Noto_Sans_Malayalam({
+  subsets: ['malayalam'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-malayalam',
+  display: 'swap',
+  preload: false,
+});
+
 export const viewport: Viewport = {
   themeColor: '#C49A3A',
   width: 'device-width',
@@ -88,27 +97,21 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [{ locale, dir }, { enabled: showBookEnglishNames }] = await Promise.all([
-    getServerI18n(),
-    getShowBookEnglishNames(),
-  ]);
+  const { locale, dir } = await getServerI18n();
 
   return (
     <html
       lang={locale}
       dir={dir}
       suppressHydrationWarning
-      className={`${inter.variable} ${ibmArabic.variable} ${amiri.variable} ${scheherazade.variable} ${notoNaskh.variable} ${playfair.variable}`}
+      className={`${inter.variable} ${ibmArabic.variable} ${amiri.variable} ${scheherazade.variable} ${notoNaskh.variable} ${playfair.variable} ${malayalam.variable}`}
     >
       <body
         className={`min-h-screen bg-background text-foreground antialiased ${
           locale === 'ar' ? 'font-arabic' : 'font-sans'
         }`}
       >
-        <UIProvider
-          initialLocale={locale}
-          initialShowBookEnglishNames={showBookEnglishNames}
-        >
+        <UIProvider initialLocale={locale}>
           {children}
           <AppLaunchCover />
         </UIProvider>

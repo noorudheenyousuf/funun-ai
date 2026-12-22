@@ -18,6 +18,7 @@ import { useUI } from '@/components/layout/UIProvider';
 import { useTabState, type MainTabKey } from '@/components/layout/TabStateProvider';
 import { FununLogo } from '@/components/brand/FununLogo';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
+import { pick } from '@/lib/i18n/locale';
 
 export interface AppShellUser {
   isAuthenticated: boolean;
@@ -143,7 +144,7 @@ export function AppShell({
     <div className="min-h-screen flex flex-col bg-background text-foreground">
       {/* Desktop Compact Collapsible 4-Item Rail — LEFT in LTR, RIGHT in RTL, positioned BELOW the full-width header */}
       <aside
-        aria-label="Primary Navigation"
+        aria-label={pick(locale, 'Primary Navigation', 'പ്രധാന മെനു', 'القائمة الرئيسية')}
         className={`app-chrome-side hidden lg:flex lg:flex-col fixed top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] bottom-0 start-0 z-30 bg-surface border-e border-border transition-[width] duration-200 ease-out ${
           sidebarExpanded ? 'w-56' : 'w-[72px]'
         }`}
@@ -155,7 +156,7 @@ export function AppShell({
         >
           {sidebarExpanded && (
             <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground px-1">
-              Menu
+              {pick(locale, 'Menu', 'മെനു', 'القائمة')}
             </span>
           )}
           <button

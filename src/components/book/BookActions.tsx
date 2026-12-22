@@ -4,6 +4,8 @@ import React from 'react';
 import Link from 'next/link';
 import { BookOpen, Play, RotateCcw, Bookmark, StickyNote } from 'lucide-react';
 import type { BookDetailProgress } from '@/components/book/types';
+import { pick } from '@/lib/i18n/locale';
+import { useUI } from '@/components/layout/UIProvider';
 
 interface BookActionsProps {
   slug: string;
@@ -22,7 +24,11 @@ export function BookActions({
   onJumpToNotes,
   showStickyBar,
 }: BookActionsProps) {
+  const { locale } = useUI();
   const hasProgress = Boolean(progress && progress.page_number > 0);
+  const readLabel = hasProgress
+    ? pick(locale, 'Continue Reading', 'വായന തുടരുക', 'تابع القراءة')
+    : pick(locale, 'Start Reading', 'വായന തുടങ്ങുക', 'ابدأ القراءة');
   const primaryHref = hasProgress
     ? `/read/${slug}/${progress!.page_number}`
     : `/read/${slug}/1`;
@@ -43,7 +49,7 @@ export function BookActions({
               ) : (
                 <BookOpen className="w-4 h-4 shrink-0" />
               )}
-              <span>{hasProgress ? 'Continue Reading' : 'Start Reading'}</span>
+              <span>{readLabel}</span>
             </span>
 
             {hasProgress && (
@@ -86,7 +92,7 @@ export function BookActions({
                   className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl border border-border bg-surface hover:border-[#C49A3A] text-xs font-semibold text-foreground transition-colors"
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-[#C49A3A]" />
-                  <span>Start from beginning</span>
+                  <span>{pick(locale, 'Start from beginning', 'ആദ്യം മുതൽ', 'من البداية')}</span>
                 </Link>
               )}
 
@@ -98,7 +104,7 @@ export function BookActions({
                   className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl border border-border bg-surface hover:border-[#C49A3A] text-xs font-semibold text-foreground transition-colors"
                 >
                   <Bookmark className="w-3.5 h-3.5 text-[#C49A3A]" />
-                  <span>Bookmarks ({bookmarkCount})</span>
+                  <span>{pick(locale, 'Bookmarks', 'ബുക്ക്മാർക്ക്', 'الإشارات')} ({bookmarkCount})</span>
                 </button>
               )}
 
@@ -110,7 +116,7 @@ export function BookActions({
                   className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl border border-border bg-surface hover:border-[#C49A3A] text-xs font-semibold text-foreground transition-colors"
                 >
                   <StickyNote className="w-3.5 h-3.5 text-[#C49A3A]" />
-                  <span>Notes ({noteCount})</span>
+                  <span>{pick(locale, 'Notes', 'കുറിപ്പുകൾ', 'الملاحظات')} ({noteCount})</span>
                 </button>
               )}
             </div>
@@ -133,7 +139,7 @@ export function BookActions({
                 ) : (
                   <BookOpen className="w-4 h-4 shrink-0" />
                 )}
-                <span>{hasProgress ? 'Continue Reading' : 'Start Reading'}</span>
+                <span>{readLabel}</span>
               </span>
               {hasProgress && (
                 <span dir="rtl" className="font-arabic text-xs font-semibold text-white/95">

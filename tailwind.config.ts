@@ -58,8 +58,8 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ['var(--font-inter)', 'var(--font-ibm-arabic)', 'system-ui', 'sans-serif'],
-        arabic: ['var(--font-ibm-arabic)', 'var(--font-amiri)', 'sans-serif'],
+        sans: ['var(--font-inter)', 'var(--font-malayalam)', 'var(--font-ibm-arabic)', 'system-ui', 'sans-serif'],
+        arabic: ['var(--font-ibm-arabic)', 'var(--font-malayalam)', 'var(--font-amiri)', 'sans-serif'],
         classical: ['var(--font-amiri)', 'var(--font-scheherazade)', 'serif'],
       },
     },

@@ -35,6 +35,8 @@ const LibraryFilterSheet = dynamic(
 );
 import { getFavoriteBooksAction, toggleFavoriteBookAction } from '@/lib/library/actions';
 import type { AuthorRecord, BookRecord, CategoryRecord } from '@/types/database';
+import { countBooks, countDisciplines, pick } from '@/lib/i18n/locale';
+import { categoryHelpName, categoryMatches, madhhabNameAr } from '@/lib/i18n/categoryNames';
 
 const PAGE_SIZE = 48;
 const arCollator = new Intl.Collator('ar');
@@ -63,7 +65,7 @@ function LoadMore({ shown, total, onMore }: { shown: number; total: number; onMo
       onClick={onMore}
       className="w-full py-3 text-sm font-semibold text-primary-strong"
     >
-      {locale === 'ar' ? 'عرض المزيد' : 'Show more'} ({shown.toLocaleString()} / {total.toLocaleString()})
+      {pick(locale, 'Show more', 'കൂടുതൽ കാണുക', 'عرض المزيد')} ({shown.toLocaleString()} / {total.toLocaleString()})
     </button>
   );
 }
@@ -74,7 +76,7 @@ const STRINGS = {
   en: {
     title: 'Library',
     subtitle: 'Explore verified classical Islamic texts, scholars, and sciences.',
-    searchPlaceholder: 'Search book title or author...',
+    searchPlaceholder: 'Book or author...',
     searchAria: 'Search books or authors',
     clearSearch: 'Clear search',
     filterAria: 'Open sort and filter options',
@@ -83,20 +85,32 @@ const STRINGS = {
     books: 'All Books',
     browseDisciplines: 'Browse disciplines',
     browseBooks: 'Browse books',
-    categoriesCount: 'categories',
-    booksCount: 'books',
-    book: 'Book',
-    booksWord: 'Books',
     noBooksTitle: 'No Matching Books Found',
     noBooksDesc: 'Try clearing your search or adjusting the active filters.',
     noDisciplines: 'No matching disciplines found.',
     continueReading: 'Continue reading',
-    resume: 'Resume',
+  },
+  ml: {
+    title: 'ലൈബ്രറി',
+    subtitle: 'അറബി കിതാബുകൾ ഫന്നനുസരിച്ച് കണ്ടെത്തി വായിക്കാം.',
+    searchPlaceholder: 'കിതാബ്, മുസന്നിഫ്',
+    searchAria: 'കിതാബോ മുസന്നിഫോ തിരയുക',
+    clearSearch: 'തിരയൽ മായ്ക്കുക',
+    filterAria: 'ക്രമവും ഫിൽറ്ററും തുറക്കുക',
+    browseBy: 'ലൈബ്രറി കാണുന്ന രീതി',
+    disciplines: 'ഫന്നുകൾ',
+    books: 'എല്ലാ കിതാബും',
+    browseDisciplines: 'ഫന്നുകൾ കാണുക',
+    browseBooks: 'കിതാബുകൾ കാണുക',
+    noBooksTitle: 'കിതാബുകളൊന്നും കണ്ടെത്തിയില്ല',
+    noBooksDesc: 'തിരയൽ മായ്ച്ചോ ഫിൽറ്റർ മാറ്റിയോ നോക്കൂ.',
+    noDisciplines: 'ഫന്നുകളൊന്നും കണ്ടെത്തിയില്ല.',
+    continueReading: 'വായന തുടരുക',
   },
   ar: {
     title: 'المكتبة',
     subtitle: 'تصفّح الكتب الإسلامية الأصيلة والعلماء والعلوم.',
-    searchPlaceholder: 'ابحث باسم الكتاب أو المؤلف...',
+    searchPlaceholder: 'كتاب أو مؤلف...',
     searchAria: 'البحث في الكتب أو المؤلفين',
     clearSearch: 'مسح البحث',
     filterAria: 'فتح خيارات الترتيب والتصفية',
@@ -105,15 +119,10 @@ const STRINGS = {
     books: 'كل الكتب',
     browseDisciplines: 'تصفّح الفنون',
     browseBooks: 'تصفّح الكتب',
-    categoriesCount: 'فنّاً',
-    booksCount: 'كتاباً',
-    book: 'كتاب',
-    booksWord: 'كتب',
     noBooksTitle: 'لا توجد كتب مطابقة',
     noBooksDesc: 'جرّب مسح البحث أو تعديل عوامل التصفية.',
     noDisciplines: 'لا توجد فنون مطابقة.',
     continueReading: 'تابع القراءة',
-    resume: 'متابعة',
   },
 } as const;
 
@@ -167,7 +176,7 @@ export function LibraryBrowser({
         : 'disciplines';
 
   const { locale } = useUI();
-  const t = STRINGS[locale === 'ar' ? 'ar' : 'en'];
+  const t = STRINGS[locale];
   const [activeTab, setActiveTabRaw] = useState<BrowseTab>(initialTab);
   const [, startTransition] = useTransition();
   const setActiveTab = (tab: BrowseTab) => startTransition(() => setActiveTabRaw(tab));
@@ -282,9 +291,7 @@ export function LibraryBrowser({
     const q = searchQuery.trim().toLowerCase();
     if (!q) return categories;
     return categories.filter(
-      (c) =>
-        c.name_ar.toLowerCase().includes(q) ||
-        (c.name_en || '').toLowerCase().includes(q)
+      (c) => categoryMatches(c, q)
     );
   }, [categories, searchQuery]);
 
@@ -315,7 +322,7 @@ export function LibraryBrowser({
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="flex-1 flex items-center gap-3 rounded-[18px] border border-[#e8dfc4] dark:border-border bg-white dark:bg-surface px-4 h-[54px] sm:h-[58px] shadow-2xs focus-within:border-[#bd9638] focus-within:ring-2 focus-within:ring-[#bd9638]/15 transition-all">
+          <div className="flex-1 min-w-0 flex items-center gap-3 rounded-[18px] border border-[#e8dfc4] dark:border-border bg-white dark:bg-surface px-4 h-[54px] sm:h-[58px] shadow-2xs focus-within:border-[#bd9638] focus-within:ring-2 focus-within:ring-[#bd9638]/15 transition-all">
             <Search className="w-5 h-5 text-[#bd9638] shrink-0" />
             <input
               type="search"
@@ -348,7 +355,7 @@ export function LibraryBrowser({
           >
             <SlidersHorizontal className="w-5 h-5" />
             {activeFilterCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#bd9638] text-white text-[10px] font-bold flex items-center justify-center">
+              <span className="absolute -top-1 -end-1 w-5 h-5 rounded-full bg-[#bd9638] text-white text-[10px] font-bold flex items-center justify-center">
                 {activeFilterCount}
               </span>
             )}
@@ -424,8 +431,8 @@ export function LibraryBrowser({
           </h2>
           <span className="text-xs text-[#77766f] dark:text-muted-foreground">
             {activeTab === 'disciplines'
-              ? `${filteredCategories.length} ${t.categoriesCount}`
-              : `${filteredBooks.length} ${t.booksCount}`}
+              ? countDisciplines(filteredCategories.length, locale)
+              : countBooks(filteredBooks.length, locale)}
           </span>
         </div>
 
@@ -445,7 +452,7 @@ export function LibraryBrowser({
               },
               filters.madhhab && {
                 key: 'madhhab',
-                label: filters.madhhab,
+                label: madhhabNameAr(filters.madhhab),
                 clear: () => setFilters((f) => ({ ...f, madhhab: '' })),
               },
             ]
@@ -475,12 +482,10 @@ export function LibraryBrowser({
                       key={book.id}
                       href={`/library/books/${book.slug}`}
                       titleAr={book.title_ar}
-                      titleEn={book.title_en}
-                      authorAr={book.authorNameAr || book.authorNameEn}
-                      authorEn={book.authorNameEn}
+                      authorAr={book.authorNameAr}
                       coverImageUrl={book.cover_image_url}
                       disciplineKey={book.categorySlug || book.madhhab}
-                      disciplineLabel={book.categoryNameEn || book.madhhab}
+                      disciplineLabel={book.categoryNameAr || madhhabNameAr(book.madhhab)}
                       volumeCount={book.total_volumes}
                       deathYearHijri={book.authorDeathHijri}
                       isFavorited={favoriteBookIds.has(book.id)}
@@ -509,16 +514,18 @@ export function LibraryBrowser({
             {filteredCategories.length > 0 ? (
               filteredCategories.map((cat) => {
                 const count = categoryCounts.get(cat.id) ?? 0;
+                const helpName = categoryHelpName(cat, locale);
                 const DiscIcon = getDisciplineIcon(cat.slug);
                 return (
                   <button
                     key={cat.slug}
                     type="button"
+                    dir="rtl"
                     onClick={() => {
                       setFilters((f) => ({ ...f, categorySlug: cat.slug }));
                       setActiveTab('books');
                     }}
-                    className="rounded-[20px] border border-[#e8dfc4] dark:border-border bg-gradient-to-br from-white via-white to-[#fbf7eb] dark:from-surface dark:to-surface hover:-translate-y-0.5 hover:border-[#c7a34c] hover:shadow-md p-3.5 sm:p-4 min-h-[108px] flex flex-col items-end justify-between gap-1.5 text-right transition-all"
+                    className="rounded-[20px] border border-[#e8dfc4] dark:border-border bg-gradient-to-br from-white via-white to-[#fbf7eb] dark:from-surface dark:to-surface hover:-translate-y-0.5 hover:border-[#c7a34c] hover:shadow-md p-3.5 sm:p-4 min-h-[108px] flex flex-col items-start justify-between gap-1.5 text-right transition-all"
                   >
                     <span className="w-[34px] h-[34px] rounded-[11px] bg-[#f5efde] dark:bg-[#2E2616] text-[#947326] dark:text-primary flex items-center justify-center shrink-0">
                       <DiscIcon className="w-[18px] h-[18px]" strokeWidth={1.8} />
@@ -531,8 +538,20 @@ export function LibraryBrowser({
                       >
                         {cat.name_ar}
                       </h3>
-                      <p className="text-[13px] font-bold text-[#947326] dark:text-primary-strong">
-                        {count} {count === 1 ? t.book : t.booksWord}
+                      {helpName && (
+                        <p
+                          dir="ltr"
+                          lang={locale}
+                          className="text-right text-xs leading-snug text-[#77766f] dark:text-muted-foreground line-clamp-2"
+                        >
+                          {helpName}
+                        </p>
+                      )}
+                      <p
+                        dir={locale === 'ar' ? 'rtl' : 'ltr'}
+                        className="text-right text-[13px] font-bold text-[#947326] dark:text-primary-strong"
+                      >
+                        {countBooks(count, locale)}
                       </p>
                     </div>
                   </button>

@@ -4,9 +4,10 @@ import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { getServerI18n } from '@/lib/i18n/server';
 import type { PersonalNoteRecord } from '@/types/database';
+import { formatDate } from '@/lib/i18n/locale';
 
 export default async function UserPersonalNotesPage() {
-  const [ctx, { dict }] = await Promise.all([getAuthContext(), getServerI18n()]);
+  const [ctx, { dict, locale }] = await Promise.all([getAuthContext(), getServerI18n()]);
   let notes: PersonalNoteRecord[] = [];
 
   if (ctx.isConfigured && ctx.user) {
@@ -37,7 +38,7 @@ export default async function UserPersonalNotesPage() {
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-foreground">{note.title}</h2>
                 <span className="text-[11px] text-muted-foreground shrink-0">
-                  {new Date(note.updated_at).toLocaleDateString()}
+                  {formatDate(note.updated_at, locale)}
                 </span>
               </div>
               <p className="text-xs text-muted-foreground whitespace-pre-wrap leading-relaxed">

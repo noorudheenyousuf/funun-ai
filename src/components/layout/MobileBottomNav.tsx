@@ -6,11 +6,12 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Search, BookOpen, Library, User } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState, type MainTabKey } from '@/components/layout/TabStateProvider';
+import { pick } from '@/lib/i18n/locale';
 
 export function MobileBottomNav() {
   const pathname = usePathname();
   const router = useRouter();
-  const { dict } = useUI();
+  const { dict, locale } = useUI();
   const { lastRouteByTab, setSearchState, setResearchState, setTabRoute, isFromSaved } =
     useTabState();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
@@ -68,7 +69,7 @@ export function MobileBottomNav() {
 
   return (
     <nav
-      aria-label="Bottom Navigation"
+      aria-label={pick(locale, 'Bottom Navigation', 'താഴത്തെ മെനു', 'القائمة السفلية')}
       className="app-chrome-bottom lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFFFF] dark:bg-[#222222] border-t border-[#E6E4DE] dark:border-[#383838] safe-area-bottom"
     >
       <div className="grid grid-cols-4 h-[66px] max-w-lg mx-auto px-2">
@@ -110,7 +111,7 @@ export function MobileBottomNav() {
                 />
               )}
               <Icon className={`w-5 h-5 ${active ? 'text-primary' : ''}`} />
-              <span className="text-[11px] leading-none truncate max-w-full px-1">
+              <span className="text-[11px] leading-snug truncate max-w-full px-1">
                 {item.label}
               </span>
             </Link>

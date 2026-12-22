@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { History, Plus, X } from 'lucide-react';
+import { formatDayMonth, pick, type Locale } from '@/lib/i18n/locale';
 
 export interface RecentChatItem {
   id: string;
@@ -10,41 +11,25 @@ export interface RecentChatItem {
   created_at?: string;
 }
 
-const MONTHS_SHORT = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
-export function formatCompactTime(dateIso?: string): string {
+export function formatCompactTime(dateIso: string | undefined, locale: Locale): string {
   if (!dateIso) return '';
   const ts = Date.parse(dateIso);
   if (Number.isNaN(ts)) return '';
 
   const diffMs = Math.max(0, Date.now() - ts);
   const diffSec = Math.floor(diffMs / 1000);
-  if (diffSec < 60) return `${Math.max(1, diffSec)}s`;
+  if (diffSec < 60) return pick(locale, 'now', 'ഇപ്പോൾ', 'الآن');
 
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m`;
+  if (diffMin < 60) return pick(locale, `${diffMin}m`, `${diffMin} മി.`, `${diffMin} د`);
 
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h`;
+  if (diffHr < 24) return pick(locale, `${diffHr}h`, `${diffHr} മണി.`, `${diffHr} س`);
 
   const diffDays = Math.floor(diffHr / 24);
-  if (diffDays < 7) return `${diffDays}d`;
+  if (diffDays < 7) return pick(locale, `${diffDays}d`, `${diffDays} ദിവസം`, `${diffDays} ي`);
 
-  const d = new Date(ts);
-  return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
+  return formatDayMonth(ts, locale);
 }
 
 interface RecentChatsModalProps {
@@ -54,7 +39,7 @@ interface RecentChatsModalProps {
   activeConversationId: string | null;
   onSelectConversation: (id: string) => void;
   onNewChat: () => void;
-  locale: string;
+  locale: Locale;
 }
 
 export function RecentChatsModal({
@@ -73,7 +58,7 @@ export function RecentChatsModal({
       className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
+      aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
     >
       <div
         onClick={onClose}
@@ -91,7 +76,7 @@ export function RecentChatsModal({
           <div className="flex items-center gap-2 min-w-0">
             <History className="w-4 h-4 text-[#C49A3A] shrink-0" />
             <h2 className="text-lg font-bold text-[#171717] dark:text-[#F5F5F5] tracking-tight truncate">
-              {locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
+              {pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
             </h2>
           </div>
 
@@ -99,7 +84,7 @@ export function RecentChatsModal({
             type="button"
             data-haptic="light"
             onClick={onClose}
-            aria-label="Close recent chats"
+            aria-label={pick(locale, 'Close recent chats', 'അടയ്ക്കുക', 'إغلاق')}
             className="w-8 h-8 rounded-xl border border-[#E8DFC8] dark:border-[#383838] bg-white dark:bg-[#262626] hover:border-[#C49A3A] text-[#171717] dark:text-[#F5F5F5] flex items-center justify-center transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
@@ -112,13 +97,13 @@ export function RecentChatsModal({
             <div className="divide-y divide-[#E8DFC8]/65 dark:divide-[#383838]/65">
               {conversations.map((conv) => {
                 const isActive = conv.id === activeConversationId;
-                const timeLabel = formatCompactTime(conv.updated_at || conv.created_at);
+                const timeLabel = formatCompactTime(conv.updated_at || conv.created_at, locale);
                 return (
                   <button
                     key={conv.id}
                     type="button"
                     onClick={() => onSelectConversation(conv.id)}
-                    className={`w-full py-3.5 px-2.5 flex items-center justify-between gap-3 text-left transition-colors rounded-lg ${
+                    className={`w-full py-3.5 px-2.5 flex items-center justify-between gap-3 text-start transition-colors rounded-lg ${
                       isActive
                         ? 'bg-[#C49A3A]/12 text-[#84611B] dark:text-[#E5C158]'
                         : 'hover:bg-[#C49A3A]/8 text-[#171717] dark:text-[#F5F5F5]'
@@ -126,7 +111,7 @@ export function RecentChatsModal({
                   >
                     <span
                       dir="auto"
-                      className="flex-1 min-w-0 text-sm font-medium text-left truncate font-arabic"
+                      className="flex-1 min-w-0 text-sm font-medium text-start truncate font-arabic"
                     >
                       {conv.title}
                     </span>
@@ -143,7 +128,7 @@ export function RecentChatsModal({
             <div className="h-full flex flex-col items-center justify-center text-center py-8">
               <History className="w-8 h-8 text-[#C49A3A]/50 mb-2" />
               <p className="text-xs sm:text-sm text-[#737373] dark:text-[#A3A3A3]">
-                {locale === 'ar' ? 'لا توجد أبحاث سابقة بعد' : 'No recent chats yet.'}
+                {pick(locale, 'No recent chats yet.', 'ചാറ്റുകളൊന്നും ഇല്ല', 'لا توجد محادثات سابقة')}
               </p>
             </div>
           )}
@@ -152,9 +137,7 @@ export function RecentChatsModal({
         {/* Fixed Footer: 30-day auto-clear note + New Chat Button */}
         <div className="px-5 pt-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-[#E8DFC8] dark:border-[#383838] bg-[#FFFDF7] dark:bg-[#1E1E1E] shrink-0 space-y-2">
           <p className="text-[11px] text-center text-[#737373] dark:text-[#A3A3A3]">
-            {locale === 'ar'
-              ? 'تُحذف المحادثات تلقائياً بعد 30 يوماً'
-              : 'Chats are automatically cleared after 30 days'}
+            {pick(locale, 'Chats are automatically cleared after 30 days', '30 ദിവസം കഴിഞ്ഞാൽ ചാറ്റുകൾ താനേ മാഞ്ഞുപോകും', 'تُحذف المحادثات تلقائياً بعد 30 يوماً')}
           </p>
           <button
             type="button"
@@ -163,7 +146,7 @@ export function RecentChatsModal({
             className="w-full py-2.5 px-4 rounded-xl bg-[#C49A3A] hover:bg-[#A77D24] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-xs transition-colors"
           >
             <Plus className="w-4 h-4" />
-            <span>{locale === 'ar' ? 'بحث جديد' : 'New Chat'}</span>
+            <span>{pick(locale, 'New Chat', 'പുതിയ ചാറ്റ്', 'محادثة جديدة')}</span>
           </button>
         </div>
       </div>

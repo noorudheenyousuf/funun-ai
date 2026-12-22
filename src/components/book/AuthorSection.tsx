@@ -1,8 +1,13 @@
+'use client';
+
 import React from 'react';
 import Link from 'next/link';
 import { User, ArrowRight } from 'lucide-react';
 import type { BookDetailAuthor, BookDetailRelated } from '@/components/book/types';
 import { BookRow } from '@/components/library/BookRow';
+import { pick } from '@/lib/i18n/locale';
+import { useUI } from '@/components/layout/UIProvider';
+import { madhhabNameAr } from '@/lib/i18n/categoryNames';
 
 interface AuthorSectionProps {
   author: BookDetailAuthor | null;
@@ -15,10 +20,11 @@ export function AuthorSection({
   moreFromAuthor,
   disciplineLabel,
 }: AuthorSectionProps) {
-  if (!author || (!author.name_ar && !author.name_en)) {
+  const { locale } = useUI();
+  if (!author?.name_ar) {
     return (
       <div className="rounded-2xl border border-dashed border-border bg-surface p-6 text-center text-xs text-muted-foreground">
-        Author information is not available for this book yet.
+        {pick(locale, 'Author information is not available for this book yet.', 'ഈ കിതാബിന്റെ മുസന്നിഫിനെക്കുറിച്ചുള്ള വിവരം ലഭ്യമല്ല.', 'معلومات المؤلف غير متوفرة بعد.')}
       </div>
     );
   }
@@ -45,11 +51,6 @@ export function AuthorSection({
                   {author.name_ar}
                 </h3>
               )}
-              {author.name_en && (
-                <p className="text-xs font-medium text-muted-foreground truncate">
-                  {author.name_en}
-                </p>
-              )}
             </div>
           </div>
 
@@ -57,8 +58,8 @@ export function AuthorSection({
             href={authorFilterHref}
             className="inline-flex items-center gap-1 text-xs font-semibold text-primary-strong hover:underline shrink-0 min-h-[36px]"
           >
-            <span>Library</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <span>{pick(locale, 'Library', 'ലൈബ്രറി', 'المكتبة')}</span>
+            <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
           </Link>
         </div>
 
@@ -72,8 +73,8 @@ export function AuthorSection({
             </span>
           )}
           {author.madhhab && (
-            <span className="px-2.5 py-1 rounded-full bg-background border border-border text-foreground font-medium">
-              {author.madhhab}
+            <span lang="ar" className="px-2.5 py-1 rounded-full bg-background border border-border text-foreground font-arabic font-medium">
+              {madhhabNameAr(author.madhhab)}
             </span>
           )}
         </div>
@@ -88,7 +89,7 @@ export function AuthorSection({
           </p>
         )}
 
-        {author.biography_en && (
+        {author.biography_en && locale !== 'ar' && (
           <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
             {author.biography_en}
           </p>
@@ -98,7 +99,7 @@ export function AuthorSection({
       {moreFromAuthor.length > 0 && (
         <div className="space-y-2.5">
           <h4 className="text-xs font-bold uppercase tracking-wider text-primary-strong">
-            More books by this author
+            {pick(locale, 'More books by this author', 'ഈ മുസന്നിഫിന്റെ മറ്റു കിതാബുകൾ', 'كتب أخرى للمؤلف')}
           </h4>
           <div className="flex gap-2.5 overflow-x-auto pb-1 snap-x">
             {moreFromAuthor.map((rel) => (

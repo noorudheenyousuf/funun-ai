@@ -3,18 +3,17 @@
 import React from 'react';
 import Link from 'next/link';
 import { ChevronLeft, Heart } from 'lucide-react';
-import { hasLatinText, transliterateArabicToLatin } from '@/lib/arabic/transliterate';
 import { useUI } from '@/components/layout/UIProvider';
 import { warmBookFromHref } from '@/lib/library/warmBook';
+import { countVolumes, pick } from '@/lib/i18n/locale';
 
 export interface BookRowProps {
   href: string;
   titleAr: string;
-  titleEn?: string | null;
   authorAr?: string | null;
-  authorEn?: string | null;
   coverImageUrl?: string | null;
   disciplineKey?: string | null;
+  /** Arabic name of the discipline (shown in Arabic in every language). */
   disciplineLabel?: string | null;
   volumeLabel?: string | null;
   pageNumber?: number | null;
@@ -53,9 +52,7 @@ function getArabicInitial(title: string): string {
 export function BookRow({
   href,
   titleAr,
-  titleEn,
   authorAr,
-  authorEn,
   coverImageUrl,
   disciplineKey,
   disciplineLabel,
@@ -69,22 +66,10 @@ export function BookRow({
   isFavorited = false,
   onToggleFavorite,
 }: BookRowProps) {
-  const { showBookEnglishNames } = useUI();
+  const { locale } = useUI();
   const tileClass = pickTilePalette(disciplineKey || titleAr);
   const initial = getArabicInitial(titleAr);
   const hasPosition = typeof pageNumber === 'number' && pageNumber > 0;
-  const resolvedTitleEn = showBookEnglishNames
-    ? hasLatinText(titleEn)
-      ? titleEn!.trim()
-      : transliterateArabicToLatin(titleAr)
-    : null;
-  const resolvedAuthorEn = showBookEnglishNames
-    ? hasLatinText(authorEn)
-      ? authorEn!.trim()
-      : authorAr && !hasLatinText(authorAr)
-        ? transliterateArabicToLatin(authorAr)
-        : null
-    : null;
 
   if (variant === 'compact') {
     return (
@@ -185,45 +170,20 @@ export function BookRow({
             {titleAr}
           </h3>
 
-          {resolvedTitleEn && (
+          {authorAr && (
             <p
-              dir="ltr"
-              lang="en"
-              className="text-left text-xs font-semibold text-foreground/80 leading-snug line-clamp-1"
+              dir="rtl"
+              lang="ar"
+              className="text-right font-arabic text-xs text-muted-foreground tracking-normal truncate"
             >
-              {resolvedTitleEn}
+              {authorAr}
+              {deathYearHijri ? (
+                <span className="text-muted-foreground/80">
+                  {' '}
+                  (ت <bdi>{deathYearHijri}</bdi> هـ)
+                </span>
+              ) : null}
             </p>
-          )}
-
-          {(authorAr || resolvedAuthorEn) && (
-            <div className="flex items-baseline justify-between gap-2">
-              {resolvedAuthorEn ? (
-                <p
-                  dir="ltr"
-                  lang="en"
-                  className="text-left text-[11px] text-muted-foreground truncate"
-                >
-                  {resolvedAuthorEn}
-                </p>
-              ) : (
-                <span />
-              )}
-              {authorAr && (
-                <p
-                  dir="rtl"
-                  lang="ar"
-                  className="text-right font-arabic text-xs text-muted-foreground tracking-normal truncate shrink-0 max-w-[55%]"
-                >
-                  {authorAr}
-                  {deathYearHijri ? (
-                    <span className="text-muted-foreground/80">
-                      {' '}
-                      (ت <bdi>{deathYearHijri}</bdi> هـ)
-                    </span>
-                  ) : null}
-                </p>
-              )}
-            </div>
           )}
 
           <div className="flex items-center justify-end gap-2 flex-wrap pt-0.5">
@@ -235,7 +195,7 @@ export function BookRow({
                   e.stopPropagation();
                   onToggleFavorite();
                 }}
-                aria-label={isFavorited ? 'Remove from Favorites' : 'Add to Favorites'}
+                aria-label={isFavorited ? pick(locale, 'Remove from Favorites', 'ഇഷ്ടപ്പെട്ടവയിൽനിന്ന് മാറ്റുക', 'إزالة من المفضلة') : pick(locale, 'Add to Favorites', 'ഇഷ്ടപ്പെട്ടവയിൽ ചേർക്കുക', 'إضافة إلى المفضلة')}
                 className="p-1 rounded-lg hover:bg-[#C49A3A]/15 transition-colors"
               >
                 <Heart
@@ -260,11 +220,11 @@ export function BookRow({
             )}
             {typeof volumeCount === 'number' && volumeCount > 1 && !hasPosition && (
               <span className="text-[11px] font-medium text-primary-strong">
-                <bdi>{volumeCount}</bdi> vols
+                {countVolumes(volumeCount, locale)}
               </span>
             )}
             {disciplineLabel && (
-              <span className="px-2 py-0.5 rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong text-[11px] font-semibold">
+              <span lang="ar" className="font-arabic px-2 py-0.5 rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong text-[11px] font-semibold">
                 {disciplineLabel}
               </span>
             )}

@@ -3,6 +3,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
+import { useUI } from '@/components/layout/UIProvider';
+import { pick } from '@/lib/i18n/locale';
 
 export interface GoldGlassOption<T extends string = string> {
   value: T;
@@ -43,9 +45,11 @@ export function GoldGlassDropdown<T extends string = string>({
   menuAlign = 'start',
   variant = 'modal',
   searchable = false,
-  searchPlaceholder = 'Search...',
+  searchPlaceholder,
   matchOption,
 }: GoldGlassDropdownProps<T>) {
+  const { locale } = useUI();
+  const searchHint = searchPlaceholder ?? pick(locale, 'Search...', 'തിരയൂ...', 'بحث...');
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [closing, setClosing] = useState(false);
@@ -174,7 +178,7 @@ export function GoldGlassDropdown<T extends string = string>({
             setOpen(false);
             setQuery('');
           }}
-          title={modalTitle || ariaLabel || 'Select'}
+          title={modalTitle || ariaLabel || pick(locale, 'Select', 'തിരഞ്ഞെടുക്കുക', 'اختر')}
           icon={icon}
         >
           {searchable && (
@@ -184,8 +188,8 @@ export function GoldGlassDropdown<T extends string = string>({
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={searchPlaceholder}
-                aria-label={searchPlaceholder}
+                placeholder={searchHint}
+                aria-label={searchHint}
                 className="flex-1 min-w-0 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
               />
             </div>

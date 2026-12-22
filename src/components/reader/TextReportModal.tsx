@@ -3,10 +3,11 @@
 import React, { useEffect, useState } from 'react';
 import { Flag } from 'lucide-react';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
+import { pick, type Locale } from '@/lib/i18n/locale';
 
 interface TextReportModalProps {
   open: boolean;
-  locale: 'en' | 'ar';
+  locale: Locale;
   selectedText: string;
   submitting: boolean;
   onClose: () => void;
@@ -38,7 +39,7 @@ export function TextReportModal({
       onClose={onClose}
       maxWidthClass="max-w-md"
       icon={<Flag className="w-4 h-4 text-primary" />}
-      title={isAr ? 'الإبلاغ عن خطأ في النص' : 'Report a text error'}
+      title={pick(locale, 'Report a text error', 'ടെക്സ്റ്റിലെ തെറ്റ് അറിയിക്കുക', 'الإبلاغ عن خطأ في النص')}
     >
       <form
         dir={isAr ? 'rtl' : 'ltr'}
@@ -50,7 +51,7 @@ export function TextReportModal({
       >
         <div className="space-y-1.5">
           <label className="text-[11px] font-semibold text-muted-foreground">
-            {isAr ? 'النص المحدد' : 'Selected text'}
+            {pick(locale, 'Selected text', 'തിരഞ്ഞെടുത്ത ഭാഗം', 'النص المحدد')}
           </label>
           <div
             dir="rtl"
@@ -66,7 +67,7 @@ export function TextReportModal({
             htmlFor="text-report-correct"
             className="text-[11px] font-semibold text-muted-foreground"
           >
-            {isAr ? 'النص الصحيح (اختياري)' : 'Correct text (optional)'}
+            {pick(locale, 'Correct text (optional)', 'ശരിയായ ടെക്സ്റ്റ് (നിർബന്ധമില്ല)', 'النص الصحيح (اختياري)')}
           </label>
           <textarea
             id="text-report-correct"
@@ -82,11 +83,11 @@ export function TextReportModal({
 
         <div className="space-y-1.5">
           <label htmlFor="text-report-note" className="text-[11px] font-semibold text-muted-foreground">
-            {isAr ? 'ملاحظة (اختياري)' : 'Note (optional)'}
+            {pick(locale, 'Note (optional)', 'കുറിപ്പ് (നിർബന്ധമില്ല)', 'ملاحظة (اختياري)')}
           </label>
           <textarea
             id="text-report-note"
-            dir="auto"
+            dir={note ? 'auto' : undefined}
             rows={2}
             maxLength={2000}
             value={note}
@@ -101,14 +102,14 @@ export function TextReportModal({
             onClick={onClose}
             className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:text-foreground"
           >
-            {isAr ? 'إلغاء' : 'Cancel'}
+            {pick(locale, 'Cancel', 'വേണ്ട', 'إلغاء')}
           </button>
           <button
             type="submit"
             disabled={submitting}
             className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold disabled:opacity-50"
           >
-            {submitting ? (isAr ? 'جارٍ الإرسال...' : 'Sending...') : isAr ? 'إرسال البلاغ' : 'Send report'}
+            {submitting ? (pick(locale, 'Sending...', 'അയക്കുന്നു...', 'جارٍ الإرسال...')) : pick(locale, 'Send report', 'അയക്കുക', 'إرسال البلاغ')}
           </button>
         </div>
       </form>

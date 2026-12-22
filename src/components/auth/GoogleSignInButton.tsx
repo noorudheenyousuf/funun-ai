@@ -3,6 +3,9 @@
 import React, { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
+import { useUI } from '@/components/layout/UIProvider';
+import { pick } from '@/lib/i18n/locale';
+import { translateMessage } from '@/lib/i18n/messages';
 
 interface GoogleSignInButtonProps {
   nextPath?: string;
@@ -15,14 +18,15 @@ interface GoogleSignInButtonProps {
  */
 export function GoogleSignInButton({
   nextPath,
-  label = 'Continue with Google',
+  label,
 }: GoogleSignInButtonProps) {
+  const { locale } = useUI();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleGoogleSignIn = () => {
     if (!isSupabaseConfigured()) {
-      setError('Supabase environment variables are not configured.');
+      setError(translateMessage('supabase_not_configured', locale));
       return;
     }
 
@@ -71,7 +75,7 @@ export function GoogleSignInButton({
             />
           </svg>
         )}
-        <span>{label}</span>
+        <span>{label ?? pick(locale, 'Continue with Google', 'Google വഴി തുടരുക', 'المتابعة عبر Google')}</span>
       </button>
 
       {error && (

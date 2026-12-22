@@ -55,6 +55,8 @@ import {
   type FeedbackReason,
 } from '@/components/research/AnswerFeedbackModal';
 import type { AIProviderKey, ConversationRecord, ScholarlyCitation } from '@/types/database';
+import { pick, type Locale } from '@/lib/i18n/locale';
+import { translateMessage } from '@/lib/i18n/messages';
 
 interface ProviderStatus {
   key: AIProviderKey;
@@ -220,7 +222,7 @@ function ReferencesPanel({
 }: {
   refs: number[];
   citations: CitationItem[];
-  locale: string;
+  locale: Locale;
   onOpen: (refNumber: number, citation: CitationItem) => void;
   /** Admin only: which AI wrote this answer. */
   modelLabel?: string;
@@ -238,7 +240,7 @@ function ReferencesPanel({
       >
         <span className="inline-flex items-center gap-1.5">
           <BookOpen className="w-3.5 h-3.5 text-[#C49A3A]" />
-          {locale === 'ar' ? 'المراجع' : 'References'} ({refs.length})
+          {pick(locale, 'References', 'അവലംബങ്ങൾ', 'المراجع')} ({refs.length})
         </span>
         <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -279,7 +281,7 @@ function ReferencesPanel({
           })}
           {modelLabel && (
             <li dir="ltr" className="px-4 py-2.5 text-[11px] text-[#737373] bg-[#FAF3E0]/50">
-              {locale === 'ar' ? 'النموذج: ' : 'AI model: '}
+              {pick(locale, 'AI model: ', 'AI മോഡൽ: ', 'النموذج: ')}
               <span className="font-semibold text-[#84611B]">{modelLabel}</span>
             </li>
           )}
@@ -289,18 +291,15 @@ function ReferencesPanel({
   );
 }
 
-function loadingLabel(status: LoadingStatus | null, locale: string): string {
-  const ar = locale === 'ar';
-  if (!status || status.stage === 'analyzing') return ar ? 'جارٍ تحليل السؤال…' : 'Analysing your question…';
-  if (status.stage === 'retrieving') return ar ? 'جارٍ البحث في الكتب…' : 'Searching the books…';
+function loadingLabel(status: LoadingStatus | null, locale: Locale): string {
+  if (!status || status.stage === 'analyzing') return pick(locale, 'Analysing your question…', 'ചോദ്യം മനസ്സിലാക്കുന്നു…', 'جارٍ تحليل السؤال…');
+  if (status.stage === 'retrieving') return pick(locale, 'Searching the books…', 'കിതാബുകളിൽ തിരയുന്നു…', 'جارٍ البحث في الكتب…');
   if (status.stage === 'retrying')
-    return ar ? 'الخادم مشغول، جارٍ إعادة المحاولة…' : 'The AI is busy, trying again…';
-  if (status.stage === 'reading') return ar ? 'جارٍ قراءة النصوص وتحليل مواقف الكتب…' : 'Reading the passages and comparing each book…';
+    return pick(locale, 'The AI is busy, trying again…', 'AI തിരക്കിലാണ്, വീണ്ടും ശ്രമിക്കുന്നു…', 'الخادم مشغول، جارٍ إعادة المحاولة…');
+  if (status.stage === 'reading') return pick(locale, 'Reading the passages and comparing each book…', 'ഓരോ കിതാബും വായിച്ച് താരതമ്യം ചെയ്യുന്നു…', 'جارٍ قراءة النصوص وتحليل مواقف الكتب…');
   const sources = status.sources ?? 0;
   const books = status.books ?? 0;
-  return ar
-    ? `وُجد ${sources} نصًّا في ${books} كتب · جارٍ كتابة الجواب…`
-    : `Found ${sources} passages in ${books} books · writing the answer…`;
+  return pick(locale, `Found ${sources} passages in ${books} books · writing the answer…`, `${books} കിതാബുകളിൽനിന്ന് ${sources} ഭാഗങ്ങൾ കിട്ടി · ഉത്തരം എഴുതുന്നു…`, `النصوص: ${sources} · الكتب: ${books} · جارٍ كتابة الجواب…`);
 }
 
 function renderFormattedParagraphs(
@@ -518,8 +517,9 @@ function renderFormattedParagraphs(
 }
 
 function ThreeSquareDotsLoader() {
+  const { locale } = useUI();
   return (
-    <div role="status" aria-label="Loading" className="flex items-center gap-2 py-3 px-1">
+    <div role="status" aria-label={pick(locale, 'Loading', 'ലോഡ് ചെയ്യുന്നു', 'جارٍ التحميل')} className="flex items-center gap-2 py-3 px-1">
       <span
         className="w-2.5 h-2.5 rounded-[3px] bg-[#C49A3A] funun-square-dot"
         style={{ animationDelay: '0ms' }}
@@ -705,7 +705,7 @@ export function ResearchWorkspace({
   const activeTopicTitle =
     activeConversation?.title ||
     prompt.trim() ||
-    (locale === 'ar' ? 'بحث جديد' : 'New Chat');
+    (pick(locale, 'New Chat', 'പുതിയ ചാറ്റ്', 'محادثة جديدة'));
 
   const isCurrentPinned = Boolean(activeConversationId && pinnedIds.includes(activeConversationId));
 
@@ -948,6 +948,41 @@ export function ResearchWorkspace({
     setLoading(false);
   }, []);
 
+  // The server keeps writing and saves the answer even if the user left the page or switched app.
+  // This picks the saved answer up from the database when the user comes back.
+  const lastConvIdRef = useRef<string | null>(null);
+  const recoverTokenRef = useRef(0);
+  const recoverPendingAnswer = useCallback(async (convId: string) => {
+    const token = ++recoverTokenRef.current;
+    setLoading(true);
+    setLoadingStatus({ stage: 'writing', sources: 0, books: 0 });
+    setError(null);
+    for (let i = 0; i < 26; i++) {
+      if (recoverTokenRef.current !== token) return; // a newer question or recovery took over
+      try {
+        const res = await fetch(`/api/v1/research/conversations/${encodeURIComponent(convId)}`, {
+          cache: 'no-store',
+        });
+        const data = (await res.json()) as { messages?: ChatMessageItem[] };
+        const list = Array.isArray(data.messages) ? data.messages : [];
+        if (res.ok && list.length > 0 && list[list.length - 1].role === 'assistant') {
+          if (recoverTokenRef.current !== token) return;
+          convCacheRef.current.delete(convId);
+          setMessages(list);
+          setLoading(false);
+          return;
+        }
+      } catch {
+        // offline for a moment: keep trying
+      }
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+    if (recoverTokenRef.current === token) {
+      setLoading(false);
+      setError('Response was interrupted before completion. Please tap Retry.');
+    }
+  }, []);
+
   const sendQuestion = useCallback(
     async (
       rawQuestion: string,
@@ -958,6 +993,7 @@ export function ResearchWorkspace({
       if (trimmed.length < 2 || loading) return;
 
       setBookSelectionWarning(false);
+      recoverTokenRef.current++; // cancel any earlier recovery
 
       const convIdToUse = overrideConvId !== undefined ? overrideConvId : activeConversationId;
       const optimisticId = `temp-user-${Date.now()}`;
@@ -1052,6 +1088,7 @@ export function ResearchWorkspace({
           const handleEvent = (eventName: string, payload: Record<string, unknown>) => {
             if (eventName === 'meta') {
               const newConvId = payload.conversationId as string;
+              lastConvIdRef.current = newConvId;
               setActiveConversationId(newConvId);
               if (typeof window !== 'undefined' && newConvId) {
                 const nextUrl = `/research?id=${encodeURIComponent(newConvId)}`;
@@ -1175,7 +1212,13 @@ export function ResearchWorkspace({
             continue;
           }
           if (!streamDoneReceived) {
-            setError('Response was interrupted before completion. Please tap Retry.');
+            const convForRecovery = lastConvIdRef.current;
+            if (convForRecovery) {
+              // The server is still finishing and saving the answer: fetch it instead of failing
+              setTimeout(() => void recoverPendingAnswer(convForRecovery), 0);
+            } else {
+              setError('Response was interrupted before completion. Please tap Retry.');
+            }
           }
           return;
         }
@@ -1223,11 +1266,14 @@ export function ResearchWorkspace({
           return;
         }
         const raw = err instanceof Error ? err.message : 'AI request failed.';
+        const convForRecovery = lastConvIdRef.current;
+        if (convForRecovery && /network error|failed to fetch|load failed|networkerror|terminated|aborted/i.test(raw)) {
+          setTimeout(() => void recoverPendingAnswer(convForRecovery), 0);
+          return;
+        }
         setError(
           /network error|failed to fetch|load failed|networkerror/i.test(raw)
-            ? locale === 'ar'
-              ? 'انقطع الاتصال أثناء الإجابة. اضغط إعادة المحاولة.'
-              : 'The connection was interrupted. Tap Retry.'
+            ? pick(locale, 'The connection was interrupted. Tap Retry.', 'കണക്ഷൻ മുറിഞ്ഞു. "വീണ്ടും" അമർത്തുക.', 'انقطع الاتصال أثناء الإجابة. اضغط إعادة المحاولة.')
             : raw
         );
       } finally {
@@ -1237,7 +1283,7 @@ export function ResearchWorkspace({
         setLoading(false);
       }
     },
-    [activeConversationId, loading, provider, selectedModel, responseLength, effectiveBookIds, setTabRoute, locale]
+    [activeConversationId, loading, provider, selectedModel, responseLength, effectiveBookIds, setTabRoute, locale, recoverPendingAnswer]
   );
 
   useEffect(() => {
@@ -1268,6 +1314,33 @@ export function ResearchWorkspace({
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+
+  useEffect(() => {
+    if (activeConversationId) lastConvIdRef.current = activeConversationId;
+  }, [activeConversationId]);
+
+  // Back on the page (or the app) while the last question has no answer yet: fetch the saved answer
+  const loadingNowRef = useRef(false);
+  const errorNowRef = useRef<string | null>(null);
+  useEffect(() => {
+    loadingNowRef.current = loading;
+  }, [loading]);
+  useEffect(() => {
+    errorNowRef.current = error;
+  }, [error]);
+  useEffect(() => {
+    const checkPending = () => {
+      if (document.visibilityState !== 'visible' || loadingNowRef.current || errorNowRef.current) return;
+      const list = messagesRef.current;
+      const convId = lastConvIdRef.current;
+      if (convId && list.length > 0 && list[list.length - 1].role === 'user') {
+        void recoverPendingAnswer(convId);
+      }
+    };
+    checkPending();
+    document.addEventListener('visibilitychange', checkPending);
+    return () => document.removeEventListener('visibilitychange', checkPending);
+  }, [recoverPendingAnswer]);
 
   useEffect(() => {
     // A new question goes to the TOP of the screen (earlier chat scrolls up); the answer then fills
@@ -1405,7 +1478,7 @@ export function ResearchWorkspace({
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       return data.error || `HTTP ${res.status}`;
     } catch {
-      return locale === 'ar' ? 'تعذّر الاتصال بالخادم.' : 'Could not reach the server.';
+      return pick(locale, 'Could not reach the server.', 'സെർവറുമായി ബന്ധപ്പെടാനായില്ല.', 'تعذّر الاتصال بالخادم.');
     }
   };
 
@@ -1508,22 +1581,22 @@ export function ResearchWorkspace({
     <div className="min-h-[calc(100dvh-7.5rem)] lg:h-[calc(100dvh-4rem)] bg-[#FFFDF7] text-[#171717] flex flex-col lg:flex-row lg:overflow-hidden">
       {/* Desktop Persistent Recent Chats Sidebar */}
       <aside
-        aria-label="Recent Chats"
+        aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
         className="hidden lg:flex lg:flex-col w-72 xl:w-80 shrink-0 h-full bg-[#FFFDF7] border-e border-[#E8DFC8] overflow-hidden"
       >
         <div className="px-4 py-3.5 border-b border-[#E8DFC8] flex items-center justify-between gap-2 bg-white shrink-0">
           <h2 className="text-base font-bold text-[#C49A3A] tracking-tight truncate">
-            {locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
+            {pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
           </h2>
           <button
             type="button"
             data-haptic="medium"
             onClick={handleNewSession}
-            title={locale === 'ar' ? 'بحث جديد' : 'New Chat'}
+            title={pick(locale, 'New Chat', 'പുതിയ ചാറ്റ്', 'محادثة جديدة')}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#C49A3A] hover:bg-[#A77D24] text-white text-xs font-semibold transition-colors shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>{locale === 'ar' ? 'جديد' : 'New'}</span>
+            <span>{pick(locale, 'New', 'പുതിയത്', 'جديد')}</span>
           </button>
         </div>
 
@@ -1532,13 +1605,13 @@ export function ResearchWorkspace({
             <div className="divide-y divide-[#E8DFC8]/65">
               {conversations.map((conv) => {
                 const isActive = conv.id === activeConversationId;
-                const timeLabel = formatCompactTime(conv.updated_at || conv.created_at);
+                const timeLabel = formatCompactTime(conv.updated_at || conv.created_at, locale);
                 return (
                   <button
                     key={conv.id}
                     type="button"
                     onClick={() => void loadConversation(conv.id)}
-                    className={`w-full py-3 px-2 flex items-center justify-between gap-2.5 text-left transition-colors rounded-lg ${
+                    className={`w-full py-3 px-2 flex items-center justify-between gap-2.5 text-start transition-colors rounded-lg ${
                       isActive
                         ? 'bg-[#C49A3A]/12 text-[#84611B]'
                         : 'hover:bg-[#C49A3A]/8 text-[#171717]'
@@ -1546,7 +1619,7 @@ export function ResearchWorkspace({
                   >
                     <span
                       dir="auto"
-                      className="flex-1 min-w-0 text-xs font-medium text-left truncate font-arabic"
+                      className="flex-1 min-w-0 text-xs font-medium text-start truncate font-arabic"
                     >
                       {conv.title}
                     </span>
@@ -1561,7 +1634,7 @@ export function ResearchWorkspace({
             </div>
           ) : (
             <p className="text-xs text-[#737373] text-center py-8">
-              {locale === 'ar' ? 'لا توجد أبحاث سابقة بعد' : 'No recent chats yet.'}
+              {pick(locale, 'No recent chats yet.', 'ചാറ്റുകളൊന്നും ഇല്ല', 'لا توجد محادثات سابقة')}
             </p>
           )}
         </div>
@@ -1588,8 +1661,8 @@ export function ResearchWorkspace({
               type="button"
               data-haptic="medium"
               onClick={handleNewSession}
-              aria-label={locale === 'ar' ? 'بحث جديد' : 'New Chat'}
-              title={locale === 'ar' ? 'بحث جديد' : 'New Chat'}
+              aria-label={pick(locale, 'New Chat', 'പുതിയ ചാറ്റ്', 'محادثة جديدة')}
+              title={pick(locale, 'New Chat', 'പുതിയ ചാറ്റ്', 'محادثة جديدة')}
               className="w-9 h-9 rounded-xl border border-[#E8DFC8] bg-white hover:border-[#C49A3A] text-[#A77D24] flex items-center justify-center transition-colors shrink-0"
             >
               <SquarePen className="w-4 h-4" />
@@ -1612,8 +1685,8 @@ export function ResearchWorkspace({
                 data-haptic="selection"
                 onClick={handleOpenRenameModal}
                 disabled={!activeConversationId}
-                aria-label={locale === 'ar' ? 'إعادة تسمية' : 'Rename'}
-                title={locale === 'ar' ? 'إعادة تسمية' : 'Rename'}
+                aria-label={pick(locale, 'Rename', 'പേര് മാറ്റുക', 'إعادة تسمية')}
+                title={pick(locale, 'Rename', 'പേര് മാറ്റുക', 'إعادة تسمية')}
                 className="w-7 h-7 rounded-lg hover:bg-[#C49A3A]/15 text-[#A77D24] flex items-center justify-center transition-colors shrink-0 disabled:opacity-40 disabled:hover:bg-transparent"
               >
                 <Pencil className="w-3.5 h-3.5" />
@@ -1626,7 +1699,7 @@ export function ResearchWorkspace({
                 type="button"
                 data-haptic="selection"
                 onClick={() => setChatMenuOpen((v) => !v)}
-                aria-label="Chat options"
+                aria-label={pick(locale, 'Chat options', 'ചാറ്റ് ഓപ്ഷനുകൾ', 'خيارات المحادثة')}
                 className="w-9 h-9 rounded-xl border border-[#E8DFC8] bg-white hover:border-[#C49A3A] text-[#171717] flex items-center justify-center transition-colors"
               >
                 <MoreVertical className="w-4 h-4" />
@@ -1638,29 +1711,31 @@ export function ResearchWorkspace({
                     type="button"
                     disabled={!activeConversationId}
                     onClick={handleTogglePin}
-                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 disabled:opacity-40 flex items-center gap-2.5 text-left transition-colors"
+                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 disabled:opacity-40 flex items-center gap-2.5 text-start transition-colors"
                   >
                     <Pin className="w-3.5 h-3.5 text-[#C49A3A]" />
-                    <span>{locale === 'ar' ? (isCurrentPinned ? 'إلغاء التثبيت' : 'تثبيت') : isCurrentPinned ? 'Unpin Chat' : 'Pin Chat'}</span>
+                    <span>{isCurrentPinned
+                        ? pick(locale, 'Unpin Chat', 'പിൻ മാറ്റുക', 'إلغاء التثبيت')
+                        : pick(locale, 'Pin Chat', 'പിൻ ചെയ്യുക', 'تثبيت')}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => void handleShareActiveChat()}
-                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-left transition-colors"
+                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-start transition-colors"
                   >
                     <Share2 className="w-3.5 h-3.5 text-[#C49A3A]" />
-                    <span>{locale === 'ar' ? 'مشاركة' : 'Share'}</span>
+                    <span>{pick(locale, 'Share', 'ഷെയർ', 'مشاركة')}</span>
                   </button>
 
                   <button
                     type="button"
                     disabled={!activeConversationId}
                     onClick={handleOpenRenameModal}
-                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 disabled:opacity-40 flex items-center gap-2.5 text-left transition-colors"
+                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 disabled:opacity-40 flex items-center gap-2.5 text-start transition-colors"
                   >
                     <Pencil className="w-3.5 h-3.5 text-[#C49A3A]" />
-                    <span>{locale === 'ar' ? 'إعادة تسمية' : 'Rename'}</span>
+                    <span>{pick(locale, 'Rename', 'പേര് മാറ്റുക', 'إعادة تسمية')}</span>
                   </button>
 
                   <button
@@ -1669,10 +1744,10 @@ export function ResearchWorkspace({
                       setChatMenuOpen(false);
                       window.print();
                     }}
-                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-left transition-colors"
+                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-start transition-colors"
                   >
                     <Printer className="w-3.5 h-3.5 text-[#C49A3A]" />
-                    <span>{locale === 'ar' ? 'طباعة' : 'Print'}</span>
+                    <span>{pick(locale, 'Print', 'പ്രിന്റ്', 'طباعة')}</span>
                   </button>
 
                   <button
@@ -1681,10 +1756,10 @@ export function ResearchWorkspace({
                       setChatMenuOpen(false);
                       router.push('/');
                     }}
-                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-left transition-colors"
+                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-start transition-colors"
                   >
                     <Home className="w-3.5 h-3.5 text-[#C49A3A]" />
-                    <span>{locale === 'ar' ? 'إضافة إلى الرئيسية' : 'Add to Home'}</span>
+                    <span>{pick(locale, 'Add to Home', 'ഹോമിൽ ചേർക്കുക', 'إضافة إلى الرئيسية')}</span>
                   </button>
 
                   <div className="my-1 border-t border-[#E8DFC8]" />
@@ -1698,10 +1773,10 @@ export function ResearchWorkspace({
                         void handleDeleteConversation(activeConversationId, e);
                       }
                     }}
-                    className="w-full px-3.5 py-2 text-xs font-semibold text-red-600 hover:bg-red-500/10 disabled:opacity-40 flex items-center gap-2.5 text-left transition-colors"
+                    className="w-full px-3.5 py-2 text-xs font-semibold text-red-600 hover:bg-red-500/10 disabled:opacity-40 flex items-center gap-2.5 text-start transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5 text-red-600" />
-                    <span>{locale === 'ar' ? 'حذف' : 'Delete'}</span>
+                    <span>{pick(locale, 'Delete', 'ഡിലീറ്റ്', 'حذف')}</span>
                   </button>
                 </div>
               )}
@@ -1715,8 +1790,8 @@ export function ResearchWorkspace({
           <div className="rounded-xl border border-amber-500/40 bg-amber-50 px-4 py-3 text-xs text-[#171717] flex items-start gap-2.5">
             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <span>
-              <strong>{activeProviderMeta.label}</strong> API key is not configured yet on the
-              server.
+              <strong>{activeProviderMeta.label}</strong>{' '}
+              {pick(locale, 'is not available right now.', 'ഇപ്പോൾ ലഭ്യമല്ല.', 'غير متاح الآن.')}
             </span>
           </div>
         )}
@@ -1791,9 +1866,7 @@ export function ResearchWorkspace({
                       dir={locale === 'ar' ? 'rtl' : 'ltr'}
                       className="text-[11px] leading-relaxed text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"
                     >
-                      {locale === 'ar'
-                        ? 'بسبب الازدحام أجاب نموذج بديل، وقد تكون الدقة أقل. أعد المحاولة بعد قليل للحصول على جواب أفضل.'
-                        : 'Because the main AI is busy, a backup model answered, so accuracy may be lower. Tap Retry in a little while for a better answer.'}
+                      {pick(locale, 'Because the main AI is busy, a backup model answered, so accuracy may be lower. Tap Retry in a little while for a better answer.', 'പ്രധാന AI തിരക്കിലായതിനാൽ മറ്റൊരു മോഡലാണ് ഉത്തരം തന്നത്; കൃത്യത കുറയാം. അൽപം കഴിഞ്ഞ് "വീണ്ടും" അമർത്തിയാൽ കൂടുതൽ നല്ല ഉത്തരം കിട്ടും.', 'بسبب الازدحام أجاب نموذج بديل، وقد تكون الدقة أقل. أعد المحاولة بعد قليل للحصول على جواب أفضل.')}
                     </p>
                   )}
 
@@ -1804,8 +1877,8 @@ export function ResearchWorkspace({
                         type="button"
                         data-haptic="selection"
                         onClick={() => toggleFeedback(msg.id, 'up')}
-                        title="Helpful"
-                        aria-label="Thumbs up"
+                        title={pick(locale, 'Helpful', 'ഉപകാരപ്പെട്ടു', 'مفيد')}
+                        aria-label={pick(locale, 'Thumbs up', 'ഉപകാരപ്പെട്ടു', 'مفيد')}
                         className={`p-1.5 rounded-lg transition-colors ${
                           feedbackByMsgId[msg.id] === 'up'
                             ? 'text-emerald-600 bg-emerald-50'
@@ -1819,8 +1892,8 @@ export function ResearchWorkspace({
                         type="button"
                         data-haptic="selection"
                         onClick={() => toggleFeedback(msg.id, 'down')}
-                        title="Not helpful"
-                        aria-label="Thumbs down"
+                        title={pick(locale, 'Not helpful', 'ഉപകാരപ്പെട്ടില്ല', 'غير مفيد')}
+                        aria-label={pick(locale, 'Thumbs down', 'ഉപകാരപ്പെട്ടില്ല', 'غير مفيد')}
                         className={`p-1.5 rounded-lg transition-colors ${
                           feedbackByMsgId[msg.id] === 'down'
                             ? 'text-red-600 bg-red-50'
@@ -1834,8 +1907,8 @@ export function ResearchWorkspace({
                         type="button"
                         data-haptic="success"
                         onClick={() => handleCopy(msg.id, msg.content)}
-                        title={locale === 'ar' ? 'نسخ' : 'Copy'}
-                        aria-label="Copy"
+                        title={pick(locale, 'Copy', 'കോപ്പി', 'نسخ')}
+                        aria-label={pick(locale, 'Copy', 'കോപ്പി', 'نسخ')}
                         className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
                       >
                         {copiedId === msg.id ? (
@@ -1849,8 +1922,8 @@ export function ResearchWorkspace({
                         type="button"
                         data-haptic="light"
                         onClick={() => void handleShare(msg.id, msg.content)}
-                        title={locale === 'ar' ? 'مشاركة' : 'Share'}
-                        aria-label="Share"
+                        title={pick(locale, 'Share', 'ഷെയർ', 'مشاركة')}
+                        aria-label={pick(locale, 'Share', 'ഷെയർ', 'مشاركة')}
                         className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
                       >
                         <Share2 className="w-3.5 h-3.5" />
@@ -1861,8 +1934,8 @@ export function ResearchWorkspace({
                         data-haptic="medium"
                         onClick={() => handleRetry(msgIdx)}
                         disabled={loading}
-                        title={locale === 'ar' ? 'إعادة المحاولة' : 'Retry'}
-                        aria-label="Retry"
+                        title={pick(locale, 'Retry', 'വീണ്ടും', 'إعادة المحاولة')}
+                        aria-label={pick(locale, 'Retry', 'വീണ്ടും', 'إعادة المحاولة')}
                         className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors disabled:opacity-40"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
@@ -1881,7 +1954,7 @@ export function ResearchWorkspace({
                       dir={locale === 'ar' ? 'rtl' : 'ltr'}
                       className="text-[11px] text-[#737373] leading-relaxed"
                     >
-                      {locale === 'ar' ? FEEDBACK_NOTICE.ar : FEEDBACK_NOTICE.en}
+                      {FEEDBACK_NOTICE[locale]}
                     </p>
                   )}
                 </div>
@@ -1903,7 +1976,7 @@ export function ResearchWorkspace({
               <div className="space-y-2">
                 <div className="rounded-xl border border-red-500/30 bg-red-50 px-4 py-3 text-xs text-red-700 flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{error}</span>
+                  <span>{translateMessage(error, locale)}</span>
                 </div>
                 {!loading && (
                   <div dir="ltr" className="flex items-center justify-start gap-1 pt-0.5">
@@ -1911,8 +1984,8 @@ export function ResearchWorkspace({
                       type="button"
                       data-haptic="selection"
                       onClick={() => toggleFeedback('error-response', 'up')}
-                      title="Helpful"
-                      aria-label="Thumbs up"
+                      title={pick(locale, 'Helpful', 'ഉപകാരപ്പെട്ടു', 'مفيد')}
+                      aria-label={pick(locale, 'Thumbs up', 'ഉപകാരപ്പെട്ടു', 'مفيد')}
                       className={`p-1.5 rounded-lg transition-colors ${
                         feedbackByMsgId['error-response'] === 'up'
                           ? 'text-emerald-600 bg-emerald-50'
@@ -1926,8 +1999,8 @@ export function ResearchWorkspace({
                       type="button"
                       data-haptic="selection"
                       onClick={() => toggleFeedback('error-response', 'down')}
-                      title="Not helpful"
-                      aria-label="Thumbs down"
+                      title={pick(locale, 'Not helpful', 'ഉപകാരപ്പെട്ടില്ല', 'غير مفيد')}
+                      aria-label={pick(locale, 'Thumbs down', 'ഉപകാരപ്പെട്ടില്ല', 'غير مفيد')}
                       className={`p-1.5 rounded-lg transition-colors ${
                         feedbackByMsgId['error-response'] === 'down'
                           ? 'text-red-600 bg-red-50'
@@ -1940,9 +2013,9 @@ export function ResearchWorkspace({
                     <button
                       type="button"
                       data-haptic="success"
-                      onClick={() => handleCopy('error-response', error)}
-                      title={locale === 'ar' ? 'نسخ' : 'Copy'}
-                      aria-label="Copy"
+                      onClick={() => handleCopy('error-response', translateMessage(error, locale))}
+                      title={pick(locale, 'Copy', 'കോപ്പി', 'نسخ')}
+                      aria-label={pick(locale, 'Copy', 'കോപ്പി', 'نسخ')}
                       className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
                     >
                       {copiedId === 'error-response' ? (
@@ -1955,9 +2028,9 @@ export function ResearchWorkspace({
                     <button
                       type="button"
                       data-haptic="light"
-                      onClick={() => void handleShare('error-response', error)}
-                      title={locale === 'ar' ? 'مشاركة' : 'Share'}
-                      aria-label="Share"
+                      onClick={() => void handleShare('error-response', translateMessage(error, locale))}
+                      title={pick(locale, 'Share', 'ഷെയർ', 'مشاركة')}
+                      aria-label={pick(locale, 'Share', 'ഷെയർ', 'مشاركة')}
                       className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
                     >
                       <Share2 className="w-3.5 h-3.5" />
@@ -1968,8 +2041,8 @@ export function ResearchWorkspace({
                       data-haptic="medium"
                       onClick={handleRetryLastQuestion}
                       disabled={loading}
-                      title={locale === 'ar' ? 'إعادة المحاولة' : 'Retry'}
-                      aria-label="Retry"
+                      title={pick(locale, 'Retry', 'വീണ്ടും', 'إعادة المحاولة')}
+                      aria-label={pick(locale, 'Retry', 'വീണ്ടും', 'إعادة المحاولة')}
                       className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors disabled:opacity-40"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
@@ -1994,6 +2067,7 @@ export function ResearchWorkspace({
           className="max-w-5xl xl:max-w-6xl mx-auto rounded-2xl border border-[#A77D24]/30 bg-white px-3.5 py-2.5 space-y-2.5 shadow-md focus-within:border-[#A77D24] transition-colors"
         >
           <SelectedScopeBadges
+            locale={locale}
             books={books}
             authors={authors}
             categories={categories}
@@ -2013,7 +2087,7 @@ export function ResearchWorkspace({
 
           <textarea
             rows={2}
-            dir="auto"
+            dir={prompt ? 'auto' : undefined}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={(e) => {
@@ -2023,9 +2097,7 @@ export function ResearchWorkspace({
               }
             }}
             placeholder={
-              locale === 'ar'
-                ? 'اطرح سؤالك العلمي بالعربية أو المالايالامية أو الإنجليزية...'
-                : 'Ask a scholarly question in Arabic, Malayalam, or English...'
+              pick(locale, 'Ask a scholarly question in Arabic, Malayalam, or English...', 'മലയാളത്തിലോ അറബിയിലോ ഇംഗ്ലീഷിലോ ചോദിക്കൂ...', 'اطرح سؤالك العلمي...')
             }
             disabled={loading}
             className="w-full resize-none bg-transparent text-sm sm:text-[15px] text-[#171717] placeholder:text-[#737373] focus:outline-none leading-relaxed font-arabic"
@@ -2038,8 +2110,8 @@ export function ResearchWorkspace({
                 type="button"
                 data-haptic="selection"
                 onClick={() => setDrawerOpen(true)}
-                aria-label={locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
-                title={locale === 'ar' ? 'الأبحاث السابقة' : 'Recent Chats'}
+                aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
+                title={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
                 className="w-9 h-9 rounded-xl border border-[#E8DFC8] bg-[#FFFDF7] hover:border-[#C49A3A] text-[#171717] flex items-center justify-center transition-colors shrink-0"
               >
                 <History className="w-4 h-4 text-[#C49A3A]" />
@@ -2052,8 +2124,8 @@ export function ResearchWorkspace({
                 type="button"
                 data-haptic="selection"
                 onClick={() => setScopeSheetOpen(true)}
-                aria-label="Search scope"
-                title={locale === 'ar' ? 'نطاق البحث' : 'Search scope'}
+                aria-label={pick(locale, 'Search scope', 'തിരയേണ്ട ഇടം', 'نطاق البحث')}
+                title={pick(locale, 'Search scope', 'തിരയേണ്ട ഇടം', 'نطاق البحث')}
                 className={`relative w-9 h-9 rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
                   activeFilterCount > 0
                     ? 'border-[#C49A3A] bg-[#C49A3A]/15 text-[#84611B]'
@@ -2073,8 +2145,8 @@ export function ResearchWorkspace({
                   type="button"
                   data-haptic="medium"
                   onClick={handleStopAsk}
-                  aria-label="Stop AI Search"
-                  title={locale === 'ar' ? 'إيقاف البحث' : 'Stop'}
+                  aria-label={pick(locale, 'Stop AI Search', 'നിർത്തുക', 'إيقاف البحث')}
+                  title={pick(locale, 'Stop', 'നിർത്തുക', 'إيقاف البحث')}
                   className="w-9 h-9 rounded-xl bg-[#C49A3A] hover:bg-[#A77D24] text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
                 >
                   <span className="w-3 h-3 rounded-[2px] bg-white block" />
@@ -2084,7 +2156,7 @@ export function ResearchWorkspace({
                   type="submit"
                   data-haptic="medium"
                   disabled={prompt.trim().length < 2}
-                  aria-label="Send AI Search"
+                  aria-label={pick(locale, 'Send AI Search', 'ചോദ്യം അയക്കുക', 'إرسال السؤال')}
                   className="w-9 h-9 rounded-xl bg-[#C49A3A] hover:bg-[#A77D24] text-white flex items-center justify-center transition-colors disabled:opacity-45 shrink-0"
                 >
                   <ArrowUp className="w-4 h-4" />
@@ -2183,12 +2255,12 @@ export function ResearchWorkspace({
                 {copiedId === `modal-cit-${activeCitationModal.refNumber}` ? (
                   <>
                     <Check className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>Copied Quote</span>
+                    <span>{pick(locale, 'Copied', 'കോപ്പി ചെയ്തു', 'تم النسخ')}</span>
                   </>
                 ) : (
                   <>
                     <Copy className="w-3.5 h-3.5 text-primary" />
-                    <span>Copy Quote</span>
+                    <span>{pick(locale, 'Copy Quote', 'കോപ്പി', 'نسخ النص')}</span>
                   </>
                 )}
               </button>
@@ -2204,7 +2276,7 @@ export function ResearchWorkspace({
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-bold shadow-sm transition-colors"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
-                  <span>{locale === 'ar' ? 'الانتقال إلى الصفحة' : 'Jump to Page'}</span>
+                  <span>{pick(locale, 'Jump to Page', 'പേജ് തുറക്കുക', 'الانتقال إلى الصفحة')}</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </Link>
               )}
@@ -2240,9 +2312,9 @@ export function ResearchWorkspace({
 
       <AnswerFeedbackModal
         open={feedbackModalMsgId !== null}
-        locale={locale === 'ar' ? 'ar' : 'en'}
+        locale={locale}
         submitting={feedbackSubmitting}
-        error={feedbackError}
+        error={feedbackError && translateMessage(feedbackError, locale)}
         onClose={() => setFeedbackModalMsgId(null)}
         onSubmit={(reason, comment) => void handleSubmitDownFeedback(reason, comment)}
       />
@@ -2252,7 +2324,7 @@ export function ResearchWorkspace({
         onClose={() => setRenameModalOpen(false)}
         maxWidthClass="max-w-md"
         icon={<Pencil className="w-4 h-4 text-primary" />}
-        title={locale === 'ar' ? 'إعادة تسمية البحث' : 'Rename Chat'}
+        title={pick(locale, 'Rename Chat', 'ചാറ്റിന്റെ പേര് മാറ്റുക', 'إعادة تسمية المحادثة')}
       >
         <form onSubmit={handleConfirmRename} className="space-y-4">
           <input
@@ -2260,7 +2332,7 @@ export function ResearchWorkspace({
             dir="auto"
             value={renameTitle}
             onChange={(e) => setRenameTitle(e.target.value)}
-            placeholder="Enter chat title..."
+            placeholder={pick(locale, 'Enter chat title...', 'ചാറ്റിന്റെ പേര്...', 'عنوان المحادثة...')}
             required
             className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground font-arabic"
           />
@@ -2270,14 +2342,14 @@ export function ResearchWorkspace({
               onClick={() => setRenameModalOpen(false)}
               className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:text-foreground"
             >
-              {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+              {pick(locale, 'Cancel', 'വേണ്ട', 'إلغاء')}
             </button>
             <button
               type="submit"
               disabled={renaming || !renameTitle.trim()}
               className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold disabled:opacity-50"
             >
-              {renaming ? (locale === 'ar' ? 'جارٍ الحفظ…' : 'Saving...') : locale === 'ar' ? 'حفظ' : 'Save'}
+              {renaming ? (pick(locale, 'Saving...', 'സേവ് ചെയ്യുന്നു...', 'جارٍ الحفظ…')) : pick(locale, 'Save', 'സേവ്', 'حفظ')}
             </button>
           </div>
         </form>

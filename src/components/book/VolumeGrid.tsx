@@ -1,7 +1,11 @@
+'use client';
+
 import React from 'react';
 import Link from 'next/link';
 import { BookOpen } from 'lucide-react';
 import type { BookDetailVolume } from '@/components/book/types';
+import { pick } from '@/lib/i18n/locale';
+import { useUI } from '@/components/layout/UIProvider';
 
 interface VolumeGridProps {
   slug: string;
@@ -14,10 +18,11 @@ export function VolumeGrid({
   volumes,
   currentVolumeNumber,
 }: VolumeGridProps) {
+  const { locale } = useUI();
   if (volumes.length === 0) {
     return (
       <p className="text-xs text-muted-foreground py-4 text-center">
-        Volume breakdown is not available for this book yet.
+        {pick(locale, 'Volume breakdown is not available for this book yet.', 'വാല്യങ്ങളുടെ വിവരം ലഭ്യമല്ല.', 'بيانات المجلدات غير متوفرة بعد.')}
       </p>
     );
   }
@@ -74,11 +79,13 @@ export function VolumeGrid({
                 <span dir="rtl" className="font-arabic">
                   ص <bdi>{vol.start_page}</bdi>–<bdi>{vol.end_page}</bdi>
                 </span>
-                {vol.total_pages ? <span>{vol.total_pages}p</span> : null}
+                {vol.total_pages ? <span>{pick(locale, `${vol.total_pages}p`, `${vol.total_pages} പേജ്`, `${vol.total_pages} ص`)}</span> : null}
               </div>
             ) : (
               <span className="text-[11px] text-muted-foreground">
-                {isCurrent ? 'Reading now' : 'Open volume'}
+                {isCurrent
+                  ? pick(locale, 'Reading now', 'ഇപ്പോൾ വായിക്കുന്നു', 'تقرؤه الآن')
+                  : pick(locale, 'Open volume', 'തുറക്കുക', 'فتح المجلد')}
               </span>
             )}
 
