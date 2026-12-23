@@ -1,16 +1,15 @@
 export default function LibraryLoading() {
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-5 animate-pulse">
-      <div className="h-11 rounded-2xl bg-muted" />
-      <div className="grid grid-cols-3 gap-2">
-        <div className="h-11 rounded-xl bg-muted" />
-        <div className="h-11 rounded-xl bg-muted" />
-        <div className="h-11 rounded-xl bg-muted" />
-      </div>
-      <div className="space-y-2.5">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="h-20 rounded-2xl bg-muted" />
-        ))}
+    <div className="w-full animate-pulse">
+      <div className="h-[142px] rounded-b-[30px] bg-gradient-to-b from-[#C49A3A] to-[#84611B]" />
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 space-y-6">
+        <div className="relative -mt-7 h-[54px] sm:h-[58px] rounded-[18px] bg-muted" />
+        <div className="h-[74px] rounded-[22px] bg-muted" />
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="h-28 rounded-[18px] bg-muted" />
+          ))}
+        </div>
       </div>
     </div>
   );
