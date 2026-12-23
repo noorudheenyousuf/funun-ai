@@ -40,3 +40,7 @@ workers/importer/.qdrant_indexed_volumes.json
 
 # Local data backups (contain user data)
 backups/
+
+# Word files for add_docx_book.py and its turath.io page cache
+books_inbox/
+workers/importer/turath_cache/
