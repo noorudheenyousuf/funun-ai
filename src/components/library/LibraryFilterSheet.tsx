@@ -1,12 +1,12 @@
 'use client';
 
-import React from 'react';
-import { RotateCcw } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Check, ChevronDown, Layers, PenLine, RotateCcw, Sparkles, type LucideIcon } from 'lucide-react';
 import type { CategoryRecord } from '@/types/database';
-import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
 import { useUI } from '@/components/layout/UIProvider';
 import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
-import { madhhabNameAr } from '@/lib/i18n/categoryNames';
+import { categoryMatches, madhhabNameAr } from '@/lib/i18n/categoryNames';
 import { countBooks } from '@/lib/i18n/locale';
 
 export type LibrarySortOption = 'recent' | 'title' | 'author' | 'death_year';
@@ -41,14 +41,13 @@ const STRINGS = {
     sortDeath: 'Author Death Year',
     sortRecent: 'Recently Added',
     discipline: 'Discipline',
-    selectDiscipline: 'Select Discipline',
     allDisciplines: 'All Disciplines',
     author: 'Author',
-    selectAuthor: 'Select Author',
     allAuthors: 'All Authors',
+    searchDiscipline: 'Search discipline...',
     searchAuthor: 'Search author...',
+    noMatch: 'No matches',
     madhhab: 'School of Thought (Madhhab)',
-    all: 'All',
     showBooks: (n: number) => `Show ${countBooks(n, 'en')}`,
   },
   ml: {
@@ -61,14 +60,13 @@ const STRINGS = {
     sortDeath: 'മുസന്നിഫിന്റെ വഫാത്ത്',
     sortRecent: 'പുതുതായി ചേർത്തവ',
     discipline: 'ഫന്ന്',
-    selectDiscipline: 'ഫന്ന് തിരഞ്ഞെടുക്കുക',
     allDisciplines: 'എല്ലാ ഫന്നുകളും',
     author: 'മുസന്നിഫ്',
-    selectAuthor: 'മുസന്നിഫിനെ തിരഞ്ഞെടുക്കുക',
     allAuthors: 'എല്ലാ മുസന്നിഫുമാരും',
+    searchDiscipline: 'ഫന്ന് തിരയൂ...',
     searchAuthor: 'മുസന്നിഫിനെ തിരയൂ...',
+    noMatch: 'കണ്ടെത്തിയില്ല',
     madhhab: 'മദ്ഹബ്',
-    all: 'എല്ലാം',
     showBooks: (n: number) => `${countBooks(n, 'ml')} കാണിക്കുക`,
   },
   ar: {
@@ -81,20 +79,154 @@ const STRINGS = {
     sortDeath: 'سنة وفاة المؤلف',
     sortRecent: 'المضاف حديثاً',
     discipline: 'الفن',
-    selectDiscipline: 'اختر الفن',
     allDisciplines: 'كل الفنون',
     author: 'المؤلف',
-    selectAuthor: 'اختر المؤلف',
     allAuthors: 'كل المؤلفين',
+    searchDiscipline: 'ابحث عن فن...',
     searchAuthor: 'ابحث عن مؤلف...',
+    noMatch: 'لا توجد نتائج',
     madhhab: 'المذهب',
-    all: 'الكل',
     showBooks: (n: number) => `عرض ${countBooks(n, 'ar')}`,
   },
 } as const;
 
-export function LibraryFilterSheet({
+const PAGE_SIZE = 60;
+const SECTION_TITLE = 'mb-2 mt-4 px-1 text-xs font-semibold tracking-wide text-muted-foreground';
+const ICON_BOX = 'flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[11px]';
+const GOLD = 'bg-gradient-to-br from-[#B58B2E] to-[#84611B] text-white';
+
+interface PickerOption {
+  value: string;
+  label: string;
+}
+
+/** A row that opens a searchable list right below it. */
+function InlinePicker({
+  icon: Icon,
+  label,
+  allLabel,
+  searchLabel,
+  noMatchLabel,
+  value,
+  options,
+  matches,
   open,
+  onToggle,
+  onPick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  allLabel: string;
+  searchLabel: string;
+  noMatchLabel: string;
+  value: string;
+  options: PickerOption[];
+  matches: (query: string, value: string) => boolean;
+  open: boolean;
+  onToggle: () => void;
+  onPick: (value: string) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [visible, setVisible] = useState(PAGE_SIZE);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setQuery('');
+    setVisible(PAGE_SIZE);
+    boxRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [open]);
+
+  const q = query.trim();
+  const shown = open && q ? options.filter((o) => matches(q, o.value)) : options;
+  const selected = options.find((o) => o.value === value);
+
+  const row = (optionValue: string, text: string, arabic: boolean) => {
+    const on = value === optionValue;
+    return (
+      <button
+        key={optionValue || 'all'}
+        type="button"
+        role="option"
+        aria-selected={on}
+        dir={arabic ? 'rtl' : undefined}
+        onClick={() => onPick(optionValue)}
+        className={`flex min-h-[40px] w-full items-center justify-between gap-3 rounded-xl px-3 py-1 text-start ${
+          arabic ? 'font-classical text-base font-bold leading-relaxed' : 'text-sm font-semibold'
+        } ${on ? 'bg-[#F5EEDB] text-[#84611B] dark:bg-[#2E2616] dark:text-primary-strong' : 'text-foreground'}`}
+      >
+        <span lang={arabic ? 'ar' : undefined}>{text}</span>
+        {on && <Check className="h-4 w-4 shrink-0" />}
+      </button>
+    );
+  };
+
+  return (
+    <div ref={boxRef}>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        aria-label={`${label}: ${selected?.label ?? allLabel}`}
+        className={`flex w-full items-center gap-3 rounded-[18px] border-[1.5px] bg-muted px-3.5 py-2.5 text-start transition-colors ${
+          open || selected ? 'border-primary' : 'border-transparent'
+        }`}
+      >
+        <span className={`${ICON_BOX} bg-surface text-primary`}>
+          <Icon className="h-[18px] w-[18px]" />
+        </span>
+        {selected ? (
+          <span lang="ar" dir="rtl" className="min-w-0 flex-1 truncate font-classical text-[17px] font-bold leading-relaxed">
+            {selected.label}
+          </span>
+        ) : (
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold">{allLabel}</span>
+        )}
+        <ChevronDown className={`h-5 w-5 shrink-0 text-primary transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div className="mt-2 rounded-[18px] border border-border p-2.5">
+          <input
+            type="text"
+            dir="auto"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setVisible(PAGE_SIZE);
+            }}
+            placeholder={searchLabel}
+            aria-label={searchLabel}
+            className="mb-1.5 w-full rounded-xl bg-muted px-3 py-2.5 text-base placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-[#C49A3A]/50"
+          />
+          <div
+            role="listbox"
+            aria-label={label}
+            className="max-h-[190px] overflow-y-auto overscroll-contain"
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              if (visible < shown.length && el.scrollHeight - el.scrollTop - el.clientHeight < 300) {
+                setVisible((n) => n + PAGE_SIZE);
+              }
+            }}
+          >
+            {!q && row('', allLabel, false)}
+            {shown.slice(0, visible).map((o) => row(o.value, o.label, true))}
+            {q && shown.length === 0 && (
+              <p className="py-5 text-center text-sm text-muted-foreground">{noMatchLabel}</p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function LibraryFilterSheet(props: LibraryFilterSheetProps) {
+  return props.open ? <LibraryFilterDialog {...props} /> : null;
+}
+
+function LibraryFilterDialog({
   onClose,
   filters,
   onChangeFilters,
@@ -105,9 +237,28 @@ export function LibraryFilterSheet({
   defaultSort,
 }: LibraryFilterSheetProps) {
   const { locale } = useUI();
-  if (!open) return null;
-
   const t = STRINGS[locale];
+  const [openPicker, setOpenPicker] = useState<'discipline' | 'author' | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, []);
+
+  const categoryBySlug = useMemo(() => new Map(categories.map((c) => [c.slug, c])), [categories]);
+  const authorById = useMemo(() => new Map(authors.map((a) => [a.id, a])), [authors]);
+
   const isDirty =
     filters.sort !== defaultSort ||
     Boolean(filters.categorySlug || filters.authorId || filters.madhhab);
@@ -117,169 +268,157 @@ export function LibraryFilterSheet({
   };
 
   const resetAll = () => {
-    onChangeFilters({
-      sort: defaultSort,
-      categorySlug: '',
-      authorId: '',
-      madhhab: '',
-    });
+    setOpenPicker(null);
+    onChangeFilters({ sort: defaultSort, categorySlug: '', authorId: '', madhhab: '' });
   };
 
-  const authorEnById = new Map(authors.map((a) => [a.id, a.name_en || null]));
+  const togglePicker = (key: 'discipline' | 'author') =>
+    setOpenPicker((current) => (current === key ? null : key));
 
-  return (
+  const sortOptions: Array<{ id: LibrarySortOption; label: string; icon: React.ReactNode }> = [
+    { id: 'title', label: t.sortTitle, icon: 'أ' },
+    { id: 'author', label: t.sortAuthor, icon: <PenLine className="h-4 w-4" /> },
+    { id: 'death_year', label: t.sortDeath, icon: 'هـ' },
+    { id: 'recent', label: t.sortRecent, icon: <Sparkles className="h-4 w-4" /> },
+  ];
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label={t.dialog}
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
+      className="fixed inset-0 z-[1100] flex items-end justify-center sm:items-center sm:p-4"
     >
       <div
         onClick={onClose}
-        className="fixed inset-0 bg-black/45 backdrop-blur-[2px] animate-gold-backdrop-in"
+        className="fixed inset-0 bg-[#141006]/55 backdrop-blur-[6px] animate-gold-backdrop-in"
       />
 
-      <div className="relative z-10 w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-[#FFFDF7] dark:bg-[#1E1E1E] border border-[#E8DFC8] dark:border-[#383838] shadow-2xl overflow-hidden max-h-[85vh] flex flex-col animate-gold-sheet-in">
-        {/* Top Drag Handle */}
-        <div className="flex justify-center pt-2.5 pb-1 shrink-0 sm:hidden">
-          <span className="w-10 h-1 rounded-full bg-[#D5C9A8] dark:bg-[#4A4A4A]" />
-        </div>
-
-        <div className="px-5 py-3.5 border-b border-[#E8DFC8]/70 dark:border-[#383838] flex items-center justify-between shrink-0">
-          <h2 className="text-sm font-bold text-foreground">{t.title}</h2>
+      <div className="relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[32px] bg-surface text-foreground shadow-2xl animate-gold-sheet-in sm:max-w-lg sm:rounded-[32px]">
+        <span aria-hidden="true" className="mx-auto mt-2 h-1 w-11 shrink-0 rounded-full bg-border sm:hidden" />
+        <div className="flex shrink-0 items-center justify-between gap-3 px-5 py-3">
+          <h2 className="text-xl font-extrabold leading-snug tracking-tight">{t.title}</h2>
           <button
             type="button"
             onClick={resetAll}
             disabled={!isDirty}
-            className="inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-xl text-xs font-semibold text-primary-strong hover:bg-[#C49A3A]/15 disabled:opacity-40 disabled:hover:bg-transparent"
+            className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-[#F5EEDB] px-4 text-[13px] font-semibold text-[#84611B] disabled:opacity-40 dark:bg-[#2E2616] dark:text-primary-strong"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="h-3.5 w-3.5" />
             <span>{t.reset}</span>
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {/* Sort */}
-          <div className="space-y-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              {t.sortBy}
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              {(
-                [
-                  { id: 'title', label: t.sortTitle },
-                  { id: 'author', label: t.sortAuthor },
-                  { id: 'death_year', label: t.sortDeath },
-                  { id: 'recent', label: t.sortRecent },
-                ] as const
-              ).map((opt) => (
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          <h3 className={`${SECTION_TITLE} !mt-1`}>{t.sortBy}</h3>
+          <div className="grid grid-cols-2 gap-2.5">
+            {sortOptions.map((opt) => {
+              const on = filters.sort === opt.id;
+              return (
                 <button
                   key={opt.id}
                   type="button"
+                  aria-pressed={on}
                   onClick={() => update({ sort: opt.id })}
-                  className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold text-start transition-colors ${
-                    filters.sort === opt.id ? 'gold-glass-item-active' : 'gold-glass-item'
+                  className={`flex items-center gap-2.5 rounded-[18px] border-[1.5px] p-2.5 text-start text-[13px] font-semibold leading-snug transition-colors ${
+                    on ? 'border-primary bg-[#F5EEDB] dark:bg-[#2E2616]' : 'border-transparent bg-muted'
                   }`}
                 >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Discipline */}
-          <div className="space-y-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              {t.discipline}
-            </p>
-            <GoldGlassDropdown
-              ariaLabel={t.discipline}
-              modalTitle={t.selectDiscipline}
-              value={filters.categorySlug}
-              onChange={(val) => update({ categorySlug: val })}
-              buttonClassName="min-h-[44px] text-sm"
-              options={[
-                { value: '', label: t.allDisciplines },
-                ...categories.map((c) => ({
-                  value: c.slug,
-                  label: c.name_ar,
-                })),
-              ]}
-            />
-          </div>
-
-          {/* Author (searchable: there can be thousands) */}
-          <div className="space-y-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              {t.author}
-            </p>
-            <GoldGlassDropdown
-              ariaLabel={t.author}
-              modalTitle={t.selectAuthor}
-              value={filters.authorId}
-              onChange={(val) => update({ authorId: val })}
-              buttonClassName="min-h-[44px] text-sm"
-              searchable
-              searchPlaceholder={t.searchAuthor}
-              matchOption={(query, opt) =>
-                matchesBookSearchQuery(query, {
-                  authorAr: opt.label,
-                  authorEn: authorEnById.get(opt.value) || null,
-                })
-              }
-              options={[
-                { value: '', label: t.allAuthors },
-                ...authors.map((a) => ({
-                  value: a.id,
-                  label: a.name_ar,
-                })),
-              ]}
-            />
-          </div>
-
-          {/* School of Thought (Madhhab), only when the catalog has values */}
-          {availableMadhhabs.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                {t.madhhab}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => update({ madhhab: '' })}
-                  className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold ${
-                    filters.madhhab === '' ? 'gold-glass-item-active' : 'gold-glass-item'
-                  }`}
-                >
-                  {t.all}
-                </button>
-                {availableMadhhabs.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => update({ madhhab: m })}
-                    className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold ${
-                      filters.madhhab === m ? 'gold-glass-item-active' : 'gold-glass-item'
-                    }`}
+                  <span
+                    aria-hidden="true"
+                    className={`${ICON_BOX} font-classical text-base font-bold ${on ? GOLD : 'bg-surface text-primary'}`}
                   >
-                    <span lang="ar" className="font-arabic">{madhhabNameAr(m)}</span>
-                  </button>
-                ))}
+                    {opt.icon}
+                  </span>
+                  <span className="min-w-0">{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <h3 className={SECTION_TITLE}>{t.discipline}</h3>
+          <InlinePicker
+            icon={Layers}
+            label={t.discipline}
+            allLabel={t.allDisciplines}
+            searchLabel={t.searchDiscipline}
+            noMatchLabel={t.noMatch}
+            value={filters.categorySlug}
+            options={categories.map((c) => ({ value: c.slug, label: c.name_ar }))}
+            matches={(query, slug) => {
+              const category = categoryBySlug.get(slug);
+              return Boolean(category && categoryMatches(category, query.toLowerCase()));
+            }}
+            open={openPicker === 'discipline'}
+            onToggle={() => togglePicker('discipline')}
+            onPick={(categorySlug) => {
+              update({ categorySlug });
+              setOpenPicker(null);
+            }}
+          />
+
+          <h3 className={SECTION_TITLE}>{t.author}</h3>
+          <InlinePicker
+            icon={PenLine}
+            label={t.author}
+            allLabel={t.allAuthors}
+            searchLabel={t.searchAuthor}
+            noMatchLabel={t.noMatch}
+            value={filters.authorId}
+            options={authors.map((a) => ({ value: a.id, label: a.name_ar }))}
+            matches={(query, id) => {
+              const author = authorById.get(id);
+              return matchesBookSearchQuery(query, {
+                authorAr: author?.name_ar,
+                authorEn: author?.name_en,
+              });
+            }}
+            open={openPicker === 'author'}
+            onToggle={() => togglePicker('author')}
+            onPick={(authorId) => {
+              update({ authorId });
+              setOpenPicker(null);
+            }}
+          />
+
+          {/* Only when the catalog has madhhab values */}
+          {availableMadhhabs.length > 0 && (
+            <>
+              <h3 className={SECTION_TITLE}>{t.madhhab}</h3>
+              <div dir="rtl" className="grid grid-cols-3 gap-2">
+                {['', ...availableMadhhabs].map((m) => {
+                  const on = filters.madhhab === m;
+                  return (
+                    <button
+                      key={m || 'all'}
+                      type="button"
+                      lang="ar"
+                      aria-pressed={on}
+                      onClick={() => update({ madhhab: m })}
+                      className={`min-h-[42px] rounded-[14px] px-1.5 py-1 font-classical text-[17px] font-bold leading-relaxed transition-colors ${
+                        on ? GOLD : 'bg-muted'
+                      }`}
+                    >
+                      {m ? madhhabNameAr(m) : 'الكل'}
+                    </button>
+                  );
+                })}
               </div>
-            </div>
+            </>
           )}
         </div>
 
-        <div className="p-4 border-t border-[#C49A3A]/20 shrink-0">
+        <div className="shrink-0 border-t border-border px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-2.5">
           <button
             type="button"
             onClick={onClose}
-            className="w-full min-h-[44px] rounded-xl bg-[#C49A3A] hover:bg-[#A77D24] text-white text-sm font-bold transition-colors"
+            className={`min-h-[50px] w-full rounded-[18px] text-base font-extrabold ${GOLD}`}
           >
             {t.showBooks(resultCount)}
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
