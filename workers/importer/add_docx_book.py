@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 """
-Funun AI - add a book that is not in Shamela, from a Word (.docx) file.
+Funun AI - add a book that is not in Shamela, from a Word (.docx) file or from text (.txt) volumes.
 
-The text comes from the Word file. Page numbers come from the same book on turath.io: its page text is
+Text volumes (one .txt per volume, a line "[ص: 12]" before each page, a line "______" between matn and hashiya):
+
+  python workers/importer/add_docx_book.py tarsheeh            (check only)
+  python workers/importer/add_docx_book.py tarsheeh --apply
+  Files: books_inbox/tarsheeh-1.txt, tarsheeh-2.txt, tarsheeh-3.txt
+
+For a Word file, the text comes from the Word file. Page numbers come from the same book on turath.io: its page text is
 machine-read (OCR) and is used ONLY to find where each page starts, it is never stored.
 
   python workers/importer/add_docx_book.py bughya            (check only, writes nothing online)
@@ -48,6 +54,18 @@ BOOKS = {
         "turath_id": 1033442,
         "pages": 585,
         "edition": "دار الكتب العلمية (ترقيم الصفحات)",
+    },
+    "tarsheeh": {
+        "slug": "tarsheeh-al-mustafidin",
+        "title": "ترشيح المستفيدين على فتح المعين",
+        "author": "علوي بن أحمد السقاف",
+        "death": 1335,
+        "category": "shafii-fiqh",
+        "madhhab": "Shafii",
+        "edition": "دار المعراج - دار الصدر الدمشقية",
+        # Printed pages to keep per volume: the editor's introduction, indexes and sources are left out
+        "volumes": [(39, 597), (599, 1197), (1199, 1757)],
+        "shorts": {"0": "حاشية ترشيح المستفيدين (السقاف)"},
     },
 }
 
@@ -193,7 +211,38 @@ def sections_from(pages: list[str], numbers: list[int]) -> list[tuple[str, int, 
     return out
 
 
-def publish(env: dict, meta: dict, result: dict[int, str], sections: list[tuple[str, int, int]]) -> None:
+def read_txt_volume(path: Path, first: int, last: int) -> dict[int, str]:
+    """Page number -> text, for the printed pages first..last of one volume."""
+    parts = re.split(r"^[ \t]*\[ص\s*:\s*(\d+)\][ \t]*$", path.read_text(encoding="utf-8-sig"), flags=re.M)
+    pages: dict[int, str] = {}
+    previous = 0
+    for number, body in zip(map(int, parts[1::2]), parts[2::2]):
+        if number < previous and previous >= first:
+            break  # numbering starts again: the index pages at the end of the file
+        previous = number
+        # The same separator Shamela books use, so the reader and the indexer both split matn from hashiya
+        text = re.sub(r"^[ \t]*_{3,}[ \t]*$", "<hr><s0>", body.strip(), flags=re.M)
+        if first <= number <= last and text:
+            pages[number] = text
+    return pages
+
+
+def sections_from_txt(pages: dict[int, str]) -> list[tuple[str, int, int]]:
+    """Chapters (باب), introduction and conclusion, from the heading lines in the text."""
+    out: list[tuple[str, int, int]] = []
+    for number, text in sorted(pages.items()):
+        lines = [(line.strip(), re.sub(r"[\u064B-\u0652\u0670]", "", line.strip())) for line in text.split("\n")]
+        marked = [o for o, b in lines if len(b) < 60 and re.match(r"(\(\s*باب|\[\s*(المقدمة|الخاتمة)\s*\])", b)]
+        if not marked:
+            continue
+        # The same heading usually repeats without brackets, and that copy tends to be read more accurately
+        plain = [o for o, b in lines if len(b) < 60 and b.startswith("باب") and "،" not in b]
+        title = re.sub(r"\([۰-۹٠-٩0-9]+\)|[()\[\]]", "", (plain or marked)[0]).strip()
+        out.append((title, 1, number))
+    return out
+
+
+def publish(env: dict, meta: dict, volumes: list[dict[int, str]], sections: list[tuple[str, int, int]]) -> None:
     sb_url = env.get("NEXT_PUBLIC_SUPABASE_URL", "").strip()
     sb_key = env.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
     repo = env.get("HF_DATASET_REPO", "").strip()
@@ -206,23 +255,27 @@ def publish(env: dict, meta: dict, result: dict[int, str], sections: list[tuple[
         return sb_request(sb_url, sb_key, path, method=method, payload=payload, prefer=prefer)
 
     slug = meta["slug"]
-    rel_path = f"books/{slug}/vol-1.json.gz"
-    data = gzip.compress(
-        json.dumps(
-            {"book_slug": slug, "volume_number": 1, "pages": {str(n): t for n, t in sorted(result.items())}},
-            ensure_ascii=False,
-        ).encode("utf-8"),
-        compresslevel=9,
-    )
+    files = []  # (volume number, storage path, compressed bytes, pages)
+    for number, pages in enumerate(volumes, start=1):
+        data = gzip.compress(
+            json.dumps(
+                {"book_slug": slug, "volume_number": number, "pages": {str(n): t for n, t in sorted(pages.items())}},
+                ensure_ascii=False,
+            ).encode("utf-8"),
+            compresslevel=9,
+        )
+        files.append((number, f"books/{slug}/vol-{number}.json.gz", data, pages))
     category = sb(f"categories?select=id&slug=eq.{meta['category']}")
     if not category:
         sys.exit(f"ERROR: category {meta['category']} not found.")
 
-    # The file goes up first, so the book never appears without its text
-    HfApi(token=token).upload_file(
-        path_or_fileobj=data, path_in_repo=rel_path, repo_id=repo, repo_type="dataset",
-        commit_message=f"Add {slug}",
-    )
+    # The files go up first, so the book never appears without its text
+    api = HfApi(token=token)
+    for number, rel_path, data, _ in files:
+        api.upload_file(
+            path_or_fileobj=data, path_in_repo=rel_path, repo_id=repo, repo_type="dataset",
+            commit_message=f"Add {slug} volume {number}",
+        )
     print("Uploaded to Hugging Face.")
 
     existing = sb(f"books?select=id&slug=eq.{slug}")
@@ -231,8 +284,9 @@ def publish(env: dict, meta: dict, result: dict[int, str], sections: list[tuple[
         payload={
             "slug": slug, "title_ar": meta["title"], "title_en": meta["title"],
             "category_id": category[0]["id"], "madhhab": meta["madhhab"], "language": "ar",
-            "original_source": "docx", "copyright_status": "public_domain",
-            "publication_status": "published", "total_volumes": 1,
+            "original_source": "txt" if "volumes" in meta else "docx", "copyright_status": "public_domain",
+            "publication_status": "published", "total_volumes": len(files),
+            **({"source_metadata": {"shorts": meta["shorts"]}} if "shorts" in meta else {}),
         },
     )[0]["id"]
 
@@ -248,16 +302,18 @@ def publish(env: dict, meta: dict, result: dict[int, str], sections: list[tuple[
 
     edition = sb(f"book_editions?select=id&book_id=eq.{book}&limit=1") or sb(
         "book_editions", "POST", prefer="return=representation",
-        payload={"book_id": book, "edition_name_ar": meta["edition"], "is_default": True, "total_volumes": 1},
+        payload={"book_id": book, "edition_name_ar": meta["edition"], "is_default": True, "total_volumes": len(files)},
     )
-    sb(
-        "volumes?on_conflict=edition_id,volume_number", "POST", prefer="resolution=merge-duplicates",
-        payload={
-            "book_id": book, "edition_id": edition[0]["id"], "volume_number": 1, "volume_label": "1",
-            "title_ar": "الجزء 1", "start_page": min(result), "end_page": max(result),
-            "total_pages": len(result), "storage_path": rel_path, "compressed_bytes": len(data),
-        },
-    )
+    for number, rel_path, data, pages in files:
+        sb(
+            "volumes?on_conflict=edition_id,volume_number", "POST", prefer="resolution=merge-duplicates",
+            payload={
+                "book_id": book, "edition_id": edition[0]["id"], "volume_number": number,
+                "volume_label": str(number), "title_ar": f"الجزء {number}", "start_page": min(pages),
+                "end_page": max(pages), "total_pages": len(pages), "storage_path": rel_path,
+                "compressed_bytes": len(data),
+            },
+        )
     if sections and not sb(f"book_sections?select=id&book_id=eq.{book}&limit=1"):
         sb("book_sections", "POST", payload=[
             {"book_id": book, "edition_id": edition[0]["id"], "title_ar": title[:300], "title_en": "",
@@ -273,6 +329,10 @@ def main() -> None:
     ap.add_argument("--apply", action="store_true", help="Upload (without it, only check)")
     args = ap.parse_args()
     meta = BOOKS[args.book]
+
+    if "volumes" in meta:
+        add_text_book(args.book, meta, args.apply)
+        return
 
     docx = ROOT / "books_inbox" / f"{args.book}.docx"
     if not docx.exists():
@@ -308,7 +368,34 @@ def main() -> None:
         return
     if percent < 80:
         sys.exit("Not uploaded: fewer than 80% of the pages matched.")
-    publish(load_env_local(ROOT), meta, result, sections)
+    publish(load_env_local(ROOT), meta, [result], sections)
+
+
+def add_text_book(name: str, meta: dict, apply: bool) -> None:
+    paths = [ROOT / "books_inbox" / f"{name}-{n}.txt" for n in range(1, len(meta["volumes"]) + 1)]
+    missing = [str(p) for p in paths if not p.exists()]
+    if missing:
+        sys.exit("ERROR: put the text files here first:\n  " + "\n  ".join(missing))
+
+    volumes, incomplete = [], False
+    for number, (path, (first, last)) in enumerate(zip(paths, meta["volumes"]), start=1):
+        pages = read_txt_volume(path, first, last)
+        gaps = sorted(set(range(first, last + 1)) - set(pages))
+        incomplete = incomplete or len(gaps) > 5
+        split = sum("<hr><s0>" in t for t in pages.values())
+        print(f"Volume {number}: {len(pages)} pages ({first}-{last}), with hashiya {split}, missing {len(gaps)} {gaps[:10]}")
+        volumes.append(pages)
+    sections = sections_from_txt({n: t for pages in volumes for n, t in pages.items()})
+    print(f"Chapters: {len(sections)}")
+    for title, _, page in sections:
+        print(f"  {page}: {title}")
+
+    if not apply:
+        print("\nCheck only: nothing was uploaded. Run again with --apply to add the book.")
+        return
+    if incomplete:
+        sys.exit("Not uploaded: some volume has too many missing pages (wrong file?).")
+    publish(load_env_local(ROOT), meta, volumes, sections)
 
 
 if __name__ == "__main__":
