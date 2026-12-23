@@ -3,7 +3,6 @@
 import React, { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import {
   BookOpen,
-  Layers,
   Search,
   SlidersHorizontal,
   X,
@@ -17,7 +16,7 @@ import {
   Landmark,
   Library,
 } from 'lucide-react';
-import { BookRow } from '@/components/library/BookRow';
+import { LibraryBookCard } from '@/components/library/LibraryBookCard';
 import { ContinueReadingCard } from '@/components/library/ContinueReadingCard';
 import { useUI } from '@/components/layout/UIProvider';
 import {
@@ -68,6 +67,15 @@ function LoadMore({ shown, total, onMore }: { shown: number; total: number; onMo
     >
       {pick(locale, 'Show more', 'കൂടുതൽ കാണുക', 'عرض المزيد')} ({shown.toLocaleString()} / {total.toLocaleString()})
     </button>
+  );
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <h2 className="flex items-center gap-2 text-base font-bold text-foreground">
+      <span aria-hidden="true" className="w-1 h-[18px] rounded-full bg-primary" />
+      {children}
+    </h2>
   );
 }
 
@@ -312,18 +320,18 @@ export function LibraryBrowser({
   const activeAuthorObj = authors.find((a) => a.id === filters.authorId);
 
   return (
-    <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-4 pb-24 lg:pb-12 space-y-5">
-      {/* 1. Header & Search Row */}
-      <header className="space-y-4">
-        <div className="space-y-1">
-          <h1 className="text-[26px] sm:text-[29px] font-bold tracking-tight text-[#947326] dark:text-primary-strong leading-tight">
-            {t.title}
-          </h1>
-          <p className="text-sm text-[#77766f] dark:text-muted-foreground">{t.subtitle}</p>
+    <div className="w-full pb-24 lg:pb-12">
+      {/* 1. Gold band: continues the app header's colour, the search row sits half over its edge */}
+      <div className="bg-gradient-to-b from-[#C49A3A] to-[#84611B] rounded-b-[30px] text-[#FFFDF7]">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-5 pb-[52px]">
+          <h1 className="text-[32px] sm:text-[36px] font-extrabold tracking-tight leading-tight">{t.title}</h1>
+          <p className="mt-1.5 text-sm leading-normal">{t.subtitle}</p>
         </div>
+      </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex-1 min-w-0 flex items-center gap-3 rounded-[18px] border border-[#e8dfc4] dark:border-border bg-white dark:bg-surface px-4 h-[54px] sm:h-[58px] shadow-2xs focus-within:border-[#bd9638] focus-within:ring-2 focus-within:ring-[#bd9638]/15 transition-all">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 space-y-6">
+        <div className="relative -mt-7 flex items-center gap-2.5">
+          <div className="flex-1 min-w-0 flex items-center gap-3 rounded-[18px] border border-[#e8dfc4] dark:border-border bg-white dark:bg-surface px-4 h-[54px] sm:h-[58px] shadow-[0_6px_20px_rgba(90,70,20,0.12)] focus-within:border-[#bd9638] focus-within:ring-2 focus-within:ring-[#bd9638]/15 transition-all">
             <Search className="w-5 h-5 text-[#bd9638] shrink-0" />
             <input
               type="search"
@@ -352,7 +360,7 @@ export function LibraryBrowser({
             type="button"
             onClick={() => setFilterSheetOpen(true)}
             aria-label={t.filterAria}
-            className="relative w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-[18px] border border-[#e8dfc4] dark:border-border bg-white dark:bg-surface hover:border-[#bd9638] flex items-center justify-center text-[#947326] dark:text-primary-strong shrink-0 transition-colors shadow-2xs"
+            className="relative w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-[18px] border border-[#e8dfc4] dark:border-border bg-white dark:bg-surface hover:border-[#bd9638] flex items-center justify-center text-[#947326] dark:text-primary-strong shrink-0 transition-colors shadow-[0_6px_20px_rgba(90,70,20,0.12)]"
           >
             <SlidersHorizontal className="w-5 h-5" />
             {activeFilterCount > 0 && (
@@ -362,17 +370,12 @@ export function LibraryBrowser({
             )}
           </button>
         </div>
-      </header>
 
       {/* 2. Continue reading (last opened book, local history) */}
       {lastRead && !searchQuery.trim() && (
-        <section aria-label={t.continueReading} className="space-y-2">
-          <h2 className="text-sm font-bold text-foreground">{t.continueReading}</h2>
-          <ContinueReadingCard
-            book={lastRead}
-            categorySlug={books.find((b) => b.slug === lastRead.slug)?.categorySlug}
-            coverImageUrl={books.find((b) => b.slug === lastRead.slug)?.cover_image_url}
-          />
+        <section aria-label={t.continueReading} className="space-y-3">
+          <SectionTitle>{t.continueReading}</SectionTitle>
+          <ContinueReadingCard book={lastRead} />
         </section>
       )}
 
@@ -381,15 +384,14 @@ export function LibraryBrowser({
         <div
           role="tablist"
           aria-label={t.browseBy}
-          className="grid grid-cols-2 gap-[7px] p-[7px] rounded-[20px] border border-[#e8dfc4] dark:border-border bg-[#faf6e9] dark:bg-surface"
+          className="grid grid-cols-2 gap-1.5 p-1.5 rounded-[22px] border border-[#e8dfc4] dark:border-border bg-surface"
         >
           {(
             [
-              { id: 'disciplines', label: t.disciplines, count: filteredCategories.length, icon: Layers },
-              { id: 'books', label: t.books, count: filteredBooks.length, icon: BookOpen },
+              { id: 'disciplines', label: t.disciplines, count: filteredCategories.length },
+              { id: 'books', label: t.books, count: filteredBooks.length },
             ] as const
           ).map((tab) => {
-            const Icon = tab.icon;
             const selected = activeTab === tab.id;
             return (
               <button
@@ -398,36 +400,25 @@ export function LibraryBrowser({
                 type="button"
                 aria-selected={selected}
                 onClick={() => setActiveTab(tab.id)}
-                className={`min-h-[68px] sm:min-h-[72px] px-2 py-2 rounded-[15px] flex flex-col items-center justify-center gap-1.5 transition-all ${
-                  selected
-                    ? 'bg-[#bd9638] text-white shadow-sm'
-                    : 'text-[#69665e] dark:text-muted-foreground hover:text-foreground'
+                className={`px-2 py-2.5 rounded-[17px] text-center transition-colors ${
+                  selected ? 'bg-[#A77D24] text-white' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                <div className="flex items-center gap-2">
-                  <Icon className="w-[18px] h-[18px] shrink-0" />
-                  <span
-                    className={`text-[12px] font-bold tabular-nums px-2.5 py-0.5 rounded-full leading-tight ${
-                      selected
-                        ? 'bg-white/25 text-white'
-                        : 'bg-[#eee4c8] dark:bg-muted text-[#947326] dark:text-primary-strong'
-                    }`}
-                  >
-                    {tab.count.toLocaleString()}
-                  </span>
-                </div>
-                <span className="text-[13px] sm:text-[14px] font-semibold leading-tight whitespace-nowrap">
-                  {tab.label}
+                <span
+                  className={`block text-[22px] font-extrabold leading-tight tabular-nums ${
+                    selected ? 'text-white' : 'text-[#84611B] dark:text-primary-strong'
+                  }`}
+                >
+                  {tab.count.toLocaleString('en')}
                 </span>
+                <span className="block text-[13px] sm:text-sm font-semibold leading-snug">{tab.label}</span>
               </button>
             );
           })}
         </div>
 
         <div className="flex items-center justify-between px-0.5">
-          <h2 className="text-base font-bold text-[#292824] dark:text-foreground">
-            {activeTab === 'disciplines' ? t.browseDisciplines : t.browseBooks}
-          </h2>
+          <SectionTitle>{activeTab === 'disciplines' ? t.browseDisciplines : t.browseBooks}</SectionTitle>
           <span className="text-xs text-[#77766f] dark:text-muted-foreground">
             {activeTab === 'disciplines'
               ? countDisciplines(filteredCategories.length, locale)
@@ -477,7 +468,7 @@ export function LibraryBrowser({
               <>
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
                   {filteredBooks.slice(0, visibleBooks).map((book) => (
-                    <BookRow
+                    <LibraryBookCard
                       key={book.id}
                       href={`/library/books/${book.slug}`}
                       titleAr={book.title_ar}
@@ -582,6 +573,7 @@ export function LibraryBrowser({
         resultCount={filteredBooks.length}
         defaultSort={DEFAULT_LIBRARY_SORT}
       />
+      </div>
     </div>
   );
 }

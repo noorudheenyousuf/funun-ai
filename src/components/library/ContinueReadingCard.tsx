@@ -1,24 +1,19 @@
 import React from 'react';
 import Link from 'next/link';
-import { BookCover } from '@/components/library/BookCover';
 import { warmBookFromHref } from '@/lib/library/warmBook';
 import type { RecentBookEntry } from '@/components/home/RecentBooksSection';
 
-/** The Library's "Continue reading" card: cover on the right, progress through the whole book. */
-export function ContinueReadingCard({
-  book,
-  categorySlug,
-  coverImageUrl,
-}: {
-  book: RecentBookEntry;
-  categorySlug?: string | null;
-  coverImageUrl?: string | null;
-}) {
-  const href = `/read/${book.slug}/${book.page_number || 1}`;
+const STEPS = 8;
+
+/** The Library's "Continue reading" ticket: page number on the stub, progress through the whole book. */
+export function ContinueReadingCard({ book }: { book: RecentBookEntry }) {
+  const page = book.page_number || 1;
+  const href = `/read/${book.slug}/${page}`;
   // Entries saved before total_pages was recorded have no bar until the book is opened again.
   const percent = book.total_pages
-    ? Math.min(100, Math.max(1, Math.round((book.page_number / book.total_pages) * 100)))
+    ? Math.min(100, Math.max(1, Math.round((page / book.total_pages) * 100)))
     : null;
+  const digits = String(page).length;
 
   return (
     <Link
@@ -26,48 +21,59 @@ export function ContinueReadingCard({
       dir="ltr"
       onPointerEnter={(e) => e.pointerType === 'mouse' && warmBookFromHref(href)}
       onPointerDown={() => warmBookFromHref(href)}
-      className="flex items-stretch gap-4 rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-[#C49A3A] p-3.5 transition-colors"
+      className="group flex max-w-2xl rounded-3xl border border-[#e8dfc4] dark:border-border bg-surface shadow-[0_6px_20px_rgba(90,70,20,0.08)] dark:shadow-none"
     >
-      <div dir="rtl" className="flex-1 min-w-0 flex flex-col justify-between gap-2 text-right">
-        <div>
-          <h3 lang="ar" className="font-arabic text-base font-bold text-foreground leading-loose line-clamp-2">
-            {book.title_ar}
-          </h3>
-          {book.author_name_ar && (
-            <p lang="ar" className="font-arabic text-xs text-muted-foreground truncate">
-              {book.author_name_ar}
-            </p>
-          )}
-        </div>
-        <div className="space-y-1.5">
-          <p className="font-arabic text-xs font-semibold text-primary-strong">
-            {book.volume_label ? (
-              <>
-                ج <bdi>{book.volume_label}</bdi> •{' '}
-              </>
-            ) : null}
-            ص <bdi>{book.page_number}</bdi>
-          </p>
-          {percent !== null && (
-            <div
-              role="progressbar"
-              aria-valuenow={percent}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              className="h-1.5 rounded-full bg-[#F5EEDB] dark:bg-muted overflow-hidden"
-            >
-              {/* Fills from the right, like the pages of an Arabic book */}
-              <div className="h-full rounded-full bg-[#C49A3A]" style={{ width: `${percent}%` }} />
-            </div>
-          )}
-        </div>
+      <div
+        dir="rtl"
+        lang="ar"
+        className="relative w-24 shrink-0 flex flex-col items-center justify-center rounded-l-[23px] border-r-[3px] border-dashed border-background bg-gradient-to-br from-[#C49A3A] to-[#84611B] px-1.5 font-classical text-[#FFFDF7]"
+      >
+        {/* Ticket notches, in the page colour */}
+        <span aria-hidden="true" className="absolute -right-[11px] -top-2.5 w-5 h-5 rounded-full bg-background" />
+        <span aria-hidden="true" className="absolute -right-[11px] -bottom-2.5 w-5 h-5 rounded-full bg-background" />
+        <span className="text-sm leading-normal">الصفحة</span>
+        <span
+          className={`font-sans font-extrabold leading-tight tabular-nums ${
+            digits <= 2 ? 'text-[46px]' : digits === 3 ? 'text-[38px]' : digits === 4 ? 'text-[30px]' : 'text-2xl'
+          }`}
+        >
+          {page}
+        </span>
+        {book.volume_label && (
+          <span className="mt-1.5 max-w-full truncate rounded-full bg-black/20 px-3 text-sm leading-[1.8]">
+            الجزء <bdi>{book.volume_label}</bdi>
+          </span>
+        )}
       </div>
-      <BookCover
-        titleAr={book.title_ar}
-        authorAr={book.author_name_ar}
-        categorySlug={categorySlug}
-        imageUrl={coverImageUrl}
-      />
+
+      <div dir="rtl" lang="ar" className="flex-1 min-w-0 flex flex-col p-4 text-right font-classical">
+        <h3 className="text-[19px] font-bold leading-[1.7] text-foreground line-clamp-2">{book.title_ar}</h3>
+        {book.author_name_ar && (
+          <p className="text-base leading-[1.7] text-muted-foreground truncate">{book.author_name_ar}</p>
+        )}
+        {percent !== null && (
+          <div
+            role="progressbar"
+            aria-valuenow={percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            className="mt-2.5 flex gap-1"
+          >
+            {/* Fills from the right, like the pages of an Arabic book */}
+            {Array.from({ length: STEPS }, (_, i) => (
+              <span key={i} className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#F5EEDB] dark:bg-muted">
+                <span
+                  className="block h-full bg-[#C49A3A]"
+                  style={{ width: `${Math.min(1, Math.max(0, (percent / 100) * STEPS - i)) * 100}%` }}
+                />
+              </span>
+            ))}
+          </div>
+        )}
+        <span className="mt-3 block rounded-full bg-[#1F4D3A] py-1.5 text-center text-[15px] font-bold leading-[1.8] text-[#F6EECF] transition-colors group-hover:bg-[#286349]">
+          متابعة القراءة ←
+        </span>
+      </div>
     </Link>
   );
 }
