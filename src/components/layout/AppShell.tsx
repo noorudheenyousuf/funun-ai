@@ -16,8 +16,7 @@ import {
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState, type MainTabKey } from '@/components/layout/TabStateProvider';
-import { BrandLettering, FununLogo } from '@/components/brand/FununLogo';
-import { SLOGAN } from '@/components/brand/wordmarkPaths';
+import { FununLogo } from '@/components/brand/FununLogo';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 import { pick } from '@/lib/i18n/locale';
 
@@ -272,31 +271,9 @@ export function AppShell({
         >
           <div className="h-14 sm:h-16 w-full px-4 sm:px-6 lg:px-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
-              <Link href="/" className="shrink-0 flex items-center lg:hidden">
-                {/* The Sign in button leaves no room for the slogan on phones */}
-                <FununLogo size="sm" onGold withSlogan={effectiveUser.isAuthenticated} />
-              </Link>
-              <Link href="/" className="shrink-0 hidden lg:flex items-center">
+              <Link href="/" className="shrink-0 flex items-center">
                 <FununLogo size="sm" onGold />
               </Link>
-              <div className="hidden lg:flex items-center gap-3.5 min-w-0">
-                <span
-                  className="w-px h-5 bg-[#1F1A11]/25 shrink-0"
-                  aria-hidden="true"
-                />
-                {locale === 'ar' ? (
-                  <span className="font-[family-name:var(--font-playfair)] text-[15px] xl:text-[17px] font-semibold tracking-[0.015em] text-[#2B1F0A] drop-shadow-[0_1px_0_rgba(255,253,247,0.3)] whitespace-nowrap truncate leading-none">
-                    {dict.brand.tagline}
-                  </span>
-                ) : (
-                  <BrandLettering
-                    art={SLOGAN}
-                    scale={0.36}
-                    label="Knowledge, intelligence, discovery"
-                    className="text-[#1A140B]"
-                  />
-                )}
-              </div>
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
