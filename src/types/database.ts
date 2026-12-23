@@ -29,6 +29,8 @@ export interface ReadingPreferences {
   zoom?: number;
   pageMode?: 'single' | 'scrollable';
   recentBooks?: RecentBookPreference[];
+  /** The reader's fiqh madhhab for AI answers; absent = none, so answers cover all four. */
+  madhhab?: 'shafii' | 'hanafi' | 'maliki' | 'hanbali';
 }
 
 // 1. profiles

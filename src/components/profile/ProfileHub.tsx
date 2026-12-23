@@ -40,6 +40,8 @@ interface ProfileHubProps {
   fullName: string;
   arabicName: string;
   avatarUrl: string | null;
+  /** '' = no particular madhhab */
+  madhhab: string;
   /** Free AI searches today; null for admins or when it could not be read. */
   aiUsage: { limit: number; left: number } | null;
 }
@@ -137,6 +139,7 @@ export function ProfileHub({
   fullName,
   arabicName,
   avatarUrl,
+  madhhab,
   aiUsage,
 }: ProfileHubProps) {
   const { dict, resolvedTheme, setTheme, locale, setLocale, hapticsEnabled, setHapticsEnabled } = useUI();
@@ -441,6 +444,37 @@ export function ProfileHub({
               className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm font-arabic text-foreground focus:border-primary focus:outline-none"
             />
           </div>
+
+          <fieldset className="space-y-1.5">
+            <legend className="mb-1.5 text-xs font-semibold text-foreground">
+              {pick(locale, 'Your madhhab', 'നിങ്ങളുടെ മദ്ഹബ്', 'مذهبك')}
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {[
+                ['shafii', pick(locale, 'Shafi‘i', 'ശാഫിഈ', 'الشافعي')],
+                ['hanafi', pick(locale, 'Hanafi', 'ഹനഫി', 'الحنفي')],
+                ['maliki', pick(locale, 'Maliki', 'മാലികി', 'المالكي')],
+                ['hanbali', pick(locale, 'Hanbali', 'ഹമ്പലി', 'الحنبلي')],
+                ['', pick(locale, 'No particular madhhab', 'പ്രത്യേക മദ്ഹബ് ഇല്ല', 'بلا مذهب معيّن')],
+              ].map(([value, label]) => (
+                <label
+                  key={value || 'none'}
+                  className="cursor-pointer rounded-full border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-primary-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary"
+                >
+                  <input type="radio" name="madhhab" value={value} defaultChecked={madhhab === value} className="sr-only" />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              {pick(
+                locale,
+                'AI answers follow it. Without one, all four madhhabs are given. A madhhab named in the question comes first.',
+                'AI ഉത്തരം ഇതനുസരിച്ചായിരിക്കും. തിരഞ്ഞെടുത്തില്ലെങ്കിൽ 4 മദ്ഹബും. ചോദ്യത്തിൽ മദ്ഹബ് പറഞ്ഞാൽ അതിനാണ് മുൻഗണന.',
+                'تتبعه أجوبة الذكاء الاصطناعي، وبدونه تُذكر المذاهب الأربعة. والمذهب المذكور في السؤال مقدَّم.'
+              )}
+            </p>
+          </fieldset>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs pt-1">
             <div className="rounded-xl border border-border bg-background/80 px-3 py-2 space-y-0.5">

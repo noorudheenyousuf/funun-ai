@@ -56,6 +56,7 @@ export default async function UserProfilePage({
       fullName={ctx.profile?.full_name || 'Scholar'}
       arabicName={ctx.profile?.arabic_name || ''}
       avatarUrl={ctx.profile?.avatar_url || null}
+      madhhab={ctx.profile?.reading_preferences?.madhhab || ''}
       aiUsage={aiUsage}
     />
   );

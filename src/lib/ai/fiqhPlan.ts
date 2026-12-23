@@ -20,6 +20,11 @@ const MADHHAB_PATTERNS: Record<Madhhab, RegExp> = {
   hanbali: /ഹമ്പലി|ഹൻബലി|ഹംബലി|hanbali|حنبل|حنابل/i,
 };
 
+/** A saved or submitted value, if it is one of the four. */
+export function asMadhhab(value: unknown): Madhhab | null {
+  return ALL_MADHHABS.find((m) => m === value) ?? null;
+}
+
 /** Madhhabs the user named. Empty = none named (answer all four). */
 export function detectMadhhabs(question: string): Madhhab[] {
   if (/(4|നാല്|നാലു)\s*മദ്ഹബ|المذاهب الأربعة|(four|4) (madhhabs|schools)/i.test(question)) return [...ALL_MADHHABS];

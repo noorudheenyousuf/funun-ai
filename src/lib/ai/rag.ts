@@ -81,6 +81,8 @@ export interface RunScholarlyRagOptions {
   history?: ChatTurn[];
   previouslyCitedKeys?: string[];
   isAdmin?: boolean;
+  /** From the reader's profile; used only when the question names no madhhab. */
+  preferredMadhhab?: Madhhab | null;
   /** When the request started (ms); optional extra steps are skipped when time is running out. */
   startedAt?: number;
   /** Optional progress hook (used by the SSE route to show loading stages). */
@@ -2248,6 +2250,7 @@ export async function prepareScholarlyRagPrompt(
     const earlier = [...recentHistory].reverse().find((t) => t.role === 'user');
     if (earlier) madhhabs = detectMadhhabs(earlier.content.split('<USER_QUESTION>').pop() || '');
   }
+  if (madhhabs.length === 0 && options.preferredMadhhab) madhhabs = [options.preferredMadhhab];
   const questionType = classifyQuestion(options.question);
   if (
     expanded.discipline === 'fiqh' &&

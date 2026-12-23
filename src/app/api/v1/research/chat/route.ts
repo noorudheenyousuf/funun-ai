@@ -7,6 +7,7 @@ import { UsageCollector, collectUsage, saveAiUsage } from '@/lib/ai/usage';
 import { extractQuotesByRef, findFirstQuoteRange } from '@/lib/arabic/quoteMatch';
 import { getFreeDailyAiLimit, resolveModel, type ChatTurn } from '@/lib/ai/providers';
 import { runScholarlyRag, runScholarlyRagStream } from '@/lib/ai/rag';
+import { asMadhhab } from '@/lib/ai/fiqhPlan';
 import { findUnsupportedNames, unsupportedNamesNote } from '@/lib/ai/nameGuard';
 import type { AIProviderKey } from '@/types/database';
 
@@ -307,6 +308,8 @@ export async function POST(request: Request) {
   const saveUsage = () =>
     saveAiUsage(createServiceRoleClient(), { userId: ctx.user!.id, isAdmin: ctx.isAdmin }, usage);
 
+  const preferredMadhhab = asMadhhab(ctx.profile?.reading_preferences?.madhhab);
+
   // Execute shared Scholarly RAG pipeline
   const responseLength =
     body.responseLength === 'short' || body.responseLength === 'long'
@@ -371,6 +374,7 @@ export async function POST(request: Request) {
             history,
             previouslyCitedKeys: Array.from(previouslyCitedKeys),
             isAdmin: ctx.isAdmin,
+            preferredMadhhab,
           });
 
           const compactCitations = compactCitationsForStorage(ragStream.citations);
@@ -498,6 +502,7 @@ export async function POST(request: Request) {
       history,
       previouslyCitedKeys: Array.from(previouslyCitedKeys),
       isAdmin: ctx.isAdmin,
+      preferredMadhhab,
     }));
 
     const cleanAnswer = stripInvalidRefNumbers(rag.answer, rag.citations.length);

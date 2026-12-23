@@ -1,5 +1,6 @@
 'use server';
 
+import { asMadhhab } from '@/lib/ai/fiqhPlan';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -283,6 +284,10 @@ export async function updateProfileAction(formData: FormData) {
     .update({
       full_name: fullName,
       arabic_name: arabicName,
+      reading_preferences: {
+        ...ctx.profile?.reading_preferences,
+        madhhab: asMadhhab(formData.get('madhhab')) ?? undefined,
+      },
     })
     .eq('id', ctx.user.id);
 
@@ -314,6 +319,7 @@ export async function updateReadingPreferencesAction(formData: FormData) {
     .from('profiles')
     .update({
       reading_preferences: {
+        ...ctx.profile?.reading_preferences,
         fontFamily,
         fontSize,
         lineHeight,
