@@ -780,9 +780,9 @@ async function extractStanceMap(
       messages: [{ role: 'user', content: `Question: ${question.trim()}\n\nSources:\n${body}` }],
       temperature: 0,
       maxTokens: 2500,
-      timeoutMs: 14000,
+      timeoutMs: 9000,
       isAdmin,
-      maxModels: 2,
+      maxModels: 1,
     });
     const match = res.text.match(/\[[\s\S]*\]/);
     if (!match) return [];
@@ -1277,6 +1277,19 @@ async function loadDynamicBookRoutingState(
   return result;
 }
 
+/** Optional reading must never eat the answer's time: after `ms` the question goes on without it. */
+async function within<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), Math.max(0, ms));
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function queryLibraryPassages(
   supabase: SupabaseClient,
   searchQuery: string,
@@ -1293,11 +1306,14 @@ async function queryLibraryPassages(
     diagnostics?: RetrievalDiagnostics;
     madhhabs: Madhhab[];
     priorityBookIds?: string[];
+    /** When the request started (ms); the deeper scans are skipped once retrieval has run long. */
+    startedAt?: number;
     questionType: QuestionType;
     discipline: string | null;
     limit: number;
   }
 ): Promise<RawHybridRow[]> {
+  const elapsed = () => Date.now() - (options.startedAt ?? Date.now());
   const normalizedQuery = normalizeArabicForSearch(searchQuery).trim();
   const queryTokens = normalizedQuery
     .split(/\s+/)
@@ -1946,7 +1962,7 @@ async function queryLibraryPassages(
 
   // ---- Pass 2: go deeper when the first pass found too little (or on follow-up "not in this book") ----
   try {
-    if (focusBooks.length > 0 && (includeExtendedLibrary || hfHitCount < 3)) {
+    if (focusBooks.length > 0 && (includeExtendedLibrary || hfHitCount < 3) && elapsed() < 14_000) {
       // Escalation: every remaining volume of the focus books. Normal turn: remaining volumes that
       // Qdrant does not already cover (a book can be partially indexed).
       const remaining = focusBooks.flatMap((b) =>
@@ -1961,25 +1977,29 @@ async function queryLibraryPassages(
     // A madhhab whose books gave no page with the asked word yet: read its smallest key books in full
     // (the chapter index does not always point at the right page)
     const stem = topicToken ? stripArabicPrefix(topicToken) : '';
-    if (stem.length >= 3) {
+    if (stem.length >= 3 && elapsed() < 14_000) {
       const found = new Set(
         Array.from(candidateMap.values())
           .filter((c) => normalizeArabicForSearch(c.row.original_text).includes(stem))
           .map((c) => c.row.book_id)
       );
-      await Promise.all(
+      const scans = Promise.all(
         priorityByMadhhab
           .filter((shelf) => shelf.length > 0 && !shelf.some((b) => found.has(b.id)))
           .map((shelf) => {
             const smallestFirst = [...shelf].sort((a, b) => volumesOf(a.id).length - volumesOf(b.id).length);
             const pairs = smallestFirst.flatMap((b) => pairsFor(b)).slice(0, 6);
-            return scanVolumes(pairs, { fromToc: false, timeBudgetMs: 7_000 });
+            return scanVolumes(pairs, { fromToc: false, timeBudgetMs: 4_000 });
           })
       );
+      await within(scans, 5_000, []);
     }
 
     // Weak semantic hits (0.35-0.6) must not block the full-text scan: only STRONG evidence does
-    if ((hfHitCount < 3 && (!fiqhyQuestion || strongQdrantCount < 3)) || (includeExtendedLibrary && focusBooks.length === 0)) {
+    if (
+      elapsed() < 18_000 &&
+      ((hfHitCount < 3 && (!fiqhyQuestion || strongQdrantCount < 3)) || (includeExtendedLibrary && focusBooks.length === 0))
+    ) {
       const fallbackPairs = generalPool
         .slice(0, 10)
         .flatMap((b) => pairsFor(b, (v) => !v.is_indexed))
@@ -2371,6 +2391,7 @@ export async function prepareScholarlyRagPrompt(
       diagnostics,
       madhhabs,
       priorityBookIds,
+      startedAt: options.startedAt,
       questionType,
       discipline: expanded.discipline,
       semanticQuery: expanded.standaloneQuery,
@@ -2402,7 +2423,7 @@ export async function prepareScholarlyRagPrompt(
         (kept.some((r) => r.book_id === id) ? undefined : reranked.find((r) => r.book_id === id));
       if (best && !kept.includes(best)) kept.push(best);
     }
-    rawRows = await addNextPages(options.supabase, kept, 5);
+    rawRows = await within(addNextPages(options.supabase, kept, 5), 3_000, kept);
   }
 
   // Deduplicate by text_block_id while preserving relevance order
@@ -2473,7 +2494,7 @@ export async function prepareScholarlyRagPrompt(
   // Stage 2 of the answer: a focused "who says what" reading of every source (stance map).
   let stanceMap: StanceEntry[] = [];
   // Skip this optional step when more than 22 s of the 60 s request budget is already used
-  const timeIsShort = options.startedAt !== undefined && Date.now() - options.startedAt > 22_000;
+  const timeIsShort = options.startedAt !== undefined && Date.now() - options.startedAt > 16_000;
   const needsStances = questionType !== 'list' && questionType !== 'definition';
   if (!isGister && needsStances && citations.length > 0 && !timeIsShort) {
     options.onStatus?.('reading');
@@ -2483,6 +2504,9 @@ export async function prepareScholarlyRagPrompt(
       promptQueryTokens,
       options.isAdmin
     );
+  }
+  if (options.startedAt !== undefined) {
+    console.log(`[RAG] ready to write after ${Date.now() - options.startedAt} ms, ${citations.length} sources`);
   }
   options.onStatus?.('writing', {
     sources: citations.length,
@@ -2500,7 +2524,9 @@ export async function prepareScholarlyRagPrompt(
     ? ' <ANALYSIS> is a checked map of who says what in each source. Do not contradict it or move words from one speaker to another; use only what the question needs from it.'
     : '';
   const questionProfile = `\n<QUESTION_PROFILE>\nMadhhab asked: ${madhhabs.length > 0 ? madhhabs.join(', ') : 'none named (answer all four if this is fiqh)'}. Question type: ${questionType}.\n</QUESTION_PROFILE>`;
-  const contexts = isGister ? undefined : await loadPageContexts(options.supabase, citations);
+  const contexts = isGister
+    ? undefined
+    : await within(loadPageContexts(options.supabase, citations), 4_000, new Map<RagCitation, PageContext>());
   const rawEvidenceBlock = buildEvidenceContext(citations, maxCharsPerPassage, promptQueryTokens, contexts);
   const evidenceBlock =
     !isGister && rawEvidenceBlock.length > 50000
