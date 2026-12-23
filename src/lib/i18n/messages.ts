@@ -37,6 +37,10 @@ const MESSAGES: Record<string, Translation> = {
   'Could not send the request.': { ml: 'അയയ്ക്കാനായില്ല. പിന്നീട് ശ്രമിക്കുക.', ar: 'تعذّر إرسال الطلب. حاول لاحقًا.' },
   'Rate limit exceeded. Please wait a moment and try again.': SLOW_DOWN,
   'Rate limit exceeded. Please wait a minute before asking another AI question.': SLOW_DOWN,
+  'AI answers are paused for a short while. Please try again later.': {
+    ml: 'AI ഉത്തരം തൽക്കാലം നിർത്തിവെച്ചിരിക്കുന്നു. കുറച്ചു കഴിഞ്ഞ് ശ്രമിക്കുക.',
+    ar: 'إجابات الذكاء الاصطناعي متوقفة مؤقتًا. حاول لاحقًا.',
+  },
   'Book not found': { ml: 'കിതാബ് കണ്ടെത്തിയില്ല.', ar: 'لم يُعثر على الكتاب.' },
   'Answer not found.': FEEDBACK_FAILED,
   'Could not save feedback.': FEEDBACK_FAILED,

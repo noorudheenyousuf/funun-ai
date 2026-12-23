@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
+import { aiPausedResponse } from '@/lib/ai/pause';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { getCachedLibraryCatalog } from '@/lib/library/catalogCache';
 import { runGisterDeepResearch } from '@/lib/ai/rag';
@@ -103,6 +104,9 @@ export async function POST(request: Request) {
     : [];
 
   const supabase = await createServerSupabaseClient();
+
+  const stopped = await aiPausedResponse(ctx);
+  if (stopped) return stopped;
 
   if (!ctx.isAdmin) {
     const { data: allowed } = await supabase.rpc('consume_rate_limit', {

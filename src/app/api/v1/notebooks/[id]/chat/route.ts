@@ -7,6 +7,7 @@ import {
   withUploadedSources,
 } from '@/lib/notebooks/uploadContext';
 import { getAuthContext } from '@/lib/auth/guards';
+import { aiPausedResponse } from '@/lib/ai/pause';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { prepareScholarlyRagPrompt } from '@/lib/ai/rag';
 import {
@@ -172,6 +173,9 @@ export async function POST(request: Request, context: RouteContext) {
       { status: 400 }
     );
   }
+
+  const stopped = await aiPausedResponse(ctx);
+  if (stopped) return stopped;
 
   // Rate limit + Monthly Zero-Loss Quota check
   if (!ctx.isAdmin) {

@@ -1,5 +1,6 @@
 import { NextResponse, after } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
+import { aiPausedResponse } from '@/lib/ai/pause';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { UsageCollector, collectUsage, saveAiUsage } from '@/lib/ai/usage';
@@ -120,6 +121,9 @@ export async function POST(request: Request) {
     scope === 'category' ? categoryIds : scope === 'selected_books' || scope === 'book' ? bookIds : [];
 
   const supabase = await createServerSupabaseClient();
+
+  const stopped = await aiPausedResponse(ctx);
+  if (stopped) return stopped;
 
   // Rate limit & daily quota apply ONLY to standard users; Admins have zero restrictions
   if (!ctx.isAdmin) {

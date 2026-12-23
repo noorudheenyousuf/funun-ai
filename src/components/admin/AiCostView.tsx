@@ -1,12 +1,15 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CHART_COLORS } from '@/components/admin/charts';
+import { AiStopCard } from '@/components/admin/AiStopCard';
 import type { AiCost } from '@/lib/admin/aiCost';
 
 const card = 'rounded-[20px] border border-[#E8E3D6] bg-white p-4';
 const heading = 'text-[15px] font-bold text-[#292929]';
 const PLANS = [10, 30, 50, 100];
+const REFRESH_MS = 10_000;
+const PEOPLE_SHOWN = 8;
 
 type Who = 'all' | 'readers' | 'admins';
 
@@ -71,10 +74,67 @@ function Bar({ name, value, max }: { name: string; value: number; max: number })
   );
 }
 
-export function AiCostView({ data }: { data: AiCost }) {
+const ago = (at: number, now: number) => {
+  const min = Math.floor((now - at) / 60_000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  if (min < 1440) return `${Math.floor(min / 60)} h ago`;
+  return dayName(new Date(at));
+};
+
+/** Asks for new questions every few seconds while the page is on screen. */
+function useLiveCost(initial: AiCost) {
+  const [data, setData] = useState(initial);
+  const [offline, setOffline] = useState(false);
+  const newest = useRef(initial.rows[0]?.at);
+
+  useEffect(() => {
+    let busy = false;
+    const load = async () => {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const after = newest.current ? `?after=${encodeURIComponent(newest.current)}` : '';
+        const res = await fetch(`/api/v1/admin/ai-cost${after}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(String(res.status));
+        const next = (await res.json()) as AiCost;
+        newest.current = next.rows[0]?.at ?? newest.current;
+        setData((old) => {
+          const known = new Set(old.rows.map((r) => r.id));
+          const prices = new Map([...old.prices, ...next.prices].map((p) => [p.model, p]));
+          return {
+            ...next,
+            rows: [...next.rows.filter((r) => !known.has(r.id)), ...old.rows],
+            people: { ...old.people, ...next.people },
+            prices: [...prices.values()],
+            unpriced: [...new Set([...old.unpriced, ...next.unpriced])],
+          };
+        });
+        setOffline(false);
+      } catch {
+        setOffline(true);
+      } finally {
+        busy = false;
+      }
+    };
+    const timer = setInterval(load, REFRESH_MS);
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', load);
+    };
+  }, []);
+
+  return { data, offline, setPause: (pause: AiCost['pause']) => setData((d) => ({ ...d, pause })) };
+}
+
+export function AiCostView({ data: initial }: { data: AiCost }) {
+  const { data, offline, setPause } = useLiveCost(initial);
+  const [allPeople, setAllPeople] = useState(false);
   // The server runs in another timezone, so the days are worked out in the browser only
   const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => setNow(new Date()), []);
+  // Moves on with every refresh, so "2 min ago" and today's date stay right
+  useEffect(() => setNow(new Date()), [data]);
   const [span, setSpan] = useState<7 | 30>(30);
   const [who, setWho] = useState<Who>('all');
   const [picked, setPicked] = useState<number | null>(null);
@@ -88,6 +148,8 @@ export function AiCostView({ data }: { data: AiCost }) {
     }));
     const byKey = new Map(days.map((d) => [dayKey(d.date), d]));
     const models = new Map<string, number>();
+    const people = new Map<string, { cost: number; today: number; count: number; last: number }>();
+    const todayKey = dayKey(now);
     let cost = 0;
     let count = 0;
     let first = -1;
@@ -100,8 +162,15 @@ export function AiCostView({ data }: { data: AiCost }) {
       if (who !== 'all' && r.admin !== (who === 'admins')) continue;
       day.count += 1;
       count += 1;
+      const userId = r.user ?? '';
+      const person = people.get(userId) ?? { cost: 0, today: 0, count: 0, last: 0 };
+      people.set(userId, person);
+      person.count += 1;
+      person.last = Math.max(person.last, Date.parse(r.at));
       for (const [model, inr] of Object.entries(r.cost)) {
         day.cost += inr;
+        person.cost += inr;
+        if (dayKey(day.date) === todayKey) person.today += inr;
         cost += inr;
         models.set(model, (models.get(model) || 0) + inr);
       }
@@ -114,6 +183,8 @@ export function AiCostView({ data }: { data: AiCost }) {
       tracked,
       each: count ? cost / count : 0,
       month: tracked ? (cost / tracked) * 30 : 0,
+      today: days[span - 1].cost,
+      people: [...people].sort((a, b) => b[1].cost - a[1].cost),
       models: [...models].sort((a, b) => b[1] - a[1]),
     };
   }, [data.rows, now, span, who]);
@@ -129,6 +200,8 @@ export function AiCostView({ data }: { data: AiCost }) {
           What AI Search costs at paid prices. While your keys are on a free plan, you pay ₹0.
         </p>
       </div>
+
+      <AiStopCard pause={data.pause} onChange={setPause} />
 
       {data.state !== 'ok' && (
         <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[13px] text-amber-800">
@@ -166,6 +239,10 @@ export function AiCostView({ data }: { data: AiCost }) {
           ]}
           onChange={setWho}
         />
+        <p role="status" className="flex items-center gap-1.5 text-xs text-[#777777]">
+          <span className={`h-2 w-2 rounded-full ${offline ? 'bg-amber-500' : 'bg-emerald-600'}`} />
+          {offline ? 'Not updating, trying again' : 'Live, updates every 10 seconds'}
+        </p>
       </div>
 
       {!view ? (
@@ -184,13 +261,17 @@ export function AiCostView({ data }: { data: AiCost }) {
               <p className="text-[13px] text-[#777777]">One question costs</p>
               <p className="text-5xl font-bold leading-tight text-[#292929]">{rupees(view.each)}</p>
               <p className="text-[13px] text-[#777777]">Average of {questions(view.count)}</p>
-              <div className="mt-3 grid grid-cols-2 gap-3 border-t border-[#F0EBDC] pt-3">
+              <div className="mt-3 grid grid-cols-3 gap-3 border-t border-[#F0EBDC] pt-3">
+                <div>
+                  <p className="text-xs text-[#777777]">Today</p>
+                  <p className="text-xl font-bold text-[#292929]">{rupees(view.today)}</p>
+                </div>
                 <div>
                   <p className="text-xs text-[#777777]">Last {span} days</p>
                   <p className="text-xl font-bold text-[#292929]">{rupees(view.cost)}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-[#777777]">A month at this pace</p>
+                  <p className="text-xs text-[#777777]">Month, at this pace</p>
                   <p className="text-xl font-bold text-[#292929]">{rupees(view.month)}</p>
                 </div>
               </div>
@@ -253,6 +334,38 @@ export function AiCostView({ data }: { data: AiCost }) {
           </div>
 
           <div className="min-w-0 space-y-2.5 lg:space-y-3">
+            <section className={card}>
+              <h2 className={heading}>Who is spending</h2>
+              <p className="text-xs text-[#777777]">Last {span} days, highest first</p>
+              <ul className="mt-1">
+                {(allPeople ? view.people : view.people.slice(0, PEOPLE_SHOWN)).map(([id, p]) => (
+                  <li key={id} className="flex items-center justify-between gap-3 border-t border-[#F0EBDC] py-2.5 first:border-t-0">
+                    <div className="min-w-0">
+                      <p className="text-[13.5px] font-semibold text-[#292929] [overflow-wrap:anywhere]">
+                        {id ? data.people[id] || 'Reader' : 'Deleted accounts'}
+                      </p>
+                      <p className="text-xs text-[#777777]">
+                        {questions(p.count)}, last {ago(p.last, now!.getTime())}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-end">
+                      <b className="block text-[15px] text-[#292929]">{rupees(p.cost)}</b>
+                      <span className="text-xs text-[#777777]">{rupees(p.today)} today</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {view.people.length > PEOPLE_SHOWN && (
+                <button
+                  type="button"
+                  onClick={() => setAllPeople(!allPeople)}
+                  className="mt-1 min-h-10 w-full rounded-xl border border-[#E8E3D6] text-[13px] font-semibold text-[#967323]"
+                >
+                  {allPeople ? 'Show fewer' : `Show all ${view.people.length}`}
+                </button>
+              )}
+            </section>
+
             <section className={card}>
               <h2 className={heading}>What one reader would cost a month</h2>
               <p className="mb-3 text-xs text-[#777777]">At {rupees(view.each)} a question. Use it to set a price and a limit.</p>

@@ -2,6 +2,7 @@
 // signups, feedback split and books per discipline. Every query fails soft so a
 // missing table never breaks the page.
 
+import { getAiPause } from '@/lib/ai/pause';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
 export interface DayPoint {
@@ -50,7 +51,7 @@ async function safeCount(q: PromiseLike<{ count: number | null; error: unknown }
 export async function getAdminNavBadges(): Promise<Record<string, number>> {
   try {
     const supabase = await createServerSupabaseClient();
-    const [reports, requests] = await Promise.all([
+    const [reports, requests, pause] = await Promise.all([
       safeCount(
         supabase
           .from('text_reports')
@@ -58,9 +59,12 @@ export async function getAdminNavBadges(): Promise<Record<string, number>> {
           .in('status', ['new', 'pending_reindex'])
       ),
       safeCount(supabase.from('book_requests').select('id', { count: 'exact', head: true }).is('reviewed_at', null)),
+      getAiPause(),
     ]);
     const out: Record<string, number> = {};
     if (reports + requests > 0) out['/admin/feedback'] = reports + requests;
+    // A reminder that readers have no AI until it is started again
+    if (pause.paused) out['/admin/ai-cost'] = 1;
     return out;
   } catch {
     return {};
