@@ -10,6 +10,7 @@ import {
   Layers,
   UserRoundCog,
   Cpu,
+  IndianRupee,
   Database,
   Sparkles,
   Flag,
@@ -78,6 +79,7 @@ const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
     icon: Settings,
     items: [
       { href: '/admin/ai-config', label: 'AI models', icon: Cpu },
+      { href: '/admin/ai-cost', label: 'AI cost', icon: IndianRupee },
       { href: '/admin/qdrant', label: 'Search index', icon: Sparkles },
       { href: '/admin/feedback', label: 'Feedback', icon: Flag },
       { href: '/admin/statistics', label: 'Storage', icon: Database },

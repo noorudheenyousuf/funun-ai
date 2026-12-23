@@ -1,6 +1,8 @@
 import { NextResponse, after } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createServiceRoleClient } from '@/lib/supabase/admin';
+import { UsageCollector, collectUsage, saveAiUsage } from '@/lib/ai/usage';
 import { extractQuotesByRef, findFirstQuoteRange } from '@/lib/arabic/quoteMatch';
 import { getFreeDailyAiLimit, resolveModel, type ChatTurn } from '@/lib/ai/providers';
 import { runScholarlyRag, runScholarlyRagStream } from '@/lib/ai/rag';
@@ -296,6 +298,11 @@ export async function POST(request: Request) {
     );
   }
 
+  // Tokens of every AI call below, for the admin AI cost page
+  const usage = new UsageCollector();
+  const saveUsage = () =>
+    saveAiUsage(createServiceRoleClient(), { userId: ctx.user!.id, isAdmin: ctx.isAdmin }, usage);
+
   // Execute shared Scholarly RAG pipeline
   const responseLength =
     body.responseLength === 'short' || body.responseLength === 'long'
@@ -321,7 +328,7 @@ export async function POST(request: Request) {
     after(() => donePromise);
 
     const streamBody = new ReadableStream({
-      async start(controller) {
+      start: (controller) => collectUsage(usage, async () => {
         const safeEnqueue = (chunk: Uint8Array) => {
           try {
             controller.enqueue(chunk);
@@ -459,9 +466,10 @@ export async function POST(request: Request) {
           safeEnqueue(sse('error', { error: message, conversationId, userMessage: userMsgRow }));
           safeClose();
         } finally {
+          await saveUsage();
           resolveDone();
         }
-      },
+      }),
     });
 
     return new Response(streamBody, {
@@ -474,7 +482,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const rag = await runScholarlyRag({
+    const rag = await collectUsage(usage, () => runScholarlyRag({
       supabase,
       question,
       provider,
@@ -486,7 +494,7 @@ export async function POST(request: Request) {
       history,
       previouslyCitedKeys: Array.from(previouslyCitedKeys),
       isAdmin: ctx.isAdmin,
-    });
+    }));
 
     const cleanAnswer = stripInvalidRefNumbers(rag.answer, rag.citations.length);
     const compactCitations = compactCitationsForStorage(rag.citations, cleanAnswer);
@@ -546,5 +554,7 @@ export async function POST(request: Request) {
       },
       { status: 502 }
     );
+  } finally {
+    after(saveUsage);
   }
 }

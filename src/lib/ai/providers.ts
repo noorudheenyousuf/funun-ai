@@ -10,6 +10,7 @@
 
 import { GoogleGenAI } from '@google/genai';
 import type { AIProviderKey } from '@/types/database';
+import { fromGemini, fromGroq, startUsageCall, type GroqUsage } from './usage';
 
 export interface ProviderModelOption {
   id: string;
@@ -269,6 +270,7 @@ export async function generateCompletion(
     );
     for (const candidateModel of candidates) {
       const controller = new AbortController();
+      const reportUsage = startUsageCall(candidateModel);
       try {
         const response = await withTimeout(
           ai.models.generateContent({
@@ -286,6 +288,7 @@ export async function generateCompletion(
           `Gemini ${candidateModel}`,
           () => controller.abort()
         );
+        if (response.usageMetadata) reportUsage(fromGemini(response.usageMetadata));
         const text = (response.text || '').trim();
         if (!text) throw new Error('Gemini returned an empty response.');
         return { text, provider: 'gemini', model: candidateModel };
@@ -365,6 +368,7 @@ async function* streamGeminiChain(
       state.text.length > 0 ? buildContinuationMessages(options.messages, state.text) : options.messages;
     const controller = new AbortController();
     let emittedThisAttempt = false;
+    const reportUsage = startUsageCall(candidateModel);
 
     try {
       const stream = await withTimeout(
@@ -393,6 +397,7 @@ async function* streamGeminiChain(
           () => controller.abort()
         );
         if (next.done) break;
+        if (next.value.usageMetadata) reportUsage(fromGemini(next.value.usageMetadata));
         const delta = next.value.text || '';
         if (delta) {
           emittedThisAttempt = true;
@@ -529,6 +534,7 @@ async function* streamGroq(params: {
   let buffer = '';
   let emitted = false;
   let receivedDone = false;
+  const reportUsage = startUsageCall(params.model);
 
   try {
     while (true) {
@@ -555,7 +561,11 @@ async function* streamGroq(params: {
               delta?: { content?: string };
               finish_reason?: string | null;
             }>;
+            usage?: GroqUsage | null;
+            x_groq?: { usage?: GroqUsage | null } | null;
           };
+          const usage = parsed.usage || parsed.x_groq?.usage;
+          if (usage) reportUsage(fromGroq(usage));
           const choice = parsed.choices?.[0];
           const delta = choice?.delta?.content || '';
           if (delta) {
