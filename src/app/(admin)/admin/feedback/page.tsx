@@ -3,6 +3,7 @@ import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { FeedbackFilterBar } from '@/components/admin/AdminFeedbackList';
 import { AdminAiFeedbackClient, type AdminAiFeedbackRow } from '@/components/admin/AdminAiFeedbackClient';
 import { AdminTextReportsClient, type AdminTextReportRow } from '@/components/admin/AdminTextReportsClient';
+import { AdminBookRequestsClient, type AdminBookRequestRow } from '@/components/admin/AdminBookRequestsClient';
 import { FeedbackSummary } from '@/components/admin/FeedbackSummary';
 
 // Reads are done with the signed-in admin's own client, so RLS (is_admin) decides what is visible.
@@ -28,13 +29,14 @@ function hrefFor(params: Record<string, string>) {
 
 export default async function AdminFeedbackPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const sp = await searchParams;
-  const tab = one(sp.tab) === 'ai' ? 'ai' : 'reports';
+  const tab = one(sp.tab) === 'ai' ? 'ai' : one(sp.tab) === 'books' ? 'books' : 'reports';
   const supabase = await createServerSupabaseClient();
 
   // Everything needed for the summary, the counts and the tab badges
-  const [{ data: reportData }, { data: ratingData }] = await Promise.all([
+  const [{ data: reportData }, { data: ratingData }, { count: openRequests }] = await Promise.all([
     supabase.from('text_reports').select('book_id, status').limit(5000),
     supabase.from('ai_feedback').select('rating, reason, reviewed_at').limit(5000),
+    supabase.from('book_requests').select('id', { count: 'exact', head: true }).is('reviewed_at', null),
   ]);
   const allReports = (reportData || []) as Array<{ book_id: string; status: string }>;
   const allRatings = (ratingData || []) as Array<{ rating: string; reason: string | null; reviewed_at: string | null }>;
@@ -52,6 +54,7 @@ export default async function AdminFeedbackPage({ searchParams }: { searchParams
   const tabs = [
     { key: 'reports', label: 'Text reports', open: openReports },
     { key: 'ai', label: 'AI answers', open: openRatings },
+    { key: 'books', label: 'Book requests', open: openRequests ?? 0 },
   ];
 
   return (
@@ -69,7 +72,7 @@ export default async function AdminFeedbackPage({ searchParams }: { searchParams
       </div>
       <div className="min-w-0 xl:col-start-1 xl:row-start-1">
 
-      <div className="sticky z-20 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] -mx-4 px-4 lg:mx-0 lg:px-0 mt-1.5 xl:mt-0 bg-[#FCFBF7] border-b border-[#E8E3D6] grid grid-cols-2">
+      <div className="sticky z-20 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] -mx-4 px-4 lg:mx-0 lg:px-0 mt-1.5 xl:mt-0 bg-[#FCFBF7] border-b border-[#E8E3D6] grid grid-cols-3">
         {tabs.map((t) => (
           <Link
             key={t.key}
@@ -93,7 +96,7 @@ export default async function AdminFeedbackPage({ searchParams }: { searchParams
         ))}
       </div>
 
-      <div className="space-y-2 pt-2">{tab === 'reports' ? await renderReports() : await renderRatings()}</div>
+      <div className="space-y-2 pt-2">{tab === 'reports' ? await renderReports() : tab === 'ai' ? await renderRatings() : await renderRequests()}</div>
       </div>
       </div>
     </div>
@@ -182,6 +185,33 @@ export default async function AdminFeedbackPage({ searchParams }: { searchParams
         <AdminTextReportsClient reports={rows} />
       </>
     );
+  }
+
+  async function renderRequests() {
+    const { data, error } = await supabase
+      .from('book_requests')
+      .select('id, user_id, title, author, note, created_at, reviewed_at')
+      .order('reviewed_at', { ascending: false, nullsFirst: true })
+      .order('created_at', { ascending: false })
+      .limit(LIMIT);
+    const userIds = [...new Set((data || []).map((r) => r.user_id as string))];
+    const { data: profiles } = userIds.length
+      ? await supabase.from('profiles').select('id, user_code, full_name').in('id', userIds)
+      : { data: [] as Array<{ id: string; user_code: string | null; full_name: string | null }> };
+    const profileById = new Map((profiles || []).map((p) => [p.id as string, p]));
+    const rows: AdminBookRequestRow[] = (data || []).map((r) => {
+      const profile = profileById.get(r.user_id as string);
+      return {
+        id: r.id as string,
+        title: r.title as string,
+        author: (r.author as string | null) ?? null,
+        note: (r.note as string | null) ?? null,
+        createdAt: r.created_at as string,
+        done: Boolean(r.reviewed_at),
+        reader: profile?.user_code || profile?.full_name || 'Reader',
+      };
+    });
+    return <AdminBookRequestsClient rows={rows} tableMissing={Boolean(error)} />;
   }
 
   async function renderRatings() {

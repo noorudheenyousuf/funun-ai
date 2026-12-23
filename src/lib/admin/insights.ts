@@ -50,14 +50,17 @@ async function safeCount(q: PromiseLike<{ count: number | null; error: unknown }
 export async function getAdminNavBadges(): Promise<Record<string, number>> {
   try {
     const supabase = await createServerSupabaseClient();
-    const reports = await safeCount(
-      supabase
-        .from('text_reports')
-        .select('id', { count: 'exact', head: true })
-        .in('status', ['new', 'pending_reindex'])
-    );
+    const [reports, requests] = await Promise.all([
+      safeCount(
+        supabase
+          .from('text_reports')
+          .select('id', { count: 'exact', head: true })
+          .in('status', ['new', 'pending_reindex'])
+      ),
+      safeCount(supabase.from('book_requests').select('id', { count: 'exact', head: true }).is('reviewed_at', null)),
+    ]);
     const out: Record<string, number> = {};
-    if (reports > 0) out['/admin/feedback'] = reports;
+    if (reports + requests > 0) out['/admin/feedback'] = reports + requests;
     return out;
   } catch {
     return {};

@@ -27,7 +27,7 @@ const CORE_TABLES = [
   'bookmarks', 'notes', 'personal_notes', 'search_history',
   'conversations', 'messages',
   'notebooks', 'notebook_sources', 'notebook_messages', 'notebook_monthly_usage', 'gister_credits',
-  'ai_feedback', 'text_reports', 'page_text_overrides', 'page_text_versions',
+  'ai_feedback', 'text_reports', 'book_requests', 'page_text_overrides', 'page_text_versions',
   'ai_provider_settings', 'app_settings', 'audit_logs', 'payment_orders',
   'categories', 'authors', 'books', 'book_authors', 'book_editions', 'volumes', 'book_summaries',
 ];

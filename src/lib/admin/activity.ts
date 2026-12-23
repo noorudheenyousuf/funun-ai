@@ -70,6 +70,8 @@ const AUDIT_TEXT: Record<string, (m: Row, target: string) => { title: string; de
   BOOKS_MOVED_CATEGORY: (m) => ({ title: `Moved ${Number(m.count) || 0} book${Number(m.count) === 1 ? '' : 's'}`, detail: `to ${str(m.to, 'another discipline')}` }),
   CATEGORIES_AUTO_ORGANIZED: (m) => ({ title: 'Auto-organised disciplines', detail: `${Number(m.count) || 0} books updated` }),
   FEEDBACK_REVIEWED: (m) => ({ title: m.all ? 'Marked all poor ratings reviewed' : 'Marked a poor rating reviewed', detail: '' }),
+  BOOK_REQUEST_DONE: (m) => ({ title: 'Marked a book request done', detail: str(m.name) }),
+  BOOK_REQUEST_REOPENED: (m) => ({ title: 'Reopened a book request', detail: str(m.name) }),
   FEEDBACK_REOPENED: () => ({ title: 'Reopened a poor rating', detail: '' }),
 };
 

@@ -1,5 +1,6 @@
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { getDailyAiUsage } from '@/lib/ai/dailyUsage';
 import { ProfileHub } from '@/components/profile/ProfileHub';
 
 export default async function UserProfilePage({
@@ -42,6 +43,8 @@ export default async function UserProfilePage({
     }
   }
 
+  const aiUsage = ctx.user && !ctx.isAdmin ? await getDailyAiUsage(ctx.user.id).catch(() => null) : null;
+
   return (
     <ProfileHub
       message={params.message}
@@ -53,6 +56,7 @@ export default async function UserProfilePage({
       fullName={ctx.profile?.full_name || 'Scholar'}
       arabicName={ctx.profile?.arabic_name || ''}
       avatarUrl={ctx.profile?.avatar_url || null}
+      aiUsage={aiUsage}
     />
   );
 }

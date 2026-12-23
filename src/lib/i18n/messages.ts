@@ -33,6 +33,8 @@ const MESSAGES: Record<string, Translation> = {
   'Too many requests. Please slow down.': SLOW_DOWN,
   'Too many requests. Please wait a moment.': SLOW_DOWN,
   'Too many reports. Please try again shortly.': SLOW_DOWN,
+  'Please enter the name of the book.': { ml: 'കിതാബിന്റെ പേര് എഴുതുക.', ar: 'اكتب اسم الكتاب.' },
+  'Could not send the request.': { ml: 'അയയ്ക്കാനായില്ല. പിന്നീട് ശ്രമിക്കുക.', ar: 'تعذّر إرسال الطلب. حاول لاحقًا.' },
   'Rate limit exceeded. Please wait a moment and try again.': SLOW_DOWN,
   'Rate limit exceeded. Please wait a minute before asking another AI question.': SLOW_DOWN,
   'Book not found': { ml: 'കിതാബ് കണ്ടെത്തിയില്ല.', ar: 'لم يُعثر على الكتاب.' },
