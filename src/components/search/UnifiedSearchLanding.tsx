@@ -1072,7 +1072,7 @@ interface DisciplineOption {
                   value={textQuery}
                   onChange={(e) => setTextQuery(e.target.value)}
                   placeholder={dict.searchPage.placeholder}
-                  className="flex-1 bg-transparent text-sm sm:text-base text-foreground placeholder:text-muted-foreground focus:outline-none font-arabic"
+                  className="flex-1 min-w-0 bg-transparent text-sm sm:text-base text-foreground placeholder:text-muted-foreground focus:outline-none font-arabic"
                 />
                 <button
                   type="button"
