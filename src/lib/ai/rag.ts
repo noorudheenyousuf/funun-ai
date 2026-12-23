@@ -1778,6 +1778,7 @@ async function queryLibraryPassages(
         options.discipline === 'fiqh' ||
         options.madhhabs.length > 0;
   const priorityBooks: DynamicBookRoutingEntry[] = [];
+  let priorityByMadhhab: DynamicBookRoutingEntry[][] = [];
   if (!hasExplicitBooks && fiqhyQuestion) {
     const catalog = await getCachedLibraryCatalog();
     const shelves = priorityShelf(options.madhhabs, options.questionType).map(({ madhhab, titles }) => {
@@ -1788,6 +1789,7 @@ async function queryLibraryPassages(
         return entry ? [entry] : [];
       });
     });
+    priorityByMadhhab = shelves;
     // Take one book from each madhhab in turn, so none is left out when time or space runs short
     for (let i = 0; i < 6; i++) {
       for (const shelf of shelves) {
@@ -1945,6 +1947,26 @@ async function queryLibraryPassages(
         fromToc: false,
         timeBudgetMs: includeExtendedLibrary ? 16_000 : 8_000,
       });
+    }
+
+    // A madhhab whose books gave no page with the asked word yet: read its smallest key books in full
+    // (the chapter index does not always point at the right page)
+    const stem = topicToken ? stripArabicPrefix(topicToken) : '';
+    if (stem.length >= 3) {
+      const found = new Set(
+        Array.from(candidateMap.values())
+          .filter((c) => normalizeArabicForSearch(c.row.original_text).includes(stem))
+          .map((c) => c.row.book_id)
+      );
+      await Promise.all(
+        priorityByMadhhab
+          .filter((shelf) => shelf.length > 0 && !shelf.some((b) => found.has(b.id)))
+          .map((shelf) => {
+            const smallestFirst = [...shelf].sort((a, b) => volumesOf(a.id).length - volumesOf(b.id).length);
+            const pairs = smallestFirst.flatMap((b) => pairsFor(b)).slice(0, 6);
+            return scanVolumes(pairs, { fromToc: false, timeBudgetMs: 7_000 });
+          })
+      );
     }
 
     // Weak semantic hits (0.35-0.6) must not block the full-text scan: only STRONG evidence does
@@ -2436,7 +2458,7 @@ export async function prepareScholarlyRagPrompt(
 
   const userPromptWithSources =
     citations.length > 0
-      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${questionProfile}${buildAnalysisBlock(citations.length)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, short and direct, in the shape the question type calls for. Cite only with source numbers such as [1] or [2][5].${analysisInstruction}`
+      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${questionProfile}${buildAnalysisBlock(citations.length)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, short and direct, in the shape the question type calls for. Before each source number put the deciding Arabic words from that source inside «...», then the number, such as «...» [1] or «...» [2][5].${analysisInstruction}`
       : `<SOURCES>\n(No new matching passages were found in the selected Funun AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}**. If this is a follow-up request analyzing or summarizing the previous conversation turn, answer directly using the verified facts from the previous assistant message. Otherwise, clearly inform the user in ${langLabel} that no matching passages were found in the selected books, and suggest refined Arabic search terms.`;
 
   const messages: ChatTurn[] = [
@@ -2459,7 +2481,7 @@ export async function prepareScholarlyRagPrompt(
         : rawTierEvidence;
     const tierUserPrompt =
       tierCitations.length > 0
-        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${questionProfile}${buildAnalysisBlock(tierCitations.length, maxAnalysisChars)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, short and direct, in the shape the question type calls for. Cite only with source numbers such as [1] or [2][5].${analysisInstruction}`
+        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${questionProfile}${buildAnalysisBlock(tierCitations.length, maxAnalysisChars)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, short and direct, in the shape the question type calls for. Before each source number put the deciding Arabic words from that source inside «...», then the number, such as «...» [1] or «...» [2][5].${analysisInstruction}`
         : userPromptWithSources;
     return [...recentHistory.slice(-maxHistoryTurns), { role: 'user', content: tierUserPrompt }];
   };
