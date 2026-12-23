@@ -11,13 +11,13 @@ import { warmBookFromHref } from '@/lib/library/warmBook';
 /** Spine colours; a discipline always gets the same one. */
 const SPINE_COLOURS = ['#2F7655', '#3F5F9A', '#A07C2C', '#8A4B6B', '#7A4A2B', '#2F6F7A'];
 
-function spineColour(seed: string): string {
+export function spineColour(seed: string): string {
   let hash = 0;
   for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) | 0;
   return SPINE_COLOURS[Math.abs(hash) % SPINE_COLOURS.length];
 }
 
-function firstArabicLetter(title: string): string {
+export function firstArabicLetter(title: string): string {
   return title.trim().replace(/^ال/, '').match(/[\u0621-\u064A]/)?.[0] ?? 'ك';
 }
 
