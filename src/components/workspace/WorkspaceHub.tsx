@@ -8,6 +8,7 @@ import {
   BookOpen,
   Bookmark,
   Check,
+  Clock,
   Copy,
   Heart,
   Highlighter,
@@ -424,19 +425,23 @@ export function WorkspaceHub({
               id: 'reading' as const,
               label: pick(locale, 'Reading', 'വായന', 'القراءة'),
               count: recentBooks.length,
+              icon: Clock,
             },
             {
               id: 'favorites' as const,
               label: pick(locale, 'Favorites', 'ഇഷ്ടപ്പെട്ടവ', 'المفضلة'),
               count: favorites.length,
+              icon: Heart,
             },
             {
               id: 'notes' as const,
               label: pick(locale, 'Notes', 'കുറിപ്പുകൾ', 'الملاحظات'),
               count: bookmarks.length + annotations.length,
+              icon: Bookmark,
             },
           ] as const
         ).map((item) => {
+          const Icon = item.icon;
           const active = tab === item.id;
           return (
             <button
@@ -452,10 +457,11 @@ export function WorkspaceHub({
               }`}
             >
               <span
-                className={`block text-[22px] font-extrabold leading-tight tabular-nums ${
+                className={`flex items-center justify-center gap-1.5 text-[22px] font-extrabold leading-tight tabular-nums ${
                   active ? 'text-white' : 'text-[#84611B] dark:text-primary-strong'
                 }`}
               >
+                <Icon aria-hidden="true" className="w-[18px] h-[18px] shrink-0" />
                 {item.count.toLocaleString('en')}
               </span>
               <span className="block text-[13px] sm:text-sm font-semibold leading-snug whitespace-nowrap">
