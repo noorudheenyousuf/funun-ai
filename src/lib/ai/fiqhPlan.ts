@@ -102,7 +102,8 @@ export function fitToBudget<T extends { book_id: string }>(
   preferred: Set<string>,
   budget: number,
   maxItems: number,
-  sizeOf: (item: T) => number
+  sizeOf: (item: T) => number,
+  isKey: (item: T) => boolean = () => false
 ): T[] {
   const chosen = new Set<T>();
   const seenBooks = new Set<string>();
@@ -114,7 +115,8 @@ export function fitToBudget<T extends { book_id: string }>(
     chosen.add(item);
     used += size;
   };
-  for (const item of items) {
+  // A preferred book's source that names the subject goes in before its others
+  for (const item of [...items.filter(isKey), ...items]) {
     if (!preferred.has(item.book_id) || seenBooks.has(item.book_id)) continue;
     seenBooks.add(item.book_id);
     take(item);

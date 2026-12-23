@@ -247,9 +247,16 @@ function isGenericLayerLabel(label: string): boolean {
 export function buildEvidenceContext(
   citations: RagCitation[],
   maxCharsPerPassage: number,
-  queryTokens: string[] = []
+  queryTokens: string[] = [],
+  contexts?: Map<RagCitation, { before: string; after: string }>
 ): string {
   if (citations.length === 0) return '';
+  const around = (c: RagCitation, body: string) => {
+    const ctx = contexts?.get(c);
+    const before = ctx?.before ? `(തൊട്ടുമുമ്പത്തെ പേജിൻ്റെ അവസാനം, അർത്ഥം മനസ്സിലാക്കാൻ മാത്രം): …${ctx.before}\n(ഈ പേജ്):\n` : '';
+    const after = ctx?.after ? `\n(അടുത്ത പേജിൻ്റെ തുടക്കം, അർത്ഥം മനസ്സിലാക്കാൻ മാത്രം): ${ctx.after}…` : '';
+    return `${before}${body}${after}`;
+  };
 
   return citations
     .map((c, idx) => {
@@ -271,7 +278,7 @@ export function buildEvidenceContext(
           : matnOwner(c.book_title_ar)
             ? `ഭാഗം: മത്ൻ — ${matnOwner(c.book_title_ar)} (ഇത് ആ ഗ്രന്ഥകാരൻ്റെ വാക്ക്; ഈ ഹാഷിയ എഴുതിയ ആളുടേതല്ല)`
             : 'ഭാഗം: മത്ൻ/ശർഹ് (ഗ്രന്ഥകാരൻ്റെ വാക്ക്)';
-        return `[ഉദ്ധരണി ${refNum} | കിതാബ്: ${bookName}, വാല്യം: ${volume}, പേജ്: ${page} | ${who}] \n ${layerSnippet}`;
+        return `[ഉദ്ധരണി ${refNum} | കിതാബ്: ${bookName}, വാല്യം: ${volume}, പേജ്: ${page} | ${who}] \n ${around(c, layerSnippet)}`;
       }
       const snippet = preparePassageForPrompt(
         rawSource,
@@ -281,7 +288,7 @@ export function buildEvidenceContext(
         c.book_shorts
       );
 
-      return `[ഉദ്ധരണി ${refNum} | കിതാബ്: ${bookName}, വാല്യം: ${volume}, പേജ്: ${page}] \n ${snippet}`;
+      return `[ഉദ്ധരണി ${refNum} | കിതാബ്: ${bookName}, വാല്യം: ${volume}, പേജ്: ${page}] \n ${around(c, snippet)}`;
     })
     .join('\n\n---\n\n');
 }
@@ -2028,7 +2035,13 @@ async function queryLibraryPassages(
     const scoreOf = new Map(ranked.map((x) => [x.row.text_block_id, x.score]));
     for (const pb of priorityBooks) {
       if (selected.some((r) => r.book_id === pb.id)) continue;
-      const top = ranked.find((x) => x.row.book_id === pb.id);
+      const top =
+        ranked.find(
+          (x) =>
+            x.row.book_id === pb.id &&
+            topicToken.length >= 3 &&
+            normalizeArabicForSearch(x.row.original_text).includes(stripArabicPrefix(topicToken))
+        ) ?? ranked.find((x) => x.row.book_id === pb.id);
       if (!top) continue;
       let worstIdx = -1;
       let worstScore = Infinity;
@@ -2090,6 +2103,54 @@ async function addNextPages(supabase: SupabaseClient, rows: RawHybridRow[], top:
     console.error('[RAG] next-page step failed:', err instanceof Error ? err.message : err);
     return rows;
   }
+}
+
+interface PageContext {
+  before: string;
+  after: string;
+}
+
+/**
+ * A printed page starts and ends mid-sentence, and half a sentence can read as the opposite ruling
+ * (e.g. «ويحمل ما ذكره ...» on one page, «... على غير ما في البحر» on the next). For every source this
+ * reads the end of the previous page and the start of the next one, in the same layer. The extra text
+ * goes only into the prompt: the citation itself stays the single page.
+ */
+async function loadPageContexts(
+  supabase: SupabaseClient,
+  citations: RagCitation[]
+): Promise<Map<RagCitation, PageContext>> {
+  const out = new Map<RagCitation, PageContext>();
+  try {
+    const routing = await loadDynamicBookRoutingState(supabase);
+    await Promise.all(
+      citations.map(async (c) => {
+        const number = c.volume_number || 1;
+        const volume = routing.volumesByBook.get(c.book_id)?.find((v) => v.volume_number === number);
+        if (!volume) return;
+        const payload = await loadCompressedVolume(volume.storage_path);
+        if (!payload?.pages) return;
+
+        const sameLayer = (page: number): string => {
+          const raw = payload.pages[String(page)];
+          if (!raw) return '';
+          const layers = parseShamelaPage(raw, c.book_title_ar, c.book_shorts);
+          const match = layers.filter((l) =>
+            c.layer_is_hashiyah ? l.isHashiyah && l.labelAr === c.layer_label : !l.isHashiyah
+          );
+          return match.map((l) => l.plainText).join(' ').replace(/\s+/g, ' ').trim();
+        };
+
+        out.set(c, {
+          before: sameLayer(c.page_number - 1).slice(-700),
+          after: sameLayer(c.page_number + 1).slice(0, 400),
+        });
+      })
+    );
+  } catch (err) {
+    console.error('[RAG] page context failed:', err instanceof Error ? err.message : err);
+  }
+  return out;
 }
 
 /** Search hits carry no author, and the model needs it to say who wrote what. */
@@ -2330,11 +2391,16 @@ export async function prepareScholarlyRagPrompt(
   if (!isGister) {
     const reranked = await rerankPassages(options.question, rawRows, passageLimit, promptQueryTokens, options.isAdmin);
     const kept = reranked.slice(0, passageLimit);
-    // The re-ranker must not drop a priority book altogether
+    // The re-ranker must not drop a priority book altogether, nor its page that names the subject
+    const askedStem = stripArabicPrefix([...promptQueryTokens].sort((a, b) => b.length - a.length)[0] || '');
+    const names = (r: RawHybridRow) =>
+      askedStem.length >= 3 && normalizeArabicForSearch(r.original_text).includes(askedStem);
     for (const id of priorityBookIds) {
-      if (kept.some((r) => r.book_id === id)) continue;
-      const first = reranked.find((r) => r.book_id === id);
-      if (first) kept.push(first);
+      if (kept.some((r) => r.book_id === id && names(r))) continue;
+      const best =
+        rawRows.find((r) => r.book_id === id && names(r)) ??
+        (kept.some((r) => r.book_id === id) ? undefined : reranked.find((r) => r.book_id === id));
+      if (best && !kept.includes(best)) kept.push(best);
     }
     rawRows = await addNextPages(options.supabase, kept, 5);
   }
@@ -2387,6 +2453,9 @@ export async function prepareScholarlyRagPrompt(
       });
     }
     // Whole pages only: fewer sources rather than cut ones (the prompt is capped at 50,000 characters)
+    const stemOfQuestion = stripArabicPrefix(
+      [...promptQueryTokens].sort((a, b) => b.length - a.length)[0] || ''
+    );
     const fitted = isGister
       ? expandedCitations.slice(0, 60)
       : fitToBudget(
@@ -2394,7 +2463,10 @@ export async function prepareScholarlyRagPrompt(
           new Set(priorityBookIds),
           46_000,
           22,
-          (c) => Math.min((c.raw_original_text || c.original_arabic_passage).length, maxCharsPerPassage) + 300
+          (c) => Math.min((c.raw_original_text || c.original_arabic_passage).length, maxCharsPerPassage) + 1400,
+          (c) =>
+            stemOfQuestion.length >= 3 &&
+            normalizeArabicForSearch(c.raw_original_text || c.original_arabic_passage).includes(stemOfQuestion)
         );
     citations.splice(0, citations.length, ...fitted);
   }
@@ -2428,7 +2500,8 @@ export async function prepareScholarlyRagPrompt(
     ? ' <ANALYSIS> is a checked map of who says what in each source. Do not contradict it or move words from one speaker to another; use only what the question needs from it.'
     : '';
   const questionProfile = `\n<QUESTION_PROFILE>\nMadhhab asked: ${madhhabs.length > 0 ? madhhabs.join(', ') : 'none named (answer all four if this is fiqh)'}. Question type: ${questionType}.\n</QUESTION_PROFILE>`;
-  const rawEvidenceBlock = buildEvidenceContext(citations, maxCharsPerPassage, promptQueryTokens);
+  const contexts = isGister ? undefined : await loadPageContexts(options.supabase, citations);
+  const rawEvidenceBlock = buildEvidenceContext(citations, maxCharsPerPassage, promptQueryTokens, contexts);
   const evidenceBlock =
     !isGister && rawEvidenceBlock.length > 50000
       ? `${rawEvidenceBlock.slice(0, 50000).trimEnd()}\n…`
@@ -2477,7 +2550,7 @@ export async function prepareScholarlyRagPrompt(
     maxAnalysisChars = 100000
   ): ChatTurn[] => {
     const tierCitations = citations.slice(0, maxChunks);
-    const rawTierEvidence = buildEvidenceContext(tierCitations, maxPassageChars, promptQueryTokens);
+    const rawTierEvidence = buildEvidenceContext(tierCitations, maxPassageChars, promptQueryTokens, contexts);
     const tierEvidence =
       rawTierEvidence.length > maxEvidenceChars
         ? `${rawTierEvidence.slice(0, maxEvidenceChars).trimEnd()}\n…`
