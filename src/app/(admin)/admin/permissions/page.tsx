@@ -15,6 +15,7 @@ export default async function AdminPermissionsPage() {
       <AdminPermissionsClient
         initialBookEnglish={s.showBookEnglishNames}
         initialCategoryLocal={s.showCategoryLocalNames}
+        initialCardFont={s.cardFont}
         tableMissing={s.tableMissing}
       />
     </div>

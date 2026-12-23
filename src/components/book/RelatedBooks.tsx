@@ -48,7 +48,6 @@ export function RelatedBooks({
               {moreFromAuthor.map((b) => (
                 <BookRow
                   key={b.slug}
-                  variant="compact"
                   href={`/library/books/${b.slug}`}
                   titleAr={b.title_ar}
                   authorAr={authorNameAr}
@@ -80,7 +79,6 @@ export function RelatedBooks({
               {moreInDiscipline.map((b) => (
                 <BookRow
                   key={b.slug}
-                  variant="compact"
                   href={`/library/books/${b.slug}`}
                   titleAr={b.title_ar}
                   coverImageUrl={b.cover_image_url}

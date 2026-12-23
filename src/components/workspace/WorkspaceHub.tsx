@@ -8,7 +8,6 @@ import {
   BookOpen,
   Bookmark,
   Check,
-  Clock,
   Copy,
   Heart,
   Highlighter,
@@ -32,7 +31,8 @@ import {
   updateBookmarkAction,
 } from '@/lib/library/actions';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
-import { BookRow } from '@/components/library/BookRow';
+import { PAGE_WIDTH, PageBand, SectionTitle } from '@/components/ui/PageBand';
+import { LibraryBookCard } from '@/components/library/LibraryBookCard';
 import { ContinueReadingSection } from '@/components/library/ContinueReadingSection';
 import type { LibraryBookWithMeta } from '@/components/library/LibraryBrowser';
 import {
@@ -108,14 +108,16 @@ function toFavoriteView(n: PersonalNoteRecord): FavoriteView {
   };
 }
 
-/** Note card: content reads right-to-left, the options button sits in the left column. */
+/** Note card with a coloured edge on the right: content reads right-to-left, the options button sits in the left column. */
 function NoteCard({
   href,
+  accent,
   menuLabel,
   onMenu,
   children,
 }: {
   href: string | null;
+  accent: string;
   menuLabel: string;
   onMenu: () => void;
   children: React.ReactNode;
@@ -124,13 +126,14 @@ function NoteCard({
   return (
     <div
       dir="ltr"
-      className="flex items-stretch rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-primary/70 transition-colors"
+      style={{ borderRightColor: accent }}
+      className="flex items-stretch rounded-[18px] border border-r-[5px] border-[#e8dfc4] dark:border-border bg-surface shadow-[0_6px_20px_rgba(90,70,20,0.08)] dark:shadow-none"
     >
       <button
         type="button"
         onClick={onMenu}
         aria-label={menuLabel}
-        className="shrink-0 w-10 flex items-center justify-center rounded-l-2xl text-muted-foreground hover:text-foreground hover:bg-muted"
+        className="shrink-0 w-10 flex items-center justify-center rounded-l-[18px] text-muted-foreground hover:text-foreground hover:bg-muted"
       >
         <MoreVertical className="w-4 h-4" />
       </button>
@@ -401,14 +404,66 @@ export function WorkspaceHub({
   const shelfName = pick(locale, 'My Shelf', 'എന്റെ ഷെൽഫ്', 'رفّي');
 
   return (
-    <div className="max-w-5xl mx-auto space-y-5">
-      <div className="space-y-0.5">
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-primary-strong">
-          {shelfName}
-        </h1>
-        <p className="text-xs text-muted-foreground">
-          {pick(locale, 'Pick up your reading, favorite books, bookmarks and highlights.', 'വായന, ഇഷ്ടപ്പെട്ട കിതാബുകൾ, ബുക്ക്മാർക്കുകൾ, ഹൈലൈറ്റുകൾ.', 'تابع قراءتك، وكتبك المفضلة، وإشاراتك وتظليلاتك.')}
-        </p>
+    <div className="w-full pb-24 lg:pb-12">
+      <PageBand
+        title={shelfName}
+        subtitle={pick(locale, 'Pick up your reading, favorite books, bookmarks and highlights.', 'വായന, ഇഷ്ടപ്പെട്ട കിതാബുകൾ, ബുക്ക്മാർക്കുകൾ, ഹൈലൈറ്റുകൾ.', 'تابع قراءتك، وكتبك المفضلة، وإشاراتك وتظليلاتك.')}
+      />
+
+      <div className={`${PAGE_WIDTH} space-y-6`}>
+
+      {/* 3 TABS: Reading | Favorites | Notes */}
+      <div
+        role="tablist"
+        aria-label={shelfName}
+        className="relative -mt-7 grid grid-cols-3 gap-1.5 p-1.5 rounded-[22px] border border-[#e8dfc4] dark:border-border bg-surface shadow-[0_6px_20px_rgba(90,70,20,0.12)]"
+      >
+        {(
+          [
+            {
+              id: 'reading' as const,
+              label: pick(locale, 'Reading', 'വായന', 'القراءة'),
+              count: recentBooks.length,
+            },
+            {
+              id: 'favorites' as const,
+              label: pick(locale, 'Favorites', 'ഇഷ്ടപ്പെട്ടവ', 'المفضلة'),
+              count: favorites.length,
+            },
+            {
+              id: 'notes' as const,
+              label: pick(locale, 'Notes', 'കുറിപ്പുകൾ', 'الملاحظات'),
+              count: bookmarks.length + annotations.length,
+            },
+          ] as const
+        ).map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setWorkspaceTab(item.id)}
+              className={`px-1 py-2.5 rounded-[17px] text-center transition-colors ${
+                active
+                  ? 'bg-gradient-to-br from-[#B58B2E] to-[#84611B] text-white'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <span
+                className={`block text-[22px] font-extrabold leading-tight tabular-nums ${
+                  active ? 'text-white' : 'text-[#84611B] dark:text-primary-strong'
+                }`}
+              >
+                {item.count.toLocaleString('en')}
+              </span>
+              <span className="block text-[13px] sm:text-sm font-semibold leading-snug whitespace-nowrap">
+                {item.label}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {!isAuthenticated && (
@@ -425,82 +480,19 @@ export function WorkspaceHub({
         </div>
       )}
 
-      {/* 3 TABS: Reading | Favorites | Notes */}
-      <div
-        role="tablist"
-        aria-label={shelfName}
-        className="grid grid-cols-3 gap-1 p-1 rounded-2xl border border-[#E8D5A5] dark:border-border bg-[#FAF4E4]/65 dark:bg-surface"
-      >
-        {(
-          [
-            {
-              id: 'reading' as const,
-              label: pick(locale, 'Reading', 'വായന', 'القراءة'),
-              count: recentBooks.length,
-              icon: Clock,
-            },
-            {
-              id: 'favorites' as const,
-              label: pick(locale, 'Favorites', 'ഇഷ്ടപ്പെട്ടവ', 'المفضلة'),
-              count: favorites.length,
-              icon: Heart,
-            },
-            {
-              id: 'notes' as const,
-              label: pick(locale, 'Notes', 'കുറിപ്പുകൾ', 'الملاحظات'),
-              count: bookmarks.length + annotations.length,
-              icon: Bookmark,
-            },
-          ] as const
-        ).map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setWorkspaceTab(item.id)}
-              className={`min-h-[50px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all ${
-                active
-                  ? 'bg-[#C49A3A] text-white shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <div className="flex items-center gap-1">
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span
-                  className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded-full leading-none ${
-                    active ? 'bg-white/20 text-white' : 'bg-[#C49A3A]/15 text-primary-strong'
-                  }`}
-                >
-                  {item.count.toLocaleString()}
-                </span>
-              </div>
-              <span className="text-[10.5px] sm:text-xs font-bold leading-tight whitespace-nowrap">
-                {item.label}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
       {/* TAB: READING (continue card + earlier books, one list) */}
       {tab === 'reading' && (
-        <div className="space-y-4">
+        <div className="space-y-6">
           <ContinueReadingSection
-            recentBooks={recentBooks}
+            book={recentBooks[0] ?? null}
+            catalogBook={recentBooks[0] && catalogBySlug.get(recentBooks[0].slug)}
             onRemoveBook={handleRemoveRecent}
             onBrowseBooks={() => router.push('/library')}
-            coverBySlug={coverBySlug}
           />
           {recentBooks.length > 1 && (
-            <section className="space-y-2.5">
-              <h2 className="text-sm font-bold text-foreground">
-                {pick(locale, 'Recent', 'ഈയിടെ വായിച്ചവ', 'الأخيرة')}
-              </h2>
-            <div className="space-y-2.5">
+            <section className="space-y-3">
+              <SectionTitle>{pick(locale, 'Recent', 'ഈയിടെ വായിച്ചവ', 'الأخيرة')}</SectionTitle>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {recentBooks.slice(1).map((item) => {
               const matched = catalogBySlug.get(item.slug);
               const cover = coverBySlug[item.slug];
@@ -509,7 +501,7 @@ export function WorkspaceHub({
               );
               const isFav = Boolean(existingFav);
               return (
-                <BookRow
+                <LibraryBookCard
                   key={item.slug}
                   href={`/read/${item.slug}/${item.page_number || 1}?from=saved`}
                   titleAr={matched?.title_ar || item.title_ar}
@@ -576,9 +568,10 @@ export function WorkspaceHub({
 
       {/* TAB: NOTES (bookmarks + highlights, grouped by book) */}
       {tab === 'notes' && (
-        <div className="space-y-3 pb-20">
+        <div className="space-y-4 pb-20">
+          <SectionTitle>{pick(locale, 'Notes', 'കുറിപ്പുകൾ', 'الملاحظات')}</SectionTitle>
           <div className="fixed inset-x-0 bottom-[calc(78px+env(safe-area-inset-bottom))] lg:bottom-6 z-30 flex justify-center pointer-events-none">
-            <div className="pointer-events-auto inline-flex items-center gap-0.5 sm:gap-1 p-1 rounded-full border border-[#E8D5A5] dark:border-border bg-surface/95 backdrop-blur-md shadow-lg text-xs font-semibold">
+            <div className="pointer-events-auto inline-flex items-center gap-0.5 sm:gap-1 p-1 rounded-full border border-[#E8D5A5] dark:border-border bg-surface shadow-lg text-xs font-semibold">
               {(
                 [
                   { id: 'all' as const, label: pick(locale, 'All', 'എല്ലാം', 'الكل'), count: bookmarks.length + annotations.length },
@@ -609,7 +602,7 @@ export function WorkspaceHub({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface px-3.5 h-11 focus-within:border-primary transition-colors">
+          <div className="flex items-center gap-2.5 rounded-[18px] border border-[#e8dfc4] dark:border-border bg-surface px-4 h-[50px] focus-within:border-primary transition-colors">
             <Search className="w-4 h-4 text-primary shrink-0" />
             <input
               type="search"
@@ -649,7 +642,7 @@ export function WorkspaceHub({
                 <h3
                   dir="rtl"
                   lang="ar"
-                  className="font-arabic text-sm font-bold text-primary-strong text-right truncate px-1"
+                  className="font-card text-base font-bold leading-[1.8] text-primary-strong text-right truncate px-1"
                 >
                   {group.title}
                   <span className="text-[11px] font-sans font-semibold text-muted-foreground">
@@ -678,7 +671,7 @@ export function WorkspaceHub({
                           <blockquote
                             dir="rtl"
                             lang="ar"
-                            className="arabic-classical text-right text-base leading-relaxed text-foreground border-r-2 border-primary pr-2.5 line-clamp-2"
+                            className="arabic-classical text-right text-[17px] !leading-[1.9] text-foreground line-clamp-2"
                           >
                             {cleanShamelaPlainText(bm.quoted_original_text)}
                           </blockquote>
@@ -689,6 +682,7 @@ export function WorkspaceHub({
                       <NoteCard
                         key={`bm-${bm.id}`}
                         href={href}
+                        accent="#C49A3A"
                         menuLabel={pick(locale, 'Options', 'ഓപ്ഷനുകൾ', 'خيارات')}
                         onMenu={() => openBookmarkModal(bm)}
                       >
@@ -715,8 +709,7 @@ export function WorkspaceHub({
                       <blockquote
                         dir="rtl"
                         lang="ar"
-                        style={{ borderRightColor: ann.hex }}
-                        className="arabic-classical text-right text-sm sm:text-base leading-relaxed text-foreground border-r-3 pr-2.5 line-clamp-2"
+                        className="arabic-classical text-right text-[17px] !leading-[1.9] text-foreground line-clamp-2"
                       >
                         <mark style={{ backgroundColor: `${ann.hex}55`, color: 'inherit' }} className="rounded px-0.5">
                           {cleanShamelaPlainText(ann.text)}
@@ -728,6 +721,7 @@ export function WorkspaceHub({
                     <NoteCard
                       key={`ann-${ann.id}`}
                       href={ann.slug ? `/read/${ann.slug}/${ann.page}?from=saved` : null}
+                      accent={ann.hex}
                       menuLabel={pick(locale, 'Options', 'ഓപ്ഷനുകൾ', 'خيارات')}
                       onMenu={() => openAnnotationModal(ann)}
                     >
@@ -741,18 +735,20 @@ export function WorkspaceHub({
         </div>
       )}
 
-      {/* TAB: FAVORITE BOOKS (Library BookRow Cards) */}
+      {/* TAB: FAVORITE BOOKS (Library cards) */}
       {tab === 'favorites' && (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
+          <SectionTitle>{pick(locale, 'Favorites', 'ഇഷ്ടപ്പെട്ടവ', 'المفضلة')}</SectionTitle>
           {favorites.length > 0 ? (
-            favorites.map((fav) => {
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {favorites.map((fav) => {
               const matched =
                 (fav.bookId && catalogByBookId.get(fav.bookId)) ||
                 (fav.slug && catalogBySlug.get(fav.slug)) ||
                 undefined;
               const slug = matched?.slug || fav.slug;
               return (
-                <BookRow
+                <LibraryBookCard
                   key={fav.id}
                   href={slug ? `/library/books/${slug}` : '/library'}
                   titleAr={matched?.title_ar || fav.titleAr}
@@ -775,9 +771,10 @@ export function WorkspaceHub({
                   }}
                 />
               );
-            })
+            })}
+            </div>
           ) : (
-            <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-2">
+            <div className="rounded-3xl border border-[#e8dfc4] dark:border-border bg-surface p-10 text-center space-y-2">
               <Heart className="w-8 h-8 text-red-500 mx-auto" />
               <p className="text-sm font-bold text-foreground">
                 {pick(locale, 'No Favorite Books Yet', 'ഇഷ്ടപ്പെട്ട കിതാബുകളൊന്നും ഇല്ല', 'لا توجد كتب مفضلة بعد')}
@@ -1111,6 +1108,7 @@ export function WorkspaceHub({
         )}
       </GoldGlassModal>
 
+      </div>
     </div>
   );
 }

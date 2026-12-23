@@ -3,6 +3,14 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    --font-card: var(--font-amiri), var(--font-scheherazade), serif;
+  }
+
+  html[data-card-font='modern'] {
+    --font-card: var(--font-ibm-arabic), var(--font-amiri), sans-serif;
+  }
+
   :root {
     /* Funun AI Gold + White Palette */
     --background: #FFFDF7;

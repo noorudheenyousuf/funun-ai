@@ -26,7 +26,7 @@ export function ContinueReadingCard({ book }: { book: RecentBookEntry }) {
       <div
         dir="rtl"
         lang="ar"
-        className="relative w-24 shrink-0 flex flex-col items-center justify-center rounded-l-[23px] border-r-[3px] border-dashed border-background bg-gradient-to-br from-[#C49A3A] to-[#84611B] px-1.5 font-classical text-[#FFFDF7]"
+        className="relative w-24 shrink-0 flex flex-col items-center justify-center rounded-l-[23px] border-r-[3px] border-dashed border-background bg-gradient-to-br from-[#C49A3A] to-[#84611B] px-1.5 font-card text-[#FFFDF7]"
       >
         {/* Ticket notches, in the page colour */}
         <span aria-hidden="true" className="absolute -right-[11px] -top-2.5 w-5 h-5 rounded-full bg-background" />
@@ -46,7 +46,7 @@ export function ContinueReadingCard({ book }: { book: RecentBookEntry }) {
         )}
       </div>
 
-      <div dir="rtl" lang="ar" className="flex-1 min-w-0 flex flex-col p-4 text-right font-classical">
+      <div dir="rtl" lang="ar" className="flex-1 min-w-0 flex flex-col p-4 text-right font-card">
         <h3 className="text-[19px] font-bold leading-[1.7] text-foreground line-clamp-2">{book.title_ar}</h3>
         {book.author_name_ar && (
           <p className="text-base leading-[1.7] text-muted-foreground truncate">{book.author_name_ar}</p>

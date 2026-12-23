@@ -104,6 +104,7 @@ export default async function RootLayout({
     <html
       lang={locale}
       dir={dir}
+      data-card-font={display.cardFont}
       suppressHydrationWarning
       className={`${inter.variable} ${ibmArabic.variable} ${amiri.variable} ${scheherazade.variable} ${notoNaskh.variable} ${playfair.variable} ${malayalam.variable}`}
     >

@@ -21,7 +21,7 @@ export function firstArabicLetter(title: string): string {
   return title.trim().replace(/^ال/, '').match(/[\u0621-\u064A]/)?.[0] ?? 'ك';
 }
 
-/** A book in the Library list: coloured spine on the right, like a book on an Arabic shelf. */
+/** A book in the Library and My Shelf lists: coloured spine on the right, like a book on an Arabic shelf. */
 export function LibraryBookCard({
   href,
   titleAr,
@@ -32,6 +32,8 @@ export function LibraryBookCard({
   disciplineKey,
   disciplineLabel,
   volumeCount,
+  volumeLabel,
+  pageNumber,
   deathYearHijri,
   isFavorited,
   onToggleFavorite,
@@ -45,6 +47,9 @@ export function LibraryBookCard({
   disciplineKey?: string | null;
   disciplineLabel?: string | null;
   volumeCount?: number | null;
+  /** Where the reader stopped; shown instead of the number of volumes. */
+  volumeLabel?: string | null;
+  pageNumber?: number | null;
   deathYearHijri?: number | null;
   isFavorited: boolean;
   onToggleFavorite: () => void;
@@ -68,14 +73,14 @@ export function LibraryBookCard({
         <div
           aria-hidden="true"
           style={{ backgroundColor: colour }}
-          className="w-[52px] h-[72px] shrink-0 rounded-[10px] flex items-center justify-center font-classical text-[26px] font-bold text-white"
+          className="w-[52px] h-[72px] shrink-0 rounded-[10px] flex items-center justify-center font-card text-[26px] font-bold text-white"
         >
           {firstArabicLetter(titleAr)}
         </div>
       )}
 
       <div className="flex-1 min-w-0">
-        <h3 lang="ar" className="font-classical text-lg font-bold leading-[1.7] text-foreground">
+        <h3 lang="ar" className="font-card text-lg font-bold leading-[1.7] text-foreground">
           {/* The link covers the whole card; the heart sits above it. */}
           <Link
             href={href}
@@ -92,7 +97,7 @@ export function LibraryBookCard({
           </p>
         )}
         {authorAr && (
-          <p lang="ar" className="font-classical text-[15px] leading-[1.7] text-muted-foreground truncate">
+          <p lang="ar" className="font-card text-[15px] leading-[1.7] text-muted-foreground truncate">
             {authorAr}
             {deathYearHijri ? (
               <>
@@ -106,16 +111,25 @@ export function LibraryBookCard({
           {disciplineLabel && (
             <span
               lang="ar"
-              className="min-w-0 truncate rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] px-3 font-classical text-[13px] font-bold leading-[1.9] text-[#84611B] dark:text-primary-strong"
+              className="min-w-0 truncate rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] px-3 font-card text-[13px] font-bold leading-[1.9] text-[#84611B] dark:text-primary-strong"
             >
               {disciplineLabel}
             </span>
           )}
-          {typeof volumeCount === 'number' && volumeCount > 1 && (
+          {pageNumber ? (
+            <span lang="ar" className="shrink-0 font-card text-sm font-bold leading-[1.9] text-[#84611B] dark:text-primary-strong">
+              {volumeLabel ? (
+                <>
+                  ج <bdi>{volumeLabel}</bdi> •{' '}
+                </>
+              ) : null}
+              ص <bdi>{pageNumber}</bdi>
+            </span>
+          ) : typeof volumeCount === 'number' && volumeCount > 1 ? (
             <span dir="auto" className="shrink-0 text-[11px] font-medium text-muted-foreground">
               {countVolumes(volumeCount, locale)}
             </span>
-          )}
+          ) : null}
           <button
             type="button"
             onClick={onToggleFavorite}

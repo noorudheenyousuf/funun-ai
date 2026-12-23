@@ -19,6 +19,7 @@ import {
 import { LibraryBookCard } from '@/components/library/LibraryBookCard';
 import { ContinueReadingCard } from '@/components/library/ContinueReadingCard';
 import { useUI } from '@/components/layout/UIProvider';
+import { PAGE_WIDTH, PageBand, SectionTitle } from '@/components/ui/PageBand';
 import {
   RECENT_BOOKS_STORAGE_KEY,
   type RecentBookEntry,
@@ -67,15 +68,6 @@ function LoadMore({ shown, total, onMore }: { shown: number; total: number; onMo
     >
       {pick(locale, 'Show more', 'കൂടുതൽ കാണുക', 'عرض المزيد')} ({shown.toLocaleString()} / {total.toLocaleString()})
     </button>
-  );
-}
-
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <h2 className="flex items-center gap-2 text-base font-bold text-foreground">
-      <span aria-hidden="true" className="w-1 h-[18px] rounded-full bg-primary" />
-      {children}
-    </h2>
   );
 }
 
@@ -322,14 +314,9 @@ export function LibraryBrowser({
   return (
     <div className="w-full pb-24 lg:pb-12">
       {/* 1. Gold band: continues the app header's colour, the search row sits half over its edge */}
-      <div className="bg-gradient-to-b from-[#C49A3A] to-[#84611B] rounded-b-[30px] text-[#FFFDF7]">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-5 pb-[52px]">
-          <h1 className="text-[32px] sm:text-[36px] font-extrabold tracking-tight leading-tight">{t.title}</h1>
-          <p className="mt-1.5 text-sm leading-normal">{t.subtitle}</p>
-        </div>
-      </div>
+      <PageBand title={t.title} subtitle={t.subtitle} />
 
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 space-y-6">
+      <div className={`${PAGE_WIDTH} space-y-6`}>
         <div className="relative -mt-7 flex items-center gap-2.5">
           <div className="flex-1 min-w-0 flex items-center gap-3 rounded-[18px] border border-[#e8dfc4] dark:border-border bg-white dark:bg-surface px-4 h-[54px] sm:h-[58px] shadow-[0_6px_20px_rgba(90,70,20,0.12)] focus-within:border-[#bd9638] focus-within:ring-2 focus-within:ring-[#bd9638]/15 transition-all">
             <Search className="w-5 h-5 text-[#bd9638] shrink-0" />

@@ -138,7 +138,8 @@ export function AppShell({
 
   const isHomePage = pathname === '/';
   const isReaderPage = pathname.startsWith('/read/');
-  const isFullBleedLibrary = pathname === '/library' || pathname.startsWith('/library/');
+  const isFullBleedLibrary =
+    pathname === '/library' || pathname.startsWith('/library/') || pathname === '/workspace';
   const isFullBleedResearch = pathname === '/research' || pathname.startsWith('/research/');
 
   return (

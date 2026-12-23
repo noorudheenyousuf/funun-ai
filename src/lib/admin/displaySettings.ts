@@ -1,5 +1,5 @@
-// Server helper for the two global display switches kept in public.app_settings.
-// Both default to ON (current behaviour) when the table or row is missing.
+// Server helper for the global display settings kept in public.app_settings.
+// The switches default to ON and the card font to classic when the table or row is missing.
 
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
@@ -8,15 +8,27 @@ import { isSupabaseConfigured } from '@/lib/supabase/client';
 export const SHOW_BOOK_ENGLISH_NAMES_KEY = 'show_book_english_names';
 export const SHOW_CATEGORY_LOCAL_NAMES_KEY = 'show_category_local_names';
 
+export const CARD_FONT_KEY = 'card_font';
+
+/** classic = Amiri (printed look), modern = IBM Plex Sans Arabic. */
+export type CardFont = 'classic' | 'modern';
+
 export interface DisplaySettings {
   /** English title and author under the Arabic ones on book cards. */
   showBookEnglishNames: boolean;
   /** The small local-language name (English / Malayalam) under the Arabic discipline name. */
   showCategoryLocalNames: boolean;
+  /** Typeface of the Arabic text on book cards. */
+  cardFont: CardFont;
   tableMissing: boolean;
 }
 
-const DEFAULTS: DisplaySettings = { showBookEnglishNames: true, showCategoryLocalNames: true, tableMissing: false };
+const DEFAULTS: DisplaySettings = {
+  showBookEnglishNames: true,
+  showCategoryLocalNames: true,
+  cardFont: 'classic',
+  tableMissing: false,
+};
 
 export async function getDisplaySettings(): Promise<DisplaySettings> {
   if (!isSupabaseConfigured()) return DEFAULTS;
@@ -25,7 +37,7 @@ export async function getDisplaySettings(): Promise<DisplaySettings> {
     const { data, error } = await supabase
       .from('app_settings')
       .select('key, value')
-      .in('key', [SHOW_BOOK_ENGLISH_NAMES_KEY, SHOW_CATEGORY_LOCAL_NAMES_KEY]);
+      .in('key', [SHOW_BOOK_ENGLISH_NAMES_KEY, SHOW_CATEGORY_LOCAL_NAMES_KEY, CARD_FONT_KEY]);
     if (error) return { ...DEFAULTS, tableMissing: true };
     const on = (key: string) => {
       const row = (data ?? []).find((r) => r.key === key);
@@ -34,6 +46,7 @@ export async function getDisplaySettings(): Promise<DisplaySettings> {
     return {
       showBookEnglishNames: on(SHOW_BOOK_ENGLISH_NAMES_KEY),
       showCategoryLocalNames: on(SHOW_CATEGORY_LOCAL_NAMES_KEY),
+      cardFont: (data ?? []).find((r) => r.key === CARD_FONT_KEY)?.value === 'modern' ? 'modern' : 'classic',
       tableMissing: false,
     };
   } catch {
