@@ -750,6 +750,8 @@ const STANCE_LABELS: Record<string, string> = {
   no_ruling: 'no ruling on the asked subject',
 };
 
+const STANCE_SOURCE_CHARS = 5500;
+
 async function extractStanceMap(
   question: string,
   citations: RagCitation[],
@@ -761,8 +763,8 @@ async function extractStanceMap(
     const snippets = subset.map((c, i) => {
       const raw = c.raw_original_text || c.original_arabic_passage;
       const text = c.layer_label
-        ? extractQueryCenteredLayerText(raw, 1700, queryTokens)
-        : preparePassageForPrompt(raw, 1700, queryTokens, c.book_title_ar, c.book_shorts);
+        ? extractQueryCenteredLayerText(raw, STANCE_SOURCE_CHARS, queryTokens)
+        : preparePassageForPrompt(raw, STANCE_SOURCE_CHARS, queryTokens, c.book_title_ar, c.book_shorts);
       const speaker = c.layer_label
         ? c.layer_is_hashiyah
           ? isGenericLayerLabel(c.layer_label)
@@ -772,7 +774,15 @@ async function extractStanceMap(
         : 'page (author and/or commentators)';
       return { ref: i + 1, c, text, speaker };
     });
+    // A source is mapped from all the writer sees of it, or not at all: a map made from a cut-down
+    // Hashiyah reported its first view and lost the one stated a few lines later
+    let room = 40_000;
     const body = snippets
+      .filter((s) => {
+        if (s.text.length > room) return false;
+        room -= s.text.length;
+        return true;
+      })
       .map((s) => `[${s.ref}] ${s.c.book_title_ar} — ${s.speaker}\n${s.text}`)
       .join('\n\n---\n\n');
     const res = await generateCompletion({
@@ -782,7 +792,7 @@ async function extractStanceMap(
       messages: [{ role: 'user', content: `Question: ${question.trim()}\n\nSources:\n${body}` }],
       temperature: 0,
       maxTokens: 2500,
-      timeoutMs: 9000,
+      timeoutMs: 10_000,
       isAdmin,
       maxModels: 1,
     });
@@ -2544,7 +2554,7 @@ export async function prepareScholarlyRagPrompt(
     return text ? `\n<ANALYSIS>\n${text}\n</ANALYSIS>` : '';
   };
   const analysisInstruction = stanceMap.length > 0
-    ? ' <ANALYSIS> is a checked map of who says what in each source. Do not contradict it or move words from one speaker to another; use only what the question needs from it.'
+    ? ' <ANALYSIS> is a helper map of who says what in some of the sources; it can be incomplete. Never move words from one speaker to another, but read each source to its end: where a source says more than the map, the source decides.'
     : '';
   const questionProfile = `\n<QUESTION_PROFILE>\nMadhhab asked: ${madhhabs.length > 0 ? madhhabs.join(', ') : 'none named (answer all four if this is fiqh)'}. Question type: ${questionType}. Answer mode: ${detailed ? 'detailed (section 4b)' : 'short'}.${explainsEarlier ? ` The user asks to explain the answer to this earlier question: "${question.trim()}".` : ''}\n</QUESTION_PROFILE>`;
   const contexts = isGister
