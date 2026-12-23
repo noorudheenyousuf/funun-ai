@@ -1,0 +1,119 @@
+// What kind of fiqh question this is, which madhhab(s) it is about, and which books to open first.
+// Pure functions (no imports) so `npm test` can run them directly.
+
+export type Madhhab = 'shafii' | 'hanafi' | 'maliki' | 'hanbali';
+export type QuestionType = 'list' | 'definition' | 'ruling' | 'khilaf' | 'other';
+
+export const ALL_MADHHABS: Madhhab[] = ['shafii', 'hanafi', 'maliki', 'hanbali'];
+
+export const MADHHAB_CATEGORY: Record<Madhhab, string> = {
+  shafii: 'shafii-fiqh',
+  hanafi: 'hanafi-fiqh',
+  maliki: 'maliki-fiqh',
+  hanbali: 'hanbali-fiqh',
+};
+
+const MADHHAB_PATTERNS: Record<Madhhab, RegExp> = {
+  shafii: /ശാഫി|ഷാഫി|shafi|شافع/i,
+  hanafi: /ഹനഫി|hanafi|حنفي|حنفيه|حنفية|الأحناف|ابي حنيف|أبي حنيف|أبو حنيف/i,
+  maliki: /മാലികി|മാലിക്|maliki|المالكي|مالكيه|مالكية|مذهب مالك/i,
+  hanbali: /ഹമ്പലി|ഹൻബലി|ഹംബലി|hanbali|حنبل|حنابل/i,
+};
+
+/** Madhhabs the user named. Empty = none named (answer all four). */
+export function detectMadhhabs(question: string): Madhhab[] {
+  if (/(4|നാല്|നാലു)\s*മദ്ഹബ|المذاهب الأربعة|(four|4) (madhhabs|schools)/i.test(question)) return [...ALL_MADHHABS];
+  return ALL_MADHHABS.filter((m) => MADHHAB_PATTERNS[m].test(question));
+}
+
+export function classifyQuestion(question: string): QuestionType {
+  const q = question.toLowerCase().replace(/[\u064B-\u0652\u0670]/g, '');
+  if (/ഖിലാഫ്|അഭിപ്രായ\s*വ്യത്യാസ|تحقيق الخلاف|خلاف|khilaf|disagree|difference of opinion/.test(q)) return 'khilaf';
+  if (/എത്ര|എന്തെല്ലാം|ഏതെല്ലാം|ഏതൊക്കെ|എന്തൊക്കെ|كم |عدد|ما هي|ما فروض|فروض|فرائض|أركان|اركان|شروط|نواقض|مبطلات|سنن|how many|what are|list/.test(q))
+    return 'list';
+  if (/വിധി|ഹുക്മ്|ഹറാം|ഹലാൽ|ജാഇസ്|അനുവദനീയ|പറ്റുമോ|ആകുമോ|حكم|هل |يجوز|ruling|permissible|halal|haram|can i|is it/.test(q))
+    return 'ruling';
+  if (/നിർവചന|എന്ന(ാൽ|ു പറഞ്ഞാൽ) എന്ത|എന്താണ്|تعريف|ما معنى|ما هو|what is|define|meaning of/.test(q)) return 'definition';
+  return 'other';
+}
+
+interface Shelf {
+  /** Short books that state rulings and counts plainly */
+  basic: string[];
+  /** The relied-upon references */
+  major: string[];
+  /** Consulted when the two above are silent */
+  support: string[];
+}
+
+// Each entry is the start (or a distinctive part) of a book title inside that madhhab's category
+const SHELVES: Record<Madhhab, Shelf> = {
+  shafii: {
+    basic: ['متن أبي شجاع', 'فتح القريب', 'فتح المعين'],
+    major: ['تحفة المحتاج', 'نهاية المحتاج'],
+    support: ['مغني المحتاج', 'الفتاوى الكبرى الفقهية', 'أسنى المطالب', 'إعانة الطالبين'],
+  },
+  hanafi: { basic: ['الهداية في شرح بداية'], major: ['رد المحتار'], support: ['البحر الرائق', 'بدائع الصنائع'] },
+  maliki: { basic: ['الشرح الصغير', 'حاشية الصاوي'], major: ['الشرح الكبير'], support: ['حاشية الدسوقي'] },
+  hanbali: { basic: ['الروض المربع'], major: ['كشاف القناع'], support: ['شرح منتهى الإرادات'] },
+};
+
+const fold = (s: string) =>
+  s.replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+
+/** Title patterns to open for one question, grouped by madhhab, most useful first. */
+export function priorityShelf(madhhabs: Madhhab[], type: QuestionType): Array<{ madhhab: Madhhab; titles: string[] }> {
+  const asked = madhhabs.length > 0 ? madhhabs : ALL_MADHHABS;
+  const simple = type === 'list' || type === 'definition';
+  return asked.map((madhhab) => {
+    const { basic, major, support } = SHELVES[madhhab];
+    const titles = simple ? [...basic, ...major, ...support] : [...major, ...basic, ...support];
+    // One madhhab: go deep. Several: a few books each, or the search runs out of time.
+    const count = asked.length === 1 ? 6 : madhhab === 'shafii' ? 3 : 2;
+    return { madhhab, titles: titles.slice(0, count) };
+  });
+}
+
+/** The book matching a title pattern: a title that starts with it wins over one that only contains it. */
+export function pickByTitle<T extends { title_ar: string }>(books: T[], pattern: string): T | null {
+  const p = fold(pattern);
+  const starts = books.filter((b) => fold(b.title_ar).startsWith(p));
+  const pool = starts.length > 0 ? starts : books.filter((b) => fold(b.title_ar).includes(p));
+  return pool.sort((a, b) => a.title_ar.length - b.title_ar.length)[0] ?? null;
+}
+
+/** Books whose upper text is another author's work: the model must not credit it to the book's author. */
+export function matnOwner(bookTitle: string): string | null {
+  if (/ترشيح المستفيدين|إعانة الطالبين/.test(bookTitle)) return 'فتح المعين للمليباري';
+  return null;
+}
+
+/**
+ * Keeps whole sources up to a character budget (a page is never cut in half). Each preferred book gets
+ * its first source kept before the rest are filled in order.
+ */
+export function fitToBudget<T extends { book_id: string }>(
+  items: T[],
+  preferred: Set<string>,
+  budget: number,
+  maxItems: number,
+  sizeOf: (item: T) => number
+): T[] {
+  const chosen = new Set<T>();
+  const seenBooks = new Set<string>();
+  let used = 0;
+  const take = (item: T) => {
+    if (chosen.has(item) || chosen.size >= maxItems) return;
+    const size = sizeOf(item);
+    if (used + size > budget && chosen.size > 0) return;
+    chosen.add(item);
+    used += size;
+  };
+  for (const item of items) {
+    if (!preferred.has(item.book_id) || seenBooks.has(item.book_id)) continue;
+    seenBooks.add(item.book_id);
+    take(item);
+  }
+  for (const item of items) take(item);
+  return items.filter((i) => chosen.has(i));
+}

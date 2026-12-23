@@ -41,6 +41,18 @@ import {
   GISTER_RESEARCH_SYSTEM_INSTRUCTION,
   type ResponseLengthMode,
 } from '@/lib/ai/constitution';
+import {
+  ALL_MADHHABS,
+  MADHHAB_CATEGORY,
+  classifyQuestion,
+  detectMadhhabs,
+  fitToBudget,
+  matnOwner,
+  pickByTitle,
+  priorityShelf,
+  type Madhhab,
+  type QuestionType,
+} from '@/lib/ai/fiqhPlan';
 import type { AIProviderKey, ScholarlyCitation } from '@/types/database';
 
 export interface RagCitation extends ScholarlyCitation {
@@ -254,7 +266,9 @@ export function buildEvidenceContext(
           ? isGenericLayerLabel(c.layer_label)
             ? `ഹാഷിയ: ${c.book_title_ar}-ൻ്റെ ഒരു ഹാഷിയ (വ്യാഖ്യാതാവിൻ്റെ പേര് ഈ ഉറവിടത്തിൽ ഇല്ല; പേര് ഊഹിച്ച് എഴുതരുത്, "ഹാഷിയ" എന്ന് മാത്രം പറയുക; മത്ൻ ഗ്രന്ഥകാരൻ്റെ വാക്കല്ല)`
             : `ഹാഷിയ: ${c.layer_label} — ${c.book_title_ar}-ൻ്റെ ഹാഷിയ (വ്യാഖ്യാതാവിൻ്റെ വാക്ക്; മത്ൻ ഗ്രന്ഥകാരൻ്റെ വാക്കല്ല)`
-          : 'ഭാഗം: മത്ൻ/ശർഹ് (ഗ്രന്ഥകാരൻ്റെ വാക്ക്)';
+          : matnOwner(c.book_title_ar)
+            ? `ഭാഗം: മത്ൻ — ${matnOwner(c.book_title_ar)} (ഇത് ആ ഗ്രന്ഥകാരൻ്റെ വാക്ക്; ഈ ഹാഷിയ എഴുതിയ ആളുടേതല്ല)`
+            : 'ഭാഗം: മത്ൻ/ശർഹ് (ഗ്രന്ഥകാരൻ്റെ വാക്ക്)';
         return `[ഉദ്ധരണി ${refNum} | കിതാബ്: ${bookName}, വാല്യം: ${volume}, പേജ്: ${page} | ${who}] \n ${layerSnippet}`;
       }
       const snippet = preparePassageForPrompt(
@@ -655,13 +669,14 @@ async function rerankPassages(
   question: string,
   rows: RawHybridRow[],
   keep: number,
+  queryTokens: string[],
   isAdmin?: boolean
 ): Promise<RawHybridRow[]> {
   if (rows.length <= keep) return rows;
   try {
     const items = rows
       .map((r, i) => {
-        const text = cleanShamelaPlainText(r.original_text).replace(/\s+/g, ' ').slice(0, 380);
+        const text = extractQueryCenteredLayerText(cleanShamelaPlainText(r.original_text), 500, queryTokens);
         return `${i + 1}. [${r.book_title_ar}] ${text}`;
       })
       .join('\n');
@@ -704,7 +719,7 @@ const STANCE_SYSTEM_PROMPT = `You are a meticulous reader of classical Shafi'i f
 Return ONLY a JSON array with one object per source:
 {"ref":N,"subject":"exact"|"generic"|"other","stance":"states_permitted"|"states_forbidden"|"quotes_then_silent"|"quotes_then_endorses"|"quotes_then_opposes"|"explains_authors_intent"|"no_ruling","quote":"ONE continuous sentence copied EXACTLY from the source (max 250 chars) that shows the stance, or an empty string","note":"max 25 words in English: whose view is quoted, any exception or condition"}
 Rules:
-- subject "exact" only if the source is about the exact subject of the question (e.g. the SEA turtle); "generic" if it only speaks about the general word or kind; "other" if unrelated.
+- subject "exact" only if the source is about the exact subject of the question; "generic" if it only speaks about the general word or kind; "other" if unrelated.
 - The speaker (book author vs Hashiyah commentator) is given in each header: never change it and never credit a Hashiyah's words to the author.
 - "وإن قال في المجموع كذا" / "وإن كان فيه كذا" = the author REJECTS the quoted view: use quotes_then_opposes and the stance is the OPPOSITE of the quoted view.
 - A source that quotes a view (قال في المجموع، نقله عن، كما في) and adds nothing = quotes_then_silent; adds "صحيح/المعتمد/أقره/اعتمده" = quotes_then_endorses.
@@ -866,7 +881,7 @@ function detectTargetFiqhChapter(question: string): FiqhChapterHint {
     chapterTerms.push('الصلاه');
     tocIlikeTerms.push('الصلاة');
   }
-  if (/(وضوء|غسل|تيمم|مسح|wudu|വുളൂ)/.test(norm + ' ' + lower)) {
+  if (/(وضوء|غسل|تيمم|مسح|wudu|വുളൂ|വുളു|വുദൂ|വുദു|ഉളു|ഉളൂ)/.test(norm + ' ' + lower)) {
     chapterTerms.push('الوضوء');
     tocIlikeTerms.push('الوضوء');
   }
@@ -877,6 +892,19 @@ function detectTargetFiqhChapter(question: string): FiqhChapterHint {
   if (/(بيع|شراء|ربا|قرض|اجاره|sale|riba|വില്പന|പലിശ)/.test(norm + ' ' + lower)) {
     chapterTerms.push('البيوع');
     tocIlikeTerms.push('البيوع');
+  }
+
+  if (/(صيام|صوم|fasting|നോമ്പ)/.test(norm + ' ' + lower)) {
+    chapterTerms.push('الصيام');
+    tocIlikeTerms.push('الصيام', 'الصوم');
+  }
+  if (/(زكاه|زكاة|zakat|സകാത്ത)/.test(norm + ' ' + lower)) {
+    chapterTerms.push('الزكاه');
+    tocIlikeTerms.push('الزكاة');
+  }
+  if (/(حج|عمره|hajj|umrah|ഹജ്ജ|ഉംറ)(?![\u0621-\u064A])/.test(norm + ' ' + lower)) {
+    chapterTerms.push('الحج');
+    tocIlikeTerms.push('الحج');
   }
 
   return { chapterTerms, tocIlikeTerms, isEatingQuery };
@@ -1254,6 +1282,10 @@ async function queryLibraryPassages(
     likelyChapters?: string[];
     isAdmin?: boolean;
     diagnostics?: RetrievalDiagnostics;
+    madhhabs: Madhhab[];
+    priorityBookIds?: string[];
+    questionType: QuestionType;
+    discipline: string | null;
     limit: number;
   }
 ): Promise<RawHybridRow[]> {
@@ -1737,16 +1769,33 @@ async function queryLibraryPassages(
         .slice(0, 4)
     : [];
 
-  // Fiqh question without an explicit book: the top Shafi'i references (Tuhfa first) are ALWAYS searched
-  const fiqhyQuestion = chapterHint.chapterTerms.length > 0 || (options.likelyChapters?.length ?? 0) > 0;
+  // Fiqh question without an explicit book: the key books of the asked madhhab(s) are ALWAYS searched
+  const fiqhyQuestion =
+    options.discipline && options.discipline !== 'fiqh'
+      ? false
+      : chapterHint.chapterTerms.length > 0 ||
+        (options.likelyChapters?.length ?? 0) > 0 ||
+        options.discipline === 'fiqh' ||
+        options.madhhabs.length > 0;
   const priorityBooks: DynamicBookRoutingEntry[] = [];
   if (!hasExplicitBooks && fiqhyQuestion) {
-    for (const title of AUTHORITATIVE_BOOK_PRIORITY.slice(0, 3)) {
-      const matches = scopeBooks
-        .filter((b) => b.title_ar.includes(title))
-        .sort((a, b) => volumesOf(b.id).length - volumesOf(a.id).length);
-      if (matches.length > 0) priorityBooks.push(matches[0]);
+    const catalog = await getCachedLibraryCatalog();
+    const shelves = priorityShelf(options.madhhabs, options.questionType).map(({ madhhab, titles }) => {
+      const inCategory = catalog.books.filter((b) => b.categorySlug === MADHHAB_CATEGORY[madhhab]);
+      return titles.flatMap((title) => {
+        const found = pickByTitle(inCategory, title);
+        const entry = found ? routingState.byId.get(found.id) : undefined;
+        return entry ? [entry] : [];
+      });
+    });
+    // Take one book from each madhhab in turn, so none is left out when time or space runs short
+    for (let i = 0; i < 6; i++) {
+      for (const shelf of shelves) {
+        const book = shelf[i];
+        if (book && !priorityBooks.includes(book)) priorityBooks.push(book);
+      }
     }
+    options.priorityBookIds?.push(...priorityBooks.map((b) => b.id));
   }
 
   const focusBooks: DynamicBookRoutingEntry[] = [];
@@ -1838,7 +1887,7 @@ async function queryLibraryPassages(
         )
         .slice(0, 5);
 
-      const targets: VolumeTarget[] = [];
+      const targets: Array<VolumeTarget & { round: number }> = [];
       for (const book of [...focusBooks, ...discoveryBooks]) {
         const targetPages = pagesByBook.get(book.id);
         if (!targetPages || targetPages.length === 0) continue;
@@ -1854,11 +1903,13 @@ async function queryLibraryPassages(
           .filter((x) => x.score > 0)
           .sort((a, b) => b.score - a.score || a.vol.volume_number - b.vol.volume_number)
           .slice(0, focusIds.has(book.id) ? (hasExplicitBooks ? 3 : 2) : 2);
-        for (const x of picked) targets.push({ book, vol: x.vol });
+        picked.forEach((x, round) => targets.push({ book, vol: x.vol, round }));
       }
+      // Every book's best volume first, then second volumes
+      targets.sort((a, b) => a.round - b.round);
 
       if (targets.length > 0) {
-        await scanVolumes(targets.slice(0, 8), { fromToc: true, timeBudgetMs: 8000 });
+        await scanVolumes(targets.slice(0, 10), { fromToc: true, timeBudgetMs: 8000 });
       }
     } catch (err) {
       console.error('[RAG] TOC-guided HF pass failed:', err instanceof Error ? err.message : err);
@@ -1971,6 +2022,61 @@ async function queryLibraryPassages(
   }
 
   return selected;
+}
+
+/**
+ * A list or a ruling often runs onto the next page, which has none of the searched words. Adds the page
+ * after each of the best `top` results, right behind it, as its own source with its own page number.
+ */
+async function addNextPages(supabase: SupabaseClient, rows: RawHybridRow[], top: number): Promise<RawHybridRow[]> {
+  const best = rows.slice(0, top);
+  if (best.length === 0) return rows;
+  try {
+    const routing = await loadDynamicBookRoutingState(supabase);
+    const pageKey = (bookId: string, volume: number, page: number) => `${bookId}:${volume}:${page}`;
+    const present = new Set(rows.map((r) => pageKey(r.book_id, r.volume_number || 1, r.page_number)));
+    const after = new Map<string, RawHybridRow>();
+
+    await Promise.all(
+      best.map(async (row) => {
+        const number = row.volume_number || 1;
+        const volume = routing.volumesByBook.get(row.book_id)?.find((v) => v.volume_number === number);
+        if (!volume) return;
+        const key = pageKey(row.book_id, number, row.page_number + 1);
+        if (present.has(key)) return;
+        const payload = await loadCompressedVolume(volume.storage_path);
+        const text = payload?.pages?.[String(row.page_number + 1)];
+        if (!text || present.has(key)) return;
+        present.add(key);
+        after.set(row.text_block_id, {
+          ...row,
+          text_block_id: `gz-${row.book_slug}-v${number}-p${row.page_number + 1}`,
+          page_number: row.page_number + 1,
+          printed_page_number: row.printed_page_number ? row.printed_page_number + 1 : null,
+          original_text: text,
+        });
+      })
+    );
+
+    return rows.flatMap((r) => {
+      const next = after.get(r.text_block_id);
+      return next ? [r, next] : [r];
+    });
+  } catch (err) {
+    console.error('[RAG] next-page step failed:', err instanceof Error ? err.message : err);
+    return rows;
+  }
+}
+
+/** Search hits carry no author, and the model needs it to say who wrote what. */
+async function fillAuthorNames(citations: RagCitation[]): Promise<void> {
+  try {
+    const catalog = await getCachedLibraryCatalog();
+    const byBook = new Map(catalog.books.map((b) => [b.id, b.authorNameAr || '']));
+    for (const c of citations) c.author_name_ar = c.author_name_ar || byBook.get(c.book_id) || '';
+  } catch {
+    // Headers simply stay without the author
+  }
 }
 
 /**
@@ -2114,6 +2220,31 @@ export async function prepareScholarlyRagPrompt(
     }
   }
 
+  // Which madhhab(s) and what kind of question (a follow-up keeps the madhhab of the question before it)
+  let madhhabs = detectMadhhabs(options.question);
+  if (madhhabs.length === 0 && expanded.isFollowUpSameTopic) {
+    const earlier = [...recentHistory].reverse().find((t) => t.role === 'user');
+    if (earlier) madhhabs = detectMadhhabs(earlier.content.split('<USER_QUESTION>').pop() || '');
+  }
+  const questionType = classifyQuestion(options.question);
+  if (
+    expanded.discipline === 'fiqh' &&
+    madhhabs.length > 0 &&
+    madhhabs.length < ALL_MADHHABS.length &&
+    !bookIds?.length &&
+    !categoryIds?.length
+  ) {
+    try {
+      const catalog = await getCachedLibraryCatalog();
+      const slugs = new Set(madhhabs.map((m) => MADHHAB_CATEGORY[m]));
+      const ids = catalog.categories.filter((c) => slugs.has(c.slug)).map((c) => c.id);
+      if (ids.length > 0) categoryIds = ids;
+    } catch {
+      // Category scoping is an optimisation only
+    }
+  }
+  const priorityBookIds: string[] = [];
+
   const isGister = options.mode === 'gister';
   const passageLimit = isGister ? 35 : DEFAULT_QDRANT_LIMIT; // 35 chunks for Gister, Top 12 for Free
   const maxCharsPerPassage = isGister ? 10000 : 5500;
@@ -2140,6 +2271,7 @@ export async function prepareScholarlyRagPrompt(
           expanded.primaryQuery,
           bookIds || null,
           categoryIds || null,
+          madhhabs,
           includeExtendedLibrary,
           candidateLimit,
         ])
@@ -2151,6 +2283,10 @@ export async function prepareScholarlyRagPrompt(
       likelyChapters: expanded.likelyChapters,
       isAdmin: options.isAdmin,
       diagnostics,
+      madhhabs,
+      priorityBookIds,
+      questionType,
+      discipline: expanded.discipline,
       semanticQuery: expanded.standaloneQuery,
       synonymTerms: expanded.synonymTerms,
       categoryIds,
@@ -2161,11 +2297,21 @@ export async function prepareScholarlyRagPrompt(
     });
     if (cacheKey) writeRetrievalCache(cacheKey, rawRows);
   }
+  // 3. Build grounded prompt with recent history & explicit language matching
+  const promptQueryTokens = normalizeArabicForSearch(expanded.primaryQuery)
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t));
   if (!isGister) {
-    rawRows = (await rerankPassages(options.question, rawRows, passageLimit, options.isAdmin)).slice(
-      0,
-      passageLimit
-    );
+    const reranked = await rerankPassages(options.question, rawRows, passageLimit, promptQueryTokens, options.isAdmin);
+    const kept = reranked.slice(0, passageLimit);
+    // The re-ranker must not drop a priority book altogether
+    for (const id of priorityBookIds) {
+      if (kept.some((r) => r.book_id === id)) continue;
+      const first = reranked.find((r) => r.book_id === id);
+      if (first) kept.push(first);
+    }
+    rawRows = await addNextPages(options.supabase, kept, 5);
   }
 
   // Deduplicate by text_block_id while preserving relevance order
@@ -2177,11 +2323,8 @@ export async function prepareScholarlyRagPrompt(
     citations.push(mapRowToCitation(row));
   }
 
-  // 3. Build grounded prompt with recent history & explicit language matching
-  const promptQueryTokens = normalizeArabicForSearch(expanded.primaryQuery)
-    .split(/\s+/)
-    .map((t) => t.trim())
-    .filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t));
+  await fillAuthorNames(citations);
+
   // Split every multi-layer page into separate numbered sources (main text vs each Hashiyah) so the
   // model can never attribute a commentator's words to the author, and the UI can name the Hashiyah.
   {
@@ -2218,13 +2361,24 @@ export async function prepareScholarlyRagPrompt(
         });
       });
     }
-    citations.splice(0, citations.length, ...expandedCitations.slice(0, isGister ? 60 : 24));
+    // Whole pages only: fewer sources rather than cut ones (the prompt is capped at 50,000 characters)
+    const fitted = isGister
+      ? expandedCitations.slice(0, 60)
+      : fitToBudget(
+          expandedCitations,
+          new Set(priorityBookIds),
+          46_000,
+          22,
+          (c) => Math.min((c.raw_original_text || c.original_arabic_passage).length, maxCharsPerPassage) + 300
+        );
+    citations.splice(0, citations.length, ...fitted);
   }
   // Stage 2 of the answer: a focused "who says what" reading of every source (stance map).
   let stanceMap: StanceEntry[] = [];
   // Skip this optional step when more than 22 s of the 60 s request budget is already used
   const timeIsShort = options.startedAt !== undefined && Date.now() - options.startedAt > 22_000;
-  if (!isGister && citations.length > 0 && !timeIsShort) {
+  const needsStances = questionType !== 'list' && questionType !== 'definition';
+  if (!isGister && needsStances && citations.length > 0 && !timeIsShort) {
     options.onStatus?.('reading');
     stanceMap = await extractStanceMap(
       options.question,
@@ -2246,8 +2400,9 @@ export async function prepareScholarlyRagPrompt(
     return text ? `\n<ANALYSIS>\n${text}\n</ANALYSIS>` : '';
   };
   const analysisInstruction = stanceMap.length > 0
-    ? ' <ANALYSIS> is a verified map of who says what in each source (speaker, subject match, stance). Your answer MUST follow it: report every book and Hashiyah separately with its stance as given, never contradict it, never credit a Hashiyah\'s words to the author, and take quotes only from the «quote» fields of <ANALYSIS> or from one continuous sentence of a single source.'
+    ? ' <ANALYSIS> is a checked map of who says what in each source. Do not contradict it or move words from one speaker to another; use only what the question needs from it.'
     : '';
+  const questionProfile = `\n<QUESTION_PROFILE>\nMadhhab asked: ${madhhabs.length > 0 ? madhhabs.join(', ') : 'none named (answer all four if this is fiqh)'}. Question type: ${questionType}.\n</QUESTION_PROFILE>`;
   const rawEvidenceBlock = buildEvidenceContext(citations, maxCharsPerPassage, promptQueryTokens);
   const evidenceBlock =
     !isGister && rawEvidenceBlock.length > 50000
@@ -2269,12 +2424,6 @@ export async function prepareScholarlyRagPrompt(
       ? `\n<SEARCH_COVERAGE>\nFull-text scan covered: ${coverageLines.join(' | ')}. Semantic index hits: ${diagnostics.qdrantHits}. This block is internal context: never quote it, never mention the tag names, and never cite it as a source.\n</SEARCH_COVERAGE>`
       : '';
 
-  const selectedBookCount = bookIds?.length || new Set(citations.map((c) => c.book_id)).size;
-  const bookAttributionHint =
-    selectedBookCount <= 1
-      ? 'Only 1 book is selected: cite the book, volume, and page cleanly (and explicitly name any Hashiyah such as [حاشية الشرواني] or [حاشية ابن قاسم العبادي] when citing from a Hashiyah).'
-      : `Multiple books (${selectedBookCount}) are selected: explicitly attribute each ruling/view to its respective author and book.`;
-
   const followUpContextNote =
     recentHistory.length > 0
       ? `\n<CONVERSATION_CONTEXT>\nThis is a follow-up turn in an ongoing conversation. Connect your answer directly to the earlier messages in the conversation history (even if generated by another Gemini model), while strictly adhering to the excerpts in <SOURCES> and the verified citations already established.\n</CONVERSATION_CONTEXT>\n`
@@ -2287,7 +2436,7 @@ export async function prepareScholarlyRagPrompt(
 
   const userPromptWithSources =
     citations.length > 0
-      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${buildAnalysisBlock(citations.length)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). ${bookAttributionHint} Thoroughly examine BOTH the main texts ([المتن / الشرح]) AND all labeled Hashiyahs across <SOURCES>, and extract only the minimal verbatim Arabic phrase («العبارة الدقيقة»). Cite ONLY with the source number in square brackets, e.g. [1] or [2][5], matching the "ഉദ്ധരണി N" numbers in <SOURCES>. Never put a book name, volume, page or quote inside the brackets.${analysisInstruction}`
+      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${questionProfile}${buildAnalysisBlock(citations.length)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, short and direct, in the shape the question type calls for. Cite only with source numbers such as [1] or [2][5].${analysisInstruction}`
       : `<SOURCES>\n(No new matching passages were found in the selected Funun AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}**. If this is a follow-up request analyzing or summarizing the previous conversation turn, answer directly using the verified facts from the previous assistant message. Otherwise, clearly inform the user in ${langLabel} that no matching passages were found in the selected books, and suggest refined Arabic search terms.`;
 
   const messages: ChatTurn[] = [
@@ -2310,7 +2459,7 @@ export async function prepareScholarlyRagPrompt(
         : rawTierEvidence;
     const tierUserPrompt =
       tierCitations.length > 0
-        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${buildAnalysisBlock(tierCitations.length, maxAnalysisChars)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). ${bookAttributionHint} Thoroughly examine BOTH the main texts ([المتن / الشرح]) AND all labeled Hashiyahs across <SOURCES>, and extract only the minimal verbatim Arabic phrase («العبارة الدقيقة»). Cite ONLY with the source number in square brackets, e.g. [1] or [2][5], matching the "ഉദ്ധരണി N" numbers in <SOURCES>. Never put a book name, volume, page or quote inside the brackets.${analysisInstruction}`
+        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${questionProfile}${buildAnalysisBlock(tierCitations.length, maxAnalysisChars)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, short and direct, in the shape the question type calls for. Cite only with source numbers such as [1] or [2][5].${analysisInstruction}`
         : userPromptWithSources;
     return [...recentHistory.slice(-maxHistoryTurns), { role: 'user', content: tierUserPrompt }];
   };
@@ -2326,7 +2475,7 @@ export async function prepareScholarlyRagPrompt(
     systemPrompt,
     messages,
     // Groq FREE plan rejects requests above ~8K tokens (HTTP 413): keep the backup small but useful
-    groqMessages: buildMessagesForTier(6, 7000, 1300, 2, 2200),
+    groqMessages: buildMessagesForTier(3, 7500, 2400, 2, 1500),
     groqSystemPrompt: isGister ? undefined : FIQH_COMPACT_SYSTEM_INSTRUCTION,
     maxOutputTokens,
     evidenceBlock,
