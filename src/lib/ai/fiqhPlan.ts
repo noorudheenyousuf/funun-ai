@@ -31,6 +31,20 @@ export function detectMadhhabs(question: string): Madhhab[] {
   return ALL_MADHHABS.filter((m) => MADHHAB_PATTERNS[m].test(question));
 }
 
+const DETAIL_RE = /വിശദ|വിവരിച്ച|in detail|more detail|explain|بالتفصيل|التفصيل|فص[ّ]?ل|اشرح|وضّ?ح/i;
+const DETAIL_FILLER_RE =
+  /വിശദമാക്ക(?:ൂ|ുക|ാമോ)|വിശദീകരി(?:ക്കൂ|ക്കുക|ക്കാമോ)|വിശദീകരണം|വിശദമായി|വിശദാംശം|പറയ(?:ൂ|ുക|ാമോ)|വേണം|തരൂ|തരാമോ|ഒന്ന്|ഇത്|അത്|explain|in detail|more details?|details?|please|this|that|it|فص[ّ]?ل|الجواب|المسألة|بالتفصيل|التفصيل|اشرح|وضّ?ح|أكثر|اكثر|من فضلك|[\s.,!?؟،]+/gi;
+
+/** The user wants a full explanation. */
+export function wantsDetail(question: string): boolean {
+  return DETAIL_RE.test(question);
+}
+
+/** "Explain" with no new topic of its own: it is about the question asked before. */
+export function isBareDetailRequest(question: string): boolean {
+  return wantsDetail(question) && question.replace(DETAIL_FILLER_RE, '') === '';
+}
+
 export function classifyQuestion(question: string): QuestionType {
   const q = question.toLowerCase().replace(/[\u064B-\u0652\u0670]/g, '');
   if (/ഖിലാഫ്|അഭിപ്രായ\s*വ്യത്യാസ|تحقيق الخلاف|خلاف|khilaf|disagree|difference of opinion/.test(q)) return 'khilaf';

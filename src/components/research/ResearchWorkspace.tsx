@@ -9,6 +9,7 @@ import {
   getCitedRefNumbers,
   splitPassageByQuotes,
 } from '@/lib/arabic/quoteMatch';
+import { isBareDetailRequest } from '@/lib/ai/fiqhPlan';
 import {
   History,
   Menu,
@@ -1868,6 +1869,25 @@ export function ResearchWorkspace({
                     >
                       {pick(locale, 'Because the main AI is busy, a backup model answered, so accuracy may be lower. Tap Retry in a little while for a better answer.', 'പ്രധാന AI തിരക്കിലായതിനാൽ മറ്റൊരു മോഡലാണ് ഉത്തരം തന്നത്; കൃത്യത കുറയാം. അൽപം കഴിഞ്ഞ് "വീണ്ടും" അമർത്തിയാൽ കൂടുതൽ നല്ല ഉത്തരം കിട്ടും.', 'بسبب الازدحام أجاب نموذج بديل، وقد تكون الدقة أقل. أعد المحاولة بعد قليل للحصول على جواب أفضل.')}
                     </p>
+                  )}
+
+                  {/* The first answer is short; this asks for the full explanation of the latest one */}
+                  {!loading && msgIdx === messages.length - 1 && !isBareDetailRequest(messages[msgIdx - 1]?.content || '') && (
+                    <button
+                      type="button"
+                      data-haptic="medium"
+                      onClick={() => {
+                        // Sent in the language of the question, so the explanation comes in it too
+                        const asked = messages[msgIdx - 1]?.content || msg.content;
+                        void sendQuestion(
+                          /[\u0D00-\u0D7F]/.test(asked) ? 'വിശദമാക്കൂ' : isPredominantlyArabic(asked) ? 'فصّل الجواب' : 'Explain in detail'
+                        );
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#E4D9B8] bg-[#FBF8EE] px-3.5 py-2 text-xs font-semibold text-[#84611B] hover:bg-[#F5F1E6] transition-colors"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      {pick(locale, 'Explain in detail', 'വിശദമാക്കൂ', 'التفصيل')}
+                    </button>
                   )}
 
                   {/* Compact Left-Aligned Action Bar (shown once reply finishes streaming) */}

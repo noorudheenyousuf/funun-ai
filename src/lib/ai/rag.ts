@@ -47,6 +47,8 @@ import {
   classifyQuestion,
   detectMadhhabs,
   fitToBudget,
+  isBareDetailRequest,
+  wantsDetail,
   matnOwner,
   pickByTitle,
   priorityShelf,
@@ -2279,6 +2281,23 @@ export async function prepareScholarlyRagPrompt(
 
   options.onStatus?.('analyzing');
 
+  // "Explain in detail" is about the earlier question: search for that one again, so the explanation
+  // rests on the same pages as the short answer it explains.
+  const detailed = wantsDetail(options.question);
+  let question = options.question;
+  let questionHistory = recentHistory;
+  let explainsEarlier = false;
+  if (isBareDetailRequest(options.question)) {
+    for (let i = recentHistory.length - 1; i >= 0; i--) {
+      const turn = recentHistory[i];
+      if (turn.role !== 'user' || isBareDetailRequest(turn.content)) continue;
+      question = turn.content;
+      questionHistory = recentHistory.slice(0, i);
+      explainsEarlier = true;
+      break;
+    }
+  }
+
   // 1 & 2. Run query expansion and intent detection in parallel
   let categoryIds = options.scope === 'category' ? options.categoryIds : undefined;
   let bookIds =
@@ -2290,9 +2309,9 @@ export async function prepareScholarlyRagPrompt(
     (!bookIds || bookIds.length === 0) && (!categoryIds || categoryIds.length === 0);
 
   const [expanded, intent] = await Promise.all([
-    expandScholarlyQuery(options.question, recentHistory, 'gemini', getUtilityGeminiModel()),
+    expandScholarlyQuery(question, questionHistory, 'gemini', getUtilityGeminiModel()),
     needsIntentDetection
-      ? detectQueryIntentFilters(options.question)
+      ? detectQueryIntentFilters(question)
       : Promise.resolve({ detectedBookIds: [] as string[], detectedCategoryIds: [] as string[] }),
   ]);
 
@@ -2326,13 +2345,13 @@ export async function prepareScholarlyRagPrompt(
   }
 
   // Which madhhab(s) and what kind of question (a follow-up keeps the madhhab of the question before it)
-  let madhhabs = detectMadhhabs(options.question);
+  let madhhabs = detectMadhhabs(question);
   if (madhhabs.length === 0 && expanded.isFollowUpSameTopic) {
-    const earlier = [...recentHistory].reverse().find((t) => t.role === 'user');
+    const earlier = [...questionHistory].reverse().find((t) => t.role === 'user');
     if (earlier) madhhabs = detectMadhhabs(earlier.content.split('<USER_QUESTION>').pop() || '');
   }
   if (madhhabs.length === 0 && options.preferredMadhhab) madhhabs = [options.preferredMadhhab];
-  const questionType = classifyQuestion(options.question);
+  const questionType = classifyQuestion(question);
   if (
     expanded.discipline === 'fiqh' &&
     madhhabs.length > 0 &&
@@ -2358,13 +2377,10 @@ export async function prepareScholarlyRagPrompt(
 
   // Automatic conversation-driven escalation (zero UI buttons):
   // Expands to remaining HuggingFace .json.gz books on follow-up / deeper-source queries
+  // (the escalation skips pages already cited, which an explanation must not do)
   const includeExtendedLibrary =
     isGister ||
-    detectAutoEscalation(
-      options.question,
-      recentHistory,
-      expanded.isFollowUpSameTopic
-    );
+    (!explainsEarlier && detectAutoEscalation(question, questionHistory, expanded.isFollowUpSameTopic));
   const previouslyCitedKeys = new Set(options.previouslyCitedKeys || []);
 
   options.onStatus?.('retrieving');
@@ -2373,7 +2389,7 @@ export async function prepareScholarlyRagPrompt(
   const candidateLimit = isGister ? passageLimit : Math.max(passageLimit, 20);
   const cacheKey =
     previouslyCitedKeys.size === 0
-      ? retrievalCacheKey(options.question, [
+      ? retrievalCacheKey(question, [
           expanded.primaryQuery,
           bookIds || null,
           categoryIds || null,
@@ -2382,10 +2398,16 @@ export async function prepareScholarlyRagPrompt(
           candidateLimit,
         ])
       : null;
-  let rawRows = cacheKey ? readRetrievalCache(cacheKey) : null;
+  // An explanation reads the cached pages of the short answer when they are still there
+  const reuseKey =
+    cacheKey ??
+    (explainsEarlier
+      ? retrievalCacheKey(question, [expanded.primaryQuery, bookIds || null, categoryIds || null, madhhabs, false, candidateLimit])
+      : null);
+  let rawRows = reuseKey ? readRetrievalCache(reuseKey) : null;
   if (!rawRows) {
     rawRows = await queryLibraryPassages(options.supabase, expanded.primaryQuery, {
-      originalQuestion: options.question,
+      originalQuestion: question,
       likelyChapters: expanded.likelyChapters,
       isAdmin: options.isAdmin,
       diagnostics,
@@ -2410,8 +2432,9 @@ export async function prepareScholarlyRagPrompt(
     .map((t) => t.trim())
     .filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t));
   if (!isGister) {
-    const reranked = await rerankPassages(options.question, rawRows, passageLimit, promptQueryTokens, options.isAdmin);
-    const kept = reranked.slice(0, passageLimit);
+    const keep = detailed ? passageLimit + 4 : passageLimit;
+    const reranked = await rerankPassages(question, rawRows, keep, promptQueryTokens, options.isAdmin);
+    const kept = reranked.slice(0, keep);
     // The re-ranker must not drop a priority book altogether, nor its page that names the subject
     const askedStem = stripArabicPrefix([...promptQueryTokens].sort((a, b) => b.length - a.length)[0] || '');
     const names = (r: RawHybridRow) =>
@@ -2495,11 +2518,11 @@ export async function prepareScholarlyRagPrompt(
   let stanceMap: StanceEntry[] = [];
   // Skip this optional step when more than 22 s of the 60 s request budget is already used
   const timeIsShort = options.startedAt !== undefined && Date.now() - options.startedAt > 16_000;
-  const needsStances = questionType !== 'list' && questionType !== 'definition';
+  const needsStances = detailed || questionType !== 'list' && questionType !== 'definition';
   if (!isGister && needsStances && citations.length > 0 && !timeIsShort) {
     options.onStatus?.('reading');
     stanceMap = await extractStanceMap(
-      options.question,
+      question,
       citations,
       promptQueryTokens,
       options.isAdmin
@@ -2523,7 +2546,7 @@ export async function prepareScholarlyRagPrompt(
   const analysisInstruction = stanceMap.length > 0
     ? ' <ANALYSIS> is a checked map of who says what in each source. Do not contradict it or move words from one speaker to another; use only what the question needs from it.'
     : '';
-  const questionProfile = `\n<QUESTION_PROFILE>\nMadhhab asked: ${madhhabs.length > 0 ? madhhabs.join(', ') : 'none named (answer all four if this is fiqh)'}. Question type: ${questionType}.\n</QUESTION_PROFILE>`;
+  const questionProfile = `\n<QUESTION_PROFILE>\nMadhhab asked: ${madhhabs.length > 0 ? madhhabs.join(', ') : 'none named (answer all four if this is fiqh)'}. Question type: ${questionType}. Answer mode: ${detailed ? 'detailed (section 4b)' : 'short'}.${explainsEarlier ? ` The user asks to explain the answer to this earlier question: "${question.trim()}".` : ''}\n</QUESTION_PROFILE>`;
   const contexts = isGister
     ? undefined
     : await within(loadPageContexts(options.supabase, citations), 4_000, new Map<RagCitation, PageContext>());
@@ -2532,10 +2555,11 @@ export async function prepareScholarlyRagPrompt(
     !isGister && rawEvidenceBlock.length > 50000
       ? `${rawEvidenceBlock.slice(0, 50000).trimEnd()}\n…`
       : rawEvidenceBlock;
+  const responseLanguage = explainsEarlier ? detectQuestionLanguage(options.question) : expanded.responseLanguage;
   const langLabel =
-    expanded.responseLanguage === 'ar'
+    responseLanguage === 'ar'
       ? 'Arabic'
-      : expanded.responseLanguage === 'ml'
+      : responseLanguage === 'ml'
         ? 'Malayalam'
         : 'English';
 
@@ -2553,6 +2577,9 @@ export async function prepareScholarlyRagPrompt(
       ? `\n<CONVERSATION_CONTEXT>\nThis is a follow-up turn in an ongoing conversation. Connect your answer directly to the earlier messages in the conversation history (even if generated by another Gemini model), while strictly adhering to the excerpts in <SOURCES> and the verified citations already established.\n</CONVERSATION_CONTEXT>\n`
       : '';
 
+  const answerShape = detailed
+    ? 'explain in detail with the four parts of section 4b.'
+    : 'short and direct, in the shape the question type calls for.';
   const clarificationInstruction =
     expanded.wasCorrectedOrAmbiguous && expanded.correctedIntent
       ? `\n<QUERY_CLARIFICATION>\nThe user's question had a minor spelling/wording variation and was understood as: "${expanded.correctedIntent}".\nBriefly confirm the topic in ${langLabel} and immediately provide the full grounded response.\n</QUERY_CLARIFICATION>\n`
@@ -2560,7 +2587,7 @@ export async function prepareScholarlyRagPrompt(
 
   const userPromptWithSources =
     citations.length > 0
-      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${questionProfile}${buildAnalysisBlock(citations.length)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, short and direct, in the shape the question type calls for. Before each source number put the deciding Arabic words from that source inside «...», then the number, such as «...» [1] or «...» [2][5].${analysisInstruction}`
+      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${questionProfile}${buildAnalysisBlock(citations.length)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape} Before each source number put the deciding Arabic words from that source inside «...», then the number, such as «...» [1] or «...» [2][5].${analysisInstruction}`
       : `<SOURCES>\n(No new matching passages were found in the selected Funun AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}**. If this is a follow-up request analyzing or summarizing the previous conversation turn, answer directly using the verified facts from the previous assistant message. Otherwise, clearly inform the user in ${langLabel} that no matching passages were found in the selected books, and suggest refined Arabic search terms.`;
 
   const messages: ChatTurn[] = [
@@ -2583,7 +2610,7 @@ export async function prepareScholarlyRagPrompt(
         : rawTierEvidence;
     const tierUserPrompt =
       tierCitations.length > 0
-        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${questionProfile}${buildAnalysisBlock(tierCitations.length, maxAnalysisChars)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, short and direct, in the shape the question type calls for. Before each source number put the deciding Arabic words from that source inside «...», then the number, such as «...» [1] or «...» [2][5].${analysisInstruction}`
+        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${questionProfile}${buildAnalysisBlock(tierCitations.length, maxAnalysisChars)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape} Before each source number put the deciding Arabic words from that source inside «...», then the number, such as «...» [1] or «...» [2][5].${analysisInstruction}`
         : userPromptWithSources;
     return [...recentHistory.slice(-maxHistoryTurns), { role: 'user', content: tierUserPrompt }];
   };

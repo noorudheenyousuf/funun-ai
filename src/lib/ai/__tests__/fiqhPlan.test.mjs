@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf } from '../fiqhPlan.ts';
+import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf, isBareDetailRequest, wantsDetail } from '../fiqhPlan.ts';
 
 test('madhhab is taken only from what the user named', () => {
   assert.deepEqual(detectMadhhabs('വുളൂവിന്റെ ഫർളുകൾ എത്ര?'), []);
@@ -31,4 +31,11 @@ test('sources are dropped whole, and each preferred book keeps one', () => {
   const items = ['a', 'a', 'a', 'b'].map((book_id, i) => ({ book_id, i }));
   const kept = fitToBudget(items, new Set(['b']), 20, 10, () => 10);
   assert.deepEqual(kept.map((x) => x.i), [0, 3]);
+});
+
+test('a bare "explain" is about the earlier question; one with a topic is not', () => {
+  for (const q of ['വിശദമാക്കൂ', 'فصّل الجواب', 'Explain in detail', 'വിശദീകരണം വേണം']) assert.ok(isBareDetailRequest(q), q);
+  assert.equal(isBareDetailRequest('വുളൂവിനെ കുറിച്ച് വിശദമാക്കൂ'), false);
+  assert.equal(wantsDetail('വുളൂവിനെ കുറിച്ച് വിശദമാക്കൂ'), true);
+  assert.equal(wantsDetail('വുളൂവിന്റെ ഫർളുകൾ എത്ര'), false);
 });
