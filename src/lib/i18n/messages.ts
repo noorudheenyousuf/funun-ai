@@ -41,6 +41,22 @@ const MESSAGES: Record<string, Translation> = {
     ml: 'AI ഉത്തരം തൽക്കാലം നിർത്തിവെച്ചിരിക്കുന്നു. കുറച്ചു കഴിഞ്ഞ് ശ്രമിക്കുക.',
     ar: 'إجابات الذكاء الاصطناعي متوقفة مؤقتًا. حاول لاحقًا.',
   },
+  'AI Search is not open to everyone yet. It is coming soon.': {
+    ml: 'AI തിരയൽ എല്ലാവർക്കും തുറന്നിട്ടില്ല. ഉടൻ വരുന്നു.',
+    ar: 'البحث الذكي غير متاح للجميع بعد. قريبًا إن شاء الله.',
+  },
+  'You have used your AI questions for today. Please ask again tomorrow.': {
+    ml: 'ഇന്നത്തെ AI ചോദ്യങ്ങൾ കഴിഞ്ഞു. നാളെ വീണ്ടും ചോദിക്കാം.',
+    ar: 'انتهت أسئلتك لهذا اليوم. يمكنك السؤال غدًا.',
+  },
+  'The free AI limit has been reached for now. Please try again after a while.': {
+    ml: 'സൗജന്യ AI പരിധി തൽക്കാലം തീർന്നു. കുറച്ചു കഴിഞ്ഞ് ശ്രമിക്കുക.',
+    ar: 'بلغنا حدّ الاستخدام المجاني الآن. حاول بعد قليل.',
+  },
+  'AI servers are temporarily busy. Please tap Retry in a few seconds.': {
+    ml: 'AI സെർവറിൽ തിരക്കാണ്. അൽപം കഴിഞ്ഞ് "വീണ്ടും" അമർത്തുക.',
+    ar: 'خوادم الذكاء الاصطناعي مشغولة. اضغط «إعادة المحاولة» بعد قليل.',
+  },
   'Book not found': { ml: 'കിതാബ് കണ്ടെത്തിയില്ല.', ar: 'لم يُعثر على الكتاب.' },
   'Answer not found.': FEEDBACK_FAILED,
   'Could not save feedback.': FEEDBACK_FAILED,
@@ -147,13 +163,6 @@ const PATTERNS: Array<[RegExp, (m: RegExpMatchArray) => Translation]> = [
     (m) => ({
       ml: `ഇന്നത്തെ ${m[1]} സൗജന്യ ചോദ്യങ്ങൾ കഴിഞ്ഞു. നാളെ വീണ്ടും ചോദിക്കാം.`,
       ar: `بلغت حدّ اليوم المجاني (${m[1]}). حاول غدًا.`,
-    }),
-  ],
-  [
-    /^Beta tester limit \((\d+)/,
-    (m) => ({
-      ml: `ബീറ്റയിലെ ${m[1]} പേരുടെ പരിധി പൂർത്തിയായി.`,
-      ar: `اكتمل عدد مستخدمي النسخة التجريبية (${m[1]}).`,
     }),
   ],
 ];

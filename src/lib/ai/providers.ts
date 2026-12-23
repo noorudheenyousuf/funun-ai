@@ -10,7 +10,10 @@
 
 import { GoogleGenAI } from '@google/genai';
 import type { AIProviderKey } from '@/types/database';
+import { envKey, getGeminiApiKey, isBetaScope } from './keys';
 import { fromGemini, fromGroq, startUsageCall, type GroqUsage } from './usage';
+
+export { getGeminiApiKey };
 
 export interface ProviderModelOption {
   id: string;
@@ -113,20 +116,6 @@ export function getGeminiModelOptions(): ProviderModelOption[] {
 /** Legacy/UI model ids that mean "the deep model". */
 const DEEP_MODEL_ALIASES = new Set(['gemini-4-hydrogen', 'gemini-2.5-pro', 'deep']);
 
-function cleanEnvKey(raw?: string): string {
-  return (raw || '').trim().replace(/^["']|["']$/g, '').trim();
-}
-
-export function getGeminiApiKey(isAdmin?: boolean): string {
-  if (isAdmin) {
-    const adminKey = cleanEnvKey(process.env.GEMINI_ADMIN_API_KEY);
-    if (adminKey && !adminKey.includes('your-')) return adminKey;
-  }
-  const key = cleanEnvKey(process.env.GEMINI_API_KEY);
-  if (!key || key.includes('your-')) return '';
-  return key;
-}
-
 export function isProviderConfigured(_provider: AIProviderKey = 'gemini'): boolean {
   return getGeminiApiKey().length > 0;
 }
@@ -168,9 +157,11 @@ function buildGeminiCandidates(requested: string | undefined, isAdmin?: boolean)
   const resolved = resolveModel('gemini', requested);
   const deep = getDeepGeminiModel();
   const first = resolved === deep && !isAdmin ? getPrimaryGeminiModel() : resolved;
-  return Array.from(
+  const chain = Array.from(
     new Set([first, getPrimaryGeminiModel(), getSecondaryGeminiModel(), ...getFallbackGeminiModels()])
   );
+  // Only the Lite models have a free quota large enough for the beta
+  return isBetaScope() ? chain.filter((m) => m.includes('flash-lite')) : chain;
 }
 
 /**
@@ -461,9 +452,7 @@ function buildAllFailedError(state: StreamState): Error {
 // ---------------------------------------------------------------------------
 
 function getGroqApiKey(): string {
-  const key = cleanEnvKey(process.env.GROQ_API_KEY);
-  if (!key || key.includes('your-')) return '';
-  return key;
+  return isBetaScope() ? '' : envKey('GROQ_API_KEY');
 }
 
 function getGroqModels(): string[] {
@@ -788,10 +777,8 @@ export interface DeepResearchSynthesisResult {
  * `OPENROUTER_ENABLED=true` is set explicitly, so a free beta never incurs cost by accident.
  */
 export function getOpenRouterApiKey(): string {
-  if ((process.env.OPENROUTER_ENABLED || '').trim().toLowerCase() !== 'true') return '';
-  const key = cleanEnvKey(process.env.OPENROUTER_API_KEY);
-  if (!key || key.includes('your-')) return '';
-  return key;
+  if (isBetaScope() || (process.env.OPENROUTER_ENABLED || '').trim().toLowerCase() !== 'true') return '';
+  return envKey('OPENROUTER_API_KEY');
 }
 
 async function callOpenRouter(params: {

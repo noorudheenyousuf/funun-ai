@@ -7,7 +7,7 @@ import {
   withUploadedSources,
 } from '@/lib/notebooks/uploadContext';
 import { getAuthContext } from '@/lib/auth/guards';
-import { aiPausedResponse } from '@/lib/ai/pause';
+import { notebookAiRefusal } from '@/lib/ai/access';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { prepareScholarlyRagPrompt } from '@/lib/ai/rag';
 import {
@@ -174,7 +174,7 @@ export async function POST(request: Request, context: RouteContext) {
     );
   }
 
-  const stopped = await aiPausedResponse(ctx);
+  const stopped = await notebookAiRefusal(ctx);
   if (stopped) return stopped;
 
   // Rate limit + Monthly Zero-Loss Quota check

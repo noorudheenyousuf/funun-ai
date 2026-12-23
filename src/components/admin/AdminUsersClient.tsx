@@ -9,6 +9,9 @@ import type { UserStorageBreakdown } from '@/lib/admin/telemetry';
 export interface AdminUserRow extends ProfileRecord {
   roles: string[];
   storage: UserStorageBreakdown;
+  isBeta: boolean;
+  /** Questions a day: null = no limit (admin), 0 = a free user, who has no AI */
+  aiLimit: number | null;
   /** Deep research credits (gister_credits), null when the user has no row yet */
   credits: { tier: string; used: number; monthly: number } | null;
   /** This month's notebook usage */
@@ -17,7 +20,6 @@ export interface AdminUserRow extends ProfileRecord {
 
 interface AdminUsersClientProps {
   profiles: AdminUserRow[];
-  dailyAiLimit: number;
   /** Space each reader may use for saved items (bytes) */
   storageLimitBytes: number;
   currentAdminId?: string;
@@ -124,13 +126,14 @@ function Meter({
   );
 }
 
+const aiToday = (u: AdminUserRow) =>
+  u.aiLimit === 0 ? 'No AI' : u.aiLimit === null ? `${u.storage.aiAnswersToday}` : `${u.storage.aiAnswersToday} / ${u.aiLimit}`;
+
 function UsageMeters({
   user,
-  dailyAiLimit,
   storageLimitBytes,
 }: {
   user: AdminUserRow;
-  dailyAiLimit: number;
   storageLimitBytes: number;
 }) {
   const { storage, credits } = user;
@@ -144,8 +147,8 @@ function UsageMeters({
             AI questions today
           </span>
         }
-        value={`${storage.aiAnswersToday} / ${dailyAiLimit}`}
-        ratio={share(storage.aiAnswersToday, dailyAiLimit)}
+        value={aiToday(user)}
+        ratio={share(storage.aiAnswersToday, user.aiLimit ?? 0)}
         color={GREEN}
       />
       <Meter
@@ -206,7 +209,6 @@ const COLUMNS: { label: string; width: string; sort?: SortKey }[] = [
 /** Desktop list: the same numbers as the phone cards, one reader per row */
 function UsersTable({
   users,
-  dailyAiLimit,
   storageLimitBytes,
   sortBy,
   reversed,
@@ -217,7 +219,6 @@ function UsersTable({
   sortBy: SortKey;
   reversed: boolean;
   onSort: (key: SortKey) => void;
-  dailyAiLimit: number;
   storageLimitBytes: number;
   onOpen: (id: string) => void;
 }) {
@@ -280,7 +281,7 @@ function UsersTable({
                   </button>
                 </td>
                 <td className={cell}>
-                  <MiniMeter value={`${s.aiAnswersToday} / ${dailyAiLimit}`} ratio={share(s.aiAnswersToday, dailyAiLimit)} color={GREEN} />
+                  <MiniMeter value={aiToday(p)} ratio={share(s.aiAnswersToday, p.aiLimit ?? 0)} color={GREEN} />
                 </td>
                 <td className={cell}>
                   <MiniMeter value={c ? `${c.used} / ${c.monthly}` : '–'} ratio={c ? share(c.used, c.monthly) : 0} color={GREEN} />
@@ -314,7 +315,6 @@ function UsersTable({
 
 export function AdminUsersClient({
   profiles,
-  dailyAiLimit,
   storageLimitBytes,
   currentAdminId,
   toggleUserStatusAction,
@@ -390,7 +390,7 @@ export function AdminUsersClient({
       {filtered.length > 0 && (
         <UsersTable
           users={filtered}
-          dailyAiLimit={dailyAiLimit}
+         
           storageLimitBytes={storageLimitBytes}
           sortBy={sortBy}
           reversed={reversed}
@@ -432,7 +432,7 @@ export function AdminUsersClient({
             <StatusPill active={p.is_active} />
           </div>
 
-          <UsageMeters user={p} dailyAiLimit={dailyAiLimit} storageLimitBytes={storageLimitBytes} />
+          <UsageMeters user={p} storageLimitBytes={storageLimitBytes} />
 
           <div className="mt-3.5 flex flex-wrap justify-between gap-1.5 border-t border-[#E8E3D6] pt-3 text-[12.5px] text-[#77736a]">
             <span suppressHydrationWarning>{ago(p.storage.lastActiveAt)}</span>
@@ -496,6 +496,7 @@ export function AdminUsersClient({
                   <span className="font-mono font-bold text-[#8a6a1f]">{selected.user_code}</span>
                   {selected.roles.includes('admin') && ', admin'}
                   {selected.subscription_tier === 'premium' && ', premium'}
+                  {selected.isBeta && ', Beta 20'}
                 </p>
                 <p>
                   Signed up with <span className="capitalize">{selected.auth_provider}</span> on{' '}
@@ -508,7 +509,7 @@ export function AdminUsersClient({
 
             <section className="rounded-[20px] border border-[#E8E3D6] bg-white p-3.5">
               <h3 className="text-sm font-bold text-[#292929]">Usage</h3>
-              <UsageMeters user={selected} dailyAiLimit={dailyAiLimit} storageLimitBytes={storageLimitBytes} />
+              <UsageMeters user={selected} storageLimitBytes={storageLimitBytes} />
               <p className="mt-3">AI answers in the last 7 days: {selected.storage.aiAnswers7d}</p>
               {selected.notebookMonth && (
                 <p>

@@ -147,19 +147,6 @@ export async function registerAccountAction(formData: FormData) {
   const siteUrl = await getRequestOrigin();
   const supabase = await createServerSupabaseClient();
 
-  const maxBetaUsers = Math.max(0, Number(process.env.MAX_BETA_USERS ?? 20) || 0);
-  if (maxBetaUsers > 0) {
-    const adminClient = createServiceRoleClient();
-    if (adminClient) {
-      const { count } = await adminClient
-        .from('profiles')
-        .select('id', { count: 'exact', head: true });
-      if (typeof count === 'number' && count >= maxBetaUsers) {
-        redirect(`/register?error=${encodeURIComponent(`Beta tester limit (${maxBetaUsers} users) reached.`)}`);
-      }
-    }
-  }
-
   if (inviteRequired) {
     if (!inviteCode) {
       redirect('/register?error=Beta invite code is required to register.');

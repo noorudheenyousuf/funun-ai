@@ -1,5 +1,13 @@
 import { NextResponse, after } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
+import {
+  BETA_DAY_USED_MESSAGE,
+  BETA_QUOTA_MESSAGE,
+  aiNotOpenResponse,
+  getAiAccess,
+} from '@/lib/ai/access';
+import { consumeBetaQuestion, pacificDay, refundBetaQuestion } from '@/lib/ai/beta';
+import { runWithBetaKey } from '@/lib/ai/keys';
 import { aiPausedResponse } from '@/lib/ai/pause';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
@@ -124,6 +132,9 @@ export async function POST(request: Request) {
 
   const stopped = await aiPausedResponse(ctx);
   if (stopped) return stopped;
+  const access = await getAiAccess(ctx);
+  if (!access) return aiNotOpenResponse();
+  const betaDay = pacificDay();
 
   // Rate limit & daily quota apply ONLY to standard users; Admins have zero restrictions
   if (!ctx.isAdmin) {
@@ -140,6 +151,12 @@ export async function POST(request: Request) {
       );
     }
 
+    if (access === 'beta' && !(await consumeBetaQuestion(ctx.user.id, betaDay))) {
+      return NextResponse.json({ error: BETA_DAY_USED_MESSAGE }, { status: 429 });
+    }
+  }
+
+  if (access === 'paid') {
     const dailyLimit = getFreeDailyAiLimit();
     const { data: dailyAllowed } = await supabase.rpc('consume_rate_limit', {
       p_scope: 'ai_chat_daily',
@@ -306,6 +323,18 @@ export async function POST(request: Request) {
   const usage = new UsageCollector();
   const saveUsage = () =>
     saveAiUsage(createServiceRoleClient(), { userId: ctx.user!.id, isAdmin: ctx.isAdmin }, usage);
+  // Beta questions see only the free beta key, in every step of the answer
+  const runAi = <T,>(work: () => T): T =>
+    collectUsage(usage, () => (access === 'beta' ? runWithBetaKey(work) : work()));
+  /** What to tell the reader; model-by-model details stay in the server log and the admin's view. */
+  const failureMessage = async (raw: string): Promise<string> => {
+    if (ctx.isAdmin) return raw;
+    if (access === 'beta') {
+      await refundBetaQuestion(ctx.user!.id, betaDay);
+      if (/429/.test(raw)) return BETA_QUOTA_MESSAGE;
+    }
+    return raw.replace(/\s*\(.*\)\s*$/s, '');
+  };
 
   // Execute shared Scholarly RAG pipeline
   const responseLength =
@@ -332,7 +361,7 @@ export async function POST(request: Request) {
     after(() => donePromise);
 
     const streamBody = new ReadableStream({
-      start: (controller) => collectUsage(usage, async () => {
+      start: (controller) => runAi(async () => {
         const safeEnqueue = (chunk: Uint8Array) => {
           try {
             controller.enqueue(chunk);
@@ -465,8 +494,7 @@ export async function POST(request: Request) {
           safeClose();
         } catch (err) {
           const rawMessage = err instanceof Error ? err.message : 'AI streaming failed.';
-          // Model-by-model details stay in the server log (and admin view); users get the short sentence
-          const message = ctx.isAdmin ? rawMessage : rawMessage.replace(/\s*\(.*\)\s*$/s, '');
+          const message = await failureMessage(rawMessage);
           safeEnqueue(sse('error', { error: message, conversationId, userMessage: userMsgRow }));
           safeClose();
         } finally {
@@ -486,7 +514,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const rag = await collectUsage(usage, () => runScholarlyRag({
+    const rag = await runAi(() => runScholarlyRag({
       supabase,
       question,
       provider,
@@ -549,7 +577,7 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     const rawMessage = err instanceof Error ? err.message : 'AI generation failed.';
-    const message = ctx.isAdmin ? rawMessage : rawMessage.replace(/\s*\(.*\)\s*$/s, '');
+    const message = await failureMessage(rawMessage);
     return NextResponse.json(
       {
         error: message,

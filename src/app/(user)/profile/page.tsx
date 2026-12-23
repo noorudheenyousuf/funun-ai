@@ -1,5 +1,6 @@
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { isUserPremium } from '@/lib/ai/safety';
 import { getDailyAiUsage } from '@/lib/ai/dailyUsage';
 import { ProfileHub } from '@/components/profile/ProfileHub';
 
@@ -43,7 +44,7 @@ export default async function UserProfilePage({
     }
   }
 
-  const aiUsage = ctx.user && !ctx.isAdmin ? await getDailyAiUsage(ctx.user.id).catch(() => null) : null;
+  const aiUsage = ctx.user && !ctx.isAdmin && isUserPremium(ctx) ? await getDailyAiUsage(ctx.user.id).catch(() => null) : null;
 
   return (
     <ProfileHub

@@ -1,5 +1,6 @@
 import { getUserStorageLimitBytes } from '@/lib/library/quota';
-import { CheckCircle2, ShieldAlert } from 'lucide-react';
+import Link from 'next/link';
+import { CheckCircle2, ChevronRight, ShieldAlert, Sparkles } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { adminToggleUserStatusAction } from '@/lib/auth/actions';
@@ -7,6 +8,8 @@ import { getPerUserStorageMap } from '@/lib/admin/telemetry';
 import { AdminUsersClient, type AdminUserRow } from '@/components/admin/AdminUsersClient';
 import type { ProfileRecord } from '@/types/database';
 import { getFreeDailyAiLimit } from '@/lib/ai/providers';
+import { BETA_SEATS, getBetaLimit } from '@/lib/ai/beta';
+import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { Sparkline } from '@/components/admin/charts';
 
 export default async function AdminUsersPage({
@@ -16,6 +19,8 @@ export default async function AdminUsersPage({
 }) {
   const ctx = await getAuthContext();
   const params = await searchParams;
+  const dailyAiLimit = getFreeDailyAiLimit();
+  let betaCount = 0;
   let userRows: AdminUserRow[] = [];
   let creditByUser = new Map<string, { tier: string; used: number; monthly: number }>();
   let monthlyByUser = new Map<string, { total: number; deep: number }>();
@@ -38,10 +43,14 @@ export default async function AdminUsersPage({
 
     // Deep-research credits and this month's notebook usage, keyed by user
     const monthKey = new Date().toISOString().slice(0, 7);
-    const [creditsRes, monthlyRes] = await Promise.all([
+    const [creditsRes, monthlyRes, betaRes, betaLimit] = await Promise.all([
       supabase.from('gister_credits').select('user_id, plan_tier, monthly_gister_credits, used_gister_credits'),
       supabase.from('notebook_monthly_usage').select('user_id, total_count, deep_count').eq('month_key', monthKey),
+      ctx.isAdmin ? createServiceRoleClient()?.from('beta_members').select('user_id') : null,
+      getBetaLimit(),
     ]);
+    const betaIds = new Set((betaRes?.data || []).map((b) => b.user_id as string));
+    betaCount = betaIds.size;
     creditByUser = new Map(
       (creditsRes.data || []).map((c) => [
         c.user_id as string,
@@ -75,6 +84,15 @@ export default async function AdminUsersPage({
       ...p,
       roles: roleMap.get(p.id) || ['user'],
       storage: storageMap[p.id],
+      isBeta: betaIds.has(p.id),
+      // null: no AI limit (admin); 0: a free user, who has no AI
+      aiLimit: roleMap.get(p.id)?.includes('ADMIN')
+        ? null
+        : p.subscription_tier === 'premium'
+          ? dailyAiLimit
+          : betaIds.has(p.id)
+            ? betaLimit
+            : 0,
       credits: creditByUser.get(p.id) ?? null,
       notebookMonth: monthlyByUser.get(p.id) ?? null,
     }));
@@ -98,9 +116,7 @@ export default async function AdminUsersPage({
   }
   const activeCount = userRows.filter((u) => u.is_active).length;
   const premiumCount = userRows.filter((u) => u.subscription_tier === 'premium').length;
-  const maxBeta = Number(process.env.MAX_BETA_USERS) || 20;
   const storageLimitBytes = getUserStorageLimitBytes();
-  const dailyAiLimit = getFreeDailyAiLimit();
 
   const signupTotal = signupDays.reduce((sum, d) => sum + d.n, 0);
   const activePct = userRows.length ? (activeCount / userRows.length) * 100 : 0;
@@ -174,18 +190,28 @@ export default async function AdminUsersPage({
               ))}
             </ul>
           </div>
-          <p className="mt-auto flex justify-between pt-2 text-[11.5px] text-[#77736a]">
-            <span>Beta seats</span>
-            <b className="text-[#292929] tabular-nums">
-              {userRows.length} / {maxBeta}
-            </b>
-          </p>
         </section>
       </div>
 
+      <Link
+        href="/admin/users/beta"
+        className="flex min-h-14 items-center gap-3 rounded-2xl border border-[#E8E3D6] bg-white px-3.5 py-2.5 transition-colors hover:border-[#bd9d4f]"
+      >
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F7F0DE] text-[#967323]">
+          <Sparkles className="h-5 w-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <b className="block text-[13.5px] text-[#292929]">Beta 20</b>
+          <span className="block text-[11.5px] text-[#77736a]">People with free AI. Add or remove here.</span>
+        </span>
+        <b className="shrink-0 text-[13.5px] tabular-nums text-[#292929]">
+          {betaCount} / {BETA_SEATS}
+        </b>
+        <ChevronRight className="h-4 w-4 shrink-0 text-[#77736a]" />
+      </Link>
+
       <AdminUsersClient
         profiles={userRows}
-        dailyAiLimit={dailyAiLimit}
         storageLimitBytes={storageLimitBytes}
         currentAdminId={ctx.user?.id}
         toggleUserStatusAction={adminToggleUserStatusAction}

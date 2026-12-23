@@ -4,6 +4,8 @@
  * NEVER import this module in client components.
  */
 
+import { getGeminiApiKey } from '@/lib/ai/keys';
+
 export interface QueryEmbeddingResult {
   vector: number[] | null;
   model: string;
@@ -14,11 +16,8 @@ export async function embedSearchQuery(
   query: string,
   isAdmin = false
 ): Promise<QueryEmbeddingResult> {
-  // Admins use their own key (separate Google project) so testing never eats the users' quota.
-  const adminKey = isAdmin ? (process.env.GEMINI_ADMIN_API_KEY || '').trim() : '';
-  const geminiKey =
-    adminKey && !adminKey.includes('your-') ? adminKey : (process.env.GEMINI_API_KEY || '').trim();
-  if (geminiKey && !geminiKey.includes('your-')) {
+  const geminiKey = getGeminiApiKey(isAdmin);
+  if (geminiKey) {
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${encodeURIComponent(geminiKey)}`,

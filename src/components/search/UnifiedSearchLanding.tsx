@@ -20,6 +20,7 @@ import {
   ChevronRight,
   Check,
 } from 'lucide-react';
+import { AiClosedNotice, BetaPrivacyNote } from '@/components/research/AiAccessNotice';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
@@ -300,6 +301,9 @@ function highlightMatch(
 interface UnifiedSearchLandingProps {
   defaultMode?: MainSearchMode;
   conversations?: ConversationRecord[];
+  /** Signed in, but not in Beta 20 and not paying: the question box is replaced by a notice. */
+  aiClosed?: boolean;
+  isBeta?: boolean;
 }
 
 interface FilterBookOption {
@@ -319,6 +323,8 @@ const FILTER_INITIAL_LIMIT = 6;
 
 function UnifiedSearchInner({
   defaultMode = 'ai',
+  aiClosed = false,
+  isBeta = false,
 }: UnifiedSearchLandingProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -961,8 +967,9 @@ interface DisciplineOption {
           )}
 
           {/* MODE A: AI SEARCH */}
-          {mode === 'ai' && (
-            <div className="space-y-4">
+          {mode === 'ai' && aiClosed && <AiClosedNotice onTextSearch={() => setMode('text')} />}
+          {mode === 'ai' && !aiClosed && (
+            <div>
               <form
                 onSubmit={handleAiSubmit}
                 className="rounded-2xl border border-[#A77D24]/30 dark:border-border bg-surface p-4 sm:p-5 space-y-3 shadow-md focus-within:border-[#A77D24] transition-colors"
@@ -1054,6 +1061,7 @@ interface DisciplineOption {
                   </div>
                 </div>
               </form>
+              {isBeta && <BetaPrivacyNote />}
             </div>
           )}
 

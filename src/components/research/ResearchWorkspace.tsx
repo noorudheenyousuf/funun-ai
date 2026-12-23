@@ -56,6 +56,7 @@ import {
 } from '@/components/research/AnswerFeedbackModal';
 import type { AIProviderKey, ConversationRecord, ScholarlyCitation } from '@/types/database';
 import { pick, type Locale } from '@/lib/i18n/locale';
+import { AiClosedNotice, BetaPrivacyNote } from '@/components/research/AiAccessNotice';
 import { translateMessage } from '@/lib/i18n/messages';
 
 interface ProviderStatus {
@@ -109,6 +110,9 @@ interface ResearchWorkspaceProps {
   conversations: ConversationRecord[];
   /** Admins see which AI model wrote each answer. */
   isAdmin?: boolean;
+  /** Signed in, but not in Beta 20 and not paying: the question box is replaced by a notice. */
+  aiClosed?: boolean;
+  isBeta?: boolean;
 }
 
 interface ActiveCitationModalState {
@@ -539,6 +543,8 @@ function ThreeSquareDotsLoader() {
 export function ResearchWorkspace({
   conversations: initialConversations,
   isAdmin = false,
+  aiClosed = false,
+  isBeta = false,
 }: ResearchWorkspaceProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -1295,11 +1301,11 @@ export function ResearchWorkspace({
   }, [urlConversationId, loadConversation]);
 
   useEffect(() => {
-    if (urlQuery.trim().length >= 2 && !urlConversationId && autoRanQueryRef.current !== urlQuery) {
+    if (!aiClosed && urlQuery.trim().length >= 2 && !urlConversationId && autoRanQueryRef.current !== urlQuery) {
       autoRanQueryRef.current = urlQuery;
       void sendQuestion(urlQuery, null);
     }
-  }, [urlQuery, urlConversationId, sendQuestion]);
+  }, [aiClosed, urlQuery, urlConversationId, sendQuestion]);
 
   useEffect(() => {
     if (!activeCitationModal) return;
@@ -2062,6 +2068,7 @@ export function ResearchWorkspace({
 
         {/* Bottom-Docked Unified AI Search Input (Fixed on Mobile with breathing gap above Bottom Nav, Docked on Desktop) */}
         <div className="fixed bottom-[74px] inset-x-0 z-30 bg-gradient-to-t from-[#FFFDF7] via-[#FFFDF7]/95 to-transparent pt-4 pb-2 px-4 sm:px-6 lg:static lg:inset-auto lg:z-auto lg:bg-none lg:bg-[#FFFDF7] lg:border-t lg:border-[#E8DFC8]/70 lg:pt-3 lg:pb-4 lg:px-8 shrink-0">
+        {aiClosed ? <AiClosedNotice /> : (
         <form
           onSubmit={handleSubmit}
           className="max-w-5xl xl:max-w-6xl mx-auto rounded-2xl border border-[#A77D24]/30 bg-white px-3.5 py-2.5 space-y-2.5 shadow-md focus-within:border-[#A77D24] transition-colors"
@@ -2165,6 +2172,8 @@ export function ResearchWorkspace({
             </div>
           </div>
         </form>
+        )}
+        {isBeta && <BetaPrivacyNote />}
         </div>
       </div>
 

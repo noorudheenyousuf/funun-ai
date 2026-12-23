@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
-import { aiPausedResponse } from '@/lib/ai/pause';
+import { notebookAiRefusal } from '@/lib/ai/access';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { readyUploads, sampleText, sampleUploads } from '@/lib/notebooks/uploadContext';
@@ -44,7 +44,7 @@ export async function POST(request: Request, context: RouteContext) {
   const { id } = await context.params;
   const supabase = await createServerSupabaseClient();
 
-  const stopped = await aiPausedResponse(ctx);
+  const stopped = await notebookAiRefusal(ctx);
   if (stopped) return stopped;
 
   if (!ctx.isAdmin) {
