@@ -1,42 +1,9 @@
-import { redirect } from 'next/navigation';
 import { requireAuthenticatedUser } from '@/lib/auth/guards';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
-import {
-  PremiumCheckoutView,
-  type PaymentOrderItem,
-} from '@/components/billing/PremiumCheckoutView';
+import { ProPlans } from '@/components/billing/ProPlans';
+
+export const metadata = { title: 'Funoon AI Pro — Funun AI' };
 
 export default async function PremiumPage() {
-  const ctx = await requireAuthenticatedUser();
-  if (!ctx.isAdmin) {
-    redirect('/');
-  }
-  let orders: PaymentOrderItem[] = [];
-
-  if (ctx.isConfigured && ctx.user) {
-    const supabase = await createServerSupabaseClient();
-    const { data } = await supabase
-      .from('payment_orders')
-      .select('id, plan_id, amount_inr, duration_days, upi_utr, status, created_at')
-      .eq('user_id', ctx.user.id)
-      .order('created_at', { ascending: false })
-      .limit(10);
-    if (Array.isArray(data)) {
-      orders = data as PaymentOrderItem[];
-    }
-  }
-
-  const tier = ctx.profile?.subscription_tier || 'free';
-  const expiresAt = ctx.profile?.subscription_expires_at || null;
-  const isPremium =
-    tier === 'premium' && (!expiresAt || new Date(expiresAt).getTime() > Date.now());
-
-  return (
-    <PremiumCheckoutView
-      isPremium={isPremium}
-      isAdmin={ctx.isAdmin}
-      expiresAt={expiresAt}
-      initialOrders={orders}
-    />
-  );
+  await requireAuthenticatedUser();
+  return <ProPlans />;
 }

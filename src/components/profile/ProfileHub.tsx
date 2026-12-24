@@ -282,29 +282,27 @@ export function ProfileHub({
           </div>
         )}
 
-        {/* 2. Notebook and Pro (admin-only during development) */}
-        {isAdmin && (
-          <section dir="ltr" lang="en" className="grid grid-cols-2 gap-3">
-            <Link
-              href="/gister"
-              data-haptic="selection"
-              className="flex min-h-[132px] flex-col rounded-[22px] border border-[#e8dfc4] dark:border-border bg-surface p-4 text-foreground shadow-[0_6px_20px_rgba(90,70,20,0.08)] dark:shadow-none"
-            >
-              <Sparkles className="mb-auto h-6 w-6 text-primary" />
-              <span className="mt-3 text-[15px] font-bold leading-snug">Funoon Notebook</span>
-              <span className="mt-1 text-[11.5px] leading-snug text-muted-foreground">Study your books, files and links with AI</span>
-            </Link>
-            <Link
-              href="/premium"
-              data-haptic="selection"
-              className="flex min-h-[132px] flex-col rounded-[22px] bg-gradient-to-br from-[#27604A] to-[#112D21] p-4 text-[#F3DC9A] shadow-[0_6px_20px_rgba(90,70,20,0.08)] dark:shadow-none"
-            >
-              <Crown className="mb-auto h-6 w-6" />
-              <span className="mt-3 text-[15px] font-bold leading-snug">Funoon AI Pro</span>
-              <span className="mt-1 text-[11.5px] leading-snug opacity-80">Compare Free vs. Pro and subscribe</span>
-            </Link>
-          </section>
-        )}
+        {/* 2. Notebook and Pro (both still being built) */}
+        <section dir="ltr" lang="en" className="grid grid-cols-2 gap-3">
+          <Link
+            href="/gister"
+            data-haptic="selection"
+            className="flex min-h-[132px] flex-col rounded-[22px] border border-[#e8dfc4] dark:border-border bg-surface p-4 text-foreground shadow-[0_6px_20px_rgba(90,70,20,0.08)] dark:shadow-none"
+          >
+            <Sparkles className="mb-auto h-6 w-6 text-primary" />
+            <span className="mt-3 text-[15px] font-bold leading-snug">Funoon Notebook</span>
+            <span className="mt-1 text-[11.5px] leading-snug text-muted-foreground">Study your books, files and links with AI</span>
+          </Link>
+          <Link
+            href="/premium"
+            data-haptic="selection"
+            className="flex min-h-[132px] flex-col rounded-[22px] bg-gradient-to-br from-[#27604A] to-[#112D21] p-4 text-[#F3DC9A] shadow-[0_6px_20px_rgba(90,70,20,0.08)] dark:shadow-none"
+          >
+            <Crown className="mb-auto h-6 w-6" />
+            <span className="mt-3 text-[15px] font-bold leading-snug">Funoon AI Pro</span>
+            <span className="mt-1 text-[11.5px] leading-snug opacity-80">Coming soon</span>
+          </Link>
+        </section>
 
         {/* 3. Account */}
         <section className="space-y-3">

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
+import { canUseNotebook, notebookClosedResponse } from '@/lib/notebooks/access';
 import { aiPausedResponse } from '@/lib/ai/pause';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
@@ -33,6 +34,7 @@ export async function POST(request: Request, context: RouteContext) {
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
+  if (!canUseNotebook(ctx)) return notebookClosedResponse();
 
   let body: { outputLanguage?: 'ml' | 'ar' | 'en' } = {};
   try {

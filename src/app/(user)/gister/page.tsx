@@ -1,7 +1,8 @@
 import React from 'react';
-import { redirect } from 'next/navigation';
 import { getAuthContext } from '@/lib/auth/guards';
 import { GisterStudio } from '@/components/gister/GisterStudio';
+import { NotebookComingSoon } from '@/components/gister/NotebookComingSoon';
+import { canUseNotebook } from '@/lib/notebooks/access';
 
 export const metadata = {
   title: 'FUNOON NOTEBOOK — Funun AI',
@@ -10,8 +11,6 @@ export const metadata = {
 
 export default async function GisterPage() {
   const ctx = await getAuthContext();
-  if (!ctx.isAdmin) {
-    redirect('/');
-  }
+  if (!canUseNotebook(ctx)) return <NotebookComingSoon />;
   return <GisterStudio />;
 }
