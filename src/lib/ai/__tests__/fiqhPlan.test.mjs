@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf, isBareDetailRequest, wantsDetail } from '../fiqhPlan.ts';
+import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf, isBareDetailRequest, wantsDetail, chooseFocusRows } from '../fiqhPlan.ts';
 
 test('madhhab is taken only from what the user named', () => {
   assert.deepEqual(detectMadhhabs('വുളൂവിന്റെ ഫർളുകൾ എത്ര?'), []);
@@ -38,4 +38,16 @@ test('a bare "explain" is about the earlier question; one with a topic is not', 
   assert.equal(isBareDetailRequest('വുളൂവിനെ കുറിച്ച് വിശദമാക്കൂ'), false);
   assert.equal(wantsDetail('വുളൂവിനെ കുറിച്ച് വിശദമാക്കൂ'), true);
   assert.equal(wantsDetail('വുളൂവിന്റെ ഫർളുകൾ എത്ര'), false);
+});
+
+test('focused reading takes the best page of each book, and one more book that names the subject', () => {
+  const rows = [
+    { book_id: 'tuhfa', n: 0 },
+    { book_id: 'other', n: 2 },
+    { book_id: 'tuhfa', n: 2 },
+    { book_id: 'nihaya', n: 3 },
+    { book_id: 'mughni', n: 0 },
+  ];
+  const got = chooseFocusRows(rows, [['tuhfa'], ['nihaya'], ['mughni']], (r) => r.n, 1);
+  assert.deepEqual(got, [rows[2], rows[3], rows[1]]);
 });

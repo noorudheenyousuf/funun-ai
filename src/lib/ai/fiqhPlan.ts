@@ -138,3 +138,34 @@ export function fitToBudget<T extends { book_id: string }>(
   for (const item of items) take(item);
   return items.filter((i) => chosen.has(i));
 }
+
+/** The three books a Shafi'i ruling is read from. */
+export const SHAFII_READING = ['تحفة المحتاج', 'نهاية المحتاج', 'مغني المحتاج'];
+
+/**
+ * One page per group of books: the one naming most of the asked words (the better ranked on a tie).
+ * A group with no page naming any of them is left out. `extra` adds pages of other books that name them.
+ */
+export function chooseFocusRows<T extends { book_id: string }>(
+  ranked: T[],
+  groups: string[][],
+  score: (row: T) => number,
+  extra: number
+): T[] {
+  const chosen: T[] = [];
+  for (const group of groups) {
+    let best: T | null = null;
+    for (const row of ranked) {
+      if (group.includes(row.book_id) && score(row) > (best ? score(best) : 0)) best = row;
+    }
+    if (best) chosen.push(best);
+  }
+  const listed = new Set(groups.flat());
+  for (const row of ranked) {
+    if (extra <= 0) break;
+    if (listed.has(row.book_id) || score(row) === 0 || chosen.some((c) => c.book_id === row.book_id)) continue;
+    chosen.push(row);
+    extra -= 1;
+  }
+  return chosen;
+}
