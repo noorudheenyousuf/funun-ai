@@ -2023,6 +2023,49 @@ async function addNextPages(supabase: SupabaseClient, rows: RawHybridRow[], top:
   }
 }
 
+/**
+ * The page of one short book that rules on the subject, read straight from its volumes (a search may
+ * never surface it). The main text naming the subject counts double: a Hashiyah also mentions it in passing.
+ */
+async function findRulingPage(
+  supabase: SupabaseClient,
+  bookId: string,
+  titleAr: string,
+  score: (row: RawHybridRow) => number
+): Promise<RawHybridRow | null> {
+  const routing = await loadDynamicBookRoutingState(supabase);
+  const book = routing.byId.get(bookId);
+  if (!book) return null;
+  let best: RawHybridRow | null = null;
+  let bestScore = 0;
+  for (const volume of routing.volumesByBook.get(bookId) || []) {
+    const payload = await loadCompressedVolume(volume.storage_path);
+    for (const [page, text] of Object.entries(payload?.pages || {})) {
+      const row: RawHybridRow = {
+        text_block_id: `gz-${book.slug}-v${volume.volume_number}-p${page}`,
+        book_id: bookId,
+        book_slug: book.slug,
+        book_title_ar: titleAr,
+        author_name_ar: null,
+        edition_name_ar: null,
+        volume_number: volume.volume_number,
+        volume_label: volume.volume_label,
+        page_number: Number(page),
+        printed_page_number: null,
+        section_title_ar: null,
+        original_text: text,
+        book_shorts: book.shorts,
+      };
+      const value = score({ ...row, original_text: text.split('<hr')[0] }) * 2 + score(row);
+      if (value > bestScore) {
+        best = row;
+        bestScore = value;
+      }
+    }
+  }
+  return best;
+}
+
 /** The page before and the page after each chosen one, as sources of their own: sentences run across pages. */
 async function addNeighbourPages(supabase: SupabaseClient, hits: RawHybridRow[]): Promise<RawHybridRow[][]> {
   const routing = await loadDynamicBookRoutingState(supabase);
@@ -2405,7 +2448,15 @@ export async function prepareScholarlyRagPrompt(
           return stems.reduce((sum, stem, i) => sum + (text.includes(stem) ? 2 - i : 0), 0);
         };
         const ranked = Array.from(new Set([...reranked, ...rawRows]));
-        const hits = chooseFocusRows(ranked, groups, score, extra);
+        let hits = chooseFocusRows(ranked, groups, score, extra);
+        // Tarshih al-Mustafidin states which view each of the three relies on: read it when it can
+        if (extra > 0 && madhhabs[0] === 'shafii' && stems.length > 0) {
+          const tarshih = pickByTitle(catalog.books, 'ترشيح المستفيدين');
+          const page = tarshih
+            ? await within(findRulingPage(options.supabase, tarshih.id, tarshih.title_ar, score), 4_000, null)
+            : null;
+          if (page) hits = [...chooseFocusRows(ranked, groups, score, 0), page];
+        }
         if (hits.length > 0) {
           const books = await within(addNeighbourPages(options.supabase, hits), 6_000, hits.map((h) => [h]));
           let room = 75_000;
