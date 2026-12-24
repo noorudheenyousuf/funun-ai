@@ -290,11 +290,7 @@ export async function POST(request: Request, context: RouteContext) {
           : own.groqMessages;
         const systemPrompt = !useLibrary
           ? own.systemPrompt
-          : `${library.systemPrompt}\n\nOUTPUT LANGUAGE OVERRIDE: ${langInstruction}\nStrict Rule: Answer ONLY using the selected notebook sources in <SOURCES>. ${
-              added.length > 0
-                ? 'Cite only by source number, e.g. [3].'
-                : 'Include exact [Book Title, ج: X، ص: Y] citations.'
-            }`;
+          : `${library.systemPrompt}\n\nOUTPUT LANGUAGE OVERRIDE: ${langInstruction}\nStrict Rule: Answer ONLY using the selected notebook sources in <SOURCES>. Cite only by source number, e.g. [3].`;
 
         if ((modelChoice === 'claude' || modelChoice === 'chatgpt') && openRouterKey) {
           const targetOpenRouterModel = OPENROUTER_MODEL_BY_CHOICE[modelChoice];
