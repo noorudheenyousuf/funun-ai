@@ -50,7 +50,7 @@ export default async function RegisterPage({
           {params.error && (
             <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3.5 text-xs text-red-700 dark:text-red-300 flex items-start gap-2">
               <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{translateMessage(params.error, locale)}</span>
+              <span>{translateMessage(/database error saving new user/i.test(params.error) ? 'signups_full' : params.error, locale)}</span>
             </div>
           )}
 

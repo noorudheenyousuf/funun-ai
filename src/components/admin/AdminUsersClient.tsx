@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowDown, ArrowUp, ArrowUpDown, Search, Sparkles } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Search, Sparkles, Trash2 } from 'lucide-react';
 import { AdminSheet } from '@/components/admin/AdminSheet';
 import { PLANS, formatTokens, type PlanId } from '@/lib/ai/plans';
 import type { ProfileRecord } from '@/types/database';
@@ -30,7 +30,7 @@ interface AdminUsersClientProps {
   profiles: AdminUserRow[];
   currentAdminId?: string;
   toggleUserStatusAction: (formData: FormData) => Promise<void>;
-  resetUserAction: (formData: FormData) => Promise<void>;
+  deleteUserAction: (formData: FormData) => Promise<void>;
 }
 
 interface Bucket {
@@ -186,13 +186,13 @@ function StatusPill({ active }: { active: boolean }) {
   );
 }
 
-const PlanPill = ({ plan }: { plan: AdminUserRow['plan'] }) => (
+const PlanPill = ({ user }: { user: AdminUserRow }) => (
   <span
     className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
-      plan ? 'border-[#e5d29c] bg-[#f7f0de] text-[#7a601c]' : 'border-[#E8E3D6] text-[#77736a]'
+      user.plan || user.isBeta ? 'border-[#e5d29c] bg-[#f7f0de] text-[#7a601c]' : 'border-[#E8E3D6] text-[#77736a]'
     }`}
   >
-    {plan ? `Pro ₹${plan.rupees}` : 'Beta'}
+    {user.plan ? `Pro ₹${user.plan.rupees}` : user.isBeta ? 'Beta' : 'Free'}
   </span>
 );
 
@@ -202,7 +202,7 @@ function PlanBox({ user }: { user: AdminUserRow }) {
   const [error, setError] = useState<string | null>(null);
   const { plan } = user;
 
-  const save = async (next: PlanId | null) => {
+  const save = async (next: PlanId | 'beta' | null) => {
     setBusy(true);
     setError(null);
     try {
@@ -229,15 +229,18 @@ function PlanBox({ user }: { user: AdminUserRow }) {
           ? `${formatTokens(plan.left)} of ${formatTokens(plan.total)} tokens left · ${plan.source === 'payment' ? 'paid' : 'given by admin'}`
           : user.isBeta
             ? 'No paid plan. In Beta 20: free, with a daily limit.'
-            : 'No paid plan and not in Beta 20: no AI.'}
+            : 'Free: reads and searches, no AI.'}
       </p>
-      <div className="mt-2 grid grid-cols-3 gap-1">
-        {[null, ...PLANS].map((p) => {
-          const id = p?.id ?? null;
-          const current = (plan?.id ?? null) === id;
+      <div className="mt-2 grid grid-cols-4 gap-1">
+        {[
+          { id: null, label: 'Free' },
+          { id: 'beta' as const, label: 'Beta' },
+          ...PLANS.map((p) => ({ id: p.id, label: `₹${p.rupees}` })),
+        ].map(({ id, label }) => {
+          const current = (plan?.id ?? (user.isBeta ? 'beta' : null)) === id;
           return (
             <button
-              key={id ?? 'beta'}
+              key={label}
               type="button"
               aria-pressed={current}
               disabled={busy || current}
@@ -246,7 +249,7 @@ function PlanBox({ user }: { user: AdminUserRow }) {
                 current ? 'border-[#967323] bg-[#967323] text-white' : 'border-[#E8E3D6] text-[#292929] disabled:opacity-50'
               }`}
             >
-              {p ? `₹${p.rupees}` : 'None'}
+              {label}
             </button>
           );
         })}
@@ -349,7 +352,7 @@ function UsersTable({
                     <span className="min-w-0">
                       <span className="flex min-w-0 items-center gap-1.5">
                         <span className="truncate text-[13.5px] font-bold text-[#292929]">{p.full_name}</span>
-                        {p.plan && <PlanPill plan={p.plan} />}
+                        {!p.roles.includes('admin') && <PlanPill user={p} />}
                       </span>
                       <span className="block truncate text-[11px]" title={p.email}>
                         <span className="font-mono font-bold text-[#8a6a1f]">{p.user_code}</span> {p.email}
@@ -394,9 +397,9 @@ export function AdminUsersClient({
   profiles,
   currentAdminId,
   toggleUserStatusAction,
-  resetUserAction,
+  deleteUserAction,
 }: AdminUsersClientProps) {
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
   const [sortBy, setSortBy] = useState<SortKey>('ai');
@@ -507,7 +510,7 @@ export function AdminUsersClient({
               </p>
               <p className="text-[11px] text-[#77736a] truncate">{p.email}</p>
             </div>
-            {p.plan && <PlanPill plan={p.plan} />}
+            {!p.roles.includes('admin') && <PlanPill user={p} />}
             <StatusPill active={p.is_active} />
           </div>
 
@@ -615,59 +618,64 @@ export function AdminUsersClient({
             </section>
 
             {selected.id !== currentAdminId && (
-              <form
-                action={(formData) => {
-                  setSheet(null);
-                  return toggleUserStatusAction(formData);
-                }}
-              >
-                <input type="hidden" name="target_user_id" value={selected.id} />
-                <input type="hidden" name="next_active" value={selected.is_active ? 'false' : 'true'} />
-                <button
-                  type="submit"
-                  className={`w-full rounded-xl border p-3 text-sm font-bold ${
-                    selected.is_active ? 'border-red-200 bg-red-50 text-red-700' : 'border-[#123d2c] bg-[#123d2c] text-white'
-                  }`}
+              <div className="flex gap-2">
+                <form
+                  className="flex-1"
+                  action={(formData) => {
+                    setSheet(null);
+                    return toggleUserStatusAction(formData);
+                  }}
                 >
-                  {selected.is_active ? 'Suspend account' : 'Reactivate account'}
-                </button>
-              </form>
-            )}
-            {selected.id !== currentAdminId && !selected.roles.includes('admin') && (
-              <button
-                type="button"
-                onClick={() => setConfirmReset(true)}
-                className="w-full rounded-xl border border-[#E8E3D6] bg-white p-3 text-sm font-bold text-red-700"
-              >
-                Reset account
-              </button>
+                  <input type="hidden" name="target_user_id" value={selected.id} />
+                  <input type="hidden" name="next_active" value={selected.is_active ? 'false' : 'true'} />
+                  <button
+                    type="submit"
+                    className={`w-full rounded-xl border p-3 text-sm font-bold ${
+                      selected.is_active ? 'border-red-200 bg-red-50 text-red-700' : 'border-[#123d2c] bg-[#123d2c] text-white'
+                    }`}
+                  >
+                    {selected.is_active ? 'Suspend account' : 'Reactivate account'}
+                  </button>
+                </form>
+                {!selected.roles.includes('admin') && (
+                  <button
+                    type="button"
+                    aria-label="Delete account"
+                    title="Delete account"
+                    onClick={() => setConfirmDelete(true)}
+                    className="grid w-12 shrink-0 place-items-center rounded-xl border border-red-200 bg-white text-red-700"
+                  >
+                    <Trash2 className="h-5 w-5" />
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}
       </AdminSheet>
 
-      {confirmReset && selected && (
-        <div role="alertdialog" aria-modal="true" aria-label="Reset account" className="fixed inset-0 z-[1300] flex items-center justify-center p-6">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setConfirmReset(false)} />
+      {confirmDelete && selected && (
+        <div role="alertdialog" aria-modal="true" aria-label="Delete account" className="fixed inset-0 z-[1300] flex items-center justify-center p-6">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setConfirmDelete(false)} />
           <form
             action={(formData) => {
-              setConfirmReset(false);
+              setConfirmDelete(false);
               setSheet(null);
-              return resetUserAction(formData);
+              return deleteUserAction(formData);
             }}
             className="relative w-full max-w-xs space-y-3 rounded-3xl bg-[#FCFBF7] p-5 text-center shadow-2xl"
           >
             <input type="hidden" name="target_user_id" value={selected.id} />
-            <h2 className="text-base font-bold text-[#292929]">Reset {selected.full_name}?</h2>
+            <h2 className="text-base font-bold text-[#292929]">Delete {selected.full_name}?</h2>
             <p className="text-[12.5px] text-[#77736a]">
-              Their chats, bookmarks, notes, notebooks and history are deleted for good. Login, User ID and plan stay.
+              The account and everything in it, including any paid plan, is deleted for good. They can sign up again as a new user.
             </p>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setConfirmReset(false)} className="rounded-xl border border-[#E8E3D6] bg-white p-2.5 text-sm font-bold text-[#292929]">
+              <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-xl border border-[#E8E3D6] bg-white p-2.5 text-sm font-bold text-[#292929]">
                 Cancel
               </button>
               <button type="submit" className="rounded-xl bg-red-700 p-2.5 text-sm font-bold text-white">
-                OK, reset
+                Confirm delete
               </button>
             </div>
           </form>

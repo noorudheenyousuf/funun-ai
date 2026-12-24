@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { CheckCircle2, ChevronRight, ShieldAlert, Sparkles } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { adminResetUserAction, adminToggleUserStatusAction } from '@/lib/auth/actions';
+import { adminDeleteUserAction, adminToggleUserStatusAction } from '@/lib/auth/actions';
 import { getPerUserStorageMap } from '@/lib/admin/telemetry';
 import { AdminUsersClient, type AdminUserRow } from '@/components/admin/AdminUsersClient';
 import type { ProfileRecord } from '@/types/database';
@@ -156,10 +156,10 @@ export default async function AdminUsersPage({
         </div>
       )}
 
-      {params.message === 'user_reset' && (
+      {params.message === 'user_deleted' && (
         <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4" />
-          <span>The account was reset. They start fresh.</span>
+          <span>The account was deleted.</span>
         </div>
       )}
 
@@ -239,7 +239,7 @@ export default async function AdminUsersPage({
         profiles={userRows}
         currentAdminId={ctx.user?.id}
         toggleUserStatusAction={adminToggleUserStatusAction}
-        resetUserAction={adminResetUserAction}
+        deleteUserAction={adminDeleteUserAction}
       />
     </div>
   );

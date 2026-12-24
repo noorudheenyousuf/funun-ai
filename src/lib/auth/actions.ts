@@ -364,9 +364,10 @@ export async function adminToggleUserStatusAction(formData: FormData) {
 }
 
 /**
- * Admin Action: make an account start fresh. The login, User ID, plan and payments stay.
+ * Admin Action: delete a reader's account and everything in it. They may sign up again, as a new
+ * account. Payment and AI cost records stay, without the person.
  */
-export async function adminResetUserAction(formData: FormData) {
+export async function adminDeleteUserAction(formData: FormData) {
   const ctx = await requireAdminUser();
   const db = createServiceRoleClient();
   if (!ctx.isConfigured || !ctx.user || !db) {
@@ -374,31 +375,28 @@ export async function adminResetUserAction(formData: FormData) {
   }
 
   const userId = String(formData.get('target_user_id') || '');
-  const { data: roles, error: rolesError } = await db.from('user_roles').select('role').eq('user_id', userId);
+  const [{ data: roles, error: rolesError }, { data: person }] = await Promise.all([
+    db.from('user_roles').select('role').eq('user_id', userId),
+    db.from('profiles').select('full_name, user_code').eq('id', userId).maybeSingle(),
+  ]);
   if (!userId || userId === ctx.user.id || rolesError || roles?.some((r) => r.role === 'ADMIN')) {
-    redirect('/admin/users?error=admin_accounts_cannot_be_reset');
+    redirect('/admin/users?error=admin_accounts_cannot_be_deleted');
   }
 
-  // Chat messages and notebook contents go with their parent rows
-  const tables = ['conversations', 'bookmarks', 'personal_notes', 'notes', 'search_history', 'notebooks', 'notebook_uploads'];
-  const results = await Promise.all(tables.map((table) => db.from(table).delete().eq('user_id', userId)));
-  const failed = results.find((r) => r.error)?.error;
-  if (failed) redirect(`/admin/users?error=${encodeURIComponent(failed.message)}`);
-
-  // resetAt tells the reader's own devices to drop what they saved locally (DeviceReset)
-  const { error } = await db
-    .from('profiles')
-    .update({ reading_preferences: { resetAt: Date.now() } })
-    .eq('id', userId);
+  // Everything that belongs to the account goes with it (ON DELETE CASCADE)
+  const { error } = await db.auth.admin.deleteUser(userId);
   if (error) redirect(`/admin/users?error=${encodeURIComponent(error.message)}`);
 
-  // Today's question limits start again too
-  await db.from('rate_limit_buckets').delete().in('bucket_key', [`ai_chat_daily:${userId}`, `ai_deep_daily:${userId}`]);
-
-  await writeAdminAudit(db, { actorId: ctx.user.id, action: 'USER_RESET', table: 'profiles', recordId: userId });
+  await writeAdminAudit(db, {
+    actorId: ctx.user.id,
+    action: 'USER_DELETED',
+    table: 'profiles',
+    recordId: userId,
+    metadata: { name: person?.full_name, code: person?.user_code },
+  });
 
   revalidatePath('/admin/users');
-  redirect('/admin/users?message=user_reset');
+  redirect('/admin/users?message=user_deleted');
 }
 
 /**

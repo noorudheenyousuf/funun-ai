@@ -31,8 +31,6 @@ export interface ReadingPreferences {
   recentBooks?: RecentBookPreference[];
   /** The first-visit welcome cards were closed. */
   welcomeSeen?: boolean;
-  /** When an admin last reset the account; devices then drop their local copies. */
-  resetAt?: number;
   /** The reader's fiqh madhhab for AI answers; absent = none, so answers cover all four. */
   madhhab?: 'shafii' | 'hanafi' | 'maliki' | 'hanbali';
 }

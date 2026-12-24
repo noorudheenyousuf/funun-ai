@@ -139,6 +139,10 @@ const MESSAGES: Record<string, Translation> = {
     ar: 'أدخل الاسم والبريد وكلمة مرور من 8 أحرف على الأقل.',
   },
   missing_email: { ml: 'ഇമെയിൽ നൽകുക.', ar: 'أدخل بريدك الإلكتروني.' },
+  signups_full: {
+    ml: 'പുതിയ അക്കൗണ്ട് ഉണ്ടാക്കാനായില്ല. ഇപ്പോൾ ആപ്പിൽ ആളുകൾ തികഞ്ഞിരിക്കാം; പിന്നീട് ശ്രമിക്കൂ.',
+    ar: 'تعذّر إنشاء حساب جديد. قد يكون التطبيق ممتلئًا الآن، فحاول لاحقًا.',
+  },
   'Beta invite code is required to register.': { ml: 'ഇൻവൈറ്റ് കോഡ് നൽകുക.', ar: 'أدخل رمز الدعوة.' },
   'Your saved space is full. Delete old notes or bookmarks to save more.': {
     ml: 'സേവ് ചെയ്യാനുള്ള സ്ഥലം തീർന്നു. പഴയ കുറിപ്പുകളോ ബുക്ക്മാർക്കുകളോ ഡിലീറ്റ് ചെയ്യുക.',
@@ -176,6 +180,7 @@ const CODES_EN: Record<string, string> = {
   account_deactivated: 'An administrator has deactivated this account. Please contact support.',
   google_oauth_failed: 'Could not start Google sign-in. Please try again.',
   oauth_callback_failed: 'Google sign-in was not completed. Please try again.',
+  signups_full: 'A new account could not be made. The app may be full for now; please try again later.',
   google_session_expired: 'Your Google sign-in session expired. Please try again.',
   verification_email_sent: 'Account created! Check your email to confirm it.',
   invalid_registration_fields: 'Enter your name, email and a password of at least 8 characters.',

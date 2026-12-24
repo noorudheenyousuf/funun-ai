@@ -22,7 +22,11 @@ export default async function LoginPage({
   const rawError = params.error || '';
   const errorMsg = rawError
     ? translateMessage(
-        /pkce|code verifier/i.test(rawError) ? 'google_session_expired' : rawError,
+        /pkce|code verifier/i.test(rawError)
+          ? 'google_session_expired'
+          : /database error saving new user/i.test(rawError)
+            ? 'signups_full'
+            : rawError,
         locale
       )
     : null;
