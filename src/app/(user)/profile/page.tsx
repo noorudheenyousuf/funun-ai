@@ -2,6 +2,7 @@ import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { isUserPremium } from '@/lib/ai/safety';
 import { getDailyAiUsage } from '@/lib/ai/dailyUsage';
+import { getExtrasVisibility } from '@/lib/billing/visibility';
 import { ProfileHub } from '@/components/profile/ProfileHub';
 
 export default async function UserProfilePage({
@@ -46,8 +47,11 @@ export default async function UserProfilePage({
 
   const aiUsage = ctx.user && !ctx.isAdmin && isUserPremium(ctx) ? await getDailyAiUsage(ctx.user.id).catch(() => null) : null;
 
+  const extras = await getExtrasVisibility(ctx);
+
   return (
     <ProfileHub
+      extras={extras}
       message={params.message}
       error={params.error}
       isAuthenticated={Boolean(ctx.user)}
@@ -55,8 +59,8 @@ export default async function UserProfilePage({
       userCode={ctx.profile?.user_code || 'FN-10001'}
       email={ctx.profile?.email || 'scholar@funun.ai'}
       fullName={ctx.profile?.full_name || 'Scholar'}
-      arabicName={ctx.profile?.arabic_name || ''}
       avatarUrl={ctx.profile?.avatar_url || null}
+      madhhab={ctx.profile?.reading_preferences?.madhhab || ''}
       aiUsage={aiUsage}
     />
   );

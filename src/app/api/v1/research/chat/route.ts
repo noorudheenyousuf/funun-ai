@@ -4,17 +4,21 @@ import {
   BETA_DAY_USED_MESSAGE,
   BETA_QUOTA_MESSAGE,
   aiNotOpenResponse,
-  getAiAccess,
+  getReaderAccess,
 } from '@/lib/ai/access';
 import { consumeBetaQuestion, pacificDay, refundBetaQuestion } from '@/lib/ai/beta';
-import { runWithBetaKey } from '@/lib/ai/keys';
 import { aiPausedResponse } from '@/lib/ai/pause';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { UsageCollector, collectUsage, saveAiUsage } from '@/lib/ai/usage';
-import { extractQuotesByRef, findFirstQuoteRange } from '@/lib/arabic/quoteMatch';
-import { getFreeDailyAiLimit, resolveModel, type ChatTurn } from '@/lib/ai/providers';
+import { getAiAccess, refundTokens, spendTokens, tierFor } from '@/lib/ai/planStore';
+import { DEEP_TOKENS, STANDARD_TOKENS } from '@/lib/ai/plans';
+import { withAiTier } from '@/lib/ai/tier';
+import { dropRepeatedRefs, extractQuotesByRef, findFirstQuoteRange } from '@/lib/arabic/quoteMatch';
+import { getDeepGeminiModel, getFreeDailyAiLimit, getFreeDailyDeepLimit, getPrimaryGeminiModel, resolveModel, type ChatTurn } from '@/lib/ai/providers';
+import { hasFreeDeepLeft } from '@/lib/ai/dailyUsage';
 import { runScholarlyRag, runScholarlyRagStream } from '@/lib/ai/rag';
+import { asMadhhab } from '@/lib/ai/fiqhPlan';
 import { findUnsupportedNames, unsupportedNamesNote } from '@/lib/ai/nameGuard';
 import type { AIProviderKey } from '@/types/database';
 
@@ -34,6 +38,8 @@ interface ResearchChatBody {
   retry?: boolean;
   /** Old answer being replaced by this retry (deleted so the chat keeps one answer). */
   replaceMessageId?: string;
+  /** Paid plans and the admin's Paid mode: ask for the deep answer. */
+  deep?: boolean;
 }
 
 function normalizeProvider(_raw?: string): AIProviderKey {
@@ -121,7 +127,30 @@ export async function POST(request: Request) {
   }
 
   const provider = normalizeProvider(body.provider);
-  const model = resolveModel(provider, body.model);
+  const access = await getAiAccess({ id: ctx.user.id, isAdmin: ctx.isAdmin });
+  const deep = access.mode !== 'free' && body.deep === true;
+  let tier = tierFor(access, deep);
+  // On the billed keys the deep switch picks the model. Otherwise admins answer on the stronger model
+  // and readers stay on the fast one, except for their first questions of the day (below).
+  // A failed call still falls back to the lite models.
+  let model =
+    access.mode !== 'free'
+      ? deep
+        ? getDeepGeminiModel()
+        : getPrimaryGeminiModel()
+      : ctx.isAdmin
+        ? getDeepGeminiModel()
+        : resolveModel(provider, body.model);
+  const cost = access.mode === 'pro' ? (deep ? DEEP_TOKENS : STANDARD_TOKENS) : 0;
+  const outOfTokens = () =>
+    NextResponse.json(
+      {
+        error: deep
+          ? 'Not enough tokens for a deep answer. Turn off the deep switch or wait for the next period.'
+          : 'Your tokens for this period are used up.',
+      },
+      { status: 429 }
+    );
   const scope = normalizeScope(body.scope);
   const categoryIds = Array.isArray(body.categoryIds) ? body.categoryIds.filter(Boolean) : [];
   const bookIds = Array.isArray(body.bookIds) ? body.bookIds.filter(Boolean) : [];
@@ -132,8 +161,8 @@ export async function POST(request: Request) {
 
   const stopped = await aiPausedResponse(ctx);
   if (stopped) return stopped;
-  const access = await getAiAccess(ctx);
-  if (!access) return aiNotOpenResponse();
+  const reader = await getReaderAccess(ctx);
+  if (!reader) return aiNotOpenResponse();
   const betaDay = pacificDay();
 
   // Rate limit & daily quota apply ONLY to standard users; Admins have zero restrictions
@@ -151,28 +180,49 @@ export async function POST(request: Request) {
       );
     }
 
-    if (access === 'beta' && !(await consumeBetaQuestion(ctx.user.id, betaDay))) {
-      return NextResponse.json({ error: BETA_DAY_USED_MESSAGE }, { status: 429 });
+    // A paid plan is limited by its tokens, Beta 20 by its own daily count
+    if (access.mode === 'pro') {
+      if (access.plan!.left < cost) return outOfTokens();
+    } else {
+      if (reader === 'beta') {
+        if (!(await consumeBetaQuestion(ctx.user.id, betaDay))) {
+          return NextResponse.json({ error: BETA_DAY_USED_MESSAGE }, { status: 429 });
+        }
+      } else {
+        const dailyLimit = getFreeDailyAiLimit();
+        const { data: dailyAllowed } = await supabase.rpc('consume_rate_limit', {
+          p_scope: 'ai_chat_daily',
+          p_limit: dailyLimit,
+          p_window_seconds: 86400,
+        });
+
+        if (dailyAllowed === false) {
+          return NextResponse.json(
+            {
+              error: `Daily free AI research limit (${dailyLimit} queries/day) reached. Please try again tomorrow.`,
+            },
+            { status: 429 }
+          );
+        }
+      }
+
+      // The free quota of the deep model is small and shared, so each reader gets only a few a day.
+      // It is counted after the answer, and only when the deep model really wrote it.
+      if (await hasFreeDeepLeft(ctx.user.id, getFreeDailyDeepLimit())) {
+        model = getDeepGeminiModel();
+        tier = { ...tier, freeDeep: true };
+      }
     }
   }
 
-  if (access === 'paid') {
-    const dailyLimit = getFreeDailyAiLimit();
-    const { data: dailyAllowed } = await supabase.rpc('consume_rate_limit', {
-      p_scope: 'ai_chat_daily',
-      p_limit: dailyLimit,
+  const countFreeDeep = async (writers: string[]) => {
+    if (!tier.freeDeep || !writers.includes(getDeepGeminiModel())) return;
+    await supabase.rpc('consume_rate_limit', {
+      p_scope: 'ai_deep_daily',
+      p_limit: getFreeDailyDeepLimit(),
       p_window_seconds: 86400,
     });
-
-    if (dailyAllowed === false) {
-      return NextResponse.json(
-        {
-          error: `Daily free AI research limit (${dailyLimit} queries/day) reached. Please try again tomorrow.`,
-        },
-        { status: 429 }
-      );
-    }
-  }
+  };
 
   // Create or verify existing conversation
   let conversationId = (body.conversationId || '').trim() || null;
@@ -319,20 +369,39 @@ export async function POST(request: Request) {
     );
   }
 
+  // Taken now, given back below if no answer is saved
+  let tokensLeft: number | null = null;
+  if (cost > 0) {
+    tokensLeft = await spendTokens(ctx.user.id, cost, access.plan!.total);
+    if (tokensLeft === null) return outOfTokens();
+  }
+  let held = cost;
+  let betaHeld = reader === 'beta';
+  const giveBack = async (tokens: number) => {
+    // Every caller means "no answer": a beta question goes back too, once
+    if (betaHeld) {
+      betaHeld = false;
+      await refundBetaQuestion(ctx.user!.id, betaDay);
+    }
+    const back = Math.min(tokens, held);
+    if (back <= 0) return;
+    held -= back;
+    if (tokensLeft !== null) tokensLeft += back;
+    await refundTokens(ctx.user!.id, back);
+  };
+
   // Tokens of every AI call below, for the admin AI cost page
   const usage = new UsageCollector();
   const saveUsage = () =>
-    saveAiUsage(createServiceRoleClient(), { userId: ctx.user!.id, isAdmin: ctx.isAdmin }, usage);
-  // Beta questions see only the free beta key, in every step of the answer
-  const runAi = <T,>(work: () => T): T =>
-    collectUsage(usage, () => (access === 'beta' ? runWithBetaKey(work) : work()));
-  /** What to tell the reader; model-by-model details stay in the server log and the admin's view. */
-  const failureMessage = async (raw: string): Promise<string> => {
+    saveAiUsage(createServiceRoleClient(), { userId: ctx.user!.id, isAdmin: ctx.isAdmin, paid: tier.paid }, usage);
+
+  const preferredMadhhab = asMadhhab(ctx.profile?.reading_preferences?.madhhab);
+  /** No answer was written: the tokens or the beta question go back, and readers get a short sentence. */
+  const failed = async (raw: string): Promise<string> => {
+    await giveBack(cost);
     if (ctx.isAdmin) return raw;
-    if (access === 'beta') {
-      await refundBetaQuestion(ctx.user!.id, betaDay);
-      if (/429/.test(raw)) return BETA_QUOTA_MESSAGE;
-    }
+    if (reader === 'beta' && /429/.test(raw)) return BETA_QUOTA_MESSAGE;
+    // Model-by-model details stay in the server log and the admin's view
     return raw.replace(/\s*\(.*\)\s*$/s, '');
   };
 
@@ -361,7 +430,7 @@ export async function POST(request: Request) {
     after(() => donePromise);
 
     const streamBody = new ReadableStream({
-      start: (controller) => runAi(async () => {
+      start: (controller) => collectUsage(usage, () => withAiTier(tier, async () => {
         const safeEnqueue = (chunk: Uint8Array) => {
           try {
             controller.enqueue(chunk);
@@ -400,6 +469,7 @@ export async function POST(request: Request) {
             history,
             previouslyCitedKeys: Array.from(previouslyCitedKeys),
             isAdmin: ctx.isAdmin,
+            preferredMadhhab,
           });
 
           const compactCitations = compactCitationsForStorage(ragStream.citations);
@@ -418,12 +488,15 @@ export async function POST(request: Request) {
 
           let fullText = '';
           let finalModel = ragStream.targetModel;
-          let finalProvider: 'gemini' | 'groq' = 'gemini';
+          let finalProvider: 'gemini' | 'groq' | 'anthropic' = 'gemini';
           let cutForTime = false;
+          // Every model that wrote part of the answer, in order (a failed one is continued by the next)
+          const writers: string[] = [];
           for await (const part of ragStream.stream) {
             fullText += part.delta;
             finalModel = part.model;
-            finalProvider = part.provider === 'groq' ? 'groq' : 'gemini';
+            if (!writers.includes(part.model)) writers.push(part.model);
+            finalProvider = part.provider === 'groq' || part.provider === 'anthropic' ? part.provider : 'gemini';
             safeEnqueue(sse('chunk', { delta: part.delta }));
             // The function is killed at 60 s: stop at 54 s so what was written is still saved
             if (Date.now() - startedAt > 54_000) {
@@ -438,7 +511,7 @@ export async function POST(request: Request) {
             safeEnqueue(sse('chunk', { delta: note }));
           }
 
-          const strippedAnswer = stripInvalidRefNumbers(fullText, ragStream.citations.length).trim();
+          const strippedAnswer = dropRepeatedRefs(stripInvalidRefNumbers(fullText, ragStream.citations.length)).trim();
           // Warn when the answer names a commentator that none of the retrieved sources contain
           const unsupported = findUnsupportedNames(
             strippedAnswer,
@@ -457,19 +530,21 @@ export async function POST(request: Request) {
               role: 'assistant',
               content: trimmedAnswer,
               provider: finalProvider,
-              model: finalModel,
+              model: writers.join(' + ') || finalModel,
               citations: compactCitationsForStorage(ragStream.citations, trimmedAnswer),
             })
             .select('*')
             .single();
 
           if (assistantErr) {
+            await giveBack(cost);
             safeEnqueue(
               sse('error', { error: assistantErr.message || 'Failed to save AI response.' })
             );
             safeClose();
             return;
           }
+          await countFreeDeep(writers);
 
           await supabase
             .from('conversations')
@@ -489,19 +564,20 @@ export async function POST(request: Request) {
               assistantMessage: assistantMsgRow,
               provider: finalProvider,
               model: finalModel,
+              ...(tokensLeft !== null ? { tokensLeft } : {}),
             })
           );
           safeClose();
         } catch (err) {
           const rawMessage = err instanceof Error ? err.message : 'AI streaming failed.';
-          const message = await failureMessage(rawMessage);
+          const message = await failed(rawMessage);
           safeEnqueue(sse('error', { error: message, conversationId, userMessage: userMsgRow }));
           safeClose();
         } finally {
           await saveUsage();
           resolveDone();
         }
-      }),
+      })),
     });
 
     return new Response(streamBody, {
@@ -514,7 +590,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const rag = await runAi(() => runScholarlyRag({
+    const rag = await collectUsage(usage, () => withAiTier(tier, () => runScholarlyRag({
       supabase,
       question,
       provider,
@@ -526,9 +602,10 @@ export async function POST(request: Request) {
       history,
       previouslyCitedKeys: Array.from(previouslyCitedKeys),
       isAdmin: ctx.isAdmin,
-    }));
+      preferredMadhhab,
+    })));
 
-    const cleanAnswer = stripInvalidRefNumbers(rag.answer, rag.citations.length);
+    const cleanAnswer = dropRepeatedRefs(stripInvalidRefNumbers(rag.answer, rag.citations.length));
     const compactCitations = compactCitationsForStorage(rag.citations, cleanAnswer);
 
     // Persist grounded assistant response + compact citations (0 DB bloat)
@@ -546,11 +623,14 @@ export async function POST(request: Request) {
       .single();
 
     if (assistantErr) {
+      await giveBack(cost);
       return NextResponse.json(
         { error: assistantErr.message || 'Failed to save AI response.' },
         { status: 500 }
       );
     }
+
+    await countFreeDeep([rag.model]);
 
     // Touch conversation metadata
     await supabase
@@ -576,8 +656,9 @@ export async function POST(request: Request) {
       model: rag.model,
     });
   } catch (err) {
+    await giveBack(cost);
     const rawMessage = err instanceof Error ? err.message : 'AI generation failed.';
-    const message = await failureMessage(rawMessage);
+    const message = await failed(rawMessage);
     return NextResponse.json(
       {
         error: message,

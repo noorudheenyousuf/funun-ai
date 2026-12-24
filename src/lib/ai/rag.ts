@@ -10,6 +10,7 @@ import { normalizeArabicForSearch } from '@/lib/arabic/normalize';
 import { cleanShamelaPlainText, parseShamelaPage } from '@/lib/arabic/shamelaMarkup';
 import { normalizeWithIndex } from '@/lib/arabic/quoteMatch';
 import { embedSearchQuery } from '@/lib/search/embed';
+import { aiTier } from './tier';
 import {
   DEFAULT_QDRANT_LIMIT,
   DEFAULT_QDRANT_SCORE_THRESHOLD,
@@ -38,9 +39,29 @@ import {
 import {
   buildScholarlySystemPrompt,
   FIQH_COMPACT_SYSTEM_INSTRUCTION,
+  FIQH_SHORT_SYSTEM_INSTRUCTION,
   GISTER_RESEARCH_SYSTEM_INSTRUCTION,
   type ResponseLengthMode,
 } from '@/lib/ai/constitution';
+import {
+  ALL_MADHHABS,
+  MADHHAB_CATEGORY,
+  classifyQuestion,
+  detectMadhhabs,
+  SHAFII_READING,
+  choosePages,
+  focusCandidates,
+  namesAuthor,
+  PAGE_CANDIDATES,
+  fitToBudget,
+  isBareDetailRequest,
+  wantsDetail,
+  matnOwner,
+  pickByTitle,
+  priorityShelf,
+  type Madhhab,
+  type QuestionType,
+} from '@/lib/ai/fiqhPlan';
 import type { AIProviderKey, ScholarlyCitation } from '@/types/database';
 
 export interface RagCitation extends ScholarlyCitation {
@@ -69,6 +90,8 @@ export interface RunScholarlyRagOptions {
   history?: ChatTurn[];
   previouslyCitedKeys?: string[];
   isAdmin?: boolean;
+  /** From the reader's profile; used only when the question names no madhhab. */
+  preferredMadhhab?: Madhhab | null;
   /** When the request started (ms); optional extra steps are skipped when time is running out. */
   startedAt?: number;
   /** Optional progress hook (used by the SSE route to show loading stages). */
@@ -233,12 +256,21 @@ function isGenericLayerLabel(label: string): boolean {
 export function buildEvidenceContext(
   citations: RagCitation[],
   maxCharsPerPassage: number,
-  queryTokens: string[] = []
+  queryTokens: string[] = [],
+  contexts?: Map<RagCitation, { before: string; after: string }>,
+  only?: Set<RagCitation>
 ): string {
   if (citations.length === 0) return '';
+  const around = (c: RagCitation, body: string) => {
+    const ctx = contexts?.get(c);
+    const before = ctx?.before ? `(തൊട്ടുമുമ്പത്തെ പേജിൻ്റെ അവസാനം, അർത്ഥം മനസ്സിലാക്കാൻ മാത്രം): …${ctx.before}\n(ഈ പേജ്):\n` : '';
+    const after = ctx?.after ? `\n(അടുത്ത പേജിൻ്റെ തുടക്കം, അർത്ഥം മനസ്സിലാക്കാൻ മാത്രം): ${ctx.after}…` : '';
+    return `${before}${body}${after}`;
+  };
 
   return citations
     .map((c, idx) => {
+      if (only && !only.has(c)) return '';
       const refNum = idx + 1;
       const bookName = c.author_name_ar
         ? `${c.book_title_ar} — ${c.author_name_ar}`
@@ -254,8 +286,10 @@ export function buildEvidenceContext(
           ? isGenericLayerLabel(c.layer_label)
             ? `ഹാഷിയ: ${c.book_title_ar}-ൻ്റെ ഒരു ഹാഷിയ (വ്യാഖ്യാതാവിൻ്റെ പേര് ഈ ഉറവിടത്തിൽ ഇല്ല; പേര് ഊഹിച്ച് എഴുതരുത്, "ഹാഷിയ" എന്ന് മാത്രം പറയുക; മത്ൻ ഗ്രന്ഥകാരൻ്റെ വാക്കല്ല)`
             : `ഹാഷിയ: ${c.layer_label} — ${c.book_title_ar}-ൻ്റെ ഹാഷിയ (വ്യാഖ്യാതാവിൻ്റെ വാക്ക്; മത്ൻ ഗ്രന്ഥകാരൻ്റെ വാക്കല്ല)`
-          : 'ഭാഗം: മത്ൻ/ശർഹ് (ഗ്രന്ഥകാരൻ്റെ വാക്ക്)';
-        return `[ഉദ്ധരണി ${refNum} | കിതാബ്: ${bookName}, വാല്യം: ${volume}, പേജ്: ${page} | ${who}] \n ${layerSnippet}`;
+          : matnOwner(c.book_title_ar)
+            ? `ഭാഗം: മത്ൻ — ${matnOwner(c.book_title_ar)} (ഇത് ആ ഗ്രന്ഥത്തിലെ വാക്ക്; ഈ ഹാഷിയ എഴുതിയ ആളുടേതല്ല)`
+            : 'ഭാഗം: മത്ൻ/ശർഹ് (ഗ്രന്ഥകാരൻ്റെ വാക്ക്)';
+        return `[ഉദ്ധരണി ${refNum} | കിതാബ്: ${bookName}, വാല്യം: ${volume}, പേജ്: ${page} | ${who}] \n ${around(c, layerSnippet)}`;
       }
       const snippet = preparePassageForPrompt(
         rawSource,
@@ -265,8 +299,9 @@ export function buildEvidenceContext(
         c.book_shorts
       );
 
-      return `[ഉദ്ധരണി ${refNum} | കിതാബ്: ${bookName}, വാല്യം: ${volume}, പേജ്: ${page}] \n ${snippet}`;
+      return `[ഉദ്ധരണി ${refNum} | കിതാബ്: ${bookName}, വാല്യം: ${volume}, പേജ്: ${page}] \n ${around(c, snippet)}`;
     })
+    .filter(Boolean)
     .join('\n\n---\n\n');
 }
 
@@ -655,13 +690,14 @@ async function rerankPassages(
   question: string,
   rows: RawHybridRow[],
   keep: number,
+  queryTokens: string[],
   isAdmin?: boolean
 ): Promise<RawHybridRow[]> {
   if (rows.length <= keep) return rows;
   try {
     const items = rows
       .map((r, i) => {
-        const text = cleanShamelaPlainText(r.original_text).replace(/\s+/g, ' ').slice(0, 380);
+        const text = extractQueryCenteredLayerText(cleanShamelaPlainText(r.original_text), 500, queryTokens);
         return `${i + 1}. [${r.book_title_ar}] ${text}`;
       })
       .join('\n');
@@ -692,115 +728,6 @@ async function rerankPassages(
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Stance map: one focused LLM reading of every source before the answer is written
-// ---------------------------------------------------------------------------------------------
-interface StanceEntry {
-  ref: number;
-  line: string;
-}
-
-const STANCE_SYSTEM_PROMPT = `You are a meticulous reader of classical Shafi'i fiqh books. For EACH numbered source decide what it says about the point the user asked.
-Return ONLY a JSON array with one object per source:
-{"ref":N,"subject":"exact"|"generic"|"other","stance":"states_permitted"|"states_forbidden"|"quotes_then_silent"|"quotes_then_endorses"|"quotes_then_opposes"|"explains_authors_intent"|"no_ruling","quote":"ONE continuous sentence copied EXACTLY from the source (max 250 chars) that shows the stance, or an empty string","note":"max 25 words in English: whose view is quoted, any exception or condition"}
-Rules:
-- subject "exact" only if the source is about the exact subject of the question (e.g. the SEA turtle); "generic" if it only speaks about the general word or kind; "other" if unrelated.
-- The speaker (book author vs Hashiyah commentator) is given in each header: never change it and never credit a Hashiyah's words to the author.
-- "وإن قال في المجموع كذا" / "وإن كان فيه كذا" = the author REJECTS the quoted view: use quotes_then_opposes and the stance is the OPPOSITE of the quoted view.
-- A source that quotes a view (قال في المجموع، نقله عن، كما في) and adds nothing = quotes_then_silent; adds "صحيح/المعتمد/أقره/اعتمده" = quotes_then_endorses.
-- "ظاهر صنيعه / ظاهر كلامه / يُفهم من" = explains_authors_intent (the commentator's inference, not an explicit statement).
-- Weight terms: سكت عليه / أقرّه = approves; سكت عنه = not satisfied; ولو / وإن = khilaf (or generalising); قيل / يقال / لا يبعد = weak; وفيه نظر = rejection; على المعتمد / على الأوجه (Ibn Hajar) = his choice among aqwal / wujuh.
-- If a book's main text only states a general rule about a wider category (e.g. creatures of land and sea) without naming the exact subject, mark subject "generic" and use no_ruling unless it names or exempts the exact subject; a quotation of another source (e.g. the Majmu') that names the exact subject belongs to the book that quotes it (use the quote stances).
-- If a commentator explicitly says the author's apparent action means he adopted the quoted view, use explains_authors_intent and mention it in the note.
-- Never invent. If a source has no ruling on the exact subject use no_ruling. The quote must be copied character-for-character from the source.`;
-
-const STANCE_LABELS: Record<string, string> = {
-  states_permitted: 'states: PERMITTED',
-  states_forbidden: 'states: FORBIDDEN',
-  quotes_then_silent: 'quotes another view and stays silent',
-  quotes_then_endorses: 'quotes another view and ENDORSES it',
-  quotes_then_opposes: 'quotes another view and holds the OPPOSITE',
-  explains_authors_intent: "explains the author's intent (inference)",
-  no_ruling: 'no ruling on the asked subject',
-};
-
-async function extractStanceMap(
-  question: string,
-  citations: RagCitation[],
-  queryTokens: string[],
-  isAdmin?: boolean
-): Promise<StanceEntry[]> {
-  try {
-    const subset = citations.slice(0, 14);
-    const snippets = subset.map((c, i) => {
-      const raw = c.raw_original_text || c.original_arabic_passage;
-      const text = c.layer_label
-        ? extractQueryCenteredLayerText(raw, 1700, queryTokens)
-        : preparePassageForPrompt(raw, 1700, queryTokens, c.book_title_ar, c.book_shorts);
-      const speaker = c.layer_label
-        ? c.layer_is_hashiyah
-          ? isGenericLayerLabel(c.layer_label)
-            ? `a Hashiyah on ${c.book_title_ar} (commentator's name not given in the source)`
-            : `Hashiyah by ${c.layer_label} on ${c.book_title_ar} (commentator)`
-          : 'main text of the book (the author)'
-        : 'page (author and/or commentators)';
-      return { ref: i + 1, c, text, speaker };
-    });
-    const body = snippets
-      .map((s) => `[${s.ref}] ${s.c.book_title_ar} — ${s.speaker}\n${s.text}`)
-      .join('\n\n---\n\n');
-    const res = await generateCompletion({
-      provider: 'gemini',
-      model: getUtilityGeminiModel(),
-      systemPrompt: STANCE_SYSTEM_PROMPT,
-      messages: [{ role: 'user', content: `Question: ${question.trim()}\n\nSources:\n${body}` }],
-      temperature: 0,
-      maxTokens: 2500,
-      timeoutMs: 14000,
-      isAdmin,
-      maxModels: 2,
-    });
-    const match = res.text.match(/\[[\s\S]*\]/);
-    if (!match) return [];
-    const parsed = JSON.parse(match[0]) as Array<{
-      ref?: number;
-      subject?: string;
-      stance?: string;
-      quote?: string;
-      note?: string;
-    }>;
-    const out: StanceEntry[] = [];
-    for (const item of parsed) {
-      const ref = Math.trunc(Number(item.ref));
-      const snip = snippets.find((s) => s.ref === ref);
-      if (!snip || !item.stance || !STANCE_LABELS[item.stance]) continue;
-      // The quote must really be in the source text (no invented or stitched quotes)
-      let quote = (item.quote || '').trim();
-      if (quote) {
-        const q = normalizeWithIndex(quote).norm.trim();
-        const src = normalizeWithIndex(snip.text).norm;
-        if (q.length < 6 || !src.includes(q)) quote = '';
-      }
-      const speaker = snip.c.layer_label
-        ? snip.c.layer_is_hashiyah
-          ? `Hashiyah ${snip.c.layer_label}`
-          : 'main text (author)'
-        : 'page';
-      out.push({
-        ref,
-        line:
-          `[${ref}] ${snip.c.book_title_ar} — ${speaker} — subject: ${item.subject || '?'} — ${STANCE_LABELS[item.stance]}` +
-          (quote ? ` — «${quote}»` : '') +
-          (item.note ? ` — ${String(item.note).slice(0, 200)}` : ''),
-      });
-    }
-    return out;
-  } catch (err) {
-    console.error('[RAG] stance map failed:', err instanceof Error ? err.message : err);
-    return [];
-  }
-}
-
 function mapRowToCitation(row: RawHybridRow): RagCitation {
   return {
     book_id: row.book_id,
@@ -814,7 +741,7 @@ function mapRowToCitation(row: RawHybridRow): RagCitation {
     printed_page_number: row.printed_page_number,
     section_title_ar: row.section_title_ar,
     text_block_id: row.text_block_id,
-    original_arabic_passage: cleanShamelaPlainText(row.original_text).slice(0, 3500),
+    original_arabic_passage: cleanShamelaPlainText(row.original_text).slice(0, 9000),
     readerUrl: `/read/${row.book_slug}/${row.page_number}#tb-${row.text_block_id}`,
     raw_original_text: row.original_text,
     book_shorts: row.book_shorts ?? null,
@@ -866,7 +793,7 @@ function detectTargetFiqhChapter(question: string): FiqhChapterHint {
     chapterTerms.push('الصلاه');
     tocIlikeTerms.push('الصلاة');
   }
-  if (/(وضوء|غسل|تيمم|مسح|wudu|വുളൂ)/.test(norm + ' ' + lower)) {
+  if (/(وضوء|غسل|تيمم|مسح|wudu|വുളൂ|വുളു|വുദൂ|വുദു|ഉളു|ഉളൂ)/.test(norm + ' ' + lower)) {
     chapterTerms.push('الوضوء');
     tocIlikeTerms.push('الوضوء');
   }
@@ -877,6 +804,19 @@ function detectTargetFiqhChapter(question: string): FiqhChapterHint {
   if (/(بيع|شراء|ربا|قرض|اجاره|sale|riba|വില്പന|പലിശ)/.test(norm + ' ' + lower)) {
     chapterTerms.push('البيوع');
     tocIlikeTerms.push('البيوع');
+  }
+
+  if (/(صيام|صوم|fasting|നോമ്പ)/.test(norm + ' ' + lower)) {
+    chapterTerms.push('الصيام');
+    tocIlikeTerms.push('الصيام', 'الصوم');
+  }
+  if (/(زكاه|زكاة|zakat|സകാത്ത)/.test(norm + ' ' + lower)) {
+    chapterTerms.push('الزكاه');
+    tocIlikeTerms.push('الزكاة');
+  }
+  if (/(حج|عمره|hajj|umrah|ഹജ്ജ|ഉംറ)(?![\u0621-\u064A])/.test(norm + ' ' + lower)) {
+    chapterTerms.push('الحج');
+    tocIlikeTerms.push('الحج');
   }
 
   return { chapterTerms, tocIlikeTerms, isEatingQuery };
@@ -1240,6 +1180,19 @@ async function loadDynamicBookRoutingState(
   return result;
 }
 
+/** Optional reading must never eat the answer's time: after `ms` the question goes on without it. */
+async function within<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), Math.max(0, ms));
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function queryLibraryPassages(
   supabase: SupabaseClient,
   searchQuery: string,
@@ -1254,9 +1207,16 @@ async function queryLibraryPassages(
     likelyChapters?: string[];
     isAdmin?: boolean;
     diagnostics?: RetrievalDiagnostics;
+    madhhabs: Madhhab[];
+    priorityBookIds?: string[];
+    /** When the request started (ms); the deeper scans are skipped once retrieval has run long. */
+    startedAt?: number;
+    questionType: QuestionType;
+    discipline: string | null;
     limit: number;
   }
 ): Promise<RawHybridRow[]> {
+  const elapsed = () => Date.now() - (options.startedAt ?? Date.now());
   const normalizedQuery = normalizeArabicForSearch(searchQuery).trim();
   const queryTokens = normalizedQuery
     .split(/\s+/)
@@ -1737,16 +1697,35 @@ async function queryLibraryPassages(
         .slice(0, 4)
     : [];
 
-  // Fiqh question without an explicit book: the top Shafi'i references (Tuhfa first) are ALWAYS searched
-  const fiqhyQuestion = chapterHint.chapterTerms.length > 0 || (options.likelyChapters?.length ?? 0) > 0;
+  // Fiqh question without an explicit book: the key books of the asked madhhab(s) are ALWAYS searched
+  const fiqhyQuestion =
+    options.discipline && options.discipline !== 'fiqh'
+      ? false
+      : chapterHint.chapterTerms.length > 0 ||
+        (options.likelyChapters?.length ?? 0) > 0 ||
+        options.discipline === 'fiqh' ||
+        options.madhhabs.length > 0;
   const priorityBooks: DynamicBookRoutingEntry[] = [];
+  let priorityByMadhhab: DynamicBookRoutingEntry[][] = [];
   if (!hasExplicitBooks && fiqhyQuestion) {
-    for (const title of AUTHORITATIVE_BOOK_PRIORITY.slice(0, 3)) {
-      const matches = scopeBooks
-        .filter((b) => b.title_ar.includes(title))
-        .sort((a, b) => volumesOf(b.id).length - volumesOf(a.id).length);
-      if (matches.length > 0) priorityBooks.push(matches[0]);
+    const catalog = await getCachedLibraryCatalog();
+    const shelves = priorityShelf(options.madhhabs, options.questionType).map(({ madhhab, titles }) => {
+      const inCategory = catalog.books.filter((b) => b.categorySlug === MADHHAB_CATEGORY[madhhab]);
+      return titles.flatMap((title) => {
+        const found = pickByTitle(inCategory, title);
+        const entry = found ? routingState.byId.get(found.id) : undefined;
+        return entry ? [entry] : [];
+      });
+    });
+    priorityByMadhhab = shelves;
+    // Take one book from each madhhab in turn, so none is left out when time or space runs short
+    for (let i = 0; i < 6; i++) {
+      for (const shelf of shelves) {
+        const book = shelf[i];
+        if (book && !priorityBooks.includes(book)) priorityBooks.push(book);
+      }
     }
+    options.priorityBookIds?.push(...priorityBooks.map((b) => b.id));
   }
 
   const focusBooks: DynamicBookRoutingEntry[] = [];
@@ -1838,7 +1817,7 @@ async function queryLibraryPassages(
         )
         .slice(0, 5);
 
-      const targets: VolumeTarget[] = [];
+      const targets: Array<VolumeTarget & { round: number }> = [];
       for (const book of [...focusBooks, ...discoveryBooks]) {
         const targetPages = pagesByBook.get(book.id);
         if (!targetPages || targetPages.length === 0) continue;
@@ -1854,11 +1833,13 @@ async function queryLibraryPassages(
           .filter((x) => x.score > 0)
           .sort((a, b) => b.score - a.score || a.vol.volume_number - b.vol.volume_number)
           .slice(0, focusIds.has(book.id) ? (hasExplicitBooks ? 3 : 2) : 2);
-        for (const x of picked) targets.push({ book, vol: x.vol });
+        picked.forEach((x, round) => targets.push({ book, vol: x.vol, round }));
       }
+      // Every book's best volume first, then second volumes
+      targets.sort((a, b) => a.round - b.round);
 
       if (targets.length > 0) {
-        await scanVolumes(targets.slice(0, 8), { fromToc: true, timeBudgetMs: 8000 });
+        await scanVolumes(targets.slice(0, 10), { fromToc: true, timeBudgetMs: 8000 });
       }
     } catch (err) {
       console.error('[RAG] TOC-guided HF pass failed:', err instanceof Error ? err.message : err);
@@ -1884,7 +1865,7 @@ async function queryLibraryPassages(
 
   // ---- Pass 2: go deeper when the first pass found too little (or on follow-up "not in this book") ----
   try {
-    if (focusBooks.length > 0 && (includeExtendedLibrary || hfHitCount < 3)) {
+    if (focusBooks.length > 0 && (includeExtendedLibrary || hfHitCount < 3) && elapsed() < 14_000) {
       // Escalation: every remaining volume of the focus books. Normal turn: remaining volumes that
       // Qdrant does not already cover (a book can be partially indexed).
       const remaining = focusBooks.flatMap((b) =>
@@ -1896,8 +1877,32 @@ async function queryLibraryPassages(
       });
     }
 
+    // A madhhab whose books gave no page with the asked word yet: read its smallest key books in full
+    // (the chapter index does not always point at the right page)
+    const stem = topicToken ? stripArabicPrefix(topicToken) : '';
+    if (stem.length >= 3 && elapsed() < 14_000) {
+      const found = new Set(
+        Array.from(candidateMap.values())
+          .filter((c) => normalizeArabicForSearch(c.row.original_text).includes(stem))
+          .map((c) => c.row.book_id)
+      );
+      const scans = Promise.all(
+        priorityByMadhhab
+          .filter((shelf) => shelf.length > 0 && !shelf.some((b) => found.has(b.id)))
+          .map((shelf) => {
+            const smallestFirst = [...shelf].sort((a, b) => volumesOf(a.id).length - volumesOf(b.id).length);
+            const pairs = smallestFirst.flatMap((b) => pairsFor(b)).slice(0, 6);
+            return scanVolumes(pairs, { fromToc: false, timeBudgetMs: 4_000 });
+          })
+      );
+      await within(scans, 5_000, []);
+    }
+
     // Weak semantic hits (0.35-0.6) must not block the full-text scan: only STRONG evidence does
-    if ((hfHitCount < 3 && (!fiqhyQuestion || strongQdrantCount < 3)) || (includeExtendedLibrary && focusBooks.length === 0)) {
+    if (
+      elapsed() < 18_000 &&
+      ((hfHitCount < 3 && (!fiqhyQuestion || strongQdrantCount < 3)) || (includeExtendedLibrary && focusBooks.length === 0))
+    ) {
       const fallbackPairs = generalPool
         .slice(0, 10)
         .flatMap((b) => pairsFor(b, (v) => !v.is_indexed))
@@ -1953,7 +1958,13 @@ async function queryLibraryPassages(
     const scoreOf = new Map(ranked.map((x) => [x.row.text_block_id, x.score]));
     for (const pb of priorityBooks) {
       if (selected.some((r) => r.book_id === pb.id)) continue;
-      const top = ranked.find((x) => x.row.book_id === pb.id);
+      const top =
+        ranked.find(
+          (x) =>
+            x.row.book_id === pb.id &&
+            topicToken.length >= 3 &&
+            normalizeArabicForSearch(x.row.original_text).includes(stripArabicPrefix(topicToken))
+        ) ?? ranked.find((x) => x.row.book_id === pb.id);
       if (!top) continue;
       let worstIdx = -1;
       let worstScore = Infinity;
@@ -1971,6 +1982,227 @@ async function queryLibraryPassages(
   }
 
   return selected;
+}
+
+/**
+ * A list or a ruling often runs onto the next page, which has none of the searched words. Adds the page
+ * after each of the best `top` results, right behind it, as its own source with its own page number.
+ */
+async function addNextPages(supabase: SupabaseClient, rows: RawHybridRow[], top: number): Promise<RawHybridRow[]> {
+  const best = rows.slice(0, top);
+  if (best.length === 0) return rows;
+  try {
+    const routing = await loadDynamicBookRoutingState(supabase);
+    const pageKey = (bookId: string, volume: number, page: number) => `${bookId}:${volume}:${page}`;
+    const present = new Set(rows.map((r) => pageKey(r.book_id, r.volume_number || 1, r.page_number)));
+    const after = new Map<string, RawHybridRow>();
+
+    await Promise.all(
+      best.map(async (row) => {
+        const number = row.volume_number || 1;
+        const volume = routing.volumesByBook.get(row.book_id)?.find((v) => v.volume_number === number);
+        if (!volume) return;
+        const key = pageKey(row.book_id, number, row.page_number + 1);
+        if (present.has(key)) return;
+        const payload = await loadCompressedVolume(volume.storage_path);
+        const text = payload?.pages?.[String(row.page_number + 1)];
+        if (!text || present.has(key)) return;
+        present.add(key);
+        after.set(row.text_block_id, {
+          ...row,
+          text_block_id: `gz-${row.book_slug}-v${number}-p${row.page_number + 1}`,
+          page_number: row.page_number + 1,
+          printed_page_number: row.printed_page_number ? row.printed_page_number + 1 : null,
+          original_text: text,
+        });
+      })
+    );
+
+    return rows.flatMap((r) => {
+      const next = after.get(r.text_block_id);
+      return next ? [r, next] : [r];
+    });
+  } catch (err) {
+    console.error('[RAG] next-page step failed:', err instanceof Error ? err.message : err);
+    return rows;
+  }
+}
+
+/**
+ * The pages of one book that name the subject most, read straight from its volumes (a search may never
+ * surface them). The main text naming it counts double: a Hashiyah also mentions it in passing.
+ * `volumes` limits the reading to those volumes (null = the whole book, for a one or two volume work).
+ */
+async function scanBookPages(
+  supabase: SupabaseClient,
+  bookId: string,
+  titleAr: string,
+  volumes: Set<number> | null,
+  score: (row: RawHybridRow) => number,
+  top: number
+): Promise<RawHybridRow[]> {
+  const routing = await loadDynamicBookRoutingState(supabase);
+  const book = routing.byId.get(bookId);
+  if (!book) return [];
+  const found: { row: RawHybridRow; value: number }[] = [];
+  for (const volume of routing.volumesByBook.get(bookId) || []) {
+    if (volumes && !volumes.has(volume.volume_number)) continue;
+    const payload = await loadCompressedVolume(volume.storage_path);
+    for (const [page, text] of Object.entries(payload?.pages || {})) {
+      const row: RawHybridRow = {
+        text_block_id: `gz-${book.slug}-v${volume.volume_number}-p${page}`,
+        book_id: bookId,
+        book_slug: book.slug,
+        book_title_ar: titleAr,
+        author_name_ar: null,
+        edition_name_ar: null,
+        volume_number: volume.volume_number,
+        volume_label: volume.volume_label,
+        page_number: Number(page),
+        printed_page_number: null,
+        section_title_ar: null,
+        original_text: text,
+        book_shorts: book.shorts,
+      };
+      const value = score({ ...row, original_text: text.split('<hr')[0] }) * 2 + score(row);
+      if (value > 0) found.push({ row, value });
+    }
+  }
+  return found
+    .sort((a, b) => b.value - a.value)
+    .slice(0, top)
+    .map((f) => f.row);
+}
+
+/**
+ * A small model reads an excerpt of each candidate page and says which pages really rule on the question:
+ * holding its words is not the same as deciding it. On any failure each book's first candidate is read.
+ */
+async function pickRulingPages(
+  question: string,
+  candidates: RawHybridRow[][],
+  queryTokens: string[],
+  isAdmin?: boolean
+): Promise<RawHybridRow[]> {
+  if (candidates.every((rows) => rows.length === 1)) return choosePages(candidates, '');
+  let n = 0;
+  const books = candidates
+    .map((rows) =>
+      [
+        `### ${rows[0].book_title_ar}`,
+        ...rows.map((r) => {
+          const text = extractQueryCenteredLayerText(cleanShamelaPlainText(r.original_text), 900, queryTokens);
+          return `[${++n}] ${text}`;
+        }),
+      ].join('\n')
+    )
+    .join('\n\n');
+  try {
+    const res = await generateCompletion({
+      provider: 'gemini',
+      model: getUtilityGeminiModel(),
+      systemPrompt:
+        'You choose which pages of classical Arabic books to open for a fiqh question. For each book pick the page that itself states the ruling asked about, not one that only mentions the subject in passing or deals with a related issue. Pick a second page of the same book only when it discusses the question again in another place. Reply with ONLY a JSON array of page numbers, e.g. [2,6,11].',
+      messages: [{ role: 'user', content: `Question: ${question}\n\n${books}` }],
+      temperature: 0,
+      maxTokens: 200,
+      timeoutMs: 7000,
+      isAdmin,
+      allowGroqFallback: false,
+      maxModels: 1,
+    });
+    return choosePages(candidates, res.text);
+  } catch (err) {
+    console.error('[RAG] page choice failed:', err instanceof Error ? err.message : err);
+    return choosePages(candidates, '');
+  }
+}
+
+/** The page before and the page after each chosen one, as sources of their own: sentences run across pages. */
+async function addNeighbourPages(supabase: SupabaseClient, hits: RawHybridRow[]): Promise<RawHybridRow[][]> {
+  const routing = await loadDynamicBookRoutingState(supabase);
+  return Promise.all(
+    hits.map(async (row) => {
+      const number = row.volume_number || 1;
+      const volume = routing.volumesByBook.get(row.book_id)?.find((v) => v.volume_number === number);
+      const payload = volume ? await loadCompressedVolume(volume.storage_path) : null;
+      return [-1, 0, 1].flatMap((step) => {
+        // A semantic hit carries only a chunk of its page: send the whole page
+        if (step === 0) return [{ ...row, original_text: payload?.pages?.[String(row.page_number)] || row.original_text }];
+        const page = row.page_number + step;
+        const text = payload?.pages?.[String(page)];
+        if (!text) return [];
+        return [
+          {
+            ...row,
+            text_block_id: `gz-${row.book_slug}-v${number}-p${page}`,
+            page_number: page,
+            printed_page_number: row.printed_page_number ? row.printed_page_number + step : null,
+            original_text: text,
+          },
+        ];
+      });
+    })
+  );
+}
+
+interface PageContext {
+  before: string;
+  after: string;
+}
+
+/**
+ * A printed page starts and ends mid-sentence, and half a sentence can read as the opposite ruling
+ * (e.g. «ويحمل ما ذكره ...» on one page, «... على غير ما في البحر» on the next). For every source this
+ * reads the end of the previous page and the start of the next one, in the same layer. The extra text
+ * goes only into the prompt: the citation itself stays the single page.
+ */
+async function loadPageContexts(
+  supabase: SupabaseClient,
+  citations: RagCitation[]
+): Promise<Map<RagCitation, PageContext>> {
+  const out = new Map<RagCitation, PageContext>();
+  try {
+    const routing = await loadDynamicBookRoutingState(supabase);
+    await Promise.all(
+      citations.map(async (c) => {
+        const number = c.volume_number || 1;
+        const volume = routing.volumesByBook.get(c.book_id)?.find((v) => v.volume_number === number);
+        if (!volume) return;
+        const payload = await loadCompressedVolume(volume.storage_path);
+        if (!payload?.pages) return;
+
+        const sameLayer = (page: number): string => {
+          const raw = payload.pages[String(page)];
+          if (!raw) return '';
+          const layers = parseShamelaPage(raw, c.book_title_ar, c.book_shorts);
+          const match = layers.filter((l) =>
+            c.layer_is_hashiyah ? l.isHashiyah && l.labelAr === c.layer_label : !l.isHashiyah
+          );
+          return match.map((l) => l.plainText).join(' ').replace(/\s+/g, ' ').trim();
+        };
+
+        out.set(c, {
+          before: sameLayer(c.page_number - 1).slice(-700),
+          after: sameLayer(c.page_number + 1).slice(0, 400),
+        });
+      })
+    );
+  } catch (err) {
+    console.error('[RAG] page context failed:', err instanceof Error ? err.message : err);
+  }
+  return out;
+}
+
+/** Search hits carry no author, and the model needs it to say who wrote what. */
+async function fillAuthorNames(citations: RagCitation[]): Promise<void> {
+  try {
+    const catalog = await getCachedLibraryCatalog();
+    const byBook = new Map(catalog.books.map((b) => [b.id, b.authorNameAr || '']));
+    for (const c of citations) c.author_name_ar = c.author_name_ar || byBook.get(c.book_id) || '';
+  } catch {
+    // Headers simply stay without the author
+  }
 }
 
 /**
@@ -2003,7 +2235,7 @@ async function detectQueryIntentFilters(question: string): Promise<{
   if (bookIdSet.size === 0) {
     for (const a of catalog.authors) {
       const normAuthor = normalizeArabicForSearch(a.name_ar);
-      if (normAuthor.length >= 5 && normQ.includes(normAuthor)) {
+      if (normAuthor.length >= 5 && namesAuthor(normQ, normAuthor)) {
         for (const b of a.books) bookIdSet.add(b.id);
       } else if (a.name_en && a.name_en.length >= 5 && lowerQ.includes(a.name_en.toLowerCase())) {
         for (const b of a.books) bookIdSet.add(b.id);
@@ -2068,6 +2300,23 @@ export async function prepareScholarlyRagPrompt(
 
   options.onStatus?.('analyzing');
 
+  // "Explain in detail" is about the earlier question: search for that one again, so the explanation
+  // rests on the same pages as the short answer it explains.
+  const detailed = wantsDetail(options.question);
+  let question = options.question;
+  let questionHistory = recentHistory;
+  let explainsEarlier = false;
+  if (isBareDetailRequest(options.question)) {
+    for (let i = recentHistory.length - 1; i >= 0; i--) {
+      const turn = recentHistory[i];
+      if (turn.role !== 'user' || isBareDetailRequest(turn.content)) continue;
+      question = turn.content;
+      questionHistory = recentHistory.slice(0, i);
+      explainsEarlier = true;
+      break;
+    }
+  }
+
   // 1 & 2. Run query expansion and intent detection in parallel
   let categoryIds = options.scope === 'category' ? options.categoryIds : undefined;
   let bookIds =
@@ -2079,9 +2328,9 @@ export async function prepareScholarlyRagPrompt(
     (!bookIds || bookIds.length === 0) && (!categoryIds || categoryIds.length === 0);
 
   const [expanded, intent] = await Promise.all([
-    expandScholarlyQuery(options.question, recentHistory, 'gemini', getUtilityGeminiModel()),
+    expandScholarlyQuery(question, questionHistory, 'gemini', getUtilityGeminiModel()),
     needsIntentDetection
-      ? detectQueryIntentFilters(options.question)
+      ? detectQueryIntentFilters(question)
       : Promise.resolve({ detectedBookIds: [] as string[], detectedCategoryIds: [] as string[] }),
   ]);
 
@@ -2114,20 +2363,44 @@ export async function prepareScholarlyRagPrompt(
     }
   }
 
+  // Which madhhab(s) and what kind of question (a follow-up keeps the madhhab of the question before it)
+  let madhhabs = detectMadhhabs(question);
+  if (madhhabs.length === 0 && expanded.isFollowUpSameTopic) {
+    const earlier = [...questionHistory].reverse().find((t) => t.role === 'user');
+    if (earlier) madhhabs = detectMadhhabs(earlier.content.split('<USER_QUESTION>').pop() || '');
+  }
+  if (madhhabs.length === 0 && options.preferredMadhhab) madhhabs = [options.preferredMadhhab];
+  const questionType = classifyQuestion(question);
+  if (
+    expanded.discipline === 'fiqh' &&
+    madhhabs.length > 0 &&
+    madhhabs.length < ALL_MADHHABS.length &&
+    !bookIds?.length &&
+    !categoryIds?.length
+  ) {
+    try {
+      const catalog = await getCachedLibraryCatalog();
+      const slugs = new Set(madhhabs.map((m) => MADHHAB_CATEGORY[m]));
+      const ids = catalog.categories.filter((c) => slugs.has(c.slug)).map((c) => c.id);
+      if (ids.length > 0) categoryIds = ids;
+    } catch {
+      // Category scoping is an optimisation only
+    }
+  }
+  const priorityBookIds: string[] = [];
+
   const isGister = options.mode === 'gister';
   const passageLimit = isGister ? 35 : DEFAULT_QDRANT_LIMIT; // 35 chunks for Gister, Top 12 for Free
-  const maxCharsPerPassage = isGister ? 10000 : 5500;
+  // A focused reading (below) sends whole pages, so nothing in them is cut
+  let maxCharsPerPassage = isGister ? 10000 : 5500;
   const maxOutputTokens = isGister ? 6000 : 4096;
 
   // Automatic conversation-driven escalation (zero UI buttons):
   // Expands to remaining HuggingFace .json.gz books on follow-up / deeper-source queries
+  // (the escalation skips pages already cited, which an explanation must not do)
   const includeExtendedLibrary =
     isGister ||
-    detectAutoEscalation(
-      options.question,
-      recentHistory,
-      expanded.isFollowUpSameTopic
-    );
+    (!explainsEarlier && detectAutoEscalation(question, questionHistory, expanded.isFollowUpSameTopic));
   const previouslyCitedKeys = new Set(options.previouslyCitedKeys || []);
 
   options.onStatus?.('retrieving');
@@ -2136,21 +2409,33 @@ export async function prepareScholarlyRagPrompt(
   const candidateLimit = isGister ? passageLimit : Math.max(passageLimit, 20);
   const cacheKey =
     previouslyCitedKeys.size === 0
-      ? retrievalCacheKey(options.question, [
+      ? retrievalCacheKey(question, [
           expanded.primaryQuery,
           bookIds || null,
           categoryIds || null,
+          madhhabs,
           includeExtendedLibrary,
           candidateLimit,
         ])
       : null;
-  let rawRows = cacheKey ? readRetrievalCache(cacheKey) : null;
+  // An explanation reads the cached pages of the short answer when they are still there
+  const reuseKey =
+    cacheKey ??
+    (explainsEarlier
+      ? retrievalCacheKey(question, [expanded.primaryQuery, bookIds || null, categoryIds || null, madhhabs, false, candidateLimit])
+      : null);
+  let rawRows = reuseKey ? readRetrievalCache(reuseKey) : null;
   if (!rawRows) {
     rawRows = await queryLibraryPassages(options.supabase, expanded.primaryQuery, {
-      originalQuestion: options.question,
+      originalQuestion: question,
       likelyChapters: expanded.likelyChapters,
       isAdmin: options.isAdmin,
       diagnostics,
+      madhhabs,
+      priorityBookIds,
+      startedAt: options.startedAt,
+      questionType,
+      discipline: expanded.discipline,
       semanticQuery: expanded.standaloneQuery,
       synonymTerms: expanded.synonymTerms,
       categoryIds,
@@ -2161,11 +2446,108 @@ export async function prepareScholarlyRagPrompt(
     });
     if (cacheKey) writeRetrievalCache(cacheKey, rawRows);
   }
+  // 3. Build grounded prompt with recent history & explicit language matching
+  const promptQueryTokens = normalizeArabicForSearch(expanded.primaryQuery)
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t));
+  const focusHits = new Set<string>();
   if (!isGister) {
-    rawRows = (await rerankPassages(options.question, rawRows, passageLimit, options.isAdmin)).slice(
-      0,
-      passageLimit
-    );
+    const keep = detailed ? passageLimit + 4 : passageLimit;
+    const reranked = await rerankPassages(question, rawRows, keep, promptQueryTokens, options.isAdmin);
+    const kept = reranked.slice(0, keep);
+    // The re-ranker must not drop a priority book altogether, nor its page that names the subject
+    const askedStem = stripArabicPrefix([...promptQueryTokens].sort((a, b) => b.length - a.length)[0] || '');
+    const names = (r: RawHybridRow) =>
+      askedStem.length >= 3 && normalizeArabicForSearch(r.original_text).includes(askedStem);
+    for (const id of priorityBookIds) {
+      if (kept.some((r) => r.book_id === id && names(r))) continue;
+      const best =
+        rawRows.find((r) => r.book_id === id && names(r)) ??
+        (kept.some((r) => r.book_id === id) ? undefined : reranked.find((r) => r.book_id === id));
+      if (best && !kept.includes(best)) kept.push(best);
+    }
+
+    // A fiqh ruling is read from a few books, three whole pages each, not from scraps of many
+    let focused: RawHybridRow[] = [];
+    const isRuling =
+      (questionType === 'ruling' || questionType === 'khilaf' || questionType === 'other') &&
+      (expanded.discipline === 'fiqh' || madhhabs.length > 0);
+    if (isRuling) {
+      try {
+        const catalog = await getCachedLibraryCatalog();
+        const shelfIds = (madhhab: Madhhab, titles: string[]) => {
+          const inCategory = catalog.books.filter((b) => b.categorySlug === MADHHAB_CATEGORY[madhhab]);
+          return titles.flatMap((title) => pickByTitle(inCategory, title)?.id ?? []);
+        };
+        const named = (options.scope === 'selected_books' || options.scope === 'book' ? options.bookIds : intent.detectedBookIds) || [];
+        const groups =
+          named.length > 0
+            ? named.slice(0, 3).map((id) => [id])
+            : madhhabs.length === 1 && madhhabs[0] === 'shafii'
+              ? shelfIds('shafii', SHAFII_READING).map((id) => [id])
+              : priorityShelf(madhhabs, questionType).map((s) => shelfIds(s.madhhab, s.titles));
+        // Another book naming the subject (e.g. a Hashiyah that settles it) is read with the three
+        const extra = named.length === 0 && madhhabs.length === 1 ? 1 : 0;
+        const stems = [...promptQueryTokens]
+          .map(stripArabicPrefix)
+          .filter((t) => t.length >= 3)
+          .sort((a, b) => b.length - a.length)
+          .slice(0, 2);
+        const score = (r: RawHybridRow) => {
+          const text = normalizeArabicForSearch(r.original_text);
+          // The longest word is usually the subject itself
+          return stems.reduce((sum, stem, i) => sum + (text.includes(stem) ? 2 - i : 0), 0);
+        };
+        const ranked = Array.from(new Set([...reranked, ...rawRows]));
+        // Tarshih al-Mustafidin states which view each of the three relies on: read it when it can
+        const tarshih =
+          extra > 0 && madhhabs[0] === 'shafii' ? pickByTitle(catalog.books, 'ترشيح المستفيدين') : undefined;
+        const allGroups = tarshih ? [...groups, [tarshih.id]] : groups;
+        let hits: RawHybridRow[] = [];
+        if (stems.length > 0) {
+          // Besides what the search found, read the volumes it pointed at (Tarshih: all of it)
+          const scans = allGroups.flat().map((id) => {
+            const whole = id === tarshih?.id;
+            const volumes = new Set(ranked.filter((r) => r.book_id === id).map((r) => r.volume_number || 1));
+            const title = catalog.books.find((b) => b.id === id)?.title_ar;
+            if (!title || (!whole && volumes.size === 0)) return Promise.resolve([] as RawHybridRow[]);
+            return within(
+              scanBookPages(options.supabase, id, title, whole ? null : volumes, score, PAGE_CANDIDATES),
+              5_000,
+              [] as RawHybridRow[]
+            );
+          });
+          const scanned = (await Promise.all(scans)).flat();
+          const candidates = focusCandidates(ranked, scanned, allGroups, score, extra);
+          if (candidates.length > 0) {
+            hits = await pickRulingPages(question, candidates, promptQueryTokens, options.isAdmin);
+          }
+        }
+        if (hits.length > 0) {
+          const books = await within(addNeighbourPages(options.supabase, hits), 6_000, hits.map((h) => [h]));
+          // A paid question has room for every book and a second place
+          let room = aiTier().paid ? 120_000 : 75_000;
+          for (const [i, pages] of books.entries()) {
+            const size = pages.reduce((sum, p) => sum + p.original_text.length, 0);
+            if (i > 0 && size > room) continue;
+            room -= size;
+            focused.push(...pages);
+            const hit = hits[i];
+            focusHits.add(hit.text_block_id);
+          }
+        }
+      } catch (err) {
+        console.error('[RAG] focused reading failed:', err instanceof Error ? err.message : err);
+        focused = [];
+      }
+    }
+    if (focused.length > 0) {
+      rawRows = focused;
+      maxCharsPerPassage = 9000;
+    } else {
+      rawRows = await within(addNextPages(options.supabase, kept, 5), 3_000, kept);
+    }
   }
 
   // Deduplicate by text_block_id while preserving relevance order
@@ -2177,11 +2559,8 @@ export async function prepareScholarlyRagPrompt(
     citations.push(mapRowToCitation(row));
   }
 
-  // 3. Build grounded prompt with recent history & explicit language matching
-  const promptQueryTokens = normalizeArabicForSearch(expanded.primaryQuery)
-    .split(/\s+/)
-    .map((t) => t.trim())
-    .filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t));
+  await fillAuthorNames(citations);
+
   // Split every multi-layer page into separate numbered sources (main text vs each Hashiyah) so the
   // model can never attribute a commentator's words to the author, and the UI can name the Hashiyah.
   {
@@ -2214,81 +2593,74 @@ export async function prepareScholarlyRagPrompt(
           layer_label: l.isHashiyah ? l.labelAr : 'المتن / الشرح',
           layer_is_hashiyah: l.isHashiyah,
           raw_original_text: l.plainText,
-          original_arabic_passage: l.plainText.replace(/\s+/g, ' ').trim().slice(0, 3500),
+          original_arabic_passage: l.plainText.replace(/\s+/g, ' ').trim().slice(0, 9000),
         });
       });
     }
-    citations.splice(0, citations.length, ...expandedCitations.slice(0, isGister ? 60 : 24));
-  }
-  // Stage 2 of the answer: a focused "who says what" reading of every source (stance map).
-  let stanceMap: StanceEntry[] = [];
-  // Skip this optional step when more than 22 s of the 60 s request budget is already used
-  const timeIsShort = options.startedAt !== undefined && Date.now() - options.startedAt > 22_000;
-  if (!isGister && citations.length > 0 && !timeIsShort) {
-    options.onStatus?.('reading');
-    stanceMap = await extractStanceMap(
-      options.question,
-      citations,
-      promptQueryTokens,
-      options.isAdmin
+    // Whole pages only: fewer sources rather than cut ones (the prompt is capped at 50,000 characters)
+    const stemOfQuestion = stripArabicPrefix(
+      [...promptQueryTokens].sort((a, b) => b.length - a.length)[0] || ''
     );
+    // Focused reading: keep every page, and put each layer's three pages together in order
+    const bookOrder = [...new Set(expandedCitations.map((c) => c.book_id))];
+    const layerOrder = [...new Set(expandedCitations.map((c) => c.layer_label || ''))];
+    const fitted = isGister
+      ? expandedCitations.slice(0, 60)
+      : focusHits.size > 0
+        ? [...expandedCitations].sort(
+            (a, b) =>
+              bookOrder.indexOf(a.book_id) - bookOrder.indexOf(b.book_id) ||
+              layerOrder.indexOf(a.layer_label || '') - layerOrder.indexOf(b.layer_label || '') ||
+              a.page_number - b.page_number
+          )
+        : fitToBudget(
+          expandedCitations,
+          new Set(priorityBookIds),
+          46_000,
+          22,
+          (c) => Math.min((c.raw_original_text || c.original_arabic_passage).length, maxCharsPerPassage) + 1400,
+          (c) =>
+            stemOfQuestion.length >= 3 &&
+            normalizeArabicForSearch(c.raw_original_text || c.original_arabic_passage).includes(stemOfQuestion)
+        );
+    citations.splice(0, citations.length, ...fitted);
+  }
+  if (options.startedAt !== undefined) {
+    console.log(`[RAG] ready to write after ${Date.now() - options.startedAt} ms, ${citations.length} sources`);
   }
   options.onStatus?.('writing', {
     sources: citations.length,
     books: new Set(citations.map((c) => c.book_id)).size,
   });
-  const buildAnalysisBlock = (maxRef: number, maxChars = 100000): string => {
-    let text = stanceMap
-      .filter((e) => e.ref <= maxRef)
-      .map((e) => e.line)
-      .join('\n');
-    if (text.length > maxChars) text = `${text.slice(0, maxChars).trimEnd()}\n…`;
-    return text ? `\n<ANALYSIS>\n${text}\n</ANALYSIS>` : '';
-  };
-  const analysisInstruction = stanceMap.length > 0
-    ? ' <ANALYSIS> is a verified map of who says what in each source (speaker, subject match, stance). Your answer MUST follow it: report every book and Hashiyah separately with its stance as given, never contradict it, never credit a Hashiyah\'s words to the author, and take quotes only from the «quote» fields of <ANALYSIS> or from one continuous sentence of a single source.'
-    : '';
-  const rawEvidenceBlock = buildEvidenceContext(citations, maxCharsPerPassage, promptQueryTokens);
+  const questionProfile = `\n<QUESTION_PROFILE>\nMadhhab asked: ${madhhabs.length > 0 ? madhhabs.join(', ') : 'none named (answer all four if this is fiqh)'}. Question type: ${questionType}. Answer mode: ${detailed ? (aiTier().paid ? 'detailed' : 'detailed (section 4b)') : 'short'}.${explainsEarlier ? ` The user asks to explain the answer to this earlier question: "${question.trim()}".` : ''}\n</QUESTION_PROFILE>`;
+  // Pages sent whole with their neighbours need no extra excerpts around them
+  const backupSources = new Set(citations.filter((c) => focusHits.has(c.text_block_id)));
+  const contexts = isGister || focusHits.size > 0
+    ? undefined
+    : await within(loadPageContexts(options.supabase, citations), 4_000, new Map<RagCitation, PageContext>());
+  const rawEvidenceBlock = buildEvidenceContext(citations, maxCharsPerPassage, promptQueryTokens, contexts);
   const evidenceBlock =
-    !isGister && rawEvidenceBlock.length > 50000
+    !isGister && focusHits.size === 0 && rawEvidenceBlock.length > 50000
       ? `${rawEvidenceBlock.slice(0, 50000).trimEnd()}\n…`
       : rawEvidenceBlock;
+  const responseLanguage = explainsEarlier ? detectQuestionLanguage(options.question) : expanded.responseLanguage;
   const langLabel =
-    expanded.responseLanguage === 'ar'
+    responseLanguage === 'ar'
       ? 'Arabic'
-      : expanded.responseLanguage === 'ml'
+      : responseLanguage === 'ml'
         ? 'Malayalam'
         : 'English';
 
-  // Tells the model (and therefore the user) exactly where we looked, so "not found" is honest
-  const coverageLines = diagnostics.searchedVolumes.map(
-    (v) => `${v.title}: ${v.volumes.length > 0 ? 'vol ' + v.volumes.join(', ') : '-'}`
-  );
-  const coverageNote =
-    coverageLines.length > 0
-      ? `\n<SEARCH_COVERAGE>\nFull-text scan covered: ${coverageLines.join(' | ')}. Semantic index hits: ${diagnostics.qdrantHits}. This block is internal context: never quote it, never mention the tag names, and never cite it as a source.\n</SEARCH_COVERAGE>`
-      : '';
-
-  const selectedBookCount = bookIds?.length || new Set(citations.map((c) => c.book_id)).size;
-  const bookAttributionHint =
-    selectedBookCount <= 1
-      ? 'Only 1 book is selected: cite the book, volume, and page cleanly (and explicitly name any Hashiyah such as [حاشية الشرواني] or [حاشية ابن قاسم العبادي] when citing from a Hashiyah).'
-      : `Multiple books (${selectedBookCount}) are selected: explicitly attribute each ruling/view to its respective author and book.`;
-
-  const followUpContextNote =
-    recentHistory.length > 0
-      ? `\n<CONVERSATION_CONTEXT>\nThis is a follow-up turn in an ongoing conversation. Connect your answer directly to the earlier messages in the conversation history (even if generated by another Gemini model), while strictly adhering to the excerpts in <SOURCES> and the verified citations already established.\n</CONVERSATION_CONTEXT>\n`
-      : '';
-
-  const clarificationInstruction =
-    expanded.wasCorrectedOrAmbiguous && expanded.correctedIntent
-      ? `\n<QUERY_CLARIFICATION>\nThe user's question had a minor spelling/wording variation and was understood as: "${expanded.correctedIntent}".\nBriefly confirm the topic in ${langLabel} and immediately provide the full grounded response.\n</QUERY_CLARIFICATION>\n`
-      : '';
-
+  const answerShape = detailed
+    ? `explain in detail, in flowing paragraphs${aiTier().paid ? '' : ' as section 4b says'}.`
+    : 'short and direct, in the shape the question type calls for.';
+  // The free models need to be reminded to quote; the paid ones have it in their few rules
+  const quoteReminder =
+    ' Before each source number put the deciding Arabic words from that source inside «»: one short unbroken quote with no dots, then the number, such as «نص» [1] or «نص» [2][5].';
   const userPromptWithSources =
     citations.length > 0
-      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${buildAnalysisBlock(citations.length)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). ${bookAttributionHint} Thoroughly examine BOTH the main texts ([المتن / الشرح]) AND all labeled Hashiyahs across <SOURCES>, and extract only the minimal verbatim Arabic phrase («العبارة الدقيقة»). Cite ONLY with the source number in square brackets, e.g. [1] or [2][5], matching the "ഉദ്ധരണി N" numbers in <SOURCES>. Never put a book name, volume, page or quote inside the brackets.${analysisInstruction}`
-      : `<SOURCES>\n(No new matching passages were found in the selected Funun AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}**. If this is a follow-up request analyzing or summarizing the previous conversation turn, answer directly using the verified facts from the previous assistant message. Otherwise, clearly inform the user in ${langLabel} that no matching passages were found in the selected books, and suggest refined Arabic search terms.`;
+      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${questionProfile}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape}${aiTier().paid ? '' : quoteReminder}`
+      : `<SOURCES>\n(No new matching passages were found in the selected Funun AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}**. If this is a follow-up request analyzing or summarizing the previous conversation turn, answer directly using the verified facts from the previous assistant message. Otherwise, clearly inform the user in ${langLabel} that no matching passages were found in the selected books, and suggest refined Arabic search terms.`;
 
   const messages: ChatTurn[] = [
     ...recentHistory,
@@ -2299,18 +2671,19 @@ export async function prepareScholarlyRagPrompt(
     maxChunks: number,
     maxEvidenceChars: number,
     maxPassageChars: number,
-    maxHistoryTurns = recentHistory.length,
-    maxAnalysisChars = 100000
+    maxHistoryTurns = recentHistory.length
   ): ChatTurn[] => {
-    const tierCitations = citations.slice(0, maxChunks);
-    const rawTierEvidence = buildEvidenceContext(tierCitations, maxPassageChars, promptQueryTokens);
+    // The small backup gets the pages that name the subject, under their own numbers
+    const picked = backupSources.size > 0 ? backupSources : new Set(citations.slice(0, maxChunks));
+    const tierCitations = citations.filter((c) => picked.has(c)).slice(0, maxChunks);
+    const rawTierEvidence = buildEvidenceContext(citations, maxPassageChars, promptQueryTokens, contexts, new Set(tierCitations));
     const tierEvidence =
       rawTierEvidence.length > maxEvidenceChars
         ? `${rawTierEvidence.slice(0, maxEvidenceChars).trimEnd()}\n…`
         : rawTierEvidence;
     const tierUserPrompt =
       tierCitations.length > 0
-        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${buildAnalysisBlock(tierCitations.length, maxAnalysisChars)}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}** (matching the user's question language). ${bookAttributionHint} Thoroughly examine BOTH the main texts ([المتن / الشرح]) AND all labeled Hashiyahs across <SOURCES>, and extract only the minimal verbatim Arabic phrase («العبارة الدقيقة»). Cite ONLY with the source number in square brackets, e.g. [1] or [2][5], matching the "ഉദ്ധരണി N" numbers in <SOURCES>. Never put a book name, volume, page or quote inside the brackets.${analysisInstruction}`
+        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${questionProfile}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape}${quoteReminder}`
         : userPromptWithSources;
     return [...recentHistory.slice(-maxHistoryTurns), { role: 'user', content: tierUserPrompt }];
   };
@@ -2318,7 +2691,9 @@ export async function prepareScholarlyRagPrompt(
   // 4. Return prepared prompt or run completion / stream
   const systemPrompt = isGister
     ? GISTER_RESEARCH_SYSTEM_INSTRUCTION
-    : buildScholarlySystemPrompt(responseLength);
+    : aiTier().paid
+      ? FIQH_SHORT_SYSTEM_INSTRUCTION
+      : buildScholarlySystemPrompt(responseLength);
   return {
     targetModel,
     citations,
@@ -2326,7 +2701,7 @@ export async function prepareScholarlyRagPrompt(
     systemPrompt,
     messages,
     // Groq FREE plan rejects requests above ~8K tokens (HTTP 413): keep the backup small but useful
-    groqMessages: buildMessagesForTier(6, 7000, 1300, 2, 2200),
+    groqMessages: buildMessagesForTier(3, 7500, 2400, 2),
     groqSystemPrompt: isGister ? undefined : FIQH_COMPACT_SYSTEM_INSTRUCTION,
     maxOutputTokens,
     evidenceBlock,
@@ -2338,15 +2713,33 @@ export async function runScholarlyRag(
   options: RunScholarlyRagOptions
 ): Promise<RunScholarlyRagResult> {
   const prepared = await prepareScholarlyRagPrompt(options);
-  const completion = await generateCompletion({
-    provider: 'gemini',
+  const request = {
+    provider: 'gemini' as const,
     model: prepared.targetModel,
     systemPrompt: prepared.systemPrompt,
     messages: prepared.messages,
     temperature: 0.0,
     maxTokens: prepared.maxOutputTokens,
     isAdmin: options.isAdmin,
-  });
+  };
+  let completion: { text: string; provider: AIProviderKey; model: string };
+  if (aiTier().strict) {
+    // The streaming function is the one that knows the paid rules
+    completion = { text: '', provider: 'anthropic', model: prepared.targetModel };
+    for await (const part of streamWithGeminiAndGroqFallback({
+      ...request,
+      geminiMessages: request.messages,
+      groqMessages: prepared.groqMessages,
+      groqSystemPrompt: prepared.groqSystemPrompt,
+      requestedModel: request.model,
+    })) {
+      completion.text += part.delta;
+      completion.model = part.model;
+      completion.provider = part.provider as AIProviderKey;
+    }
+  } else {
+    completion = await generateCompletion(request);
+  }
 
   return {
     answer: completion.text,

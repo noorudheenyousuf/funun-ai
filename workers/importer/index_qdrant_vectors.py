@@ -132,6 +132,10 @@ def load_env_local(repo_root: Path) -> dict:
     return env
 
 
+# Rough price of embedding on the billed key, tax included
+PAID_RUPEES_PER_1000_CHUNKS = 17
+
+
 def mask_api_key(key: str) -> str:
     clean = (key or "").strip()
     if len(clean) <= 10:
@@ -981,7 +985,7 @@ def run_indexing(
         print(f"Est. tokens     : {dry_totals['tokens']:,}  (~{dry_totals['tokens'] / 25000:.0f} min at 25k TPM)")
         print(f"Est. Qdrant size: ~{dry_totals['bytes'] / 1e6:.0f} MB (free cluster: 1 GB RAM / 4 GB disk)")
         print(f"Free-key days   : ~{days:.1f} day(s) at ~900 chunks/day (--max-chunks-per-run 900)")
-        return
+        return dry_totals
     print(f"\nDONE! Total newly indexed sub-page chunks in Qdrant '{collection}': {total_chunks_upserted}")
 
 
@@ -1266,7 +1270,14 @@ def main():
         action="store_true",
         help="Count every volume's chunks and save them (no embedding, no Gemini) so the admin page can show real progress",
     )
+    parser.add_argument(
+        "--paid",
+        action="store_true",
+        help="Use the billed key GEMINI_PAID_API_KEY. One book only; shows the estimated cost and asks first",
+    )
     args = parser.parse_args()
+    if args.paid and (args.all or args.category or args.priority_file or not args.book or len(args.book) != 1):
+        parser.error("--paid works for exactly one book: --book shamela-<id> --paid")
     if args.record_counts:
         args.dry_run = True
 
@@ -1277,6 +1288,9 @@ def main():
     sb_url = env.get("NEXT_PUBLIC_SUPABASE_URL", "").strip()
     sb_key = env.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
     gemini_key, gemini_key_source = resolve_indexing_gemini_key(env)
+    if args.paid:
+        gemini_key = (env.get("GEMINI_PAID_API_KEY") or "").strip()
+        gemini_key_source = "GEMINI_PAID_API_KEY"
     qdrant_url = env.get("QDRANT_URL", "").strip()
     qdrant_key = env.get("QDRANT_API_KEY", "").strip()
     collection = env.get("QDRANT_COLLECTION", "funun_pages").strip()
@@ -1291,7 +1305,7 @@ def main():
         for name, val in [
             ("NEXT_PUBLIC_SUPABASE_URL", sb_url),
             ("SUPABASE_SERVICE_ROLE_KEY", sb_key),
-            ("INDEXING_GEMINI_API_KEY (or INDEX) - the dedicated indexing key; GEMINI_API_KEY is never used here", gemini_key),
+            ("GEMINI_PAID_API_KEY" if args.paid else "INDEXING_GEMINI_API_KEY (or INDEX) - the dedicated indexing key; GEMINI_API_KEY is never used here", gemini_key),
             ("QDRANT_URL", qdrant_url),
             ("QDRANT_API_KEY", qdrant_key),
         ]
@@ -1392,6 +1406,25 @@ def main():
         print("No matching published books found.")
         sys.exit(0)
 
+    tpm_limit, delay = args.tpm_limit, args.delay
+    if args.paid and not args.dry_run:
+        # Count first (nothing is embedded), so the cost is known before any money is spent
+        totals = run_indexing(
+            repo_root=repo_root, sb_url=sb_url, sb_key=sb_key, gemini_key=gemini_key, qdrant_url=qdrant_url,
+            qdrant_key=qdrant_key, collection=collection, cdn_base=cdn_base, hf_token=hf_token,
+            vol_checkpoint_path=vol_checkpoint_path, books=books, resume=args.resume, batch_size=batch_size,
+            delay=delay, max_volumes=args.max_volumes, dry_run=True, max_chunks=0, tpm_limit=0,
+        )
+        if not totals or not totals["chunks"]:
+            print("Nothing is left to embed. No cost.")
+            return
+        rupees = totals["chunks"] / 1000 * PAID_RUPEES_PER_1000_CHUNKS
+        print(f"\nPAID KEY: {totals['chunks']:,} chunks, about Rs {rupees:.0f} (a rough estimate).")
+        if input("Type yes to spend this: ").strip().lower() != "yes":
+            print("Cancelled. Nothing was spent.")
+            return
+        tpm_limit, delay = 800_000, 0.5
+
     run_indexing(
         repo_root=repo_root,
         sb_url=sb_url,
@@ -1406,11 +1439,11 @@ def main():
         books=books,
         resume=args.resume,
         batch_size=batch_size,
-        delay=args.delay,
+        delay=delay,
         max_volumes=args.max_volumes,
         dry_run=args.dry_run,
         max_chunks=args.max_chunks_per_run,
-        tpm_limit=args.tpm_limit,
+        tpm_limit=tpm_limit,
         record_counts=args.record_counts,
     )
 

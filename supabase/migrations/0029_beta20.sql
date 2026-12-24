@@ -1,4 +1,4 @@
--- 0027: Beta 20. The people who may use AI for free on the separate beta key, and their daily count.
+-- 0029: Beta 20. The people who may use AI for free, and their daily count.
 -- Everything here is written by the server only (service role). Safe to run more than once.
 
 CREATE TABLE IF NOT EXISTS public.beta_members (

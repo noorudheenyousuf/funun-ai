@@ -2,7 +2,6 @@
 
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { getBetaLimit, pacificDay } from '@/lib/ai/beta';
-import { envKey } from '@/lib/ai/keys';
 
 export interface BetaPerson {
   id: string;
@@ -21,20 +20,16 @@ export interface BetaOverview {
   /** Accounts that can still be added */
   others: BetaPerson[];
   limit: number;
-  /** ok | missing | same (as the readers' key, which will be billed) */
-  key: 'ok' | 'missing' | 'same';
   state: 'ok' | 'failed' | 'no-table';
 }
 
 const DAY = 86_400_000;
 
 export async function getBetaOverview(): Promise<BetaOverview> {
-  const betaKey = envKey('GEMINI_BETA_API_KEY');
   const out: BetaOverview = {
     members: [],
     others: [],
     limit: 0,
-    key: !betaKey ? 'missing' : betaKey === envKey('GEMINI_API_KEY') ? 'same' : 'ok',
     state: 'failed',
   };
   const db = createServiceRoleClient();

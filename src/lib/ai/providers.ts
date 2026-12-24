@@ -10,10 +10,9 @@
 
 import { GoogleGenAI } from '@google/genai';
 import type { AIProviderKey } from '@/types/database';
-import { envKey, getGeminiApiKey, isBetaScope } from './keys';
+import { streamClaude } from './claude';
+import { aiTier, paidGeminiKey } from './tier';
 import { fromGemini, fromGroq, startUsageCall, type GroqUsage } from './usage';
-
-export { getGeminiApiKey };
 
 export interface ProviderModelOption {
   id: string;
@@ -37,6 +36,8 @@ export interface ChatTurn {
 }
 
 export interface GenerateCompletionOptions {
+  /** No backup model: the answer is the requested model's or none */
+  onlyRequestedModel?: boolean;
   provider?: AIProviderKey;
   model?: string;
   systemPrompt: string;
@@ -116,6 +117,22 @@ export function getGeminiModelOptions(): ProviderModelOption[] {
 /** Legacy/UI model ids that mean "the deep model". */
 const DEEP_MODEL_ALIASES = new Set(['gemini-4-hydrogen', 'gemini-2.5-pro', 'deep']);
 
+function cleanEnvKey(raw?: string): string {
+  return (raw || '').trim().replace(/^["']|["']$/g, '').trim();
+}
+
+export function getGeminiApiKey(isAdmin?: boolean): string {
+  // A paid request (tier.ts) runs wholly on the billed key, for readers and admins alike
+  if (aiTier().paid && paidGeminiKey()) return paidGeminiKey();
+  if (isAdmin) {
+    const adminKey = cleanEnvKey(process.env.GEMINI_ADMIN_API_KEY);
+    if (adminKey && !adminKey.includes('your-')) return adminKey;
+  }
+  const key = cleanEnvKey(process.env.GEMINI_API_KEY);
+  if (!key || key.includes('your-')) return '';
+  return key;
+}
+
 export function isProviderConfigured(_provider: AIProviderKey = 'gemini'): boolean {
   return getGeminiApiKey().length > 0;
 }
@@ -151,17 +168,17 @@ export function getProviderAvailability(): ProviderInfo[] {
 
 /**
  * Ordered list of Gemini models to try. The deep model is only honoured for admins;
- * everyone else is silently moved to the fast chain.
+ * everyone else is silently moved to the fast chain, except on a paid plan and for a reader's
+ * first question of the day (freeDeep).
  */
 function buildGeminiCandidates(requested: string | undefined, isAdmin?: boolean): string[] {
   const resolved = resolveModel('gemini', requested);
   const deep = getDeepGeminiModel();
-  const first = resolved === deep && !isAdmin ? getPrimaryGeminiModel() : resolved;
-  const chain = Array.from(
+  const tier = aiTier();
+  const first = resolved === deep && !isAdmin && !tier.paid && !tier.freeDeep ? getPrimaryGeminiModel() : resolved;
+  return Array.from(
     new Set([first, getPrimaryGeminiModel(), getSecondaryGeminiModel(), ...getFallbackGeminiModels()])
   );
-  // Only the Lite models have a free quota large enough for the beta
-  return isBetaScope() ? chain.filter((m) => m.includes('flash-lite')) : chain;
 }
 
 /**
@@ -354,7 +371,8 @@ async function* streamGeminiChain(
   const temperature = options.temperature ?? 0.0;
   const maxOutputTokens = options.maxTokens ?? 4096;
 
-  for (const candidateModel of buildGeminiCandidates(options.model, options.isAdmin)) {
+  const candidates = buildGeminiCandidates(options.model, options.isAdmin);
+  for (const candidateModel of options.onlyRequestedModel ? candidates.slice(0, 1) : candidates) {
     const messages =
       state.text.length > 0 ? buildContinuationMessages(options.messages, state.text) : options.messages;
     const controller = new AbortController();
@@ -452,7 +470,9 @@ function buildAllFailedError(state: StreamState): Error {
 // ---------------------------------------------------------------------------
 
 function getGroqApiKey(): string {
-  return isBetaScope() ? '' : envKey('GROQ_API_KEY');
+  const key = cleanEnvKey(process.env.GROQ_API_KEY);
+  if (!key || key.includes('your-')) return '';
+  return key;
 }
 
 function getGroqModels(): string[] {
@@ -646,6 +666,60 @@ function isTransientGeminiFailure(state: StreamState): boolean {
 
 const GEMINI_RETRY_DELAYS_MS = [2500, 3000];
 
+const PAID_ANSWER_FAILED = 'The AI is busy right now. Your tokens were not taken. Please tap Retry.';
+
+/**
+ * A paid answer: Claude, or the deep Gemini model, tried once more if it failed before writing
+ * anything. No other model takes over, so nobody pays for a weaker answer (the tokens are given back).
+ */
+async function* streamPaidAnswer(
+  options: FourLayerStreamOptions,
+  state: StreamState
+): AsyncGenerator<{ delta: string; model: string; provider: string }> {
+  const startedAt = options.startedAt ?? Date.now();
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      if (aiTier().claude) {
+        for await (const part of streamClaude({
+          systemPrompt: options.systemPrompt,
+          messages: options.geminiMessages,
+          maxTokens: options.maxTokens,
+        })) {
+          state.text += part.delta;
+          yield { ...part, provider: 'anthropic' };
+        }
+        return;
+      }
+      const chain = streamGeminiChain(
+        {
+          provider: 'gemini',
+          model: options.requestedModel,
+          systemPrompt: options.systemPrompt,
+          messages: options.geminiMessages,
+          temperature: options.temperature,
+          maxTokens: options.maxTokens,
+          isAdmin: options.isAdmin,
+          onlyRequestedModel: true,
+        },
+        state
+      );
+      let step = await chain.next();
+      while (!step.done) {
+        yield { ...step.value, provider: 'gemini' };
+        step = await chain.next();
+      }
+      if (step.value) return;
+    } catch (err) {
+      state.diagnostics.push(`${aiTier().claude ? 'Claude' : 'Gemini'}: ${summarizeTierError(err)}`);
+      console.error('[AI] paid answer failed:', errorMessage(err));
+    }
+    // Half an answer cannot be started again, and a late retry would hit the time limit
+    if (state.text || attempt === 2 || Date.now() - startedAt > 25_000) break;
+    options.onRetry?.();
+  }
+  throw new Error(`${PAID_ANSWER_FAILED} (${state.diagnostics.join(' | ')})`);
+}
+
 /**
  * Full AI pipeline with seamless mid-stream continuation at every hop:
  * 1. Gemini primary (`gemini-3.5-flash-lite`)  [admins may request the deep model first]
@@ -656,6 +730,11 @@ export async function* streamWithGeminiAndGroqFallback(
   options: FourLayerStreamOptions
 ): AsyncGenerator<{ delta: string; model: string; provider: string }> {
   const state: StreamState = { text: '', diagnostics: [], lastErr: null };
+
+  if (aiTier().strict) {
+    yield* streamPaidAnswer(options, state);
+    return;
+  }
 
   const geminiChain = streamGeminiChain(
     {
@@ -746,6 +825,12 @@ export function getModelChain(): ModelChainStep[] {
 }
 
 /** Questions one reader may ask per day (admins are exempt). */
+/** How many of a free reader's daily questions the deep model answers. FREE_DAILY_DEEP_LIMIT, 0 = none. */
+export function getFreeDailyDeepLimit(): number {
+  const n = Number(process.env.FREE_DAILY_DEEP_LIMIT || 1);
+  return Number.isInteger(n) && n >= 0 ? n : 1;
+}
+
 export function getFreeDailyAiLimit(): number {
   return Math.max(5, Number(process.env.FREE_DAILY_AI_LIMIT || 15) || 15);
 }
@@ -777,8 +862,10 @@ export interface DeepResearchSynthesisResult {
  * `OPENROUTER_ENABLED=true` is set explicitly, so a free beta never incurs cost by accident.
  */
 export function getOpenRouterApiKey(): string {
-  if (isBetaScope() || (process.env.OPENROUTER_ENABLED || '').trim().toLowerCase() !== 'true') return '';
-  return envKey('OPENROUTER_API_KEY');
+  if ((process.env.OPENROUTER_ENABLED || '').trim().toLowerCase() !== 'true') return '';
+  const key = cleanEnvKey(process.env.OPENROUTER_API_KEY);
+  if (!key || key.includes('your-')) return '';
+  return key;
 }
 
 async function callOpenRouter(params: {

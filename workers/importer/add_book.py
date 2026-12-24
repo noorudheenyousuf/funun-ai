@@ -121,6 +121,8 @@ def main() -> None:
     ap.add_argument("--no-import", action="store_true", help="never import, only index what is already imported")
     ap.add_argument("--no-index", action="store_true", help="only import, do not index")
     ap.add_argument("--status", action="store_true", help="only show progress, change nothing")
+    ap.add_argument("--paid", action="store_true",
+                    help="index ONE book on the billed key (GEMINI_PAID_API_KEY); asks before spending")
     args = ap.parse_args()
 
     raw_inputs = list(args.books)
@@ -141,6 +143,9 @@ def main() -> None:
             ids.append(bid)
     if not ids:
         print("Nothing to do.")
+        return
+    if args.paid and len(ids) != 1:
+        print("--paid works for one book at a time.")
         return
 
     repo_root = HERE.parents[1]
@@ -175,8 +180,13 @@ def main() -> None:
     # 2) INDEX only the volumes that are still waiting (shared daily budget for all books)
     if not args.no_index and ids:
         cmd = [sys.executable, "-I", str(HERE / "index_qdrant_vectors.py"), "--book",
-               *[f"shamela-{i}" for i in ids], "--resume", "--max-chunks-per-run", str(max(50, args.budget))]
-        print(f"\n[Index] Embedding the waiting volumes (budget {args.budget} chunks)...")
+               *[f"shamela-{i}" for i in ids], "--resume"]
+        if args.paid:
+            cmd.append("--paid")  # no daily budget: the whole book, after a "yes"
+            print("\n[Index] Embedding the waiting volumes on the PAID key...")
+        else:
+            cmd += ["--max-chunks-per-run", str(max(50, args.budget))]
+            print(f"\n[Index] Embedding the waiting volumes (budget {args.budget} chunks)...")
         subprocess.call(cmd, cwd=str(repo_root))
 
     # 3) REPORT

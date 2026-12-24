@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useEffect, useLayoutEffect, useState } from 'react';
-import { usePathname } from 'next/navigation';
-import { BookOpen, Library, Search, Sparkles } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { BookOpen, Library, Scale, Search, Sparkles } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import { claimDevice } from '@/lib/device/deviceOwner';
-import { LANGUAGE_NAMES, LOCALE_OPTIONS, pick } from '@/lib/i18n/locale';
+import { madhhabChoices, pick } from '@/lib/i18n/locale';
 
 export const SHOW_WELCOME_EVENT = 'funun:show-welcome';
 
@@ -15,14 +15,32 @@ interface AccountSessionProps {
   createdAt: string;
   welcomeSeen: boolean;
   aiOpen: boolean;
+  /** '' = no particular madhhab */
+  madhhab: string;
 }
 
 /** Per-account work on every app page: keeps device history apart and shows the welcome cards once. */
-export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen }: AccountSessionProps) {
-  const { locale, setLocale } = useUI();
+export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab }: AccountSessionProps) {
+  const { locale } = useUI();
   const pathname = usePathname();
   const [step, setStep] = useState(0);
   const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState(madhhab);
+  const router = useRouter();
+
+  // The Profile dialog may have changed it since the cards were last shown
+  useEffect(() => setChosen(madhhab), [madhhab]);
+
+  const chooseMadhhab = (value: string) => {
+    setChosen(value);
+    void fetch('/api/v1/auth/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ madhhab: value }),
+    })
+      .then(() => router.refresh())
+      .catch(() => {});
+  };
 
   // A layout effect, so it runs before any page reads the history in its own effect
   useLayoutEffect(() => {
@@ -76,6 +94,11 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen }: Accou
 
   const cards = [
     {
+      icon: Scale,
+      title: pick(locale, 'Your madhhab', 'നിങ്ങളുടെ മദ്ഹബ്', 'مذهبك'),
+      text: pick(locale, 'AI answers follow it. You can change it later in Profile.', 'AI ഉത്തരങ്ങൾ ഇത് അനുസരിച്ചായിരിക്കും. പിന്നീട് പ്രൊഫൈലിൽ മാറ്റാം.', 'تُبنى عليه إجابات الذكاء الاصطناعي، ويمكنك تغييره من الملف الشخصي.'),
+    },
+    {
       icon: Sparkles,
       title: pick(locale, 'AI Search', 'AI തിരയൽ', 'البحث الذكي'),
       text: aiOpen
@@ -103,31 +126,32 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen }: Accou
   const last = step === cards.length - 1;
 
   return (
-    <GoldGlassModal open={open} onClose={close} title={pick(locale, 'Welcome to Funoon AI', 'ഫുനൂൻ AI-യിലേക്ക് സ്വാഗതം', 'أهلًا بك في فنون AI')} maxWidthClass="max-w-sm sm:max-w-[400px]">
-      {step === 0 && (
-        <div role="radiogroup" aria-label="Language" className="mx-auto mb-4 flex w-fit rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] p-[3px]">
-          {LOCALE_OPTIONS.map(({ id }) => (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              lang={id}
-              aria-checked={locale === id}
-              onClick={() => locale !== id && setLocale(id)}
-              className={`min-h-9 rounded-full px-3 text-xs font-semibold ${locale === id ? 'bg-[#A77D24] text-white' : 'text-foreground'}`}
-            >
-              {LANGUAGE_NAMES[id]}
-            </button>
-          ))}
-        </div>
-      )}
+    <GoldGlassModal open={open} onClose={close} title={pick(locale, 'Welcome to Funoon AI', 'ഫുനൂൻ AI-യിലേക്ക് സ്വാഗതം', 'أهلًا بك في فنون AI')} maxWidthClass="max-w-sm">
       {/* A fixed height keeps the buttons still from one card to the next */}
-      <div className="flex min-h-[176px] flex-col items-center text-center" aria-live="polite">
+      <div className="flex min-h-[196px] flex-col items-center text-center" aria-live="polite">
         <span className="grid h-14 w-14 place-items-center rounded-2xl bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong">
           <Icon className="h-7 w-7" />
         </span>
         <h2 className="mt-3 text-lg font-bold text-foreground">{card.title}</h2>
         <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{card.text}</p>
+        {step === 0 && (
+          <div role="radiogroup" aria-label={card.title} className="mt-3 flex flex-wrap justify-center gap-2">
+            {madhhabChoices(locale).map(([value, label]) => (
+              <button
+                key={value || 'none'}
+                type="button"
+                role="radio"
+                aria-checked={chosen === value}
+                onClick={() => chooseMadhhab(value)}
+                className={`min-h-10 rounded-full border px-3.5 text-xs font-semibold ${
+                  chosen === value ? 'border-[#A77D24] bg-[#A77D24] text-white' : 'border-border bg-background text-foreground'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <div className="mt-2 flex justify-center gap-1.5" aria-label={`${step + 1} / ${cards.length}`}>
         {cards.map((c, i) => (

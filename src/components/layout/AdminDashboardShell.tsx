@@ -312,12 +312,11 @@ export function AdminDashboardShell({
     <div className="min-h-screen flex bg-[#FCFBF7] text-[#292929]">
       {/* Desktop Admin Sidebar (Light Mode) */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col fixed inset-y-0 start-0 z-30 border-e border-[#E8E3D6] bg-[#FCFBF7] shrink-0">
-        <div className="h-16 px-5 border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 flex items-center justify-between shrink-0">
+        <div className="h-16 px-3 border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 flex items-center justify-between shrink-0">
           <Link href="/admin" aria-label="Funun AI admin" className="flex items-center">
             <FununLogo size="sm" onGold />
           </Link>
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#292929] text-[#FCFBF7]">
-            <ShieldCheck className="w-3 h-3 text-[#D6B45F]" />
+          <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-[#292929] text-[#FCFBF7]">
             ADMIN
           </span>
         </div>
@@ -345,8 +344,77 @@ export function AdminDashboardShell({
         </div>
       </aside>
 
+      {/* Tablet rail (700-1023px): icons with labels; groups open the same floating panel as on phones */}
+      <aside className="hidden md:flex lg:hidden flex-col fixed top-[calc(4rem+env(safe-area-inset-top))] bottom-0 start-0 z-[1096] w-[88px] border-e border-[#E8E3D6] bg-white pb-[env(safe-area-inset-bottom)]">
+        <nav aria-label="Admin Navigation" className="flex-1 overflow-y-auto px-2 py-4 space-y-2">
+          {ADMIN_NAV_SECTIONS.map((sec) => {
+            const Icon = sec.icon;
+            const direct =
+              Boolean(sec.href) &&
+              (pendingHref
+                ? pendingHref === sec.href
+                : sec.href === '/admin'
+                  ? pathname === '/admin'
+                  : pathname === sec.href || pathname.startsWith(`${sec.href}/`));
+            const active = direct || (sec.items?.some((it) => isSubItemActive(it)) ?? false) || openGroup === sec.id;
+            const badge = sec.href
+              ? badgeFor(sec.href)
+              : (sec.items ?? []).reduce((n, it) => n + badgeFor(it.href), 0);
+            const cls = `w-full flex flex-col items-center gap-1 rounded-2xl py-1.5 transition-colors ${
+              active ? 'text-[#7a5c17] font-semibold' : 'text-[#6b675e] hover:text-[#292929]'
+            }`;
+            const inner = (
+              <>
+                <span
+                  className={`relative w-14 h-9 rounded-full flex items-center justify-center transition-colors ${
+                    active ? 'bg-[#F0E2BC]' : ''
+                  }`}
+                >
+                  <Icon className="w-[22px] h-[22px]" />
+                  {badge > 0 && (
+                    <span className="absolute -top-1 end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">
+                      {badge > 99 ? '99+' : badge}
+                    </span>
+                  )}
+                </span>
+                <span className="text-xs leading-snug flex items-center gap-0.5">
+                  {sec.label}
+                  {sec.items && <ChevronDown aria-hidden className="w-3 h-3 -rotate-90 rtl:rotate-90" />}
+                </span>
+              </>
+            );
+            return sec.href ? (
+              <Link
+                key={sec.id}
+                href={sec.href}
+                prefetch={true}
+                aria-current={direct ? 'page' : undefined}
+                onClick={() => {
+                  setPendingHref(sec.href!);
+                  setOpenGroup(null);
+                }}
+                className={cls}
+              >
+                {inner}
+              </Link>
+            ) : (
+              <button
+                key={sec.id}
+                type="button"
+                aria-expanded={openGroup === sec.id}
+                aria-haspopup="menu"
+                onClick={() => setOpenGroup((g) => (g === sec.id ? null : sec.id))}
+                className={cls}
+              >
+                {inner}
+              </button>
+            );
+          })}
+        </nav>
+      </aside>
+
       {/* Main Content Area (No user-facing MobileBottomNav inside Admin Console) */}
-      <div className="flex-1 flex flex-col min-w-0 lg:ps-64 pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))]">
+      <div className="flex-1 flex flex-col min-w-0 md:ps-[88px] lg:ps-64 pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))]">
         <header className="fixed top-0 inset-x-0 lg:start-64 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             {/* Phones have no sidebar, so the logo lives here; on desktop the sidebar carries it */}
@@ -378,10 +446,10 @@ export function AdminDashboardShell({
           </div>
         )}
 
-        <main key={pathname} className="admin-page-in flex-1 p-4 sm:p-6 lg:p-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-8 max-w-7xl 2xl:max-w-[96rem] w-full mx-auto">{children}</main>
+        <main key={pathname} className="admin-page-in flex-1 p-4 sm:p-6 lg:p-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-8 max-w-7xl 2xl:max-w-[96rem] w-full mx-auto">{children}</main>
       </div>
 
-      {/* Phone navigation: five tabs; groups open a floating panel above the bar */}
+      {/* Phone navigation: five tabs; groups open a floating panel above the bar (beside the rail on tablets) */}
       <div className="lg:hidden">
         <div
           aria-hidden={!openGroup}
@@ -398,7 +466,11 @@ export function AdminDashboardShell({
               key={sec.id}
               role="menu"
               aria-label={sec.label}
-              className={`fixed z-[1095] inset-x-3 mx-auto max-w-sm bottom-[calc(4.5rem+env(safe-area-inset-bottom)+0.5rem)] rounded-2xl border border-[#E8E3D6] bg-white shadow-xl p-2 origin-bottom transition-all duration-250 ease-out motion-reduce:transition-none ${
+              className={`fixed z-[1095] inset-x-3 mx-auto max-w-sm bottom-[calc(4.5rem+env(safe-area-inset-bottom)+0.5rem)] md:bottom-auto md:end-auto md:start-[96px] md:mx-0 md:w-80 ${
+                sec.id === 'system'
+                  ? 'md:top-[calc(4.5rem+env(safe-area-inset-top))] md:max-h-[calc(100dvh-5rem-env(safe-area-inset-top))] md:overflow-y-auto'
+                  : 'md:top-[calc(12.5rem+env(safe-area-inset-top))]'
+              } rounded-2xl border border-[#E8E3D6] bg-white shadow-xl p-2 origin-bottom transition-all duration-250 ease-out motion-reduce:transition-none ${
                 open ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-3 scale-95 pointer-events-none'
               }`}
             >
@@ -460,7 +532,7 @@ export function AdminDashboardShell({
 
         <nav
           aria-label="Admin sections"
-          className="fixed bottom-0 inset-x-0 z-[1100] bg-white border-t border-[#E8E3D6] pb-[env(safe-area-inset-bottom)]"
+          className="md:hidden fixed bottom-0 inset-x-0 z-[1100] bg-white border-t border-[#E8E3D6] pb-[env(safe-area-inset-bottom)]"
         >
           <ul className="grid grid-cols-5 h-[4.5rem] max-w-lg mx-auto px-1">
             {ADMIN_NAV_SECTIONS.map((sec) => {

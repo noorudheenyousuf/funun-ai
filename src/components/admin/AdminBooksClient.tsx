@@ -471,7 +471,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
 
       {/* Selection bar, above the phone tab bar */}
       <div
-        className={`fixed inset-x-0 z-[1050] bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-0 lg:start-64 transition-all duration-200 motion-reduce:transition-none ${
+        className={`fixed inset-x-0 z-[1050] bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:start-[88px] lg:start-64 transition-all duration-200 motion-reduce:transition-none ${
           bulk ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'
         }`}
       >
@@ -515,7 +515,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
       {(toast || pending) && (
         <div
           role="status"
-          className="fixed left-1/2 lg:left-[calc(50%+8rem)] -translate-x-1/2 z-[1300] bottom-[calc(9rem+env(safe-area-inset-bottom))] lg:bottom-16 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
+          className="fixed left-1/2 md:left-[calc(50%+44px)] lg:left-[calc(50%+8rem)] -translate-x-1/2 z-[1300] bottom-[calc(9rem+env(safe-area-inset-bottom))] md:bottom-16 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
         >
           {pending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           {toast || 'Saving'}

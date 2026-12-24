@@ -1,7 +1,8 @@
 import { readyUploads, sampleText, sampleUploads } from '@/lib/notebooks/uploadContext';
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
-import { notebookAiRefusal } from '@/lib/ai/access';
+import { canUseNotebook, notebookClosedResponse } from '@/lib/notebooks/access';
+import { aiPausedResponse } from '@/lib/ai/pause';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { generateCompletion, getFlashGeminiModel } from '@/lib/ai/providers';
 import {
@@ -73,6 +74,7 @@ export async function POST(request: Request, context: RouteContext) {
   if (!ctx.isConfigured || !ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
+  if (!canUseNotebook(ctx)) return notebookClosedResponse();
 
   let body: { tool?: StudioToolKey; outputLanguage?: NotebookOutputLanguage };
   try {
@@ -89,7 +91,7 @@ export async function POST(request: Request, context: RouteContext) {
   const { id: notebookId } = await context.params;
   const supabase = await createServerSupabaseClient();
 
-  const stopped = await notebookAiRefusal(ctx);
+  const stopped = await aiPausedResponse(ctx);
   if (stopped) return stopped;
 
   if (!ctx.isAdmin) {

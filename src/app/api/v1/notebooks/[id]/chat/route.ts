@@ -7,7 +7,8 @@ import {
   withUploadedSources,
 } from '@/lib/notebooks/uploadContext';
 import { getAuthContext } from '@/lib/auth/guards';
-import { notebookAiRefusal } from '@/lib/ai/access';
+import { canUseNotebook, notebookClosedResponse } from '@/lib/notebooks/access';
+import { aiPausedResponse } from '@/lib/ai/pause';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { prepareScholarlyRagPrompt } from '@/lib/ai/rag';
 import {
@@ -103,6 +104,7 @@ export async function POST(request: Request, context: RouteContext) {
   if (!ctx.user) {
     return Response.json({ error: 'Authentication required.' }, { status: 401 });
   }
+  if (!canUseNotebook(ctx)) return notebookClosedResponse();
 
   let body: {
     question?: string;
@@ -174,7 +176,7 @@ export async function POST(request: Request, context: RouteContext) {
     );
   }
 
-  const stopped = await notebookAiRefusal(ctx);
+  const stopped = await aiPausedResponse(ctx);
   if (stopped) return stopped;
 
   // Rate limit + Monthly Zero-Loss Quota check
@@ -288,11 +290,7 @@ export async function POST(request: Request, context: RouteContext) {
           : own.groqMessages;
         const systemPrompt = !useLibrary
           ? own.systemPrompt
-          : `${library.systemPrompt}\n\nOUTPUT LANGUAGE OVERRIDE: ${langInstruction}\nStrict Rule: Answer ONLY using the selected notebook sources in <SOURCES>. ${
-              added.length > 0
-                ? 'Cite only by source number, e.g. [3].'
-                : 'Include exact [Book Title, ج: X، ص: Y] citations.'
-            }`;
+          : `${library.systemPrompt}\n\nOUTPUT LANGUAGE OVERRIDE: ${langInstruction}\nStrict Rule: Answer ONLY using the selected notebook sources in <SOURCES>. Cite only by source number, e.g. [3].`;
 
         if ((modelChoice === 'claude' || modelChoice === 'chatgpt') && openRouterKey) {
           const targetOpenRouterModel = OPENROUTER_MODEL_BY_CHOICE[modelChoice];

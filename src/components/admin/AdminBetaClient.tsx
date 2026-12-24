@@ -80,20 +80,11 @@ export function AdminBetaClient({ initial }: { initial: BetaOverview }) {
           <ArrowLeft className="h-4 w-4" /> Users
         </Link>
         <h1 className="text-xl lg:text-2xl font-bold text-[#292929]">Beta 20</h1>
-        <p className="mt-0.5 text-[13px] text-[#777777]">They use AI for free on the separate beta key. Other free users have no AI.</p>
+        <p className="mt-0.5 text-[13px] text-[#777777]">They use AI for free. Other free users have no AI.</p>
       </div>
 
-      {data.state === 'no-table' && <Notice>Run 0027_beta20.sql once in Supabase, SQL Editor. Until then nobody can be added.</Notice>}
+      {data.state === 'no-table' && <Notice>Run 0029_beta20.sql once in Supabase, SQL Editor. Until then nobody can be added.</Notice>}
       {data.state === 'failed' && <Notice>The beta list could not be loaded. Reload the page to try again.</Notice>}
-      {data.key === 'missing' && (
-        <Notice>GEMINI_BETA_API_KEY is not set in Vercel, so beta members get no answers. Add it, then redeploy.</Notice>
-      )}
-      {data.key === 'same' && (
-        <Notice>
-          The beta key is the same as GEMINI_API_KEY. When you turn on billing there, beta questions will cost money. Use a key from a
-          separate project.
-        </Notice>
-      )}
 
       {data.state === 'ok' && (
         <>

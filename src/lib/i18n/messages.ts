@@ -24,6 +24,18 @@ const INTERRUPTED: Translation = {
 
 /** Server messages are written in English; keys here must match them exactly. */
 const MESSAGES: Record<string, Translation> = {
+  'Not enough tokens for a deep answer. Turn off the deep switch or wait for the next period.': {
+    ml: 'ആഴത്തിലുള്ള ഉത്തരത്തിന് ടോക്കൺ തികയില്ല. "ആഴത്തിൽ" ഓഫ് ചെയ്യുക, അല്ലെങ്കിൽ അടുത്ത കാലയളവ് വരെ കാത്തിരിക്കുക.',
+    ar: 'الرصيد لا يكفي للجواب المعمّق. أوقف خيار التعمّق أو انتظر الفترة التالية.',
+  },
+  'The AI is busy right now. Your tokens were not taken. Please tap Retry.': {
+    ml: 'ഇപ്പോൾ തിരക്കാണ്. നിങ്ങളുടെ ടോക്കൺ കുറഞ്ഞിട്ടില്ല. "വീണ്ടും" അമർത്തുക.',
+    ar: 'الخادم مشغول الآن. لم يُخصم من رصيدك. اضغط إعادة المحاولة.',
+  },
+  'Your tokens for this period are used up.': {
+    ml: 'ഈ കാലയളവിലെ ടോക്കൺ തീർന്നു.',
+    ar: 'انتهى رصيدك لهذه الفترة.',
+  },
   'Supabase is not configured yet.': GENERIC_DOWN,
   'Database not configured.': GENERIC_DOWN,
   supabase_not_configured: GENERIC_DOWN,
@@ -128,6 +140,26 @@ const MESSAGES: Record<string, Translation> = {
   },
   missing_email: { ml: 'ഇമെയിൽ നൽകുക.', ar: 'أدخل بريدك الإلكتروني.' },
   'Beta invite code is required to register.': { ml: 'ഇൻവൈറ്റ് കോഡ് നൽകുക.', ar: 'أدخل رمز الدعوة.' },
+  'Your saved space is full. Delete old notes or bookmarks to save more.': {
+    ml: 'സേവ് ചെയ്യാനുള്ള സ്ഥലം തീർന്നു. പഴയ കുറിപ്പുകളോ ബുക്ക്മാർക്കുകളോ ഡിലീറ്റ് ചെയ്യുക.',
+    ar: 'امتلأت مساحة الحفظ. احذف بعض الملاحظات أو العلامات القديمة.',
+  },
+  'Payment is not available yet.': {
+    ml: 'പണമടയ്ക്കൽ ഇതുവരെ ലഭ്യമല്ല.',
+    ar: 'الدفع غير متاح بعد.',
+  },
+  'You already have this plan.': {
+    ml: 'ഈ പ്ലാൻ നിങ്ങൾക്ക് ഇപ്പോൾ തന്നെ ഉണ്ട്.',
+    ar: 'لديك هذه الباقة بالفعل.',
+  },
+  'The payment could not be started. Please try again.': {
+    ml: 'പണമടയ്ക്കൽ തുടങ്ങാനായില്ല. വീണ്ടും ശ്രമിക്കുക.',
+    ar: 'تعذّر بدء الدفع. حاول مرة أخرى.',
+  },
+  'Your payment could not be confirmed. If money was taken, please contact us.': {
+    ml: 'പണമടച്ചത് ഉറപ്പാക്കാനായില്ല. പണം പോയിട്ടുണ്ടെങ്കിൽ ഞങ്ങളെ അറിയിക്കുക.',
+    ar: 'تعذّر تأكيد الدفع. إن خُصم المبلغ فتواصل معنا.',
+  },
   'Invalid or expired beta invite code.': {
     ml: 'ഇൻവൈറ്റ് കോഡ് തെറ്റാണ്, അല്ലെങ്കിൽ കാലാവധി കഴിഞ്ഞു.',
     ar: 'رمز الدعوة غير صحيح أو انتهت صلاحيته.',

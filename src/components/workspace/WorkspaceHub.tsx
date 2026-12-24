@@ -405,7 +405,7 @@ export function WorkspaceHub({
   const shelfName = pick(locale, 'My Shelf', 'എന്റെ ഷെൽഫ്', 'رفّي');
 
   return (
-    <div className="w-full pb-24 lg:pb-12">
+    <div className="w-full pb-24 md:pb-12">
       <PageBand
         title={shelfName}
         subtitle={pick(locale, 'Pick up your reading, favorite books, bookmarks and highlights.', 'വായന, ഇഷ്ടപ്പെട്ട കിതാബുകൾ, ബുക്ക്മാർക്കുകൾ, ഹൈലൈറ്റുകൾ.', 'تابع قراءتك، وكتبك المفضلة، وإشاراتك وتظليلاتك.')}
@@ -576,7 +576,7 @@ export function WorkspaceHub({
       {tab === 'notes' && (
         <div className="space-y-4 pb-20">
           <SectionTitle>{pick(locale, 'Notes', 'കുറിപ്പുകൾ', 'الملاحظات')}</SectionTitle>
-          <div className="fixed inset-x-0 bottom-[calc(78px+env(safe-area-inset-bottom))] lg:bottom-6 z-30 flex justify-center pointer-events-none">
+          <div className="fixed inset-x-0 bottom-[calc(78px+env(safe-area-inset-bottom))] md:bottom-6 md:start-[88px] lg:start-0 z-30 flex justify-center pointer-events-none">
             <div className="pointer-events-auto inline-flex items-center gap-0.5 sm:gap-1 p-1 rounded-full border border-[#E8D5A5] dark:border-border bg-surface shadow-lg text-xs font-semibold">
               {(
                 [

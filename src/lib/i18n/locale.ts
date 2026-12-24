@@ -85,3 +85,12 @@ export function formatRelativeTime(timestamp: number | undefined, locale: Locale
 }
 
 export const LANGUAGE_NAMES = { en: 'English', ml: 'മലയാളം', ar: 'عربي' } as const;
+
+/** '' = no particular madhhab. Values are those of `reading_preferences.madhhab`. */
+export const madhhabChoices = (locale: Locale): [string, string][] => [
+  ['shafii', pick(locale, 'Shafi‘i', 'ശാഫിഈ', 'الشافعي')],
+  ['hanafi', pick(locale, 'Hanafi', 'ഹനഫി', 'الحنفي')],
+  ['maliki', pick(locale, 'Maliki', 'മാലികി', 'المالكي')],
+  ['hanbali', pick(locale, 'Hanbali', 'ഹമ്പലി', 'الحنبلي')],
+  ['', pick(locale, 'No particular madhhab', 'പ്രത്യേക മദ്ഹബ് ഇല്ല', 'بلا مذهب معيّن')],
+];

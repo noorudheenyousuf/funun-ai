@@ -10,6 +10,8 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      // 700 instead of 768: a Galaxy Tab FE+ held upright is only ~753px wide
+      screens: { md: '700px' },
       colors: {
         funun: {
           gold: {
@@ -70,6 +72,8 @@ const config: Config = {
     // `rdark:` = dark styling driven by the reader's own tone toggle (independent of the app theme).
     plugin(({ addVariant }) => {
       addVariant('rdark', '.reader-is-dark &');
+      // `lg:touch:` = big tablets held sideways (1024px and up, finger as the main pointer).
+      addVariant('touch', '@media (pointer: coarse)');
     }),
   ],
 };

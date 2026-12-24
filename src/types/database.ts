@@ -8,7 +8,7 @@ export type MadhhabType = 'Shafii' | 'Hanafi' | 'Maliki' | 'Hanbali' | 'General'
 export type BookSourceType = 'shamela' | 'pdf' | 'txt' | 'docx' | 'manual';
 export type CopyrightStatus = 'public_domain' | 'authorized' | 'open_waqf' | 'restricted';
 export type PublicationStatus = 'draft' | 'published' | 'archived';
-export type AIProviderKey = 'gemini' | 'groq';
+export type AIProviderKey = 'gemini' | 'groq' | 'anthropic';
 export type ImportJobStatus = 'queued' | 'validating' | 'running' | 'completed' | 'failed' | 'cancelled';
 
 export interface RecentBookPreference {
@@ -31,6 +31,10 @@ export interface ReadingPreferences {
   recentBooks?: RecentBookPreference[];
   /** The first-visit welcome cards were closed. */
   welcomeSeen?: boolean;
+  /** When an admin last reset the account; devices then drop their local copies. */
+  resetAt?: number;
+  /** The reader's fiqh madhhab for AI answers; absent = none, so answers cover all four. */
+  madhhab?: 'shafii' | 'hanafi' | 'maliki' | 'hanbali';
 }
 
 // 1. profiles

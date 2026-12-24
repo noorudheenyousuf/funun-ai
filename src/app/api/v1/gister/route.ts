@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
-import { notebookAiRefusal } from '@/lib/ai/access';
+import { canUseNotebook, notebookClosedResponse } from '@/lib/notebooks/access';
+import { aiPausedResponse } from '@/lib/ai/pause';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { getCachedLibraryCatalog } from '@/lib/library/catalogCache';
 import { runGisterDeepResearch } from '@/lib/ai/rag';
@@ -22,9 +23,7 @@ export async function GET() {
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
-  if (!ctx.isAdmin) {
-    return NextResponse.json({ error: 'Admin access required during Phase 1 beta.' }, { status: 403 });
-  }
+  if (!canUseNotebook(ctx)) return notebookClosedResponse();
 
   const supabase = await createServerSupabaseClient();
   const [{ data: creditRow }, catalog] = await Promise.all([
@@ -76,9 +75,7 @@ export async function POST(request: Request) {
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
-  if (!ctx.isAdmin) {
-    return NextResponse.json({ error: 'Admin access required during Phase 1 beta.' }, { status: 403 });
-  }
+  if (!canUseNotebook(ctx)) return notebookClosedResponse();
 
   let body: GisterPostBody;
   try {
@@ -105,7 +102,7 @@ export async function POST(request: Request) {
 
   const supabase = await createServerSupabaseClient();
 
-  const stopped = await notebookAiRefusal(ctx);
+  const stopped = await aiPausedResponse(ctx);
   if (stopped) return stopped;
 
   if (!ctx.isAdmin) {

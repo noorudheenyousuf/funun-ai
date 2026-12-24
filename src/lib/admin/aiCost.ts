@@ -10,6 +10,8 @@ export interface CostRow {
   /** null when the account was deleted */
   user: string | null;
   admin: boolean;
+  /** Asked on the billed keys, so this money is really spent */
+  paid: boolean;
   /** Rupees per model */
   cost: Record<string, number>;
 }
@@ -45,7 +47,7 @@ export async function getAiCost(configured: boolean, after?: string): Promise<Ai
     const since = new Date(Date.now() - 31 * 86_400_000).toISOString();
     // Supabase returns at most 1000 rows per request
     for (let page = 0; page < MAX_PAGES; page++) {
-      let query = supabase.from('ai_usage').select('id, user_id, created_at, is_admin, usage').gte('created_at', since);
+      let query = supabase.from('ai_usage').select('*').gte('created_at', since);
       if (after) query = query.gt('created_at', after);
       const { data, error } = await query
         .order('created_at', { ascending: false })
@@ -67,7 +69,7 @@ export async function getAiCost(configured: boolean, after?: string): Promise<Ai
             used.add(model);
           }
         }
-        rows.push({ id: r.id, user: r.user_id, at: r.created_at, admin: Boolean(r.is_admin), cost });
+        rows.push({ id: r.id, user: r.user_id, at: r.created_at, admin: Boolean(r.is_admin), paid: Boolean(r.paid), cost });
       }
       if ((data || []).length < PAGE) break;
     }

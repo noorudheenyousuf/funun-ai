@@ -28,11 +28,13 @@ import { SHOW_WELCOME_EVENT } from '@/components/layout/AccountSession';
 import { RequestBookModal, TextErrorHelpModal } from '@/components/profile/HelpModals';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import { signOutAction, updateProfileAction } from '@/lib/auth/actions';
-import { LANGUAGE_NAMES, LOCALE_OPTIONS, pick } from '@/lib/i18n/locale';
+import { LANGUAGE_NAMES, LOCALE_OPTIONS, madhhabChoices, pick } from '@/lib/i18n/locale';
 import { triggerHaptic } from '@/lib/haptics';
 import { translateMessage } from '@/lib/i18n/messages';
 
 interface ProfileHubProps {
+  /** Which of the two cards this person sees */
+  extras: { pro: boolean; notebook: boolean };
   message?: string;
   error?: string;
   isAuthenticated: boolean;
@@ -40,8 +42,9 @@ interface ProfileHubProps {
   userCode: string;
   email: string;
   fullName: string;
-  arabicName: string;
   avatarUrl: string | null;
+  /** '' = no particular madhhab */
+  madhhab: string;
   /** Free AI searches today; null for admins or when it could not be read. */
   aiUsage: { limit: number; left: number } | null;
 }
@@ -129,6 +132,7 @@ function SwitchRow({
 }
 
 export function ProfileHub({
+  extras,
   message,
   error,
   isAuthenticated,
@@ -136,8 +140,8 @@ export function ProfileHub({
   userCode,
   email,
   fullName,
-  arabicName,
   avatarUrl,
+  madhhab,
   aiUsage,
 }: ProfileHubProps) {
   const { dict, resolvedTheme, setTheme, locale, setLocale, hapticsEnabled, setHapticsEnabled } = useUI();
@@ -183,10 +187,12 @@ export function ProfileHub({
   };
 
   return (
-    <div className="w-full pb-24 lg:pb-12">
+    <div className="w-full pb-24 md:pb-12">
       <div aria-hidden="true" className="h-24 rounded-b-[30px] bg-gradient-to-b from-[#C49A3A] to-[#84611B]" />
 
-      <div className="mx-auto max-w-xl px-4 sm:px-6 space-y-6">
+      {/* One column; two on a landscape tablet (1024-1279px) so everything fits with little scrolling */}
+      <div className="mx-auto max-w-xl md:max-xl:max-w-2xl lg:max-xl:max-w-5xl px-4 sm:px-6 space-y-6 lg:max-xl:space-y-0 lg:max-xl:grid lg:max-xl:grid-cols-2 lg:max-xl:gap-6 lg:max-xl:items-start">
+        <div className="space-y-6">
         {/* 1. Who is signed in */}
         <section className="relative -mt-9 rounded-[28px] border border-[#e8dfc4] dark:border-border bg-surface px-4 pb-4 text-center shadow-[0_6px_20px_rgba(90,70,20,0.12)] dark:shadow-none">
           {avatarUrl && !avatarFailed ? (
@@ -208,11 +214,6 @@ export function ProfileHub({
           )}
 
           <h1 className="mt-2 break-words text-[22px] font-extrabold leading-snug text-foreground">{fullName}</h1>
-          {arabicName && (
-            <p dir="rtl" lang="ar" className="font-classical text-xl font-bold leading-[1.7] text-[#84611B] dark:text-primary-strong">
-              {arabicName}
-            </p>
-          )}
           <p dir="ltr" className="truncate text-[13px] text-muted-foreground">
             {email}
           </p>
@@ -280,9 +281,10 @@ export function ProfileHub({
           </div>
         )}
 
-        {/* 2. Notebook and Pro (admin-only during development) */}
-        {isAdmin && (
-          <section dir="ltr" lang="en" className="grid grid-cols-2 gap-3">
+        {/* 2. Notebook and Pro (both still being built) */}
+        {(extras.pro || extras.notebook) && (
+        <section dir="ltr" lang="en" className={`grid gap-3 ${extras.pro && extras.notebook ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          {extras.notebook && (
             <Link
               href="/gister"
               data-haptic="selection"
@@ -292,6 +294,8 @@ export function ProfileHub({
               <span className="mt-3 text-[15px] font-bold leading-snug">Funoon Notebook</span>
               <span className="mt-1 text-[11.5px] leading-snug text-muted-foreground">Study your books, files and links with AI</span>
             </Link>
+          )}
+          {extras.pro && (
             <Link
               href="/premium"
               data-haptic="selection"
@@ -299,11 +303,15 @@ export function ProfileHub({
             >
               <Crown className="mb-auto h-6 w-6" />
               <span className="mt-3 text-[15px] font-bold leading-snug">Funoon AI Pro</span>
-              <span className="mt-1 text-[11.5px] leading-snug opacity-80">Compare Free vs. Pro and subscribe</span>
+              <span className="mt-1 text-[11.5px] leading-snug opacity-80">Coming soon</span>
             </Link>
-          </section>
+          )}
+        </section>
         )}
 
+        </div>
+
+        <div className="space-y-6 lg:max-xl:pt-6">
         {/* 3. Account */}
         <section className="space-y-3">
           <SectionTitle>{dict.profilePage.tabAccount}</SectionTitle>
@@ -311,7 +319,7 @@ export function ProfileHub({
             <LinkRow
               icon={UserPen}
               title={dict.profilePage.editIdentityTitle}
-              sub={pick(locale, 'Name, ID and profile information', 'പേര്, ഐഡി, മറ്റു വിവരങ്ങൾ', 'الاسم والمعرّف ومعلومات الحساب')}
+              sub={`${pick(locale, 'Name, ID and madhhab', 'പേര്, ഐഡി, മദ്ഹബ്', 'الاسم والمعرّف والمذهب')}: ${madhhabChoices(locale).find(([v]) => v === madhhab)?.[1] ?? ''}`}
               onClick={() => setActiveModal('editProfile')}
             />
           </div>
@@ -404,6 +412,7 @@ export function ProfileHub({
             </button>
           </form>
         )}
+        </div>
       </div>
 
       <TextErrorHelpModal open={activeModal === 'textError'} onClose={() => setActiveModal('none')} />
@@ -432,22 +441,30 @@ export function ProfileHub({
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="modal_arabic_name"
-              className="block text-xs font-semibold text-foreground"
-            >
-              {dict.profilePage.arabicName}
-            </label>
-            <input
-              id="modal_arabic_name"
-              name="arabic_name"
-              type="text"
-              dir="rtl"
-              defaultValue={arabicName}
-              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm font-arabic text-foreground focus:border-primary focus:outline-none"
-            />
-          </div>
+          <fieldset className="space-y-1.5">
+            <legend className="mb-1.5 text-xs font-semibold text-foreground">
+              {pick(locale, 'Your madhhab', 'നിങ്ങളുടെ മദ്ഹബ്', 'مذهبك')}
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {madhhabChoices(locale).map(([value, label]) => (
+                <label
+                  key={value || 'none'}
+                  className="cursor-pointer rounded-full border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-primary-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary"
+                >
+                  <input type="radio" name="madhhab" value={value} defaultChecked={madhhab === value} className="sr-only" />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              {pick(
+                locale,
+                'AI answers follow it. Without one, all four madhhabs are given. A madhhab named in the question comes first.',
+                'AI ഉത്തരം ഇതനുസരിച്ചായിരിക്കും. തിരഞ്ഞെടുത്തില്ലെങ്കിൽ 4 മദ്ഹബും. ചോദ്യത്തിൽ മദ്ഹബ് പറഞ്ഞാൽ അതിനാണ് മുൻഗണന.',
+                'تتبعه أجوبة الذكاء الاصطناعي، وبدونه تُذكر المذاهب الأربعة. والمذهب المذكور في السؤال مقدَّم.'
+              )}
+            </p>
+          </fieldset>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs pt-1">
             <div className="rounded-xl border border-border bg-background/80 px-3 py-2 space-y-0.5">

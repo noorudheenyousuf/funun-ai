@@ -1,5 +1,9 @@
+'use client';
+
 import React from 'react';
 import Link from 'next/link';
+import { useUI } from '@/components/layout/UIProvider';
+import { pick } from '@/lib/i18n/locale';
 import { warmBookFromHref } from '@/lib/library/warmBook';
 import type { RecentBookEntry } from '@/components/home/RecentBooksSection';
 
@@ -7,6 +11,7 @@ const STEPS = 8;
 
 /** The Library's "Continue reading" ticket: page number on the stub, progress through the whole book. */
 export function ContinueReadingCard({ book }: { book: RecentBookEntry }) {
+  const { locale } = useUI();
   const page = book.page_number || 1;
   const href = `/read/${book.slug}/${page}`;
   // Entries saved before total_pages was recorded have no bar until the book is opened again.
@@ -70,8 +75,12 @@ export function ContinueReadingCard({ book }: { book: RecentBookEntry }) {
             ))}
           </div>
         )}
-        <span className="mt-3 block rounded-full bg-[#1F4D3A] py-1.5 text-center text-[15px] font-bold leading-[1.8] text-[#F6EECF] transition-colors group-hover:bg-[#286349]">
-          متابعة القراءة ←
+        {/* The button speaks the app language; the rest of the ticket is the book's Arabic */}
+        <span
+          dir={locale === 'ar' ? 'rtl' : 'ltr'}
+          lang={locale}
+          className="mt-3 block rounded-full bg-[#1F4D3A] py-1.5 text-center text-[15px] font-bold leading-[1.8] text-[#F6EECF] transition-colors group-hover:bg-[#286349]">
+          {pick(locale, 'Resume reading →', 'വായന തുടരുക →', 'متابعة القراءة ←')}
         </span>
       </div>
     </Link>

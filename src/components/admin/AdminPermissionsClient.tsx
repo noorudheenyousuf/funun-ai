@@ -2,10 +2,10 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, BookOpen, Languages, Layers, Type, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, BookOpen, Crown, Languages, Layers, Type, type LucideIcon } from 'lucide-react';
 
 type CardFont = 'classic' | 'modern';
-type Key = 'showBookEnglishNames' | 'showCategoryLocalNames';
+type Key = 'showBookEnglishNames' | 'showCategoryLocalNames' | 'showProAndNotebook';
 
 const CARD_FONTS: Array<{ id: CardFont; name: string; note: string; family: string }> = [
   { id: 'classic', name: 'Amiri', note: 'Classic, like a printed book', family: 'var(--font-amiri)' },
@@ -19,7 +19,9 @@ function Row({
   checked,
   busy,
   onToggle,
+  offText = 'Hidden (Arabic only)',
 }: {
+  offText?: string;
   icon: LucideIcon;
   title: string;
   desc: string;
@@ -37,7 +39,7 @@ function Row({
           <h2 className="text-sm font-bold text-[#292929]">{title}</h2>
           <p className="text-xs text-[#777777] leading-relaxed mt-1">{desc}</p>
           <p className="text-[11px] font-semibold mt-1.5" style={{ color: checked ? '#967323' : '#777777' }}>
-            {checked ? 'Shown' : 'Hidden (Arabic only)'}
+            {checked ? 'Shown' : offText}
           </p>
         </div>
       </div>
@@ -67,8 +69,10 @@ export function AdminPermissionsClient({
   initialBookEnglish,
   initialCategoryLocal,
   initialCardFont,
+  initialProAndNotebook,
   tableMissing,
 }: {
+  initialProAndNotebook: boolean;
   initialBookEnglish: boolean;
   initialCategoryLocal: boolean;
   initialCardFont: CardFont;
@@ -78,6 +82,7 @@ export function AdminPermissionsClient({
   const [values, setValues] = useState<Record<Key, boolean>>({
     showBookEnglishNames: initialBookEnglish,
     showCategoryLocalNames: initialCategoryLocal,
+    showProAndNotebook: initialProAndNotebook,
   });
   const [cardFont, setCardFont] = useState<CardFont>(initialCardFont);
   const [busy, setBusy] = useState<Key | 'cardFont' | null>(null);
@@ -145,6 +150,18 @@ export function AdminPermissionsClient({
           checked={values.showCategoryLocalNames}
           busy={busy === 'showCategoryLocalNames'}
           onToggle={() => void toggle('showCategoryLocalNames')}
+        />
+      </div>
+
+      <div className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs">
+        <Row
+          icon={Crown}
+          title="Show Pro and Notebook to everyone"
+          desc="Adds both cards to every reader's Profile page. Off: only admins and test accounts see them."
+          offText="Hidden from readers"
+          checked={values.showProAndNotebook}
+          busy={busy === 'showProAndNotebook'}
+          onToggle={() => void toggle('showProAndNotebook')}
         />
       </div>
 

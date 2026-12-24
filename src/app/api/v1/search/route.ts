@@ -2,8 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { embedSearchQuery } from '@/lib/search/embed';
-import { getAiAccess } from '@/lib/ai/access';
-import { runWithBetaKey } from '@/lib/ai/keys';
+import { getReaderAccess } from '@/lib/ai/access';
 import { isAiPausedFor } from '@/lib/ai/pause';
 import { normalizeArabicForSearch } from '@/lib/arabic/normalize';
 import { searchCompressedVolumesGrouped } from '@/lib/library/compressedStorage';
@@ -305,10 +304,9 @@ export async function POST(request: Request) {
   // Embed query only for semantic or hybrid modes (without AI access, or while AI is stopped, the search is by keyword only)
   let queryVector: string | null = null;
   let embeddingModel = 'gemini-embedding-001';
-  const access = mode === 'semantic' || mode === 'hybrid' ? await getAiAccess(ctx) : null;
+  const access = mode === 'semantic' || mode === 'hybrid' ? await getReaderAccess(ctx) : null;
   if (access && !(await isAiPausedFor(ctx))) {
-    const embed = () => embedSearchQuery(query, ctx.isAdmin);
-    const emb = await (access === 'beta' ? runWithBetaKey(embed) : embed());
+    const emb = await embedSearchQuery(query, ctx.isAdmin);
     embeddingModel = emb.model;
     if (emb.vector) {
       queryVector = `[${emb.vector.join(',')}]`;

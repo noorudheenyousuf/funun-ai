@@ -267,11 +267,11 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
       )}
 
       {/* Main Responsive Container: Single-column on mobile, 2-column on lg, 3-column scholarly overview on xl */}
-      <div className="max-w-[1440px] mx-auto lg:px-10 lg:pt-4 lg:grid lg:grid-cols-[360px_1fr] xl:grid-cols-[360px_1fr_320px] 2xl:grid-cols-[380px_1fr_360px] lg:gap-8 xl:gap-8 lg:items-start space-y-5 lg:space-y-0">
+      <div className="max-w-[1440px] mx-auto md:px-6 lg:px-10 md:pt-4 md:grid md:grid-cols-[256px_1fr] lg:grid-cols-[360px_1fr] xl:grid-cols-[360px_1fr_320px] 2xl:grid-cols-[380px_1fr_360px] md:gap-5 lg:gap-8 md:items-start space-y-5 md:space-y-0">
         {/* Left Sticky Column on Desktop */}
-        <div className="space-y-5 lg:sticky lg:top-[7.5rem]">
+        <div className="space-y-5 md:sticky md:top-[7.5rem]">
           {/* Hero Section */}
-          <div className="-mt-5 lg:mt-0">
+          <div className="-mt-5 md:mt-0">
             <BookHero book={book} />
           </div>
 

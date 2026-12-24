@@ -1,29 +1,36 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, Sparkles } from 'lucide-react';
 import { AdminSheet } from '@/components/admin/AdminSheet';
+import { PLANS, formatTokens, type PlanId } from '@/lib/ai/plans';
 import type { ProfileRecord } from '@/types/database';
 import type { UserStorageBreakdown } from '@/lib/admin/telemetry';
 
 export interface AdminUserRow extends ProfileRecord {
   roles: string[];
   storage: UserStorageBreakdown;
-  isBeta: boolean;
-  /** Questions a day: null = no limit (admin), 0 = a free user, who has no AI */
-  aiLimit: number | null;
+  /** Bookmarks and notes, the part the space limit counts (chats are not counted) */
+  savedBytes: number;
+  /** 0 = no limit (admins) */
+  savedLimitBytes: number;
   /** Deep research credits (gister_credits), null when the user has no row yet */
   credits: { tier: string; used: number; monthly: number } | null;
   /** This month's notebook usage */
   notebookMonth: { total: number; deep: number } | null;
+  isBeta: boolean;
+  /** Questions a day: null = no limit (admin), 0 = a free user, who has no AI */
+  aiLimit: number | null;
+  /** Paid plan; null = none */
+  plan: { id: PlanId; rupees: number; source: 'admin' | 'payment'; total: number; left: number } | null;
 }
 
 interface AdminUsersClientProps {
   profiles: AdminUserRow[];
-  /** Space each reader may use for saved items (bytes) */
-  storageLimitBytes: number;
   currentAdminId?: string;
   toggleUserStatusAction: (formData: FormData) => Promise<void>;
+  resetUserAction: (formData: FormData) => Promise<void>;
 }
 
 interface Bucket {
@@ -31,7 +38,8 @@ interface Bucket {
   label: string;
   color: string;
   count: number;
-  bytes: number;
+  /** null = not measured */
+  bytes: number | null;
 }
 
 const BUCKETS = [
@@ -46,11 +54,11 @@ function buckets(s: UserStorageBreakdown): Bucket[] {
   const values = {
     bookmarks: [s.bookmarksCount, s.bookmarksBytes],
     notes: [s.annotationsCount, s.annotationsBytes],
-    chats: [s.aiChatsCount, s.aiChatsBytes],
+    chats: [s.aiChatsCount, null],
     searches: [s.searchesCount, s.searchesBytes],
     recent: [s.favoritesCount, s.favoritesCount * 180],
   };
-  return BUCKETS.map((b) => ({ ...b, count: values[b.key][0], bytes: values[b.key][1] }));
+  return BUCKETS.map((b) => ({ ...b, count: values[b.key][0] as number, bytes: values[b.key][1] }));
 }
 
 function formatBytes(bytes: number): string {
@@ -131,12 +139,10 @@ const aiToday = (u: AdminUserRow) =>
 
 function UsageMeters({
   user,
-  storageLimitBytes,
 }: {
   user: AdminUserRow;
-  storageLimitBytes: number;
 }) {
-  const { storage, credits } = user;
+  const { storage, credits, savedBytes, savedLimitBytes } = user;
   const share = (used: number, max: number) => (max > 0 ? used / max : 0);
   return (
     <>
@@ -158,11 +164,11 @@ function UsageMeters({
         color={GREEN}
       />
       <Meter
-        label="Space used"
-        value={`${formatBytes(storage.totalBytes)} / ${formatBytes(storageLimitBytes)}`}
-        ratio={share(storage.totalBytes, storageLimitBytes)}
+        label="Saved space"
+        value={`${formatBytes(savedBytes)} / ${savedLimitBytes ? formatBytes(savedLimitBytes) : 'no limit'}`}
+        ratio={share(savedBytes, savedLimitBytes)}
         color={BLUE}
-        valueColor={storage.totalBytes >= storageLimitBytes ? RED : '#2f8a62'}
+        valueColor={savedLimitBytes && savedBytes >= savedLimitBytes ? RED : '#2f8a62'}
       />
     </>
   );
@@ -177,6 +183,76 @@ function StatusPill({ active }: { active: boolean }) {
     >
       {active ? 'Active' : 'Suspended'}
     </span>
+  );
+}
+
+const PlanPill = ({ plan }: { plan: AdminUserRow['plan'] }) => (
+  <span
+    className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
+      plan ? 'border-[#e5d29c] bg-[#f7f0de] text-[#7a601c]' : 'border-[#E8E3D6] text-[#77736a]'
+    }`}
+  >
+    {plan ? `Pro ₹${plan.rupees}` : 'Beta'}
+  </span>
+);
+
+function PlanBox({ user }: { user: AdminUserRow }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { plan } = user;
+
+  const save = async (next: PlanId | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/v1/admin/ai-plans', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.id, plan: next }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'Could not save.');
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="rounded-[20px] border border-[#E8E3D6] bg-white p-3.5">
+      <h3 className="text-sm font-bold text-[#292929]">Plan</h3>
+      <p className="mt-1">
+        {plan
+          ? `${formatTokens(plan.left)} of ${formatTokens(plan.total)} tokens left · ${plan.source === 'payment' ? 'paid' : 'given by admin'}`
+          : user.isBeta
+            ? 'No paid plan. In Beta 20: free, with a daily limit.'
+            : 'No paid plan and not in Beta 20: no AI.'}
+      </p>
+      <div className="mt-2 grid grid-cols-3 gap-1">
+        {[null, ...PLANS].map((p) => {
+          const id = p?.id ?? null;
+          const current = (plan?.id ?? null) === id;
+          return (
+            <button
+              key={id ?? 'beta'}
+              type="button"
+              aria-pressed={current}
+              disabled={busy || current}
+              onClick={() => void save(id)}
+              className={`min-h-10 rounded-lg border text-[13px] font-bold ${
+                current ? 'border-[#967323] bg-[#967323] text-white' : 'border-[#E8E3D6] text-[#292929] disabled:opacity-50'
+              }`}
+            >
+              {p ? `₹${p.rupees}` : 'None'}
+            </button>
+          );
+        })}
+      </div>
+      {error && <p role="alert" className="mt-2 font-semibold text-red-700">{error}</p>}
+    </section>
   );
 }
 
@@ -209,7 +285,6 @@ const COLUMNS: { label: string; width: string; sort?: SortKey }[] = [
 /** Desktop list: the same numbers as the phone cards, one reader per row */
 function UsersTable({
   users,
-  storageLimitBytes,
   sortBy,
   reversed,
   onSort,
@@ -219,7 +294,6 @@ function UsersTable({
   sortBy: SortKey;
   reversed: boolean;
   onSort: (key: SortKey) => void;
-  storageLimitBytes: number;
   onOpen: (id: string) => void;
 }) {
   const share = (used: number, max: number) => (max > 0 ? used / max : 0);
@@ -261,7 +335,7 @@ function UsersTable({
         <tbody className="divide-y divide-[#F0EBDC]">
           {users.map((p) => {
             const { storage: s, credits: c } = p;
-            const full = s.totalBytes >= storageLimitBytes;
+            const full = p.savedLimitBytes > 0 && p.savedBytes >= p.savedLimitBytes;
             return (
               <tr key={p.id} onClick={() => onOpen(p.id)} className="cursor-pointer hover:bg-[#F7F0DE]/40 transition-colors">
                 <td className={cell}>
@@ -273,7 +347,10 @@ function UsersTable({
                       {(p.full_name || p.email || '?').trim().charAt(0).toUpperCase()}
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-[13.5px] font-bold text-[#292929]">{p.full_name}</span>
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate text-[13.5px] font-bold text-[#292929]">{p.full_name}</span>
+                        {p.plan && <PlanPill plan={p.plan} />}
+                      </span>
                       <span className="block truncate text-[11px]" title={p.email}>
                         <span className="font-mono font-bold text-[#8a6a1f]">{p.user_code}</span> {p.email}
                       </span>
@@ -290,11 +367,11 @@ function UsersTable({
                   <MiniMeter
                     value={
                       <>
-                        {formatBytes(s.totalBytes)}
-                        <span className="hidden xl:inline"> / {formatBytes(storageLimitBytes)}</span>
+                        {formatBytes(p.savedBytes)}
+                        <span className="hidden xl:inline"> / {p.savedLimitBytes ? formatBytes(p.savedLimitBytes) : 'no limit'}</span>
                       </>
                     }
-                    ratio={share(s.totalBytes, storageLimitBytes)}
+                    ratio={share(p.savedBytes, p.savedLimitBytes)}
                     color={full ? RED : BLUE}
                   />
                 </td>
@@ -315,10 +392,11 @@ function UsersTable({
 
 export function AdminUsersClient({
   profiles,
-  storageLimitBytes,
   currentAdminId,
   toggleUserStatusAction,
+  resetUserAction,
 }: AdminUsersClientProps) {
+  const [confirmReset, setConfirmReset] = useState(false);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
   const [sortBy, setSortBy] = useState<SortKey>('ai');
@@ -391,7 +469,6 @@ export function AdminUsersClient({
         <UsersTable
           users={filtered}
          
-          storageLimitBytes={storageLimitBytes}
           sortBy={sortBy}
           reversed={reversed}
           onSort={(key) => {
@@ -405,6 +482,7 @@ export function AdminUsersClient({
         />
       )}
 
+      <div className="lg:hidden grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
       {filtered.map((p) => (
         <button
           key={p.id}
@@ -413,7 +491,7 @@ export function AdminUsersClient({
             setSelectedId(p.id);
             setSheet('user');
           }}
-          className="block lg:hidden w-full rounded-[22px] border border-[#E8E3D6] bg-white px-[13px] py-4 text-start transition-colors hover:border-[#bd9d4f]"
+          className="block w-full min-w-0 rounded-[22px] border border-[#E8E3D6] bg-white px-[13px] py-4 text-start transition-colors hover:border-[#bd9d4f]"
         >
           <div className="flex items-start gap-[9px]">
             <span
@@ -429,10 +507,11 @@ export function AdminUsersClient({
               </p>
               <p className="text-[11px] text-[#77736a] truncate">{p.email}</p>
             </div>
+            {p.plan && <PlanPill plan={p.plan} />}
             <StatusPill active={p.is_active} />
           </div>
 
-          <UsageMeters user={p} storageLimitBytes={storageLimitBytes} />
+          <UsageMeters user={p} />
 
           <div className="mt-3.5 flex flex-wrap justify-between gap-1.5 border-t border-[#E8E3D6] pt-3 text-[12.5px] text-[#77736a]">
             <span suppressHydrationWarning>{ago(p.storage.lastActiveAt)}</span>
@@ -448,6 +527,7 @@ export function AdminUsersClient({
           </div>
         </button>
       ))}
+      </div>
 
       {filtered.length === 0 && (
         <p className="py-8 text-center text-sm text-[#77736a]">
@@ -495,8 +575,6 @@ export function AdminUsersClient({
                 <p>
                   <span className="font-mono font-bold text-[#8a6a1f]">{selected.user_code}</span>
                   {selected.roles.includes('admin') && ', admin'}
-                  {selected.subscription_tier === 'premium' && ', premium'}
-                  {selected.isBeta && ', Beta 20'}
                 </p>
                 <p>
                   Signed up with <span className="capitalize">{selected.auth_provider}</span> on{' '}
@@ -507,9 +585,11 @@ export function AdminUsersClient({
               <StatusPill active={selected.is_active} />
             </section>
 
+            {!selected.roles.includes('admin') && <PlanBox key={selected.id} user={selected} />}
+
             <section className="rounded-[20px] border border-[#E8E3D6] bg-white p-3.5">
               <h3 className="text-sm font-bold text-[#292929]">Usage</h3>
-              <UsageMeters user={selected} storageLimitBytes={storageLimitBytes} />
+              <UsageMeters user={selected} />
               <p className="mt-3">AI answers in the last 7 days: {selected.storage.aiAnswers7d}</p>
               {selected.notebookMonth && (
                 <p>
@@ -527,7 +607,8 @@ export function AdminUsersClient({
                     {b.label}
                   </span>
                   <span className="whitespace-nowrap tabular-nums">
-                    <b className="text-[#292929]">{b.count}</b>, {formatBytes(b.bytes)}
+                    <b className="text-[#292929]">{b.count}</b>
+                    {b.bytes !== null && `, ${formatBytes(b.bytes)}`}
                   </span>
                 </div>
               ))}
@@ -552,9 +633,46 @@ export function AdminUsersClient({
                 </button>
               </form>
             )}
+            {selected.id !== currentAdminId && !selected.roles.includes('admin') && (
+              <button
+                type="button"
+                onClick={() => setConfirmReset(true)}
+                className="w-full rounded-xl border border-[#E8E3D6] bg-white p-3 text-sm font-bold text-red-700"
+              >
+                Reset account
+              </button>
+            )}
           </div>
         )}
       </AdminSheet>
+
+      {confirmReset && selected && (
+        <div role="alertdialog" aria-modal="true" aria-label="Reset account" className="fixed inset-0 z-[1300] flex items-center justify-center p-6">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setConfirmReset(false)} />
+          <form
+            action={(formData) => {
+              setConfirmReset(false);
+              setSheet(null);
+              return resetUserAction(formData);
+            }}
+            className="relative w-full max-w-xs space-y-3 rounded-3xl bg-[#FCFBF7] p-5 text-center shadow-2xl"
+          >
+            <input type="hidden" name="target_user_id" value={selected.id} />
+            <h2 className="text-base font-bold text-[#292929]">Reset {selected.full_name}?</h2>
+            <p className="text-[12.5px] text-[#77736a]">
+              Their chats, bookmarks, notes, notebooks and history are deleted for good. Login, User ID and plan stay.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setConfirmReset(false)} className="rounded-xl border border-[#E8E3D6] bg-white p-2.5 text-sm font-bold text-[#292929]">
+                Cancel
+              </button>
+              <button type="submit" className="rounded-xl bg-red-700 p-2.5 text-sm font-bold text-white">
+                OK, reset
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </>
   );
 }

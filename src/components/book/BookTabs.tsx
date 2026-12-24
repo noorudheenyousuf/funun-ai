@@ -44,11 +44,11 @@ export function BookTabs({
   return (
     <section id="book-tabs-section" className="w-full space-y-4">
       {/* Sticky Segmented Tab Bar */}
-      <div className="sticky top-[104px] sm:top-[112px] lg:top-[7.5rem] z-10 bg-background/95 backdrop-blur-md border-y lg:border lg:rounded-2xl border-border px-4 sm:px-6 lg:px-2 py-2">
+      <div className="sticky top-[104px] sm:top-[112px] md:top-[7.5rem] z-10 bg-background/95 backdrop-blur-md border-y md:border md:rounded-2xl border-border px-4 sm:px-6 md:px-2 py-2">
         <div
           role="tablist"
           aria-label={pick(locale, 'Book sections', 'കിതാബിന്റെ ഭാഗങ്ങൾ', 'أقسام الكتاب')}
-          className="max-w-3xl lg:max-w-none mx-auto flex gap-1 p-1 rounded-2xl bg-muted/70 border border-border"
+          className="max-w-3xl md:max-w-none mx-auto flex gap-1 p-1 rounded-2xl bg-muted/70 border border-border"
         >
           {tabs.map((tab) => {
             const active = activeTab === tab.key;
@@ -69,7 +69,7 @@ export function BookTabs({
                 <span className="truncate">{tab.label}</span>
                 {typeof tab.count === 'number' && tab.count > 0 && (
                   <span
-                    className={`text-[10px] font-bold px-1 py-0.2 rounded-full ${
+                    className={`md:max-lg:hidden text-[10px] font-bold px-1 py-0.2 rounded-full ${
                       active
                         ? 'bg-[#C49A3A]/15 text-primary-strong'
                         : 'bg-background/80 text-muted-foreground'
@@ -85,7 +85,7 @@ export function BookTabs({
       </div>
 
       {/* Active Tab Content */}
-      <div className="max-w-3xl lg:max-w-none mx-auto px-4 sm:px-6 lg:px-0 animate-fade-in">
+      <div className="max-w-3xl md:max-w-none mx-auto px-4 sm:px-6 md:px-0 animate-fade-in">
         {activeTab === 'volumes' && (
           <div role="tabpanel">
             <VolumeGrid

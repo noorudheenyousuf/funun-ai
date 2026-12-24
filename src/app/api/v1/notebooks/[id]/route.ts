@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
+import { canUseNotebook, notebookClosedResponse } from '@/lib/notebooks/access';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { removeSourceFiles } from '@/lib/notebooks/process';
@@ -17,6 +18,7 @@ export async function GET(_request: Request, context: RouteContext) {
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
+  if (!canUseNotebook(ctx)) return notebookClosedResponse();
 
   const { id } = await context.params;
   const supabase = await createServerSupabaseClient();
@@ -70,6 +72,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
+  if (!canUseNotebook(ctx)) return notebookClosedResponse();
 
   let body: {
     title?: string;
@@ -91,7 +94,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     const uniqueBookIds = Array.from(new Set(body.bookIds.filter(Boolean)));
     const isPremium = isUserPremium(ctx);
     try {
-      enforceNotebookBookLimit(uniqueBookIds, isPremium, ctx.isAdmin);
+      enforceNotebookBookLimit(uniqueBookIds, isPremium, canUseNotebook(ctx));
     } catch (err) {
       if (err instanceof SafetyGuardError) {
         return NextResponse.json({ error: err.message }, { status: err.status });
@@ -151,6 +154,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
+  if (!canUseNotebook(ctx)) return notebookClosedResponse();
 
   const { id } = await context.params;
   const supabase = await createServerSupabaseClient();

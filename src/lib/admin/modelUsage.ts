@@ -75,6 +75,10 @@ export async function getModelUsage(configured: boolean): Promise<ModelUsage> {
     await Promise.all([loadAnswers(), loadRatings()]);
   }
 
+  // An answer continued by a second model is saved as "first + second": count it for the one that finished
+  const finisher = (model: string | null) => model?.split(' + ').pop() || null;
+  for (const row of [...answers, ...ratings]) row.model = finisher(row.model);
+
   const count = (rows: { model: string | null }[]) => {
     const out = new Map<string, number>();
     for (const r of rows) out.set(r.model || 'unknown', (out.get(r.model || 'unknown') || 0) + 1);

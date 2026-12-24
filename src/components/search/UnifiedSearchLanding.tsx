@@ -37,6 +37,7 @@ import {
   RecentChatsModal,
   type RecentChatItem,
 } from '@/components/research/RecentChatsModal';
+import { DeepSwitch, usePaidPlan } from '@/components/research/DeepSwitch';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 import type { AIProviderKey, ConversationRecord } from '@/types/database';
 import { countBooks, pick, type Locale } from '@/lib/i18n/locale';
@@ -860,6 +861,9 @@ interface DisciplineOption {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlQuery, urlMode, urlBooksParam]);
 
+  const [paidPlan] = usePaidPlan();
+  const [deepAnswer, setDeepAnswer] = useState(false);
+
   const handleAiSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = aiQuery.trim();
@@ -875,6 +879,7 @@ interface DisciplineOption {
     if (selectedCategoryIds.length > 0) {
       params.set('categories', selectedCategoryIds.join(','));
     }
+    if (paidPlan && deepAnswer) params.set('deep', '1');
     router.push(`/research?${params.toString()}`);
   };
 
@@ -884,20 +889,21 @@ interface DisciplineOption {
     <section
       className={`w-full bg-gold-hero px-4 sm:px-6 lg:px-8 flex flex-col ${
         showingResults
-          ? 'min-h-[calc(100dvh-7.5rem)] lg:min-h-[calc(100dvh-4rem)] justify-start pt-6 pb-10'
-          : 'h-[calc(100dvh-3.5rem-3.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-4rem-3.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-4rem)] overflow-hidden overscroll-none justify-between lg:justify-center pt-8 pb-5 lg:py-12'
+          ? 'min-h-[calc(100dvh-7.5rem)] md:min-h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:min-h-[calc(100dvh-4rem)] justify-start pt-6 pb-10'
+          : 'h-[calc(100dvh-3.5rem-3.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-4rem-3.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] md:h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-4rem)] overflow-hidden overscroll-none justify-between md:justify-center pt-8 pb-5 md:py-12'
       }`}
     >
       <div
         className={`w-full mx-auto flex flex-col flex-1 ${
           showingResults
             ? 'max-w-6xl xl:max-w-[1360px] justify-start gap-4'
-            : 'max-w-5xl xl:max-w-6xl justify-between lg:justify-center gap-8'
+            : // Desktop: free space is split 5:2 above and below, so the box sits a little under the middle
+              'max-w-5xl xl:max-w-6xl justify-between md:justify-center gap-8 lg:before:flex-[5] lg:after:flex-[2]'
         }`}
       >
         {/* Top / Upper-Middle Scholarly Heading (AI Search pre-search) or spacer for bottom-anchored Text Search */}
         {!showingResults && (
-          <div className="text-center space-y-2.5 my-auto lg:my-0">
+          <div className="text-center space-y-2.5 my-auto md:my-0">
             {mode === 'ai' ? (
               <>
                 <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5]">
@@ -1025,6 +1031,7 @@ interface DisciplineOption {
                     >
                       <History className="w-4 h-4 text-primary" />
                     </button>
+                    <DeepSwitch plan={paidPlan} deep={deepAnswer} onToggle={() => setDeepAnswer((v) => !v)} />
                   </div>
 
                   {/* Right: Filter Scope Button + Ask Button */}

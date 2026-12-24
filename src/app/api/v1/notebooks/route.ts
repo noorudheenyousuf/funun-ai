@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
+import { canUseNotebook, notebookClosedResponse } from '@/lib/notebooks/access';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import {
   enforceNotebookBookLimit,
@@ -16,6 +17,7 @@ export async function GET() {
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
+  if (!canUseNotebook(ctx)) return notebookClosedResponse();
 
   const supabase = await createServerSupabaseClient();
   const isPremium = isUserPremium(ctx);
@@ -36,7 +38,7 @@ export async function GET() {
   const limits = {
     isPremium,
     isAdmin: ctx.isAdmin,
-    maxBooks: ctx.isAdmin
+    maxBooks: canUseNotebook(ctx)
       ? 50
       : isPremium
         ? NOTEBOOK_LIMITS.PREMIUM_MAX_BOOKS
@@ -78,6 +80,7 @@ export async function POST(request: Request) {
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
+  if (!canUseNotebook(ctx)) return notebookClosedResponse();
 
   let body: {
     title?: string;
@@ -93,13 +96,13 @@ export async function POST(request: Request) {
   }
 
   const bookIds = Array.from(new Set((body.bookIds || []).filter(Boolean)));
-  if (bookIds.length === 0 && !(body.allowEmpty === true && ctx.isAdmin)) {
+  if (bookIds.length === 0 && !(body.allowEmpty === true && canUseNotebook(ctx))) {
     return NextResponse.json({ error: 'Please select at least 1 book.' }, { status: 400 });
   }
 
   const isPremium = isUserPremium(ctx);
   try {
-    enforceNotebookBookLimit(bookIds, isPremium, ctx.isAdmin);
+    enforceNotebookBookLimit(bookIds, isPremium, canUseNotebook(ctx));
   } catch (err) {
     if (err instanceof SafetyGuardError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

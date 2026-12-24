@@ -83,20 +83,6 @@ export default async function RegisterPage({
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="arabic_name" className="block text-xs font-semibold text-foreground">
-                {pick(locale, 'Arabic Name (optional)', 'പേര് അറബിയിൽ (നിർബന്ധമില്ല)', 'الاسم بالعربية (اختياري)')}
-              </label>
-              <input
-                id="arabic_name"
-                name="arabic_name"
-                type="text"
-                dir="rtl"
-                placeholder="أحمد الشافعي"
-                className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground font-arabic"
-              />
-            </div>
-
-            <div className="space-y-1.5">
               <label htmlFor="email" className="block text-xs font-semibold text-foreground">
                 {pick(locale, 'Email Address', 'ഇമെയിൽ', 'البريد الإلكتروني')}
               </label>

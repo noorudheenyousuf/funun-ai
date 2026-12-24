@@ -32,7 +32,7 @@ export function ModelUsageView({ usage, dailyLimit }: { usage: ModelUsage; daily
   ];
 
   return (
-    <div className="max-w-xl lg:max-w-none mx-auto space-y-2.5 lg:space-y-3">
+    <div className="max-w-xl md:max-w-none mx-auto space-y-2.5 lg:space-y-3">
       <h1 className="text-xl lg:text-2xl font-bold text-[#292929]">AI models</h1>
 
       <section className="flex items-center gap-3 rounded-[20px] border border-[#c9e7d8] bg-gradient-to-br from-[#f2fbf6] to-[#dcf1e6] p-3.5">
@@ -52,7 +52,7 @@ export function ModelUsageView({ usage, dailyLimit }: { usage: ModelUsage; daily
         </p>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 lg:gap-3 items-start">
       <div className="min-w-0 space-y-2.5 lg:space-y-3">
       <section className={card}>
         <h2 className={heading}>Who answered, last 30 days</h2>
