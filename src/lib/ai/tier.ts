@@ -8,6 +8,8 @@ export interface AiTier {
   paid: boolean;
   /** The answer is written by Claude (Gemini stays the backup) */
   claude: boolean;
+  /** A paid answer comes from the model that was paid for, or not at all: no weaker backup */
+  strict: boolean;
 }
 
 const current = new AsyncLocalStorage<AiTier>();
@@ -17,7 +19,7 @@ export function withAiTier<T>(tier: AiTier, work: () => T): T {
 }
 
 export function aiTier(): AiTier {
-  return current.getStore() ?? { paid: false, claude: false };
+  return current.getStore() ?? { paid: false, claude: false, strict: false };
 }
 
 function envKey(name: string): string {

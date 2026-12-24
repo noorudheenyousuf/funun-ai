@@ -36,6 +36,8 @@ export interface ChatTurn {
 }
 
 export interface GenerateCompletionOptions {
+  /** No backup model: the answer is the requested model's or none */
+  onlyRequestedModel?: boolean;
   provider?: AIProviderKey;
   model?: string;
   systemPrompt: string;
@@ -367,7 +369,8 @@ async function* streamGeminiChain(
   const temperature = options.temperature ?? 0.0;
   const maxOutputTokens = options.maxTokens ?? 4096;
 
-  for (const candidateModel of buildGeminiCandidates(options.model, options.isAdmin)) {
+  const candidates = buildGeminiCandidates(options.model, options.isAdmin);
+  for (const candidateModel of options.onlyRequestedModel ? candidates.slice(0, 1) : candidates) {
     const messages =
       state.text.length > 0 ? buildContinuationMessages(options.messages, state.text) : options.messages;
     const controller = new AbortController();
@@ -661,6 +664,60 @@ function isTransientGeminiFailure(state: StreamState): boolean {
 
 const GEMINI_RETRY_DELAYS_MS = [2500, 3000];
 
+const PAID_ANSWER_FAILED = 'The AI is busy right now. Your tokens were not taken. Please tap Retry.';
+
+/**
+ * A paid answer: Claude, or the deep Gemini model, tried once more if it failed before writing
+ * anything. No other model takes over, so nobody pays for a weaker answer (the tokens are given back).
+ */
+async function* streamPaidAnswer(
+  options: FourLayerStreamOptions,
+  state: StreamState
+): AsyncGenerator<{ delta: string; model: string; provider: string }> {
+  const startedAt = options.startedAt ?? Date.now();
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      if (aiTier().claude) {
+        for await (const part of streamClaude({
+          systemPrompt: options.systemPrompt,
+          messages: options.geminiMessages,
+          maxTokens: options.maxTokens,
+        })) {
+          state.text += part.delta;
+          yield { ...part, provider: 'anthropic' };
+        }
+        return;
+      }
+      const chain = streamGeminiChain(
+        {
+          provider: 'gemini',
+          model: options.requestedModel,
+          systemPrompt: options.systemPrompt,
+          messages: options.geminiMessages,
+          temperature: options.temperature,
+          maxTokens: options.maxTokens,
+          isAdmin: options.isAdmin,
+          onlyRequestedModel: true,
+        },
+        state
+      );
+      let step = await chain.next();
+      while (!step.done) {
+        yield { ...step.value, provider: 'gemini' };
+        step = await chain.next();
+      }
+      if (step.value) return;
+    } catch (err) {
+      state.diagnostics.push(`${aiTier().claude ? 'Claude' : 'Gemini'}: ${summarizeTierError(err)}`);
+      console.error('[AI] paid answer failed:', errorMessage(err));
+    }
+    // Half an answer cannot be started again, and a late retry would hit the time limit
+    if (state.text || attempt === 2 || Date.now() - startedAt > 25_000) break;
+    options.onRetry?.();
+  }
+  throw new Error(`${PAID_ANSWER_FAILED} (${state.diagnostics.join(' | ')})`);
+}
+
 /**
  * Full AI pipeline with seamless mid-stream continuation at every hop:
  * 1. Gemini primary (`gemini-3.5-flash-lite`)  [admins may request the deep model first]
@@ -672,23 +729,9 @@ export async function* streamWithGeminiAndGroqFallback(
 ): AsyncGenerator<{ delta: string; model: string; provider: string }> {
   const state: StreamState = { text: '', diagnostics: [], lastErr: null };
 
-  // A paid plan's standard answer; if it fails, Gemini takes over from where it stopped
-  if (aiTier().claude) {
-    try {
-      for await (const part of streamClaude({
-        systemPrompt: options.systemPrompt,
-        messages: options.geminiMessages,
-        maxTokens: options.maxTokens,
-      })) {
-        state.text += part.delta;
-        yield { ...part, provider: 'anthropic' };
-      }
-      return;
-    } catch (err) {
-      state.lastErr = err;
-      state.diagnostics.push(`Claude: ${summarizeTierError(err)}`);
-      console.error('[AI Fallback] Claude failed:', errorMessage(err));
-    }
+  if (aiTier().strict) {
+    yield* streamPaidAnswer(options, state);
+    return;
   }
 
   const geminiChain = streamGeminiChain(
@@ -712,8 +755,6 @@ export async function* streamWithGeminiAndGroqFallback(
 
   // Gemini is only busy (503) or slow: wait a moment and try Gemini again (at most 2 times, about
   // 5 seconds in total) before falling back to the weaker Groq model.
-  // Claude's failure says nothing about Gemini being busy
-  state.diagnostics = state.diagnostics.filter((d) => !d.startsWith('Claude:'));
   for (const delayMs of GEMINI_RETRY_DELAYS_MS) {
     if (!isTransientGeminiFailure(state)) break;
     if (options.startedAt !== undefined && Date.now() - options.startedAt > 35_000) break;

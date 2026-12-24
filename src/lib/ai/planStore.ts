@@ -75,5 +75,6 @@ export async function getAiAccess(user: { id: string; isAdmin: boolean }): Promi
 /** A paid question runs on the billed keys; the standard one is written by Claude when its key is set. */
 export function tierFor(access: AiAccess, deep: boolean): AiTier {
   const paid = access.mode !== 'free';
-  return { paid, claude: paid && !deep && Boolean(anthropicKey()) };
+  const claude = paid && !deep && Boolean(anthropicKey());
+  return { paid, claude, strict: claude || (paid && deep) };
 }

@@ -497,9 +497,6 @@ export async function POST(request: Request) {
             return;
           }
 
-          // A deep answer that had to come from a smaller model is charged as a standard one
-          if (deep && !writers.includes(getDeepGeminiModel())) await giveBack(cost - STANDARD_TOKENS);
-
           await supabase
             .from('conversations')
             .update({

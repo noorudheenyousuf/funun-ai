@@ -2738,8 +2738,8 @@ export async function runScholarlyRag(
     isAdmin: options.isAdmin,
   };
   let completion: { text: string; provider: AIProviderKey; model: string };
-  if (aiTier().claude) {
-    // The streaming chain is the one that knows Claude and its Gemini backup
+  if (aiTier().strict) {
+    // The streaming function is the one that knows the paid rules
     completion = { text: '', provider: 'anthropic', model: prepared.targetModel };
     for await (const part of streamWithGeminiAndGroqFallback({
       ...request,
