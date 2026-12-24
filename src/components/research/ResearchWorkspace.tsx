@@ -2223,11 +2223,11 @@ export function ResearchWorkspace({
                 </button>
               )}
               {paidPlan && (
-                <span className="text-[11px] leading-tight text-[#737373]">
+                <Link href="/premium" className="text-[11px] leading-tight text-[#737373]">
                   {paidPlan.left === null
                     ? pick(locale, 'Paid mode', 'പെയ്ഡ് മോഡ്', 'الوضع المدفوع')
                     : `${formatTokens(paidPlan.left)} ${pick(locale, 'tokens left', 'ടോക്കൺ ബാക്കി', 'رمزًا متبقيًا')}`}
-                </span>
+                </Link>
               )}
             </div>
 

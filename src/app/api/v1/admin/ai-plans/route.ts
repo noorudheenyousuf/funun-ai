@@ -10,7 +10,7 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 /**
  * POST, one of:
  *   { adminPaid: boolean }              the admin's own Free / Paid switch
- *   { tokens: { p99, p149, p500 } }     monthly balance of each plan
+ *   { tokens: { p99, p500 } }     monthly balance of each plan
  *   { userId, plan: PlanId | null }     give or remove a person's plan
  */
 export async function POST(request: Request) {

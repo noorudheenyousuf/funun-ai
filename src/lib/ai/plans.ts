@@ -1,7 +1,7 @@
 // The paid plans and their token balance. Safe to import anywhere (no secrets, no server code).
 // A question costs a fixed number of tokens, so a reader can tell in advance what is left.
 
-export type PlanId = 'p99' | 'p149' | 'p500';
+export type PlanId = 'p99' | 'p500';
 
 export interface Plan {
   id: PlanId;
@@ -11,9 +11,8 @@ export interface Plan {
 }
 
 export const PLANS: Plan[] = [
-  { id: 'p99', rupees: 99, tokens: 3_000_000 },
-  { id: 'p149', rupees: 149, tokens: 4_500_000 },
-  { id: 'p500', rupees: 500, tokens: 15_000_000 },
+  { id: 'p99', rupees: 99, tokens: 1_200_000 },
+  { id: 'p500', rupees: 500, tokens: 6_000_000 },
 ];
 
 /** Taken from the balance for one question. A deep answer runs on a far dearer model. */

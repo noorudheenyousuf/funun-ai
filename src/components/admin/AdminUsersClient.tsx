@@ -224,7 +224,7 @@ function PlanBox({ user }: { user: AdminUserRow }) {
           ? `${formatTokens(plan.left)} of ${formatTokens(plan.total)} tokens left · ${plan.source === 'payment' ? 'paid' : 'given by admin'}`
           : 'Beta reader: free, with a daily limit.'}
       </p>
-      <div className="mt-2 grid grid-cols-4 gap-1">
+      <div className="mt-2 grid grid-cols-3 gap-1">
         {[null, ...PLANS].map((p) => {
           const id = p?.id ?? null;
           const current = (plan?.id ?? null) === id;
