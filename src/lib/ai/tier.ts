@@ -10,6 +10,8 @@ export interface AiTier {
   claude: boolean;
   /** A paid answer comes from the model that was paid for, or not at all: no weaker backup */
   strict: boolean;
+  /** A free reader's question that may use the deep model (their first of the day) */
+  freeDeep?: boolean;
 }
 
 const current = new AsyncLocalStorage<AiTier>();

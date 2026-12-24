@@ -8,7 +8,7 @@ import { getAiAccess, refundTokens, spendTokens, tierFor } from '@/lib/ai/planSt
 import { DEEP_TOKENS, STANDARD_TOKENS } from '@/lib/ai/plans';
 import { withAiTier } from '@/lib/ai/tier';
 import { dropRepeatedRefs, extractQuotesByRef, findFirstQuoteRange } from '@/lib/arabic/quoteMatch';
-import { getDeepGeminiModel, getFreeDailyAiLimit, getPrimaryGeminiModel, resolveModel, type ChatTurn } from '@/lib/ai/providers';
+import { getDeepGeminiModel, getFreeDailyAiLimit, getFreeDailyDeepLimit, getPrimaryGeminiModel, resolveModel, type ChatTurn } from '@/lib/ai/providers';
 import { runScholarlyRag, runScholarlyRagStream } from '@/lib/ai/rag';
 import { asMadhhab } from '@/lib/ai/fiqhPlan';
 import { findUnsupportedNames, unsupportedNamesNote } from '@/lib/ai/nameGuard';
@@ -121,10 +121,11 @@ export async function POST(request: Request) {
   const provider = normalizeProvider(body.provider);
   const access = await getAiAccess({ id: ctx.user.id, isAdmin: ctx.isAdmin });
   const deep = access.mode !== 'free' && body.deep === true;
-  const tier = tierFor(access, deep);
+  let tier = tierFor(access, deep);
   // On the billed keys the deep switch picks the model. Otherwise admins answer on the stronger model
-  // and readers stay on the fast one. A failed call still falls back to the lite models.
-  const model =
+  // and readers stay on the fast one, except for their first questions of the day (below).
+  // A failed call still falls back to the lite models.
+  let model =
     access.mode !== 'free'
       ? deep
         ? getDeepGeminiModel()
@@ -186,6 +187,20 @@ export async function POST(request: Request) {
           },
           { status: 429 }
         );
+      }
+
+      // The free quota of the deep model is small and shared, so each reader gets only a few a day
+      const deepLimit = getFreeDailyDeepLimit();
+      if (deepLimit > 0) {
+        const { data: deepAllowed } = await supabase.rpc('consume_rate_limit', {
+          p_scope: 'ai_deep_daily',
+          p_limit: deepLimit,
+          p_window_seconds: 86400,
+        });
+        if (deepAllowed === true) {
+          model = getDeepGeminiModel();
+          tier = { ...tier, freeDeep: true };
+        }
       }
     }
   }

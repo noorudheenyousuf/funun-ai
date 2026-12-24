@@ -168,12 +168,14 @@ export function getProviderAvailability(): ProviderInfo[] {
 
 /**
  * Ordered list of Gemini models to try. The deep model is only honoured for admins;
- * everyone else is silently moved to the fast chain, except on a paid plan.
+ * everyone else is silently moved to the fast chain, except on a paid plan and for a reader's
+ * first question of the day (freeDeep).
  */
 function buildGeminiCandidates(requested: string | undefined, isAdmin?: boolean): string[] {
   const resolved = resolveModel('gemini', requested);
   const deep = getDeepGeminiModel();
-  const first = resolved === deep && !isAdmin && !aiTier().paid ? getPrimaryGeminiModel() : resolved;
+  const tier = aiTier();
+  const first = resolved === deep && !isAdmin && !tier.paid && !tier.freeDeep ? getPrimaryGeminiModel() : resolved;
   return Array.from(
     new Set([first, getPrimaryGeminiModel(), getSecondaryGeminiModel(), ...getFallbackGeminiModels()])
   );
@@ -823,6 +825,12 @@ export function getModelChain(): ModelChainStep[] {
 }
 
 /** Questions one reader may ask per day (admins are exempt). */
+/** How many of a free reader's daily questions the deep model answers. FREE_DAILY_DEEP_LIMIT, 0 = none. */
+export function getFreeDailyDeepLimit(): number {
+  const n = Number(process.env.FREE_DAILY_DEEP_LIMIT || 1);
+  return Number.isInteger(n) && n >= 0 ? n : 1;
+}
+
 export function getFreeDailyAiLimit(): number {
   return Math.max(5, Number(process.env.FREE_DAILY_AI_LIMIT || 15) || 15);
 }
