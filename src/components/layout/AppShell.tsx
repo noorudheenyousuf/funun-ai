@@ -161,11 +161,11 @@ export function AppShell({
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
-      {/* Tablet rail (768-1023px): touch screens have no hover, so every icon carries its label */}
+      {/* Tablet rail (700-1023px, and any wider touch screen): touch screens have no hover, so every icon carries its label */}
       {showTabletRail && (
         <aside
           aria-label={pick(locale, 'Primary Navigation', 'പ്രധാന മെനു', 'القائمة الرئيسية')}
-          className="hidden md:flex lg:hidden flex-col fixed top-[calc(4rem+env(safe-area-inset-top))] bottom-0 start-0 z-30 w-[88px] bg-surface border-e border-border pb-[env(safe-area-inset-bottom)]"
+          className="hidden md:flex lg:hidden lg:touch:flex flex-col fixed top-[calc(4rem+env(safe-area-inset-top))] bottom-0 start-0 z-30 w-[88px] bg-surface border-e border-border pb-[env(safe-area-inset-bottom)]"
         >
           <nav className="flex-1 overflow-y-auto overflow-x-hidden px-1 py-4 space-y-2">
             {navItems.map((item) => {
@@ -215,7 +215,7 @@ export function AppShell({
       {/* Desktop Compact Collapsible 4-Item Rail — LEFT in LTR, RIGHT in RTL, positioned BELOW the full-width header */}
       <aside
         aria-label={pick(locale, 'Primary Navigation', 'പ്രധാന മെനു', 'القائمة الرئيسية')}
-        className={`app-chrome-side hidden lg:flex lg:flex-col fixed top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] bottom-0 start-0 z-30 bg-surface border-e border-border transition-[width] duration-200 ease-out ${
+        className={`app-chrome-side hidden lg:flex ${showTabletRail ? 'lg:touch:hidden' : ''} lg:flex-col fixed top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] bottom-0 start-0 z-30 bg-surface border-e border-border transition-[width] duration-200 ease-out ${
           sidebarExpanded ? 'w-56' : 'w-[72px]'
         }`}
       >
@@ -317,7 +317,7 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div
-        className={`app-chrome-pad flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))] pb-[60px] lg:pb-0 ${showTabletRail ? 'md:ps-[88px] md:pb-0' : ''} ${
+        className={`app-chrome-pad flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))] pb-[60px] lg:pb-0 ${showTabletRail ? 'md:ps-[88px] lg:touch:ps-[88px] md:pb-0' : ''} ${
           sidebarExpanded ? 'lg:ps-56' : 'lg:ps-[72px]'
         }`}
       >
