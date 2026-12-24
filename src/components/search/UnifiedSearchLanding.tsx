@@ -36,6 +36,7 @@ import {
   RecentChatsModal,
   type RecentChatItem,
 } from '@/components/research/RecentChatsModal';
+import { DeepSwitch, usePaidPlan } from '@/components/research/DeepSwitch';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 import type { AIProviderKey, ConversationRecord } from '@/types/database';
 import { countBooks, pick, type Locale } from '@/lib/i18n/locale';
@@ -854,6 +855,9 @@ interface DisciplineOption {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlQuery, urlMode, urlBooksParam]);
 
+  const [paidPlan] = usePaidPlan();
+  const [deepAnswer, setDeepAnswer] = useState(false);
+
   const handleAiSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = aiQuery.trim();
@@ -869,6 +873,7 @@ interface DisciplineOption {
     if (selectedCategoryIds.length > 0) {
       params.set('categories', selectedCategoryIds.join(','));
     }
+    if (paidPlan && deepAnswer) params.set('deep', '1');
     router.push(`/research?${params.toString()}`);
   };
 
@@ -1019,6 +1024,7 @@ interface DisciplineOption {
                     >
                       <History className="w-4 h-4 text-primary" />
                     </button>
+                    <DeepSwitch plan={paidPlan} deep={deepAnswer} onToggle={() => setDeepAnswer((v) => !v)} />
                   </div>
 
                   {/* Right: Filter Scope Button + Ask Button */}

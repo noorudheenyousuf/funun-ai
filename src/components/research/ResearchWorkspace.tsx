@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { DeepSwitch, usePaidPlan } from '@/components/research/DeepSwitch';
 import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
 import {
   extractQuotesByRef,
@@ -41,7 +42,6 @@ import {
   BookmarkCheck,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
-import { formatTokens } from '@/lib/ai/plans';
 import { useTabState } from '@/components/layout/TabStateProvider';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import {
@@ -597,22 +597,10 @@ export function ResearchWorkspace({
   const searchParams = useSearchParams();
   const newSessionRequestedRef = useRef(false);
   const { locale, haptic, dict } = useUI();
-  // Set only on a paid path (a plan, or the admin's Paid mode): it shows the deep switch
-  const [paidPlan, setPaidPlan] = useState<{ mode: 'pro' | 'admin'; left: number | null } | null>(null);
+  const [paidPlan, loadPlan] = usePaidPlan();
   const [deepAnswer, setDeepAnswer] = useState(false);
-  const loadPlan = useCallback(async () => {
-    try {
-      const res = await fetch('/api/v1/research/plan', { cache: 'no-store' });
-      if (!res.ok) return;
-      const data = (await res.json()) as { mode: 'free' | 'pro' | 'admin'; left: number | null };
-      setPaidPlan(data.mode === 'free' ? null : { mode: data.mode, left: data.left });
-    } catch {
-      // Keep what is shown; the server decides what a question costs anyway
-    }
-  }, []);
-  useEffect(() => {
-    void loadPlan();
-  }, [loadPlan]);
+  // A question arriving from the first screen brings its own choice, before the state has caught up
+  const deepFromUrlRef = useRef<boolean | null>(null);
   const {
     researchState: savedResearch,
     setResearchState: setSavedResearch,
@@ -1131,7 +1119,7 @@ export function ResearchWorkspace({
             categoryIds: selectedCategoryIds,
             bookIds: effectiveBookIds,
             stream: true,
-            deep: Boolean(paidPlan) && deepAnswer,
+            deep: deepFromUrlRef.current ?? deepAnswer,
           }),
         });
 
@@ -1354,7 +1342,7 @@ export function ResearchWorkspace({
         setLoading(false);
       }
     },
-    [activeConversationId, loading, provider, selectedModel, responseLength, effectiveBookIds, setTabRoute, locale, recoverPendingAnswer, paidPlan, deepAnswer, loadPlan]
+    [activeConversationId, loading, provider, selectedModel, responseLength, effectiveBookIds, setTabRoute, locale, recoverPendingAnswer, deepAnswer, loadPlan]
   );
 
   useEffect(() => {
@@ -1368,9 +1356,14 @@ export function ResearchWorkspace({
   useEffect(() => {
     if (urlQuery.trim().length >= 2 && !urlConversationId && autoRanQueryRef.current !== urlQuery) {
       autoRanQueryRef.current = urlQuery;
-      void sendQuestion(urlQuery, null);
+      const deep = searchParams.get('deep') === '1';
+      setDeepAnswer(deep);
+      deepFromUrlRef.current = deep;
+      void sendQuestion(urlQuery, null).finally(() => {
+        deepFromUrlRef.current = null;
+      });
     }
-  }, [urlQuery, urlConversationId, sendQuestion]);
+  }, [urlQuery, urlConversationId, sendQuestion, searchParams]);
 
   useEffect(() => {
     if (!activeCitationModal) return;
@@ -2188,27 +2181,7 @@ export function ResearchWorkspace({
               >
                 <History className="w-4 h-4 text-[#C49A3A]" />
               </button>
-              {paidPlan && (
-                <button
-                  type="button"
-                  role="switch"
-                  data-haptic="selection"
-                  aria-checked={deepAnswer}
-                  onClick={() => setDeepAnswer((v) => !v)}
-                  className={`h-9 rounded-xl border px-3 text-[13px] font-semibold shrink-0 ${
-                    deepAnswer ? 'border-[#84611B] bg-[#84611B] text-white' : 'border-[#E8DFC8] bg-[#FFFDF7] text-[#171717]'
-                  }`}
-                >
-                  {pick(locale, 'Deep', 'ആഴത്തിൽ', 'معمّق')}
-                </button>
-              )}
-              {paidPlan && (
-                <Link href="/premium" className="text-[11px] leading-tight text-[#737373]">
-                  {paidPlan.left === null
-                    ? pick(locale, 'Paid mode', 'പെയ്ഡ് മോഡ്', 'الوضع المدفوع')
-                    : `${formatTokens(paidPlan.left)} ${pick(locale, 'tokens left', 'ടോക്കൺ ബാക്കി', 'رمزًا متبقيًا')}`}
-                </Link>
-              )}
+              <DeepSwitch plan={paidPlan} deep={deepAnswer} onToggle={() => setDeepAnswer((v) => !v)} />
             </div>
 
             {/* Right: Filter Scope Button + Send / Stop Arrow */}
