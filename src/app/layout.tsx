@@ -1,3 +1,4 @@
+import { CAPTURE_INSTALL_PROMPT } from '@/lib/device/install';
 import type { Metadata, Viewport } from 'next';
 import {
   Inter,
@@ -113,6 +114,7 @@ export default async function RootLayout({
           locale === 'ar' ? 'font-arabic' : 'font-sans'
         }`}
       >
+        <script dangerouslySetInnerHTML={{ __html: CAPTURE_INSTALL_PROMPT }} />
         <UIProvider
           initialLocale={locale}
           showBookEnglishNames={display.showBookEnglishNames}
