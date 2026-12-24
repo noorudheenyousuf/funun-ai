@@ -11,6 +11,10 @@ import type { UserStorageBreakdown } from '@/lib/admin/telemetry';
 export interface AdminUserRow extends ProfileRecord {
   roles: string[];
   storage: UserStorageBreakdown;
+  /** Bookmarks and notes, the part the space limit counts (chats are not counted) */
+  savedBytes: number;
+  /** 0 = no limit (admins) */
+  savedLimitBytes: number;
   /** Deep research credits (gister_credits), null when the user has no row yet */
   credits: { tier: string; used: number; monthly: number } | null;
   /** This month's notebook usage */
@@ -22,8 +26,6 @@ export interface AdminUserRow extends ProfileRecord {
 interface AdminUsersClientProps {
   profiles: AdminUserRow[];
   dailyAiLimit: number;
-  /** Space each reader may use for saved items (bytes) */
-  storageLimitBytes: number;
   currentAdminId?: string;
   toggleUserStatusAction: (formData: FormData) => Promise<void>;
 }
@@ -131,13 +133,11 @@ function Meter({
 function UsageMeters({
   user,
   dailyAiLimit,
-  storageLimitBytes,
 }: {
   user: AdminUserRow;
   dailyAiLimit: number;
-  storageLimitBytes: number;
 }) {
-  const { storage, credits } = user;
+  const { storage, credits, savedBytes, savedLimitBytes } = user;
   const share = (used: number, max: number) => (max > 0 ? used / max : 0);
   return (
     <>
@@ -159,11 +159,11 @@ function UsageMeters({
         color={GREEN}
       />
       <Meter
-        label="Space used"
-        value={`${formatBytes(storage.totalBytes)} / ${formatBytes(storageLimitBytes)}`}
-        ratio={share(storage.totalBytes, storageLimitBytes)}
+        label="Saved space"
+        value={`${formatBytes(savedBytes)} / ${savedLimitBytes ? formatBytes(savedLimitBytes) : 'no limit'}`}
+        ratio={share(savedBytes, savedLimitBytes)}
         color={BLUE}
-        valueColor={storage.totalBytes >= storageLimitBytes ? RED : '#2f8a62'}
+        valueColor={savedLimitBytes && savedBytes >= savedLimitBytes ? RED : '#2f8a62'}
       />
     </>
   );
@@ -279,7 +279,6 @@ const COLUMNS: { label: string; width: string; sort?: SortKey }[] = [
 function UsersTable({
   users,
   dailyAiLimit,
-  storageLimitBytes,
   sortBy,
   reversed,
   onSort,
@@ -290,7 +289,6 @@ function UsersTable({
   reversed: boolean;
   onSort: (key: SortKey) => void;
   dailyAiLimit: number;
-  storageLimitBytes: number;
   onOpen: (id: string) => void;
 }) {
   const share = (used: number, max: number) => (max > 0 ? used / max : 0);
@@ -332,7 +330,7 @@ function UsersTable({
         <tbody className="divide-y divide-[#F0EBDC]">
           {users.map((p) => {
             const { storage: s, credits: c } = p;
-            const full = s.totalBytes >= storageLimitBytes;
+            const full = p.savedLimitBytes > 0 && p.savedBytes >= p.savedLimitBytes;
             return (
               <tr key={p.id} onClick={() => onOpen(p.id)} className="cursor-pointer hover:bg-[#F7F0DE]/40 transition-colors">
                 <td className={cell}>
@@ -364,11 +362,11 @@ function UsersTable({
                   <MiniMeter
                     value={
                       <>
-                        {formatBytes(s.totalBytes)}
-                        <span className="hidden xl:inline"> / {formatBytes(storageLimitBytes)}</span>
+                        {formatBytes(p.savedBytes)}
+                        <span className="hidden xl:inline"> / {p.savedLimitBytes ? formatBytes(p.savedLimitBytes) : 'no limit'}</span>
                       </>
                     }
-                    ratio={share(s.totalBytes, storageLimitBytes)}
+                    ratio={share(p.savedBytes, p.savedLimitBytes)}
                     color={full ? RED : BLUE}
                   />
                 </td>
@@ -390,7 +388,6 @@ function UsersTable({
 export function AdminUsersClient({
   profiles,
   dailyAiLimit,
-  storageLimitBytes,
   currentAdminId,
   toggleUserStatusAction,
 }: AdminUsersClientProps) {
@@ -466,7 +463,7 @@ export function AdminUsersClient({
         <UsersTable
           users={filtered}
           dailyAiLimit={dailyAiLimit}
-          storageLimitBytes={storageLimitBytes}
+         
           sortBy={sortBy}
           reversed={reversed}
           onSort={(key) => {
@@ -509,7 +506,7 @@ export function AdminUsersClient({
             <StatusPill active={p.is_active} />
           </div>
 
-          <UsageMeters user={p} dailyAiLimit={dailyAiLimit} storageLimitBytes={storageLimitBytes} />
+          <UsageMeters user={p} dailyAiLimit={dailyAiLimit} />
 
           <div className="mt-3.5 flex flex-wrap justify-between gap-1.5 border-t border-[#E8E3D6] pt-3 text-[12.5px] text-[#77736a]">
             <span suppressHydrationWarning>{ago(p.storage.lastActiveAt)}</span>
@@ -587,7 +584,7 @@ export function AdminUsersClient({
 
             <section className="rounded-[20px] border border-[#E8E3D6] bg-white p-3.5">
               <h3 className="text-sm font-bold text-[#292929]">Usage</h3>
-              <UsageMeters user={selected} dailyAiLimit={dailyAiLimit} storageLimitBytes={storageLimitBytes} />
+              <UsageMeters user={selected} dailyAiLimit={dailyAiLimit} />
               <p className="mt-3">AI answers in the last 7 days: {selected.storage.aiAnswers7d}</p>
               {selected.notebookMonth && (
                 <p>

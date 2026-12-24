@@ -124,6 +124,10 @@ const MESSAGES: Record<string, Translation> = {
   },
   missing_email: { ml: 'ഇമെയിൽ നൽകുക.', ar: 'أدخل بريدك الإلكتروني.' },
   'Beta invite code is required to register.': { ml: 'ഇൻവൈറ്റ് കോഡ് നൽകുക.', ar: 'أدخل رمز الدعوة.' },
+  'Your saved space is full. Delete old notes or bookmarks to save more.': {
+    ml: 'സേവ് ചെയ്യാനുള്ള സ്ഥലം തീർന്നു. പഴയ കുറിപ്പുകളോ ബുക്ക്മാർക്കുകളോ ഡിലീറ്റ് ചെയ്യുക.',
+    ar: 'امتلأت مساحة الحفظ. احذف بعض الملاحظات أو العلامات القديمة.',
+  },
   'Invalid or expired beta invite code.': {
     ml: 'ഇൻവൈറ്റ് കോഡ് തെറ്റാണ്, അല്ലെങ്കിൽ കാലാവധി കഴിഞ്ഞു.',
     ar: 'رمز الدعوة غير صحيح أو انتهت صلاحيته.',

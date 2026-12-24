@@ -11,13 +11,13 @@ export interface Plan {
 }
 
 export const PLANS: Plan[] = [
-  { id: 'p99', rupees: 99, tokens: 1_200_000 },
-  { id: 'p500', rupees: 500, tokens: 6_000_000 },
+  { id: 'p99', rupees: 99, tokens: 2_000_000 },
+  { id: 'p500', rupees: 500, tokens: 10_000_000 },
 ];
 
 /** Taken from the balance for one question. A deep answer runs on a far dearer model. */
 export const STANDARD_TOKENS = 35_000;
-export const DEEP_TOKENS = 350_000;
+export const DEEP_TOKENS = 250_000;
 
 /** A balance lasts this long, then starts full again. Unused tokens are not carried over. */
 export const PERIOD_DAYS = 30;

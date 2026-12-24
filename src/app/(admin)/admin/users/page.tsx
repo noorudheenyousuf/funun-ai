@@ -94,6 +94,8 @@ export default async function AdminUsersPage({
       ...p,
       roles: roleMap.get(p.id) || ['user'],
       storage: storageMap[p.id],
+      savedBytes: (storageMap[p.id]?.bookmarksBytes ?? 0) + (storageMap[p.id]?.annotationsBytes ?? 0),
+      savedLimitBytes: (roleMap.get(p.id) || []).includes('admin') ? 0 : getUserStorageLimitBytes(planByUser.has(p.id)),
       credits: creditByUser.get(p.id) ?? null,
       notebookMonth: monthlyByUser.get(p.id) ?? null,
       plan: planByUser.get(p.id) ?? null,
@@ -119,7 +121,6 @@ export default async function AdminUsersPage({
   const activeCount = userRows.filter((u) => u.is_active).length;
   const proCount = userRows.filter((u) => u.plan).length;
   const maxBeta = Number(process.env.MAX_BETA_USERS) || 20;
-  const storageLimitBytes = getUserStorageLimitBytes();
   const dailyAiLimit = getFreeDailyAiLimit();
 
   const signupTotal = signupDays.reduce((sum, d) => sum + d.n, 0);
@@ -206,7 +207,6 @@ export default async function AdminUsersPage({
       <AdminUsersClient
         profiles={userRows}
         dailyAiLimit={dailyAiLimit}
-        storageLimitBytes={storageLimitBytes}
         currentAdminId={ctx.user?.id}
         toggleUserStatusAction={adminToggleUserStatusAction}
       />
