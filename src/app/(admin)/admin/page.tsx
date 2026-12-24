@@ -223,9 +223,9 @@ export default async function AdminOverviewPage() {
       </section>
 
       {/* One grid: phones read top to bottom, wide screens put system health beside the trend */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
         {/* Usage trend, 7 or 30 days */}
-        <div className="min-w-0 lg:col-span-2 xl:order-1 grid">
+        <div className="min-w-0 md:col-span-2 xl:order-1 grid">
           {days.length > 0 ? (
             <UsageTrend labels={days.map((d) => d.label)} ai={aiSeries} searches={searchSeries} />
           ) : (
@@ -349,7 +349,7 @@ export default async function AdminOverviewPage() {
       </section>
 
       {/* Recent activity */}
-      <section className={`${card} min-w-0 lg:col-span-2 xl:col-span-3 xl:order-4 p-4 sm:p-5`}>
+      <section className={`${card} min-w-0 md:col-span-2 xl:col-span-3 xl:order-4 p-4 sm:p-5`}>
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-sm font-bold text-[#292929] flex items-center gap-2">
             <Activity className="w-4 h-4 text-[#C29D3D]" /> Recent activity

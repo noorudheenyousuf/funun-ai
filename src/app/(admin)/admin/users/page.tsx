@@ -132,7 +132,7 @@ export default async function AdminUsersPage({
   ];
 
   return (
-    <div className="max-w-xl lg:max-w-none mx-auto space-y-2.5 lg:space-y-4">
+    <div className="max-w-xl md:max-w-none mx-auto space-y-2.5 lg:space-y-4">
       <h1 className="text-xl lg:text-2xl font-bold text-[#292929]">Users</h1>
 
       {params.message === 'user_status_updated' && (

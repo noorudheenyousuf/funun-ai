@@ -141,8 +141,77 @@ export function AppShell({
     pathname === '/library' || pathname.startsWith('/library/') || pathname === '/workspace' || pathname === '/profile';
   const isFullBleedResearch = pathname === '/research' || pathname.startsWith('/research/');
 
+  // The reader keeps the phone-style bottom bar on tablets, so the text gets the full width
+  const showTabletRail = !isReaderPage;
+
+  const handleNavClick = (e: React.MouseEvent, key: MainTabKey, active: boolean) => {
+    if (active && key === 'search') {
+      e.preventDefault();
+      setSearchState(null);
+      setResearchState(null);
+      setTabRoute('search', '/');
+      window.dispatchEvent(new Event('funun:reset-search'));
+      if (pathname !== '/') {
+        router.push('/');
+      }
+      return;
+    }
+    setPendingHref(key);
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
+      {/* Tablet rail (768-1023px): touch screens have no hover, so every icon carries its label */}
+      {showTabletRail && (
+        <aside
+          aria-label={pick(locale, 'Primary Navigation', 'പ്രധാന മെനു', 'القائمة الرئيسية')}
+          className="hidden md:flex lg:hidden flex-col fixed top-[calc(4rem+env(safe-area-inset-top))] bottom-0 start-0 z-30 w-[88px] bg-surface border-e border-border pb-[env(safe-area-inset-bottom)]"
+        >
+          <nav className="flex-1 overflow-y-auto overflow-x-hidden px-1 py-4 space-y-2">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = pendingHref ? pendingHref === item.key : item.match(pathname);
+              return (
+                <Link
+                  key={item.key}
+                  href={active ? item.href : lastRouteByTab[item.key] || item.href}
+                  prefetch={true}
+                  data-haptic="selection"
+                  onClick={(e) => handleNavClick(e, item.key, active)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex flex-col items-center gap-1 rounded-2xl py-1.5 transition-colors ${
+                    active ? 'text-primary-strong font-semibold' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <span
+                    className={`w-14 h-9 rounded-full flex items-center justify-center transition-colors ${
+                      active ? 'bg-primary-soft' : ''
+                    }`}
+                  >
+                    <Icon className={`w-[22px] h-[22px] ${active ? 'text-primary-strong' : ''}`} />
+                  </span>
+                  <span className={`leading-snug text-center whitespace-nowrap ${locale === 'ml' ? 'text-[10px] tracking-tight' : 'text-xs'}`}>{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+          {user.isAdmin && (
+            <div className="border-t border-border px-2 py-3 shrink-0">
+              <Link
+                href="/admin"
+                aria-label={dict.nav.adminConsole}
+                className="flex flex-col items-center gap-1 rounded-2xl py-1.5 text-primary-strong"
+              >
+                <span className="w-14 h-9 rounded-full flex items-center justify-center bg-primary-soft">
+                  <ShieldCheck className="w-[22px] h-[22px]" />
+                </span>
+                <span className="text-xs leading-snug">{pick(locale, 'Admin', 'അഡ്മിൻ', 'الإدارة')}</span>
+              </Link>
+            </div>
+          )}
+        </aside>
+      )}
+
       {/* Desktop Compact Collapsible 4-Item Rail — LEFT in LTR, RIGHT in RTL, positioned BELOW the full-width header */}
       <aside
         aria-label={pick(locale, 'Primary Navigation', 'പ്രധാന മെനു', 'القائمة الرئيسية')}
@@ -185,20 +254,7 @@ export function AppShell({
                 key={item.key}
                 href={targetHref}
                 prefetch={true}
-                onClick={(e) => {
-                  if (active && item.key === 'search') {
-                    e.preventDefault();
-                    setSearchState(null);
-                    setResearchState(null);
-                    setTabRoute('search', '/');
-                    window.dispatchEvent(new Event('funun:reset-search'));
-                    if (pathname !== '/') {
-                      router.push('/');
-                    }
-                    return;
-                  }
-                  setPendingHref(item.key);
-                }}
+                onClick={(e) => handleNavClick(e, item.key, active)}
                 title={!sidebarExpanded ? item.label : undefined}
                 aria-current={active ? 'page' : undefined}
                 className={`group relative flex items-center rounded-xl transition-colors ${
@@ -261,7 +317,7 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div
-        className={`app-chrome-pad flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))] pb-[60px] lg:pb-0 ${
+        className={`app-chrome-pad flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))] pb-[60px] lg:pb-0 ${showTabletRail ? 'md:ps-[88px] md:pb-0' : ''} ${
           sidebarExpanded ? 'lg:ps-56' : 'lg:ps-[72px]'
         }`}
       >
@@ -345,7 +401,7 @@ export function AppShell({
       </div>
 
       {/* Mobile 4-Item Fixed Bottom Navigation */}
-      <MobileBottomNav />
+      <MobileBottomNav hideOnTablet={showTabletRail} />
     </div>
   );
 }

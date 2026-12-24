@@ -1650,7 +1650,7 @@ export function ResearchWorkspace({
   const activeModelMeta = geminiModels.find((m) => m.id === selectedModel) || geminiModels[0];
 
   return (
-    <div className="min-h-[calc(100dvh-7.5rem)] lg:h-[calc(100dvh-4rem)] bg-[#FFFDF7] text-[#171717] flex flex-col lg:flex-row lg:overflow-hidden">
+    <div className="min-h-[calc(100dvh-7.5rem)] md:min-h-0 md:h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-4rem)] bg-[#FFFDF7] text-[#171717] flex flex-col lg:flex-row md:overflow-hidden">
       {/* Desktop Persistent Recent Chats Sidebar */}
       <aside
         aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
@@ -1724,9 +1724,9 @@ export function ResearchWorkspace({
       />
 
       {/* Main Clean Light-Theme Q&A Column (Scrollable independently on desktop) */}
-      <div className="flex-1 min-w-0 flex flex-col lg:h-full lg:overflow-hidden">
+      <div className="flex-1 min-w-0 flex flex-col md:h-full md:overflow-hidden">
         {/* Chat Sub-Header: Left 3-line Recents, Center Topic + New Chat, Right 3-Dot Hanging Menu */}
-        <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] lg:static z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
+        <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] md:static md:z-auto z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
           <div className="max-w-5xl xl:max-w-6xl mx-auto flex items-center justify-between gap-2">
             {/* Left: New Chat */}
             <button
@@ -1856,8 +1856,8 @@ export function ResearchWorkspace({
           </div>
         </div>
 
-        <div className="flex-1 w-full lg:overflow-y-auto">
-          <div className="w-full max-w-5xl xl:max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 pt-5 pb-52 lg:pb-8 space-y-6">
+        <div className="flex-1 w-full md:overflow-y-auto">
+          <div className="w-full max-w-5xl xl:max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 pt-5 pb-52 md:pb-8 space-y-6">
         {activeProviderMeta && !activeProviderMeta.configured && (
           <div className="rounded-xl border border-amber-500/40 bg-amber-50 px-4 py-3 text-xs text-[#171717] flex items-start gap-2.5">
             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -2153,7 +2153,7 @@ export function ResearchWorkspace({
         </div>
 
         {/* Bottom-Docked Unified AI Search Input (Fixed on Mobile with breathing gap above Bottom Nav, Docked on Desktop) */}
-        <div className="fixed bottom-[74px] inset-x-0 z-30 bg-gradient-to-t from-[#FFFDF7] via-[#FFFDF7]/95 to-transparent pt-4 pb-2 px-4 sm:px-6 lg:static lg:inset-auto lg:z-auto lg:bg-none lg:bg-[#FFFDF7] lg:border-t lg:border-[#E8DFC8]/70 lg:pt-3 lg:pb-4 lg:px-8 shrink-0">
+        <div className="fixed bottom-[74px] inset-x-0 z-30 bg-gradient-to-t from-[#FFFDF7] via-[#FFFDF7]/95 to-transparent pt-4 pb-2 px-4 sm:px-6 md:static md:inset-auto md:z-auto md:bg-none md:bg-[#FFFDF7] md:border-t md:border-[#E8DFC8]/70 md:pt-3 md:pb-[max(1rem,env(safe-area-inset-bottom))] lg:px-8 shrink-0">
         <form
           onSubmit={handleSubmit}
           className="max-w-5xl xl:max-w-6xl mx-auto rounded-2xl border border-[#A77D24]/30 bg-white px-3.5 py-2.5 space-y-2.5 shadow-md focus-within:border-[#A77D24] transition-colors"

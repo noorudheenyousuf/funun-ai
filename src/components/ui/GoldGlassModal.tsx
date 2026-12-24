@@ -5,13 +5,21 @@ import { X } from 'lucide-react';
 import { pick } from '@/lib/i18n/locale';
 import { useUI } from '@/components/layout/UIProvider';
 
+// Written out in full: Tailwind only generates classes it can read in the source
+const SM_WIDTH = {
+  'max-w-sm': 'sm:max-w-sm',
+  'max-w-md': 'sm:max-w-md',
+  'max-w-lg': 'sm:max-w-lg',
+  'max-w-2xl': 'sm:max-w-2xl',
+} as const;
+
 interface GoldGlassModalProps {
   open: boolean;
   onClose: () => void;
   title: React.ReactNode;
   icon?: React.ReactNode;
   children: React.ReactNode;
-  maxWidthClass?: string;
+  maxWidthClass?: keyof typeof SM_WIDTH;
 }
 
 export function GoldGlassModal({
@@ -67,7 +75,7 @@ export function GoldGlassModal({
       />
 
       <div
-        className={`relative z-10 w-full sm:${maxWidthClass} rounded-t-3xl sm:rounded-3xl bg-[#FFFDF7] dark:bg-[#1E1E1E] border border-[#E8DFC8] dark:border-[#383838] shadow-2xl overflow-hidden max-h-[85dvh] flex flex-col ${
+        className={`relative z-10 w-full ${SM_WIDTH[maxWidthClass]} rounded-t-3xl sm:rounded-3xl bg-[#FFFDF7] dark:bg-[#1E1E1E] border border-[#E8DFC8] dark:border-[#383838] shadow-2xl overflow-hidden max-h-[85dvh] flex flex-col ${
           closing ? 'animate-gold-sheet-out' : 'animate-gold-sheet-in'
         }`}
       >
