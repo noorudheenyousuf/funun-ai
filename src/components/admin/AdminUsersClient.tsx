@@ -28,6 +28,7 @@ interface AdminUsersClientProps {
   dailyAiLimit: number;
   currentAdminId?: string;
   toggleUserStatusAction: (formData: FormData) => Promise<void>;
+  resetUserAction: (formData: FormData) => Promise<void>;
 }
 
 interface Bucket {
@@ -35,7 +36,8 @@ interface Bucket {
   label: string;
   color: string;
   count: number;
-  bytes: number;
+  /** null = not measured */
+  bytes: number | null;
 }
 
 const BUCKETS = [
@@ -50,11 +52,11 @@ function buckets(s: UserStorageBreakdown): Bucket[] {
   const values = {
     bookmarks: [s.bookmarksCount, s.bookmarksBytes],
     notes: [s.annotationsCount, s.annotationsBytes],
-    chats: [s.aiChatsCount, s.aiChatsBytes],
+    chats: [s.aiChatsCount, null],
     searches: [s.searchesCount, s.searchesBytes],
     recent: [s.favoritesCount, s.favoritesCount * 180],
   };
-  return BUCKETS.map((b) => ({ ...b, count: values[b.key][0], bytes: values[b.key][1] }));
+  return BUCKETS.map((b) => ({ ...b, count: values[b.key][0] as number, bytes: values[b.key][1] }));
 }
 
 function formatBytes(bytes: number): string {
@@ -390,7 +392,9 @@ export function AdminUsersClient({
   dailyAiLimit,
   currentAdminId,
   toggleUserStatusAction,
+  resetUserAction,
 }: AdminUsersClientProps) {
+  const [confirmReset, setConfirmReset] = useState(false);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
   const [sortBy, setSortBy] = useState<SortKey>('ai');
@@ -602,7 +606,8 @@ export function AdminUsersClient({
                     {b.label}
                   </span>
                   <span className="whitespace-nowrap tabular-nums">
-                    <b className="text-[#292929]">{b.count}</b>, {formatBytes(b.bytes)}
+                    <b className="text-[#292929]">{b.count}</b>
+                    {b.bytes !== null && `, ${formatBytes(b.bytes)}`}
                   </span>
                 </div>
               ))}
@@ -627,9 +632,46 @@ export function AdminUsersClient({
                 </button>
               </form>
             )}
+            {selected.id !== currentAdminId && !selected.roles.includes('admin') && (
+              <button
+                type="button"
+                onClick={() => setConfirmReset(true)}
+                className="w-full rounded-xl border border-[#E8E3D6] bg-white p-3 text-sm font-bold text-red-700"
+              >
+                Reset account
+              </button>
+            )}
           </div>
         )}
       </AdminSheet>
+
+      {confirmReset && selected && (
+        <div role="alertdialog" aria-modal="true" aria-label="Reset account" className="fixed inset-0 z-[1300] flex items-center justify-center p-6">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setConfirmReset(false)} />
+          <form
+            action={(formData) => {
+              setConfirmReset(false);
+              setSheet(null);
+              return resetUserAction(formData);
+            }}
+            className="relative w-full max-w-xs space-y-3 rounded-3xl bg-[#FCFBF7] p-5 text-center shadow-2xl"
+          >
+            <input type="hidden" name="target_user_id" value={selected.id} />
+            <h2 className="text-base font-bold text-[#292929]">Reset {selected.full_name}?</h2>
+            <p className="text-[12.5px] text-[#77736a]">
+              Their chats, bookmarks, notes, notebooks and history are deleted for good. Login, User ID and plan stay.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setConfirmReset(false)} className="rounded-xl border border-[#E8E3D6] bg-white p-2.5 text-sm font-bold text-[#292929]">
+                Cancel
+              </button>
+              <button type="submit" className="rounded-xl bg-red-700 p-2.5 text-sm font-bold text-white">
+                OK, reset
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </>
   );
 }

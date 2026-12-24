@@ -2,7 +2,7 @@ import { getUserStorageLimitBytes } from '@/lib/library/quota';
 import { CheckCircle2, ShieldAlert } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { adminToggleUserStatusAction } from '@/lib/auth/actions';
+import { adminResetUserAction, adminToggleUserStatusAction } from '@/lib/auth/actions';
 import { getPerUserStorageMap } from '@/lib/admin/telemetry';
 import { AdminUsersClient, type AdminUserRow } from '@/components/admin/AdminUsersClient';
 import type { ProfileRecord } from '@/types/database';
@@ -25,9 +25,16 @@ export default async function AdminUsersPage({
 
   if (ctx.isConfigured) {
     const supabase = await createServerSupabaseClient();
-    const [{ data: profileData }, { data: rolesData }] = await Promise.all([
+    // All at once: one after another they made this page slow
+    const monthKey = new Date().toISOString().slice(0, 7);
+    const [{ data: profileData }, { data: rolesData }, creditsRes, monthlyRes, plansRes, planAmounts] = await Promise.all([
       supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(200),
       supabase.from('user_roles').select('user_id, role'),
+      // Deep-research credits and this month's notebook usage, keyed by user
+      supabase.from('gister_credits').select('user_id, plan_tier, monthly_gister_credits, used_gister_credits'),
+      supabase.from('notebook_monthly_usage').select('user_id, total_count, deep_count').eq('month_key', monthKey),
+      supabase.from('user_plans').select('user_id, plan, source, period_start, used_tokens'),
+      getPlanTokens(),
     ]);
 
     const roleMap = new Map<string, string[]>();
@@ -39,12 +46,6 @@ export default async function AdminUsersPage({
 
     const profiles = (profileData as ProfileRecord[]) ?? [];
 
-    // Deep-research credits and this month's notebook usage, keyed by user
-    const monthKey = new Date().toISOString().slice(0, 7);
-    const [creditsRes, monthlyRes] = await Promise.all([
-      supabase.from('gister_credits').select('user_id, plan_tier, monthly_gister_credits, used_gister_credits'),
-      supabase.from('notebook_monthly_usage').select('user_id, total_count, deep_count').eq('month_key', monthKey),
-    ]);
     creditByUser = new Map(
       (creditsRes.data || []).map((c) => [
         c.user_id as string,
@@ -61,10 +62,6 @@ export default async function AdminUsersPage({
         { total: Number(m.total_count) || 0, deep: Number(m.deep_count) || 0 },
       ])
     );
-    const [plansRes, planAmounts] = await Promise.all([
-      supabase.from('user_plans').select('user_id, plan, source, period_start, used_tokens'),
-      getPlanTokens(),
-    ]);
     for (const row of plansRes.data || []) {
       if (!isPlanId(row.plan) || planExpired(row.source as string, row.period_start as string)) continue;
       const total = planAmounts[row.plan as PlanId];
@@ -143,6 +140,13 @@ export default async function AdminUsersPage({
         </div>
       )}
 
+      {params.message === 'user_reset' && (
+        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4" />
+          <span>The account was reset. They start fresh.</span>
+        </div>
+      )}
+
       {params.error && (
         <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-700 flex items-center gap-2">
           <ShieldAlert className="w-4 h-4" />
@@ -209,6 +213,7 @@ export default async function AdminUsersPage({
         dailyAiLimit={dailyAiLimit}
         currentAdminId={ctx.user?.id}
         toggleUserStatusAction={adminToggleUserStatusAction}
+        resetUserAction={adminResetUserAction}
       />
     </div>
   );

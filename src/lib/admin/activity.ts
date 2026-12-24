@@ -50,6 +50,7 @@ const AUDIT_TEXT: Record<string, (m: Row, target: string) => { title: string; de
   BOOK_STATUS_DRAFT: (m, t) => (m.count ? { title: `Unpublished ${Number(m.count)} books`, detail: '' } : { title: 'Unpublished a book', detail: `${str(m.name, t)} · ${str(m.from, 'published')} → draft` }),
   BOOK_STATUS_ARCHIVED: (m, t) => ({ title: 'Archived a book', detail: `${str(m.name, t)} · ${str(m.from, '')} → archived` }),
   USER_ACTIVATED: (_m, t) => ({ title: 'Reactivated an account', detail: t }),
+  USER_RESET: (_m, t) => ({ title: 'Reset an account', detail: t }),
   USER_DEACTIVATED: (_m, t) => ({ title: 'Suspended an account', detail: t }),
   UPDATE_DISPLAY_SETTINGS: (m) => ({ title: 'Changed a display setting', detail: `${str(m.key, 'setting')} = ${String(m.value)}` }),
   ACCEPT_TEXT_REPORT: (_m, t) => ({ title: 'Accepted a text correction', detail: t }),

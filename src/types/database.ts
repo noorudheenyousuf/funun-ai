@@ -29,6 +29,8 @@ export interface ReadingPreferences {
   zoom?: number;
   pageMode?: 'single' | 'scrollable';
   recentBooks?: RecentBookPreference[];
+  /** When an admin last reset the account; devices then drop their local copies. */
+  resetAt?: number;
   /** The reader's fiqh madhhab for AI answers; absent = none, so answers cover all four. */
   madhhab?: 'shafii' | 'hanafi' | 'maliki' | 'hanbali';
 }

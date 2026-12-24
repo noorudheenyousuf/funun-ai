@@ -8,6 +8,7 @@ import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { requireAdminUser, requireAuthenticatedUser } from '@/lib/auth/guards';
+import { writeAdminAudit } from '@/lib/admin/audit';
 import { clearLoginAttempts, consumeLoginAttempt } from '@/lib/auth/loginThrottle';
 
 /**
@@ -373,6 +374,44 @@ export async function adminToggleUserStatusAction(formData: FormData) {
 
   revalidatePath('/admin/users');
   redirect('/admin/users?message=user_status_updated');
+}
+
+/**
+ * Admin Action: make an account start fresh. The login, User ID, plan and payments stay.
+ */
+export async function adminResetUserAction(formData: FormData) {
+  const ctx = await requireAdminUser();
+  const db = createServiceRoleClient();
+  if (!ctx.isConfigured || !ctx.user || !db) {
+    redirect('/admin/users?error=supabase_not_configured');
+  }
+
+  const userId = String(formData.get('target_user_id') || '');
+  const { data: roles, error: rolesError } = await db.from('user_roles').select('role').eq('user_id', userId);
+  if (!userId || userId === ctx.user.id || rolesError || roles?.some((r) => r.role === 'ADMIN')) {
+    redirect('/admin/users?error=admin_accounts_cannot_be_reset');
+  }
+
+  // Chat messages and notebook contents go with their parent rows
+  const tables = ['conversations', 'bookmarks', 'personal_notes', 'notes', 'search_history', 'notebooks', 'notebook_uploads'];
+  const results = await Promise.all(tables.map((table) => db.from(table).delete().eq('user_id', userId)));
+  const failed = results.find((r) => r.error)?.error;
+  if (failed) redirect(`/admin/users?error=${encodeURIComponent(failed.message)}`);
+
+  // resetAt tells the reader's own devices to drop what they saved locally (DeviceReset)
+  const { error } = await db
+    .from('profiles')
+    .update({ reading_preferences: { resetAt: Date.now() } })
+    .eq('id', userId);
+  if (error) redirect(`/admin/users?error=${encodeURIComponent(error.message)}`);
+
+  // Today's question limits start again too
+  await db.from('rate_limit_buckets').delete().in('bucket_key', [`ai_chat_daily:${userId}`, `ai_deep_daily:${userId}`]);
+
+  await writeAdminAudit(db, { actorId: ctx.user.id, action: 'USER_RESET', table: 'profiles', recordId: userId });
+
+  revalidatePath('/admin/users');
+  redirect('/admin/users?message=user_reset');
 }
 
 /**
