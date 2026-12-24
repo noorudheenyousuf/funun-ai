@@ -397,9 +397,12 @@ export async function POST(request: Request) {
           let finalModel = ragStream.targetModel;
           let finalProvider: 'gemini' | 'groq' = 'gemini';
           let cutForTime = false;
+          // Every model that wrote part of the answer, in order (a failed one is continued by the next)
+          const writers: string[] = [];
           for await (const part of ragStream.stream) {
             fullText += part.delta;
             finalModel = part.model;
+            if (!writers.includes(part.model)) writers.push(part.model);
             finalProvider = part.provider === 'groq' ? 'groq' : 'gemini';
             safeEnqueue(sse('chunk', { delta: part.delta }));
             // The function is killed at 60 s: stop at 54 s so what was written is still saved
@@ -434,7 +437,7 @@ export async function POST(request: Request) {
               role: 'assistant',
               content: trimmedAnswer,
               provider: finalProvider,
-              model: finalModel,
+              model: writers.join(' + ') || finalModel,
               citations: compactCitationsForStorage(ragStream.citations, trimmedAnswer),
             })
             .select('*')
