@@ -133,7 +133,6 @@ export async function registerAccountAction(formData: FormData) {
   }
 
   const fullName = String(formData.get('full_name') || '').trim();
-  const arabicName = String(formData.get('arabic_name') || '').trim();
   const email = String(formData.get('email') || '').trim().toLowerCase();
   const password = String(formData.get('password') || '');
   const inviteCode = String(formData.get('invite_code') || '').trim();
@@ -185,7 +184,6 @@ export async function registerAccountAction(formData: FormData) {
       emailRedirectTo: `${siteUrl}/auth/callback`,
       data: {
         full_name: fullName,
-        arabic_name: arabicName,
       },
     },
   });
@@ -276,14 +274,12 @@ export async function updateProfileAction(formData: FormData) {
   }
 
   const fullName = String(formData.get('full_name') || '').trim();
-  const arabicName = String(formData.get('arabic_name') || '').trim();
 
   const supabase = await createServerSupabaseClient();
   const { error } = await supabase
     .from('profiles')
     .update({
       full_name: fullName,
-      arabic_name: arabicName,
       reading_preferences: {
         ...ctx.profile?.reading_preferences,
         madhhab: asMadhhab(formData.get('madhhab')) ?? undefined,

@@ -40,7 +40,6 @@ interface ProfileHubProps {
   userCode: string;
   email: string;
   fullName: string;
-  arabicName: string;
   avatarUrl: string | null;
   /** '' = no particular madhhab */
   madhhab: string;
@@ -140,7 +139,6 @@ export function ProfileHub({
   userCode,
   email,
   fullName,
-  arabicName,
   avatarUrl,
   madhhab,
   aiUsage,
@@ -215,11 +213,6 @@ export function ProfileHub({
           )}
 
           <h1 className="mt-2 break-words text-[22px] font-extrabold leading-snug text-foreground">{fullName}</h1>
-          {arabicName && (
-            <p dir="rtl" lang="ar" className="font-classical text-xl font-bold leading-[1.7] text-[#84611B] dark:text-primary-strong">
-              {arabicName}
-            </p>
-          )}
           <p dir="ltr" className="truncate text-[13px] text-muted-foreground">
             {email}
           </p>
@@ -438,23 +431,6 @@ export function ProfileHub({
               defaultValue={fullName}
               required
               className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor="modal_arabic_name"
-              className="block text-xs font-semibold text-foreground"
-            >
-              {dict.profilePage.arabicName}
-            </label>
-            <input
-              id="modal_arabic_name"
-              name="arabic_name"
-              type="text"
-              dir="rtl"
-              defaultValue={arabicName}
-              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm font-arabic text-foreground focus:border-primary focus:outline-none"
             />
           </div>
 
