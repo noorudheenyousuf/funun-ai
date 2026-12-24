@@ -5,7 +5,7 @@ import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { isPlanId, planTokens, usedThisPeriod, type PlanId, type PlanTokens } from './plans';
 import { anthropicKey, paidGeminiKey, type AiTier } from './tier';
 
-export const PLAN_TOKENS_KEY = 'ai_plan_tokens';
+export const PLAN_TOKENS_KEY = 'ai_plan_tokens_v2';
 export const ADMIN_PAID_KEY = 'admin_ai_paid';
 
 export interface UserPlan {
