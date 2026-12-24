@@ -39,6 +39,7 @@ import {
 import {
   buildScholarlySystemPrompt,
   FIQH_COMPACT_SYSTEM_INSTRUCTION,
+  FIQH_SHORT_SYSTEM_INSTRUCTION,
   GISTER_RESEARCH_SYSTEM_INSTRUCTION,
   type ResponseLengthMode,
 } from '@/lib/ai/constitution';
@@ -48,7 +49,9 @@ import {
   classifyQuestion,
   detectMadhhabs,
   SHAFII_READING,
-  chooseFocusRows,
+  choosePages,
+  focusCandidates,
+  PAGE_CANDIDATES,
   fitToBudget,
   isBareDetailRequest,
   wantsDetail,
@@ -2025,21 +2028,24 @@ async function addNextPages(supabase: SupabaseClient, rows: RawHybridRow[], top:
 }
 
 /**
- * The page of one short book that rules on the subject, read straight from its volumes (a search may
- * never surface it). The main text naming the subject counts double: a Hashiyah also mentions it in passing.
+ * The pages of one book that name the subject most, read straight from its volumes (a search may never
+ * surface them). The main text naming it counts double: a Hashiyah also mentions it in passing.
+ * `volumes` limits the reading to those volumes (null = the whole book, for a one or two volume work).
  */
-async function findRulingPage(
+async function scanBookPages(
   supabase: SupabaseClient,
   bookId: string,
   titleAr: string,
-  score: (row: RawHybridRow) => number
-): Promise<RawHybridRow | null> {
+  volumes: Set<number> | null,
+  score: (row: RawHybridRow) => number,
+  top: number
+): Promise<RawHybridRow[]> {
   const routing = await loadDynamicBookRoutingState(supabase);
   const book = routing.byId.get(bookId);
-  if (!book) return null;
-  let best: RawHybridRow | null = null;
-  let bestScore = 0;
+  if (!book) return [];
+  const found: { row: RawHybridRow; value: number }[] = [];
   for (const volume of routing.volumesByBook.get(bookId) || []) {
+    if (volumes && !volumes.has(volume.volume_number)) continue;
     const payload = await loadCompressedVolume(volume.storage_path);
     for (const [page, text] of Object.entries(payload?.pages || {})) {
       const row: RawHybridRow = {
@@ -2058,13 +2064,57 @@ async function findRulingPage(
         book_shorts: book.shorts,
       };
       const value = score({ ...row, original_text: text.split('<hr')[0] }) * 2 + score(row);
-      if (value > bestScore) {
-        best = row;
-        bestScore = value;
-      }
+      if (value > 0) found.push({ row, value });
     }
   }
-  return best;
+  return found
+    .sort((a, b) => b.value - a.value)
+    .slice(0, top)
+    .map((f) => f.row);
+}
+
+/**
+ * A small model reads an excerpt of each candidate page and says which pages really rule on the question:
+ * holding its words is not the same as deciding it. On any failure each book's first candidate is read.
+ */
+async function pickRulingPages(
+  question: string,
+  candidates: RawHybridRow[][],
+  queryTokens: string[],
+  isAdmin?: boolean
+): Promise<RawHybridRow[]> {
+  if (candidates.every((rows) => rows.length === 1)) return choosePages(candidates, '');
+  let n = 0;
+  const books = candidates
+    .map((rows) =>
+      [
+        `### ${rows[0].book_title_ar}`,
+        ...rows.map((r) => {
+          const text = extractQueryCenteredLayerText(cleanShamelaPlainText(r.original_text), 900, queryTokens);
+          return `[${++n}] ${text}`;
+        }),
+      ].join('\n')
+    )
+    .join('\n\n');
+  try {
+    const res = await generateCompletion({
+      provider: 'gemini',
+      model: getUtilityGeminiModel(),
+      systemPrompt:
+        'You choose which pages of classical Arabic books to open for a fiqh question. For each book pick the page that itself states the ruling asked about, not one that only mentions the subject in passing or deals with a related issue. Pick a second page of the same book only when it discusses the question again in another place. Reply with ONLY a JSON array of page numbers, e.g. [2,6,11].',
+      messages: [{ role: 'user', content: `Question: ${question}\n\n${books}` }],
+      temperature: 0,
+      maxTokens: 200,
+      timeoutMs: 7000,
+      isAdmin,
+      allowGroqFallback: false,
+      maxModels: 1,
+    });
+    return choosePages(candidates, res.text);
+  } catch (err) {
+    console.error('[RAG] page choice failed:', err instanceof Error ? err.message : err);
+    return choosePages(candidates, '');
+  }
 }
 
 /** The page before and the page after each chosen one, as sources of their own: sentences run across pages. */
@@ -2449,18 +2499,34 @@ export async function prepareScholarlyRagPrompt(
           return stems.reduce((sum, stem, i) => sum + (text.includes(stem) ? 2 - i : 0), 0);
         };
         const ranked = Array.from(new Set([...reranked, ...rawRows]));
-        let hits = chooseFocusRows(ranked, groups, score, extra);
         // Tarshih al-Mustafidin states which view each of the three relies on: read it when it can
-        if (extra > 0 && madhhabs[0] === 'shafii' && stems.length > 0) {
-          const tarshih = pickByTitle(catalog.books, 'ترشيح المستفيدين');
-          const page = tarshih
-            ? await within(findRulingPage(options.supabase, tarshih.id, tarshih.title_ar, score), 4_000, null)
-            : null;
-          if (page) hits = [...chooseFocusRows(ranked, groups, score, 0), page];
+        const tarshih =
+          extra > 0 && madhhabs[0] === 'shafii' ? pickByTitle(catalog.books, 'ترشيح المستفيدين') : undefined;
+        const allGroups = tarshih ? [...groups, [tarshih.id]] : groups;
+        let hits: RawHybridRow[] = [];
+        if (stems.length > 0) {
+          // Besides what the search found, read the volumes it pointed at (Tarshih: all of it)
+          const scans = allGroups.flat().map((id) => {
+            const whole = id === tarshih?.id;
+            const volumes = new Set(ranked.filter((r) => r.book_id === id).map((r) => r.volume_number || 1));
+            const title = catalog.books.find((b) => b.id === id)?.title_ar;
+            if (!title || (!whole && volumes.size === 0)) return Promise.resolve([] as RawHybridRow[]);
+            return within(
+              scanBookPages(options.supabase, id, title, whole ? null : volumes, score, PAGE_CANDIDATES),
+              5_000,
+              [] as RawHybridRow[]
+            );
+          });
+          const scanned = (await Promise.all(scans)).flat();
+          const candidates = focusCandidates(ranked, scanned, allGroups, score, extra);
+          if (candidates.length > 0) {
+            hits = await pickRulingPages(question, candidates, promptQueryTokens, options.isAdmin);
+          }
         }
         if (hits.length > 0) {
           const books = await within(addNeighbourPages(options.supabase, hits), 6_000, hits.map((h) => [h]));
-          let room = 75_000;
+          // A paid question has room for every book and a second place
+          let room = aiTier().paid ? 120_000 : 75_000;
           for (const [i, pages] of books.entries()) {
             const size = pages.reduce((sum, p) => sum + p.original_text.length, 0);
             if (i > 0 && size > room) continue;
@@ -2565,7 +2631,7 @@ export async function prepareScholarlyRagPrompt(
     sources: citations.length,
     books: new Set(citations.map((c) => c.book_id)).size,
   });
-  const questionProfile = `\n<QUESTION_PROFILE>\nMadhhab asked: ${madhhabs.length > 0 ? madhhabs.join(', ') : 'none named (answer all four if this is fiqh)'}. Question type: ${questionType}. Answer mode: ${detailed ? 'detailed (section 4b)' : 'short'}.${explainsEarlier ? ` The user asks to explain the answer to this earlier question: "${question.trim()}".` : ''}\n</QUESTION_PROFILE>`;
+  const questionProfile = `\n<QUESTION_PROFILE>\nMadhhab asked: ${madhhabs.length > 0 ? madhhabs.join(', ') : 'none named (answer all four if this is fiqh)'}. Question type: ${questionType}. Answer mode: ${detailed ? (aiTier().paid ? 'detailed' : 'detailed (section 4b)') : 'short'}.${explainsEarlier ? ` The user asks to explain the answer to this earlier question: "${question.trim()}".` : ''}\n</QUESTION_PROFILE>`;
   // Pages sent whole with their neighbours need no extra excerpts around them
   const backupSources = new Set(citations.filter((c) => focusHits.has(c.text_block_id)));
   const contexts = isGister || focusHits.size > 0
@@ -2599,7 +2665,7 @@ export async function prepareScholarlyRagPrompt(
       : '';
 
   const answerShape = detailed
-    ? 'explain in detail, in flowing paragraphs as section 4b says.'
+    ? `explain in detail, in flowing paragraphs${aiTier().paid ? '' : ' as section 4b says'}.`
     : 'short and direct, in the shape the question type calls for.';
   const clarificationInstruction =
     expanded.wasCorrectedOrAmbiguous && expanded.correctedIntent
@@ -2640,7 +2706,9 @@ export async function prepareScholarlyRagPrompt(
   // 4. Return prepared prompt or run completion / stream
   const systemPrompt = isGister
     ? GISTER_RESEARCH_SYSTEM_INSTRUCTION
-    : buildScholarlySystemPrompt(responseLength);
+    : aiTier().paid
+      ? FIQH_SHORT_SYSTEM_INSTRUCTION
+      : buildScholarlySystemPrompt(responseLength);
   return {
     targetModel,
     citations,

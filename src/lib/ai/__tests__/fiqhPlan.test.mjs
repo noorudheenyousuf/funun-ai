@@ -1,7 +1,7 @@
 import { dropRepeatedRefs } from '../../arabic/quoteMatch.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf, isBareDetailRequest, wantsDetail, chooseFocusRows } from '../fiqhPlan.ts';
+import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf, isBareDetailRequest, wantsDetail, focusCandidates, choosePages } from '../fiqhPlan.ts';
 
 test('madhhab is taken only from what the user named', () => {
   assert.deepEqual(detectMadhhabs('വുളൂവിന്റെ ഫർളുകൾ എത്ര?'), []);
@@ -41,16 +41,18 @@ test('a bare "explain" is about the earlier question; one with a topic is not', 
   assert.equal(wantsDetail('വുളൂവിന്റെ ഫർളുകൾ എത്ര'), false);
 });
 
-test('focused reading takes the best page of each book, and one more book that names the subject', () => {
-  const rows = [
-    { book_id: 'tuhfa', n: 0 },
-    { book_id: 'other', n: 2 },
-    { book_id: 'tuhfa', n: 2 },
-    { book_id: 'nihaya', n: 3 },
-    { book_id: 'mughni', n: 0 },
-  ];
-  const got = chooseFocusRows(rows, [['tuhfa'], ['nihaya'], ['mughni']], (r) => r.n, 1);
-  assert.deepEqual(got, [rows[2], rows[3], rows[1]]);
+test('candidate pages per book: search hits first, then the direct reading, plus one other book', () => {
+  const row = (book_id, page_number, n) => ({ book_id, page_number, n });
+  const ranked = [row('tuhfa', 1, 1), row('tuhfa', 2, 2), row('other', 9, 2), row('mughni', 3, 0)];
+  const scanned = [row('tuhfa', 2, 2), row('tuhfa', 7, 3)];
+  const got = focusCandidates(ranked, scanned, [['tuhfa'], ['mughni']], (r) => r.n, 1);
+  assert.deepEqual(got.map((g) => g.map((r) => r.page_number)), [[2, 1, 7], [9]]);
+});
+
+test('the pages opened: what the model chose, two a book at most, first pages before second ones', () => {
+  const candidates = [['a1', 'a2', 'a3'], ['b1', 'b2']];
+  assert.deepEqual(choosePages(candidates, 'Pages: [3,1,2,5]'), ['a3', 'b2', 'a1']);
+  assert.deepEqual(choosePages(candidates, 'no idea'), ['a1', 'b1']);
 });
 
 test('a number repeated straight away is kept only after the last quote', () => {

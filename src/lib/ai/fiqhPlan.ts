@@ -154,30 +154,58 @@ export function fitToBudget<T extends { book_id: string }>(
 /** The three books a Shafi'i ruling is read from. */
 export const SHAFII_READING = ['تحفة المحتاج', 'نهاية المحتاج', 'مغني المحتاج'];
 
+/** Candidate pages looked at per book before one is chosen. */
+export const PAGE_CANDIDATES = 5;
+
 /**
- * One page per group of books: the one naming most of the asked words (the better ranked on a tie).
- * A group with no page naming any of them is left out. `extra` adds pages of other books that name them.
+ * Candidate pages of each group of books: up to 3 the search ranked best among those naming the asked
+ * words, then those a direct reading of the book scores highest. A group naming none of them is left out.
+ * `extra` adds that many other books that name them.
  */
-export function chooseFocusRows<T extends { book_id: string }>(
+export function focusCandidates<T extends { book_id: string; volume_number?: number | null; page_number: number }>(
   ranked: T[],
+  scanned: T[],
   groups: string[][],
   score: (row: T) => number,
   extra: number
-): T[] {
-  const chosen: T[] = [];
-  for (const group of groups) {
-    let best: T | null = null;
-    for (const row of ranked) {
-      if (group.includes(row.book_id) && score(row) > (best ? score(best) : 0)) best = row;
-    }
-    if (best) chosen.push(best);
-  }
+): T[][] {
+  const key = (r: T) => `${r.book_id}:${r.volume_number || 1}:${r.page_number}`;
   const listed = new Set(groups.flat());
+  const others: string[][] = [];
   for (const row of ranked) {
-    if (extra <= 0) break;
-    if (listed.has(row.book_id) || score(row) === 0 || chosen.some((c) => c.book_id === row.book_id)) continue;
-    chosen.push(row);
-    extra -= 1;
+    if (others.length >= extra) break;
+    if (!listed.has(row.book_id) && score(row) > 0 && !others.some((g) => g[0] === row.book_id)) {
+      others.push([row.book_id]);
+    }
   }
-  return chosen;
+  return [...groups, ...others].flatMap((group) => {
+    const mine = (rows: T[]) => rows.filter((r) => group.includes(r.book_id) && score(r) > 0);
+    const searched = mine(ranked).sort((a, b) => score(b) - score(a));
+    const read = mine(scanned).sort((a, b) => score(b) - score(a));
+    const out: T[] = [];
+    const seen = new Set<string>();
+    for (const row of [...searched.slice(0, 3), ...read, ...searched.slice(3)]) {
+      if (out.length >= PAGE_CANDIDATES) break;
+      if (!seen.has(key(row))) out.push(row);
+      seen.add(key(row));
+    }
+    return out.length > 0 ? [out] : [];
+  });
+}
+
+/**
+ * The pages to open, from the model's reply (a JSON array of candidate numbers, counted from 1 across
+ * all books): at most two per book, and the first candidate of a book it chose nothing from. Returns every
+ * book's first page before anyone's second, so a second place is what gets dropped when room runs out.
+ */
+export function choosePages<T>(candidates: T[][], reply: string): T[] {
+  const picked = (reply.match(/\[[\d\s,]*\]/)?.[0].match(/\d+/g) || []).map(Number);
+  let next = 1;
+  const chosen = candidates.map((rows) => {
+    const first = next;
+    next += rows.length;
+    const mine = [...new Set(picked)].filter((n) => n >= first && n < next).map((n) => rows[n - first]);
+    return mine.length > 0 ? mine.slice(0, 2) : rows.slice(0, 1);
+  });
+  return [...chosen.flatMap((c) => c.slice(0, 1)), ...chosen.flatMap((c) => c.slice(1))];
 }
