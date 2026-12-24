@@ -61,8 +61,8 @@ test('a number repeated straight away is kept only after the last quote', () => 
 
 test('matnOwner names the book a Hashiyah annotates, and leaves commentaries alone', async () => {
   const { matnOwner } = await import('../fiqhPlan.ts');
-  assert.equal(matnOwner('ترشيح المستفيدين على فتح المعين'), 'فتح المعين للمليباري');
-  assert.equal(matnOwner('حاشية البجيرمي على الخطيب = تحفة الحبيب على شرح الخطيب'), 'الإقناع للخطيب الشربيني');
+  assert.equal(matnOwner('ترشيح المستفيدين على فتح المعين'), 'فتح المعين للمليباري (وفي ضمنه متنه قرة العين)');
+  assert.equal(matnOwner('حاشية البجيرمي على الخطيب = تحفة الحبيب على شرح الخطيب'), 'الإقناع للخطيب الشربيني (وفي ضمنه متن أبي شجاع)');
   assert.equal(matnOwner('تحفة المحتاج في شرح المنهاج وحواشي الشرواني والعبادي'), null);
   assert.equal(matnOwner('نهاية المحتاج إلى شرح المنهاج'), null);
 });
