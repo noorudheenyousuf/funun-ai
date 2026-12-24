@@ -51,6 +51,7 @@ import {
   SHAFII_READING,
   choosePages,
   focusCandidates,
+  namesAuthor,
   PAGE_CANDIDATES,
   fitToBudget,
   isBareDetailRequest,
@@ -2234,7 +2235,7 @@ async function detectQueryIntentFilters(question: string): Promise<{
   if (bookIdSet.size === 0) {
     for (const a of catalog.authors) {
       const normAuthor = normalizeArabicForSearch(a.name_ar);
-      if (normAuthor.length >= 5 && normQ.includes(normAuthor)) {
+      if (normAuthor.length >= 5 && namesAuthor(normQ, normAuthor)) {
         for (const b of a.books) bookIdSet.add(b.id);
       } else if (a.name_en && a.name_en.length >= 5 && lowerQ.includes(a.name_en.toLowerCase())) {
         for (const b of a.books) bookIdSet.add(b.id);

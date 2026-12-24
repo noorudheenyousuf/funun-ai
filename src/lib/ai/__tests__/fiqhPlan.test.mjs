@@ -1,7 +1,7 @@
 import { dropRepeatedRefs } from '../../arabic/quoteMatch.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf, isBareDetailRequest, wantsDetail, focusCandidates, choosePages } from '../fiqhPlan.ts';
+import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf, isBareDetailRequest, wantsDetail, focusCandidates, choosePages, namesAuthor } from '../fiqhPlan.ts';
 
 test('madhhab is taken only from what the user named', () => {
   assert.deepEqual(detectMadhhabs('വുളൂവിന്റെ ഫർളുകൾ എത്ര?'), []);
@@ -67,4 +67,13 @@ test('matnOwner names the book a Hashiyah annotates, and leaves commentaries alo
   assert.equal(matnOwner('حاشية البجيرمي على الخطيب = تحفة الحبيب على شرح الخطيب'), 'الإقناع للخطيب الشربيني (وفي ضمنه متن أبي شجاع)');
   assert.equal(matnOwner('تحفة المحتاج في شرح المنهاج وحواشي الشرواني والعبادي'), null);
   assert.equal(matnOwner('نهاية المحتاج إلى شرح المنهاج'), null);
+});
+
+test('the Shafii school is not the author al-Shafii', () => {
+  const author = 'الشافعي';
+  assert.equal(namesAuthor('ما حكم اكل السلحفاه عند الشافعيه؟', author), false);
+  assert.equal(namesAuthor('ما حكمه في المذهب الشافعي', author), false);
+  assert.equal(namesAuthor('ما حكمه في مذهب الامام الشافعي', author), false);
+  assert.equal(namesAuthor('ماذا قال الامام الشافعي؟', author), true);
+  assert.equal(namesAuthor('كتاب الام للشافعي', author), true);
 });

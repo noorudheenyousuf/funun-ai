@@ -25,6 +25,18 @@ export function asMadhhab(value: unknown): Madhhab | null {
   return ALL_MADHHABS.find((m) => m === value) ?? null;
 }
 
+/**
+ * Whether the question names this author, both normalized. A whole word only («الشافعيه» is not the man
+ * «الشافعي»), and not as the name of a school («المذهب الشافعي», «مذهب الشافعي»).
+ */
+export function namesAuthor(question: string, author: string): boolean {
+  const name = author.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // «للشافعي» drops the alif of «ال»
+  const forms = name.startsWith('ال') ? `(?:[وفبك]?${name}|[وف]?لل${name.slice(2)})` : `[وفبكل]?${name}`;
+  const school = '(?<!(?:مذهب|فقه)(?: الامام)? )';
+  return new RegExp(`${school}(?<!\\p{L})${forms}(?!\\p{L})`, 'u').test(question);
+}
+
 /** Madhhabs the user named. Empty = none named (answer all four). */
 export function detectMadhhabs(question: string): Madhhab[] {
   if (/(4|നാല്|നാലു)\s*മദ്ഹബ|المذاهب الأربعة|(four|4) (madhhabs|schools)/i.test(question)) return [...ALL_MADHHABS];
