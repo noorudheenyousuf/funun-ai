@@ -5,7 +5,7 @@ import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { UsageCollector, collectUsage, saveAiUsage } from '@/lib/ai/usage';
 import { dropRepeatedRefs, extractQuotesByRef, findFirstQuoteRange } from '@/lib/arabic/quoteMatch';
-import { getFreeDailyAiLimit, resolveModel, type ChatTurn } from '@/lib/ai/providers';
+import { getDeepGeminiModel, getFreeDailyAiLimit, resolveModel, type ChatTurn } from '@/lib/ai/providers';
 import { runScholarlyRag, runScholarlyRagStream } from '@/lib/ai/rag';
 import { asMadhhab } from '@/lib/ai/fiqhPlan';
 import { findUnsupportedNames, unsupportedNamesNote } from '@/lib/ai/nameGuard';
@@ -114,7 +114,9 @@ export async function POST(request: Request) {
   }
 
   const provider = normalizeProvider(body.provider);
-  const model = resolveModel(provider, body.model);
+  // Admins answer on the stronger model (there is no picker yet, so the client only ever sends the
+  // default); readers stay on the fast one. A failed call still falls back to the lite models.
+  const model = ctx.isAdmin ? getDeepGeminiModel() : resolveModel(provider, body.model);
   const scope = normalizeScope(body.scope);
   const categoryIds = Array.isArray(body.categoryIds) ? body.categoryIds.filter(Boolean) : [];
   const bookIds = Array.isArray(body.bookIds) ? body.bookIds.filter(Boolean) : [];
