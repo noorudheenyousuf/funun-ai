@@ -9,6 +9,7 @@ import { DEEP_TOKENS, STANDARD_TOKENS } from '@/lib/ai/plans';
 import { withAiTier } from '@/lib/ai/tier';
 import { dropRepeatedRefs, extractQuotesByRef, findFirstQuoteRange } from '@/lib/arabic/quoteMatch';
 import { getDeepGeminiModel, getFreeDailyAiLimit, getFreeDailyDeepLimit, getPrimaryGeminiModel, resolveModel, type ChatTurn } from '@/lib/ai/providers';
+import { hasFreeDeepLeft } from '@/lib/ai/dailyUsage';
 import { runScholarlyRag, runScholarlyRagStream } from '@/lib/ai/rag';
 import { asMadhhab } from '@/lib/ai/fiqhPlan';
 import { findUnsupportedNames, unsupportedNamesNote } from '@/lib/ai/nameGuard';
@@ -189,21 +190,23 @@ export async function POST(request: Request) {
         );
       }
 
-      // The free quota of the deep model is small and shared, so each reader gets only a few a day
-      const deepLimit = getFreeDailyDeepLimit();
-      if (deepLimit > 0) {
-        const { data: deepAllowed } = await supabase.rpc('consume_rate_limit', {
-          p_scope: 'ai_deep_daily',
-          p_limit: deepLimit,
-          p_window_seconds: 86400,
-        });
-        if (deepAllowed === true) {
-          model = getDeepGeminiModel();
-          tier = { ...tier, freeDeep: true };
-        }
+      // The free quota of the deep model is small and shared, so each reader gets only a few a day.
+      // It is counted after the answer, and only when the deep model really wrote it.
+      if (await hasFreeDeepLeft(ctx.user.id, getFreeDailyDeepLimit())) {
+        model = getDeepGeminiModel();
+        tier = { ...tier, freeDeep: true };
       }
     }
   }
+
+  const countFreeDeep = async (writers: string[]) => {
+    if (!tier.freeDeep || !writers.includes(getDeepGeminiModel())) return;
+    await supabase.rpc('consume_rate_limit', {
+      p_scope: 'ai_deep_daily',
+      p_limit: getFreeDailyDeepLimit(),
+      p_window_seconds: 86400,
+    });
+  };
 
   // Create or verify existing conversation
   let conversationId = (body.conversationId || '').trim() || null;
@@ -511,6 +514,7 @@ export async function POST(request: Request) {
             safeClose();
             return;
           }
+          await countFreeDeep(writers);
 
           await supabase
             .from('conversations')
@@ -597,6 +601,8 @@ export async function POST(request: Request) {
         { status: 500 }
       );
     }
+
+    await countFreeDeep([rag.model]);
 
     // Touch conversation metadata
     await supabase
