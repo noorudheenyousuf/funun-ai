@@ -8,7 +8,7 @@ export type MadhhabType = 'Shafii' | 'Hanafi' | 'Maliki' | 'Hanbali' | 'General'
 export type BookSourceType = 'shamela' | 'pdf' | 'txt' | 'docx' | 'manual';
 export type CopyrightStatus = 'public_domain' | 'authorized' | 'open_waqf' | 'restricted';
 export type PublicationStatus = 'draft' | 'published' | 'archived';
-export type AIProviderKey = 'gemini' | 'groq';
+export type AIProviderKey = 'gemini' | 'groq' | 'anthropic';
 export type ImportJobStatus = 'queued' | 'validating' | 'running' | 'completed' | 'failed' | 'cancelled';
 
 export interface RecentBookPreference {

@@ -4,8 +4,11 @@ import { aiPausedResponse } from '@/lib/ai/pause';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { UsageCollector, collectUsage, saveAiUsage } from '@/lib/ai/usage';
+import { getAiAccess, refundTokens, spendTokens, tierFor } from '@/lib/ai/planStore';
+import { DEEP_TOKENS, STANDARD_TOKENS } from '@/lib/ai/plans';
+import { withAiTier } from '@/lib/ai/tier';
 import { dropRepeatedRefs, extractQuotesByRef, findFirstQuoteRange } from '@/lib/arabic/quoteMatch';
-import { getDeepGeminiModel, getFreeDailyAiLimit, resolveModel, type ChatTurn } from '@/lib/ai/providers';
+import { getDeepGeminiModel, getFreeDailyAiLimit, getPrimaryGeminiModel, resolveModel, type ChatTurn } from '@/lib/ai/providers';
 import { runScholarlyRag, runScholarlyRagStream } from '@/lib/ai/rag';
 import { asMadhhab } from '@/lib/ai/fiqhPlan';
 import { findUnsupportedNames, unsupportedNamesNote } from '@/lib/ai/nameGuard';
@@ -27,6 +30,8 @@ interface ResearchChatBody {
   retry?: boolean;
   /** Old answer being replaced by this retry (deleted so the chat keeps one answer). */
   replaceMessageId?: string;
+  /** Paid plans and the admin's Paid mode: ask for the deep answer. */
+  deep?: boolean;
 }
 
 function normalizeProvider(_raw?: string): AIProviderKey {
@@ -114,9 +119,29 @@ export async function POST(request: Request) {
   }
 
   const provider = normalizeProvider(body.provider);
-  // Admins answer on the stronger model (there is no picker yet, so the client only ever sends the
-  // default); readers stay on the fast one. A failed call still falls back to the lite models.
-  const model = ctx.isAdmin ? getDeepGeminiModel() : resolveModel(provider, body.model);
+  const access = await getAiAccess({ id: ctx.user.id, isAdmin: ctx.isAdmin });
+  const deep = access.mode !== 'free' && body.deep === true;
+  const tier = tierFor(access, deep);
+  // On the billed keys the deep switch picks the model. Otherwise admins answer on the stronger model
+  // and readers stay on the fast one. A failed call still falls back to the lite models.
+  const model =
+    access.mode !== 'free'
+      ? deep
+        ? getDeepGeminiModel()
+        : getPrimaryGeminiModel()
+      : ctx.isAdmin
+        ? getDeepGeminiModel()
+        : resolveModel(provider, body.model);
+  const cost = access.mode === 'pro' ? (deep ? DEEP_TOKENS : STANDARD_TOKENS) : 0;
+  const outOfTokens = () =>
+    NextResponse.json(
+      {
+        error: deep
+          ? 'Not enough tokens for a deep answer. Turn off the deep switch or wait for the next period.'
+          : 'Your tokens for this period are used up.',
+      },
+      { status: 429 }
+    );
   const scope = normalizeScope(body.scope);
   const categoryIds = Array.isArray(body.categoryIds) ? body.categoryIds.filter(Boolean) : [];
   const bookIds = Array.isArray(body.bookIds) ? body.bookIds.filter(Boolean) : [];
@@ -143,20 +168,25 @@ export async function POST(request: Request) {
       );
     }
 
-    const dailyLimit = getFreeDailyAiLimit();
-    const { data: dailyAllowed } = await supabase.rpc('consume_rate_limit', {
-      p_scope: 'ai_chat_daily',
-      p_limit: dailyLimit,
-      p_window_seconds: 86400,
-    });
+    // A paid plan is limited by its tokens, not by the day
+    if (access.mode === 'pro') {
+      if (access.plan!.left < cost) return outOfTokens();
+    } else {
+      const dailyLimit = getFreeDailyAiLimit();
+      const { data: dailyAllowed } = await supabase.rpc('consume_rate_limit', {
+        p_scope: 'ai_chat_daily',
+        p_limit: dailyLimit,
+        p_window_seconds: 86400,
+      });
 
-    if (dailyAllowed === false) {
-      return NextResponse.json(
-        {
-          error: `Daily free AI research limit (${dailyLimit} queries/day) reached. Please try again tomorrow.`,
-        },
-        { status: 429 }
-      );
+      if (dailyAllowed === false) {
+        return NextResponse.json(
+          {
+            error: `Daily free AI research limit (${dailyLimit} queries/day) reached. Please try again tomorrow.`,
+          },
+          { status: 429 }
+        );
+      }
     }
   }
 
@@ -305,10 +335,25 @@ export async function POST(request: Request) {
     );
   }
 
+  // Taken now, given back below if no answer is saved
+  let tokensLeft: number | null = null;
+  if (cost > 0) {
+    tokensLeft = await spendTokens(ctx.user.id, cost, access.plan!.total);
+    if (tokensLeft === null) return outOfTokens();
+  }
+  let held = cost;
+  const giveBack = async (tokens: number) => {
+    const back = Math.min(tokens, held);
+    if (back <= 0) return;
+    held -= back;
+    if (tokensLeft !== null) tokensLeft += back;
+    await refundTokens(ctx.user!.id, back);
+  };
+
   // Tokens of every AI call below, for the admin AI cost page
   const usage = new UsageCollector();
   const saveUsage = () =>
-    saveAiUsage(createServiceRoleClient(), { userId: ctx.user!.id, isAdmin: ctx.isAdmin }, usage);
+    saveAiUsage(createServiceRoleClient(), { userId: ctx.user!.id, isAdmin: ctx.isAdmin, paid: tier.paid }, usage);
 
   const preferredMadhhab = asMadhhab(ctx.profile?.reading_preferences?.madhhab);
 
@@ -337,7 +382,7 @@ export async function POST(request: Request) {
     after(() => donePromise);
 
     const streamBody = new ReadableStream({
-      start: (controller) => collectUsage(usage, async () => {
+      start: (controller) => collectUsage(usage, () => withAiTier(tier, async () => {
         const safeEnqueue = (chunk: Uint8Array) => {
           try {
             controller.enqueue(chunk);
@@ -395,7 +440,7 @@ export async function POST(request: Request) {
 
           let fullText = '';
           let finalModel = ragStream.targetModel;
-          let finalProvider: 'gemini' | 'groq' = 'gemini';
+          let finalProvider: 'gemini' | 'groq' | 'anthropic' = 'gemini';
           let cutForTime = false;
           // Every model that wrote part of the answer, in order (a failed one is continued by the next)
           const writers: string[] = [];
@@ -403,7 +448,7 @@ export async function POST(request: Request) {
             fullText += part.delta;
             finalModel = part.model;
             if (!writers.includes(part.model)) writers.push(part.model);
-            finalProvider = part.provider === 'groq' ? 'groq' : 'gemini';
+            finalProvider = part.provider === 'groq' || part.provider === 'anthropic' ? part.provider : 'gemini';
             safeEnqueue(sse('chunk', { delta: part.delta }));
             // The function is killed at 60 s: stop at 54 s so what was written is still saved
             if (Date.now() - startedAt > 54_000) {
@@ -444,12 +489,16 @@ export async function POST(request: Request) {
             .single();
 
           if (assistantErr) {
+            await giveBack(cost);
             safeEnqueue(
               sse('error', { error: assistantErr.message || 'Failed to save AI response.' })
             );
             safeClose();
             return;
           }
+
+          // A deep answer that had to come from a smaller model is charged as a standard one
+          if (deep && !writers.includes(getDeepGeminiModel())) await giveBack(cost - STANDARD_TOKENS);
 
           await supabase
             .from('conversations')
@@ -469,6 +518,7 @@ export async function POST(request: Request) {
               assistantMessage: assistantMsgRow,
               provider: finalProvider,
               model: finalModel,
+              ...(tokensLeft !== null ? { tokensLeft } : {}),
             })
           );
           safeClose();
@@ -476,13 +526,14 @@ export async function POST(request: Request) {
           const rawMessage = err instanceof Error ? err.message : 'AI streaming failed.';
           // Model-by-model details stay in the server log (and admin view); users get the short sentence
           const message = ctx.isAdmin ? rawMessage : rawMessage.replace(/\s*\(.*\)\s*$/s, '');
+          await giveBack(cost);
           safeEnqueue(sse('error', { error: message, conversationId, userMessage: userMsgRow }));
           safeClose();
         } finally {
           await saveUsage();
           resolveDone();
         }
-      }),
+      })),
     });
 
     return new Response(streamBody, {
@@ -495,7 +546,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const rag = await collectUsage(usage, () => runScholarlyRag({
+    const rag = await collectUsage(usage, () => withAiTier(tier, () => runScholarlyRag({
       supabase,
       question,
       provider,
@@ -508,7 +559,7 @@ export async function POST(request: Request) {
       previouslyCitedKeys: Array.from(previouslyCitedKeys),
       isAdmin: ctx.isAdmin,
       preferredMadhhab,
-    }));
+    })));
 
     const cleanAnswer = dropRepeatedRefs(stripInvalidRefNumbers(rag.answer, rag.citations.length));
     const compactCitations = compactCitationsForStorage(rag.citations, cleanAnswer);
@@ -528,6 +579,7 @@ export async function POST(request: Request) {
       .single();
 
     if (assistantErr) {
+      await giveBack(cost);
       return NextResponse.json(
         { error: assistantErr.message || 'Failed to save AI response.' },
         { status: 500 }
@@ -558,6 +610,7 @@ export async function POST(request: Request) {
       model: rag.model,
     });
   } catch (err) {
+    await giveBack(cost);
     const rawMessage = err instanceof Error ? err.message : 'AI generation failed.';
     const message = ctx.isAdmin ? rawMessage : rawMessage.replace(/\s*\(.*\)\s*$/s, '');
     return NextResponse.json(

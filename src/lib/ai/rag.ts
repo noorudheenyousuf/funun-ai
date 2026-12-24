@@ -10,6 +10,7 @@ import { normalizeArabicForSearch } from '@/lib/arabic/normalize';
 import { cleanShamelaPlainText, parseShamelaPage } from '@/lib/arabic/shamelaMarkup';
 import { normalizeWithIndex } from '@/lib/arabic/quoteMatch';
 import { embedSearchQuery } from '@/lib/search/embed';
+import { aiTier } from './tier';
 import {
   DEFAULT_QDRANT_LIMIT,
   DEFAULT_QDRANT_SCORE_THRESHOLD,
@@ -2659,15 +2660,33 @@ export async function runScholarlyRag(
   options: RunScholarlyRagOptions
 ): Promise<RunScholarlyRagResult> {
   const prepared = await prepareScholarlyRagPrompt(options);
-  const completion = await generateCompletion({
-    provider: 'gemini',
+  const request = {
+    provider: 'gemini' as const,
     model: prepared.targetModel,
     systemPrompt: prepared.systemPrompt,
     messages: prepared.messages,
     temperature: 0.0,
     maxTokens: prepared.maxOutputTokens,
     isAdmin: options.isAdmin,
-  });
+  };
+  let completion: { text: string; provider: AIProviderKey; model: string };
+  if (aiTier().claude) {
+    // The streaming chain is the one that knows Claude and its Gemini backup
+    completion = { text: '', provider: 'anthropic', model: prepared.targetModel };
+    for await (const part of streamWithGeminiAndGroqFallback({
+      ...request,
+      geminiMessages: request.messages,
+      groqMessages: prepared.groqMessages,
+      groqSystemPrompt: prepared.groqSystemPrompt,
+      requestedModel: request.model,
+    })) {
+      completion.text += part.delta;
+      completion.model = part.model;
+      completion.provider = part.provider as AIProviderKey;
+    }
+  } else {
+    completion = await generateCompletion(request);
+  }
 
   return {
     answer: completion.text,

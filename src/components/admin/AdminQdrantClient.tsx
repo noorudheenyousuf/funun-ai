@@ -94,9 +94,13 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
       );
   }, [books, tab, query]);
 
+  // Free every time: Paid is chosen for one copy and then forgotten
+  const [paidIndex, setPaidIndex] = useState(false);
+
   const copyCommand = async (b: QdrantBookRow) => {
     try {
-      await navigator.clipboard.writeText(`python workers/importer/index_qdrant_vectors.py --book ${b.slug} --resume`);
+      await navigator.clipboard.writeText(`python workers/importer/add_book.py ${b.slug}${paidIndex ? ' --paid' : ''}`);
+      setPaidIndex(false);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
       showToast('Command copied. Run it in a terminal.');
@@ -253,11 +257,13 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
                 tabIndex={0}
                 onClick={() => {
                   setCurrentId(b.id);
+                  setPaidIndex(false);
                   setSheet('book');
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     setCurrentId(b.id);
+                    setPaidIndex(false);
                     setSheet('book');
                   }
                 }}
@@ -346,6 +352,19 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
               <Link href={`/read/${current.slug}/1`} className="h-12 rounded-xl bg-[#C29D3D] text-white font-bold text-sm inline-flex items-center justify-center gap-2">
                 <Eye className="w-4 h-4" /> Read
               </Link>
+              <div role="group" aria-label="Which key indexes it" className="grid grid-cols-2 gap-1 rounded-xl border border-[#E8E3D6] bg-white p-1">
+                {[false, true].map((value) => (
+                  <button
+                    key={String(value)}
+                    type="button"
+                    aria-pressed={paidIndex === value}
+                    onClick={() => setPaidIndex(value)}
+                    className={`h-10 rounded-lg text-sm font-bold ${paidIndex === value ? 'bg-[#967323] text-white' : 'text-[#777777]'}`}
+                  >
+                    {value ? 'Paid' : 'Free'}
+                  </button>
+                ))}
+              </div>
               <button type="button" onClick={() => void copyCommand(current)} className="h-12 rounded-xl border border-[#E8E3D6] bg-white text-sm font-semibold inline-flex items-center justify-center gap-2">
                 {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                 {current.vectors > 0 ? 'Copy command to index the missing parts' : 'Copy index command'}
@@ -364,7 +383,7 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
               )}
             </div>
             <p className="text-[11px] text-[#777777]">
-              Indexing runs on your computer with its own Gemini key, so this page copies the command instead of running it.
+              Indexing runs on your computer, so this page copies the command. Run it in the project folder. Free does about 900 chunks a day; Paid does the whole book, shows the cost and asks first.
             </p>
           </div>
         )}

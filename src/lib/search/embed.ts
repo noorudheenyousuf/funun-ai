@@ -4,6 +4,8 @@
  * NEVER import this module in client components.
  */
 
+import { aiTier, paidGeminiKey } from '@/lib/ai/tier';
+
 export interface QueryEmbeddingResult {
   vector: number[] | null;
   model: string;
@@ -15,9 +17,11 @@ export async function embedSearchQuery(
   isAdmin = false
 ): Promise<QueryEmbeddingResult> {
   // Admins use their own key (separate Google project) so testing never eats the users' quota.
+  const paidKey = aiTier().paid ? paidGeminiKey() : '';
   const adminKey = isAdmin ? (process.env.GEMINI_ADMIN_API_KEY || '').trim() : '';
   const geminiKey =
-    adminKey && !adminKey.includes('your-') ? adminKey : (process.env.GEMINI_API_KEY || '').trim();
+    paidKey ||
+    (adminKey && !adminKey.includes('your-') ? adminKey : (process.env.GEMINI_API_KEY || '').trim());
   if (geminiKey && !geminiKey.includes('your-')) {
     try {
       const res = await fetch(

@@ -30,6 +30,8 @@ const PRICES: Record<string, ModelPrice[]> = {
     { input: 0.75, cached: 0.075, output: 3.75 },
     { input: 1.5, cached: 0.15, output: 7.5, from: '2027-01-01' },
   ],
+  // Up to 100K input tokens, which our prompts stay far below
+  'claude-haiku-5-5': [{ input: 0.1, cached: 0.01, output: 0.5 }],
   'openai/gpt-oss-120b': [{ input: 0.33, cached: 0.165, output: 0.71 }],
   'openai/gpt-oss-20b': [{ input: 0.17, cached: 0.085, output: 0.36 }],
 };

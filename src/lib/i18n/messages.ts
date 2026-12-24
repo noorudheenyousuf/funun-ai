@@ -24,6 +24,14 @@ const INTERRUPTED: Translation = {
 
 /** Server messages are written in English; keys here must match them exactly. */
 const MESSAGES: Record<string, Translation> = {
+  'Not enough tokens for a deep answer. Turn off the deep switch or wait for the next period.': {
+    ml: 'ആഴത്തിലുള്ള ഉത്തരത്തിന് ടോക്കൺ തികയില്ല. "ആഴത്തിൽ" ഓഫ് ചെയ്യുക, അല്ലെങ്കിൽ അടുത്ത കാലയളവ് വരെ കാത്തിരിക്കുക.',
+    ar: 'الرصيد لا يكفي للجواب المعمّق. أوقف خيار التعمّق أو انتظر الفترة التالية.',
+  },
+  'Your tokens for this period are used up.': {
+    ml: 'ഈ കാലയളവിലെ ടോക്കൺ തീർന്നു.',
+    ar: 'انتهى رصيدك لهذه الفترة.',
+  },
   'Supabase is not configured yet.': GENERIC_DOWN,
   'Database not configured.': GENERIC_DOWN,
   supabase_not_configured: GENERIC_DOWN,

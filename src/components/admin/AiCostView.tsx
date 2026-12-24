@@ -15,6 +15,7 @@ type Who = 'all' | 'readers' | 'admins';
 
 const rupees = (n: number) =>
   `₹${n.toLocaleString('en-IN', n >= 100 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const dollars = (inr: number, rate: number) => `$${(inr / rate).toFixed(2)}`;
 const questions = (n: number) => `${n.toLocaleString('en-IN')} ${n === 1 ? 'question' : 'questions'}`;
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 const dayName = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -152,6 +153,7 @@ export function AiCostView({ data: initial }: { data: AiCost }) {
     const todayKey = dayKey(now);
     let cost = 0;
     let count = 0;
+    let spent = 0;
     let first = -1;
     for (const r of data.rows) {
       const day = byKey.get(dayKey(new Date(r.at)));
@@ -172,6 +174,7 @@ export function AiCostView({ data: initial }: { data: AiCost }) {
         person.cost += inr;
         if (dayKey(day.date) === todayKey) person.today += inr;
         cost += inr;
+        if (r.paid) spent += inr;
         models.set(model, (models.get(model) || 0) + inr);
       }
     }
@@ -180,6 +183,7 @@ export function AiCostView({ data: initial }: { data: AiCost }) {
       days,
       cost,
       count,
+      spent,
       tracked,
       each: count ? cost / count : 0,
       month: tracked ? (cost / tracked) * 30 : 0,
@@ -197,7 +201,7 @@ export function AiCostView({ data: initial }: { data: AiCost }) {
       <div>
         <h1 className="text-xl lg:text-2xl font-bold text-[#292929]">AI cost</h1>
         <p className="mt-0.5 text-[13px] text-[#777777]">
-          What AI Search costs at paid prices. While your keys are on a free plan, you pay ₹0.
+          What AI Search costs at paid prices. Only questions asked on the paid keys are really charged; the rest cost ₹0.
         </p>
       </div>
 
@@ -275,6 +279,12 @@ export function AiCostView({ data: initial }: { data: AiCost }) {
                   <p className="text-xl font-bold text-[#292929]">{rupees(view.month)}</p>
                 </div>
               </div>
+              <p className="mt-3 rounded-xl bg-[#F7F0DE] px-3 py-2 text-[13px] text-[#292929]">
+                Really charged (paid keys), last {span} days: <b>{rupees(view.spent)}</b> ({dollars(view.spent, data.usdToInr)})
+              </p>
+              <p className="mt-1 text-xs text-[#777777]">
+                All questions at paid prices: {dollars(view.cost, data.usdToInr)} in {span} days, {dollars(view.today, data.usdToInr)} today.
+              </p>
               {view.tracked < 7 && (
                 <p className="mt-2 text-xs text-[#777777]">
                   Only {view.tracked} {view.tracked === 1 ? 'day' : 'days'} measured so far, so the monthly figure is rough.
@@ -406,7 +416,7 @@ export function AiCostView({ data: initial }: { data: AiCost }) {
                 </tbody>
               </table>
               <p className="mt-2 text-xs text-[#777777]">
-                $1 = ₹{data.usdToInr}. Entered by hand on {data.checkedOn}, so compare with Google&apos;s price page. Tax,
+                $1 = ₹{data.usdToInr}. Entered by hand on {data.checkedOn}, so compare with Google&apos;s and Anthropic&apos;s price pages. Tax,
                 timed-out calls and the search embedding (a tiny amount) are not included.
               </p>
             </details>

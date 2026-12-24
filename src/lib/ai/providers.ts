@@ -10,6 +10,8 @@
 
 import { GoogleGenAI } from '@google/genai';
 import type { AIProviderKey } from '@/types/database';
+import { streamClaude } from './claude';
+import { aiTier, paidGeminiKey } from './tier';
 import { fromGemini, fromGroq, startUsageCall, type GroqUsage } from './usage';
 
 export interface ProviderModelOption {
@@ -118,6 +120,8 @@ function cleanEnvKey(raw?: string): string {
 }
 
 export function getGeminiApiKey(isAdmin?: boolean): string {
+  // A paid request (tier.ts) runs wholly on the billed key, for readers and admins alike
+  if (aiTier().paid && paidGeminiKey()) return paidGeminiKey();
   if (isAdmin) {
     const adminKey = cleanEnvKey(process.env.GEMINI_ADMIN_API_KEY);
     if (adminKey && !adminKey.includes('your-')) return adminKey;
@@ -162,12 +166,12 @@ export function getProviderAvailability(): ProviderInfo[] {
 
 /**
  * Ordered list of Gemini models to try. The deep model is only honoured for admins;
- * everyone else is silently moved to the fast chain.
+ * everyone else is silently moved to the fast chain, except on a paid plan.
  */
 function buildGeminiCandidates(requested: string | undefined, isAdmin?: boolean): string[] {
   const resolved = resolveModel('gemini', requested);
   const deep = getDeepGeminiModel();
-  const first = resolved === deep && !isAdmin ? getPrimaryGeminiModel() : resolved;
+  const first = resolved === deep && !isAdmin && !aiTier().paid ? getPrimaryGeminiModel() : resolved;
   return Array.from(
     new Set([first, getPrimaryGeminiModel(), getSecondaryGeminiModel(), ...getFallbackGeminiModels()])
   );
@@ -668,6 +672,25 @@ export async function* streamWithGeminiAndGroqFallback(
 ): AsyncGenerator<{ delta: string; model: string; provider: string }> {
   const state: StreamState = { text: '', diagnostics: [], lastErr: null };
 
+  // A paid plan's standard answer; if it fails, Gemini takes over from where it stopped
+  if (aiTier().claude) {
+    try {
+      for await (const part of streamClaude({
+        systemPrompt: options.systemPrompt,
+        messages: options.geminiMessages,
+        maxTokens: options.maxTokens,
+      })) {
+        state.text += part.delta;
+        yield { ...part, provider: 'anthropic' };
+      }
+      return;
+    } catch (err) {
+      state.lastErr = err;
+      state.diagnostics.push(`Claude: ${summarizeTierError(err)}`);
+      console.error('[AI Fallback] Claude failed:', errorMessage(err));
+    }
+  }
+
   const geminiChain = streamGeminiChain(
     {
       provider: 'gemini',
@@ -689,6 +712,8 @@ export async function* streamWithGeminiAndGroqFallback(
 
   // Gemini is only busy (503) or slow: wait a moment and try Gemini again (at most 2 times, about
   // 5 seconds in total) before falling back to the weaker Groq model.
+  // Claude's failure says nothing about Gemini being busy
+  state.diagnostics = state.diagnostics.filter((d) => !d.startsWith('Claude:'));
   for (const delayMs of GEMINI_RETRY_DELAYS_MS) {
     if (!isTransientGeminiFailure(state)) break;
     if (options.startedAt !== undefined && Date.now() - options.startedAt > 35_000) break;

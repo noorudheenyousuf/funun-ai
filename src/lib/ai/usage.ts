@@ -78,13 +78,19 @@ export function fromGroq(u: GroqUsage): Tokens {
 /** Saves one question's usage (service role). Never throws: an answer must not fail because of this. */
 export async function saveAiUsage(
   db: SupabaseClient | null,
-  who: { userId: string; isAdmin: boolean },
+  who: { userId: string; isAdmin: boolean; paid?: boolean },
   collector: UsageCollector
 ): Promise<void> {
   const usage = collector.totals();
   if (!db || Object.keys(usage).length === 0) return;
   try {
-    const { error } = await db.from('ai_usage').insert({ user_id: who.userId, is_admin: who.isAdmin, usage });
+    const { error } = await db.from('ai_usage').insert({
+      user_id: who.userId,
+      is_admin: who.isAdmin,
+      usage,
+      // Sent only when true, so free questions are still saved before migration 0027 is run
+      ...(who.paid ? { paid: true } : {}),
+    });
     if (error) console.error('[AI usage] not saved:', error.message);
   } catch (err) {
     console.error('[AI usage] not saved:', err instanceof Error ? err.message : err);

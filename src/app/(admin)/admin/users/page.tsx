@@ -7,6 +7,8 @@ import { getPerUserStorageMap } from '@/lib/admin/telemetry';
 import { AdminUsersClient, type AdminUserRow } from '@/components/admin/AdminUsersClient';
 import type { ProfileRecord } from '@/types/database';
 import { getFreeDailyAiLimit } from '@/lib/ai/providers';
+import { getPlanTokens } from '@/lib/ai/planStore';
+import { PLANS, isPlanId, usedThisPeriod, type PlanId } from '@/lib/ai/plans';
 import { Sparkline } from '@/components/admin/charts';
 
 export default async function AdminUsersPage({
@@ -19,6 +21,7 @@ export default async function AdminUsersPage({
   let userRows: AdminUserRow[] = [];
   let creditByUser = new Map<string, { tier: string; used: number; monthly: number }>();
   let monthlyByUser = new Map<string, { total: number; deep: number }>();
+  const planByUser = new Map<string, NonNullable<AdminUserRow['plan']>>();
 
   if (ctx.isConfigured) {
     const supabase = await createServerSupabaseClient();
@@ -58,6 +61,22 @@ export default async function AdminUsersPage({
         { total: Number(m.total_count) || 0, deep: Number(m.deep_count) || 0 },
       ])
     );
+    const [plansRes, planAmounts] = await Promise.all([
+      supabase.from('user_plans').select('user_id, plan, source, period_start, used_tokens'),
+      getPlanTokens(),
+    ]);
+    for (const row of plansRes.data || []) {
+      if (!isPlanId(row.plan)) continue;
+      const total = planAmounts[row.plan as PlanId];
+      planByUser.set(row.user_id as string, {
+        id: row.plan,
+        rupees: PLANS.find((p) => p.id === row.plan)!.rupees,
+        source: row.source === 'payment' ? 'payment' : 'admin',
+        total,
+        left: Math.max(0, total - usedThisPeriod(row.period_start as string, Number(row.used_tokens))),
+      });
+    }
+
     const recentCountByUser = new Map<string, number>();
     for (const p of profiles) {
       const recents = Array.isArray(p.reading_preferences?.recentBooks)
@@ -77,6 +96,7 @@ export default async function AdminUsersPage({
       storage: storageMap[p.id],
       credits: creditByUser.get(p.id) ?? null,
       notebookMonth: monthlyByUser.get(p.id) ?? null,
+      plan: planByUser.get(p.id) ?? null,
     }));
   }
 
@@ -97,7 +117,7 @@ export default async function AdminUsersPage({
     if (day) day.n += 1;
   }
   const activeCount = userRows.filter((u) => u.is_active).length;
-  const premiumCount = userRows.filter((u) => u.subscription_tier === 'premium').length;
+  const proCount = userRows.filter((u) => u.plan).length;
   const maxBeta = Number(process.env.MAX_BETA_USERS) || 20;
   const storageLimitBytes = getUserStorageLimitBytes();
   const dailyAiLimit = getFreeDailyAiLimit();
@@ -108,7 +128,7 @@ export default async function AdminUsersPage({
   const accountRows = [
     { label: 'Active', n: activeCount },
     { label: 'Suspended', n: userRows.length - activeCount },
-    { label: 'Premium', n: premiumCount },
+    { label: 'Pro', n: proCount },
   ];
 
   return (

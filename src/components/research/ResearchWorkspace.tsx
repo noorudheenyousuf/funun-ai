@@ -42,6 +42,7 @@ import {
   BookmarkCheck,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
+import { formatTokens } from '@/lib/ai/plans';
 import { useTabState } from '@/components/layout/TabStateProvider';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import {
@@ -597,6 +598,22 @@ export function ResearchWorkspace({
   const searchParams = useSearchParams();
   const newSessionRequestedRef = useRef(false);
   const { locale, haptic, dict } = useUI();
+  // Set only on a paid path (a plan, or the admin's Paid mode): it shows the deep switch
+  const [paidPlan, setPaidPlan] = useState<{ mode: 'pro' | 'admin'; left: number | null } | null>(null);
+  const [deepAnswer, setDeepAnswer] = useState(false);
+  const loadPlan = useCallback(async () => {
+    try {
+      const res = await fetch('/api/v1/research/plan', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as { mode: 'free' | 'pro' | 'admin'; left: number | null };
+      setPaidPlan(data.mode === 'free' ? null : { mode: data.mode, left: data.left });
+    } catch {
+      // Keep what is shown; the server decides what a question costs anyway
+    }
+  }, []);
+  useEffect(() => {
+    void loadPlan();
+  }, [loadPlan]);
   const {
     researchState: savedResearch,
     setResearchState: setSavedResearch,
@@ -1115,6 +1132,7 @@ export function ResearchWorkspace({
             categoryIds: selectedCategoryIds,
             bookIds: effectiveBookIds,
             stream: true,
+            deep: Boolean(paidPlan) && deepAnswer,
           }),
         });
 
@@ -1330,13 +1348,14 @@ export function ResearchWorkspace({
             : raw
         );
       } finally {
+        void loadPlan();
         if (abortControllerRef.current === controller) {
           abortControllerRef.current = null;
         }
         setLoading(false);
       }
     },
-    [activeConversationId, loading, provider, selectedModel, responseLength, effectiveBookIds, setTabRoute, locale, recoverPendingAnswer]
+    [activeConversationId, loading, provider, selectedModel, responseLength, effectiveBookIds, setTabRoute, locale, recoverPendingAnswer, paidPlan, deepAnswer, loadPlan]
   );
 
   useEffect(() => {
@@ -1861,7 +1880,7 @@ export function ResearchWorkspace({
               const isArabicMsg = isPredominantlyArabic(msg.content);
               const quoteMap = isUser ? null : extractQuotesByRef(msg.content);
               const isBackupModel =
-                !isUser && (msg.provider === 'groq' || (!!msg.model && !/^gemini/i.test(msg.model)));
+                !isUser && (msg.provider === 'groq' || (!!msg.model && !/^(gemini|claude)/i.test(msg.model)));
               const openCitation = (refNum: number, cit: CitationItem) =>
                 setActiveCitationModal({
                   refNumber: refNum,
@@ -2189,6 +2208,27 @@ export function ResearchWorkspace({
               >
                 <History className="w-4 h-4 text-[#C49A3A]" />
               </button>
+              {paidPlan && (
+                <button
+                  type="button"
+                  role="switch"
+                  data-haptic="selection"
+                  aria-checked={deepAnswer}
+                  onClick={() => setDeepAnswer((v) => !v)}
+                  className={`h-9 rounded-xl border px-3 text-[13px] font-semibold shrink-0 ${
+                    deepAnswer ? 'border-[#84611B] bg-[#84611B] text-white' : 'border-[#E8DFC8] bg-[#FFFDF7] text-[#171717]'
+                  }`}
+                >
+                  {pick(locale, 'Deep', 'ആഴത്തിൽ', 'معمّق')}
+                </button>
+              )}
+              {paidPlan && (
+                <span className="text-[11px] leading-tight text-[#737373]">
+                  {paidPlan.left === null
+                    ? pick(locale, 'Paid mode', 'പെയ്ഡ് മോഡ്', 'الوضع المدفوع')
+                    : `${formatTokens(paidPlan.left)} ${pick(locale, 'tokens left', 'ടോക്കൺ ബാക്കി', 'رمزًا متبقيًا')}`}
+                </span>
+              )}
             </div>
 
             {/* Right: Filter Scope Button + Send / Stop Arrow */}

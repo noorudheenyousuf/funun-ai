@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, Sparkles } from 'lucide-react';
 import { AdminSheet } from '@/components/admin/AdminSheet';
+import { PLANS, formatTokens, type PlanId } from '@/lib/ai/plans';
 import type { ProfileRecord } from '@/types/database';
 import type { UserStorageBreakdown } from '@/lib/admin/telemetry';
 
@@ -13,6 +15,8 @@ export interface AdminUserRow extends ProfileRecord {
   credits: { tier: string; used: number; monthly: number } | null;
   /** This month's notebook usage */
   notebookMonth: { total: number; deep: number } | null;
+  /** Paid plan; null = beta reader */
+  plan: { id: PlanId; rupees: number; source: 'admin' | 'payment'; total: number; left: number } | null;
 }
 
 interface AdminUsersClientProps {
@@ -177,6 +181,74 @@ function StatusPill({ active }: { active: boolean }) {
   );
 }
 
+const PlanPill = ({ plan }: { plan: AdminUserRow['plan'] }) => (
+  <span
+    className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
+      plan ? 'border-[#e5d29c] bg-[#f7f0de] text-[#7a601c]' : 'border-[#E8E3D6] text-[#77736a]'
+    }`}
+  >
+    {plan ? `Pro ₹${plan.rupees}` : 'Beta'}
+  </span>
+);
+
+function PlanBox({ user }: { user: AdminUserRow }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { plan } = user;
+
+  const save = async (next: PlanId | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/v1/admin/ai-plans', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.id, plan: next }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'Could not save.');
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="rounded-[20px] border border-[#E8E3D6] bg-white p-3.5">
+      <h3 className="text-sm font-bold text-[#292929]">Plan</h3>
+      <p className="mt-1">
+        {plan
+          ? `${formatTokens(plan.left)} of ${formatTokens(plan.total)} tokens left · ${plan.source === 'payment' ? 'paid' : 'given by admin'}`
+          : 'Beta reader: free, with a daily limit.'}
+      </p>
+      <div className="mt-2 grid grid-cols-4 gap-1">
+        {[null, ...PLANS].map((p) => {
+          const id = p?.id ?? null;
+          const current = (plan?.id ?? null) === id;
+          return (
+            <button
+              key={id ?? 'beta'}
+              type="button"
+              aria-pressed={current}
+              disabled={busy || current}
+              onClick={() => void save(id)}
+              className={`min-h-10 rounded-lg border text-[13px] font-bold ${
+                current ? 'border-[#967323] bg-[#967323] text-white' : 'border-[#E8E3D6] text-[#292929] disabled:opacity-50'
+              }`}
+            >
+              {p ? `₹${p.rupees}` : 'Beta'}
+            </button>
+          );
+        })}
+      </div>
+      {error && <p role="alert" className="mt-2 font-semibold text-red-700">{error}</p>}
+    </section>
+  );
+}
+
 const Dot = ({ color }: { color: string }) => (
   <span aria-hidden className="inline-block w-[9px] h-[9px] shrink-0 rounded-full" style={{ background: color }} />
 );
@@ -272,7 +344,10 @@ function UsersTable({
                       {(p.full_name || p.email || '?').trim().charAt(0).toUpperCase()}
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-[13.5px] font-bold text-[#292929]">{p.full_name}</span>
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate text-[13.5px] font-bold text-[#292929]">{p.full_name}</span>
+                        {p.plan && <PlanPill plan={p.plan} />}
+                      </span>
                       <span className="block truncate text-[11px]" title={p.email}>
                         <span className="font-mono font-bold text-[#8a6a1f]">{p.user_code}</span> {p.email}
                       </span>
@@ -429,6 +504,7 @@ export function AdminUsersClient({
               </p>
               <p className="text-[11px] text-[#77736a] truncate">{p.email}</p>
             </div>
+            {p.plan && <PlanPill plan={p.plan} />}
             <StatusPill active={p.is_active} />
           </div>
 
@@ -495,7 +571,6 @@ export function AdminUsersClient({
                 <p>
                   <span className="font-mono font-bold text-[#8a6a1f]">{selected.user_code}</span>
                   {selected.roles.includes('admin') && ', admin'}
-                  {selected.subscription_tier === 'premium' && ', premium'}
                 </p>
                 <p>
                   Signed up with <span className="capitalize">{selected.auth_provider}</span> on{' '}
@@ -505,6 +580,8 @@ export function AdminUsersClient({
               </div>
               <StatusPill active={selected.is_active} />
             </section>
+
+            {!selected.roles.includes('admin') && <PlanBox key={selected.id} user={selected} />}
 
             <section className="rounded-[20px] border border-[#E8E3D6] bg-white p-3.5">
               <h3 className="text-sm font-bold text-[#292929]">Usage</h3>
