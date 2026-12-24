@@ -353,9 +353,9 @@ function renderFormattedParagraphs(
                   data-haptic="selection"
                   onClick={() => onOpenCitation(num, cit)}
                   title={`${cit.book_title_ar} — ج ${cit.volume_number} ص ${cit.printed_page_number || cit.page_number}`}
-                  className="inline-block px-1.5 py-0.5 mx-0.5 rounded-md text-[11px] font-bold bg-[#C49A3A]/15 hover:bg-[#C49A3A] text-[#84611B] hover:text-white border border-[#C49A3A]/40 transition-colors cursor-pointer"
+                  className="relative -top-[0.55em] inline-block px-0.5 text-[10px] leading-none font-bold text-[#A77D24] hover:text-[#171717] cursor-pointer after:absolute after:-inset-2"
                 >
-                  [{num}]
+                  {num}
                 </button>
               );
             })}
@@ -378,9 +378,9 @@ function renderFormattedParagraphs(
             data-haptic="selection"
             onClick={() => onOpenCitation(matched.refNumber, matched.citation)}
             title={`${matched.citation.book_title_ar} — ج ${matched.citation.volume_number} ص ${matched.citation.printed_page_number || matched.citation.page_number}`}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded-md text-[11px] font-bold bg-[#C49A3A]/15 hover:bg-[#C49A3A] text-[#84611B] hover:text-white border border-[#C49A3A]/40 transition-colors cursor-pointer align-baseline"
+            className="relative -top-[0.55em] inline-block px-0.5 text-[10px] leading-none font-bold text-[#A77D24] hover:text-[#171717] cursor-pointer after:absolute after:-inset-2"
           >
-            <span>[{matched.refNumber}]</span>
+            <span>{matched.refNumber}</span>
           </button>
         );
       }

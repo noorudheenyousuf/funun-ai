@@ -2547,7 +2547,7 @@ export async function prepareScholarlyRagPrompt(
       : '';
 
   const answerShape = detailed
-    ? 'explain in detail with the four parts of section 4b.'
+    ? 'explain in detail, in flowing paragraphs as section 4b says.'
     : 'short and direct, in the shape the question type calls for.';
   const clarificationInstruction =
     expanded.wasCorrectedOrAmbiguous && expanded.correctedIntent
@@ -2556,7 +2556,7 @@ export async function prepareScholarlyRagPrompt(
 
   const userPromptWithSources =
     citations.length > 0
-      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${questionProfile}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape} Before each source number put the deciding Arabic words from that source inside «...», then the number, such as «...» [1] or «...» [2][5].`
+      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${questionProfile}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape} Before each source number put the deciding Arabic words from that source inside «»: one short unbroken quote with no dots, then the number, such as «نص» [1] or «نص» [2][5].`
       : `<SOURCES>\n(No new matching passages were found in the selected Funun AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}**. If this is a follow-up request analyzing or summarizing the previous conversation turn, answer directly using the verified facts from the previous assistant message. Otherwise, clearly inform the user in ${langLabel} that no matching passages were found in the selected books, and suggest refined Arabic search terms.`;
 
   const messages: ChatTurn[] = [
@@ -2580,7 +2580,7 @@ export async function prepareScholarlyRagPrompt(
         : rawTierEvidence;
     const tierUserPrompt =
       tierCitations.length > 0
-        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${questionProfile}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape} Before each source number put the deciding Arabic words from that source inside «...», then the number, such as «...» [1] or «...» [2][5].`
+        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${questionProfile}${coverageNote}${followUpContextNote}${clarificationInstruction}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape} Before each source number put the deciding Arabic words from that source inside «»: one short unbroken quote with no dots, then the number, such as «نص» [1] or «نص» [2][5].`
         : userPromptWithSources;
     return [...recentHistory.slice(-maxHistoryTurns), { role: 'user', content: tierUserPrompt }];
   };

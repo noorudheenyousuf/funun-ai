@@ -30,6 +30,27 @@ export function normalizeWithIndex(text: string): { norm: string; idx: number[] 
   return { norm: chars.join(''), idx };
 }
 
+/**
+ * «a» [3]، «b» [3] -> «a»، «b» [3]: one number after the last of several quotes from the same source.
+ * Only a number that comes straight back within the same paragraph is dropped.
+ */
+export function dropRepeatedRefs(content: string): string {
+  return content
+    .split('\n')
+    .map((line) => {
+      const refs = [...line.matchAll(NUMERIC_REF_RE)];
+      let out = '';
+      let from = 0;
+      refs.forEach((ref, i) => {
+        if (refs[i + 1]?.[0] !== ref[0]) return;
+        out += line.slice(from, ref.index).replace(/[ \t]+$/, '');
+        from = ref.index + ref[0].length;
+      });
+      return out + line.slice(from);
+    })
+    .join('\n');
+}
+
 /** Collects the «quotes» that the answer places before each numeric reference like [3]. */
 export function extractQuotesByRef(content: string): Map<number, string[]> {
   const out = new Map<number, string[]>();

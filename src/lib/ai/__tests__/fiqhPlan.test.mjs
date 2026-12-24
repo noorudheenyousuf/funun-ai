@@ -1,3 +1,4 @@
+import { dropRepeatedRefs } from '../../arabic/quoteMatch.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf, isBareDetailRequest, wantsDetail, chooseFocusRows } from '../fiqhPlan.ts';
@@ -50,4 +51,10 @@ test('focused reading takes the best page of each book, and one more book that n
   ];
   const got = chooseFocusRows(rows, [['tuhfa'], ['nihaya'], ['mughni']], (r) => r.n, 1);
   assert.deepEqual(got, [rows[2], rows[3], rows[1]]);
+});
+
+test('a number repeated straight away is kept only after the last quote', () => {
+  assert.equal(dropRepeatedRefs('«a» [3]، «b» [3].'), '«a»، «b» [3].');
+  assert.equal(dropRepeatedRefs('«a» [3]، «b» [2]، «c» [3].'), '«a» [3]، «b» [2]، «c» [3].');
+  assert.equal(dropRepeatedRefs('«a» [3]\n«b» [3]'), '«a» [3]\n«b» [3]');
 });

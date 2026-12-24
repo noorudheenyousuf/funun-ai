@@ -4,7 +4,7 @@ import { aiPausedResponse } from '@/lib/ai/pause';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { UsageCollector, collectUsage, saveAiUsage } from '@/lib/ai/usage';
-import { extractQuotesByRef, findFirstQuoteRange } from '@/lib/arabic/quoteMatch';
+import { dropRepeatedRefs, extractQuotesByRef, findFirstQuoteRange } from '@/lib/arabic/quoteMatch';
 import { getFreeDailyAiLimit, resolveModel, type ChatTurn } from '@/lib/ai/providers';
 import { runScholarlyRag, runScholarlyRagStream } from '@/lib/ai/rag';
 import { asMadhhab } from '@/lib/ai/fiqhPlan';
@@ -413,7 +413,7 @@ export async function POST(request: Request) {
             safeEnqueue(sse('chunk', { delta: note }));
           }
 
-          const strippedAnswer = stripInvalidRefNumbers(fullText, ragStream.citations.length).trim();
+          const strippedAnswer = dropRepeatedRefs(stripInvalidRefNumbers(fullText, ragStream.citations.length)).trim();
           // Warn when the answer names a commentator that none of the retrieved sources contain
           const unsupported = findUnsupportedNames(
             strippedAnswer,
@@ -505,7 +505,7 @@ export async function POST(request: Request) {
       preferredMadhhab,
     }));
 
-    const cleanAnswer = stripInvalidRefNumbers(rag.answer, rag.citations.length);
+    const cleanAnswer = dropRepeatedRefs(stripInvalidRefNumbers(rag.answer, rag.citations.length));
     const compactCitations = compactCitationsForStorage(rag.citations, cleanAnswer);
 
     // Persist grounded assistant response + compact citations (0 DB bloat)
