@@ -886,7 +886,8 @@ interface DisciplineOption {
         className={`w-full mx-auto flex flex-col flex-1 ${
           showingResults
             ? 'max-w-6xl xl:max-w-[1360px] justify-start gap-4'
-            : 'max-w-5xl xl:max-w-6xl justify-between md:justify-center gap-8'
+            : // Desktop: free space is split 5:2 above and below, so the box sits a little under the middle
+              'max-w-5xl xl:max-w-6xl justify-between md:justify-center gap-8 lg:before:flex-[5] lg:after:flex-[2]'
         }`}
       >
         {/* Top / Upper-Middle Scholarly Heading (AI Search pre-search) or spacer for bottom-anchored Text Search */}

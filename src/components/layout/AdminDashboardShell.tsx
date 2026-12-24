@@ -344,7 +344,7 @@ export function AdminDashboardShell({
         </div>
       </aside>
 
-      {/* Tablet rail (768-1023px): icons with labels; groups open the same floating panel as on phones */}
+      {/* Tablet rail (700-1023px): icons with labels; groups open the same floating panel as on phones */}
       <aside className="hidden md:flex lg:hidden flex-col fixed top-[calc(4rem+env(safe-area-inset-top))] bottom-0 start-0 z-[1096] w-[88px] border-e border-[#E8E3D6] bg-white pb-[env(safe-area-inset-bottom)]">
         <nav aria-label="Admin Navigation" className="flex-1 overflow-y-auto px-2 py-4 space-y-2">
           {ADMIN_NAV_SECTIONS.map((sec) => {
