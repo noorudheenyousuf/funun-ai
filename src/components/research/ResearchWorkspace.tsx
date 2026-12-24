@@ -332,14 +332,19 @@ function renderFormattedParagraphs(
           .map((s) => Number.parseInt(s.trim(), 10))
           .filter((n) => !Number.isNaN(n) && n >= 1);
 
+        // [10][11] would read as 1011: put a comma between numbers that touch
+        const followsNumber = parts[idx - 1] === '' && /^\[\d+(?:\s*[,،]\s*\d+)*\]$/.test(parts[idx - 2] || '');
+        const comma = <span className="relative -top-[0.55em] text-[10px] leading-none text-[#A77D24]">,</span>;
+
         return (
-          <span key={`${keyPrefix}-${idx}`} className="inline mx-0.5 align-baseline">
+          <span key={`${keyPrefix}-${idx}`} className="inline align-baseline">
+            {followsNumber && comma}
             {nums.map((num, nIdx) => {
+              const badge = (() => {
               const cit = citations[num - 1];
               if (!cit) {
                 return (
                   <span
-                    key={nIdx}
                     className="inline-block px-1.5 py-0.5 mx-0.5 rounded-md text-[11px] font-bold bg-[#F5F1E6] text-[#525252]"
                   >
                     [{num}]
@@ -348,7 +353,6 @@ function renderFormattedParagraphs(
               }
               return (
                 <button
-                  key={nIdx}
                   type="button"
                   data-haptic="selection"
                   onClick={() => onOpenCitation(num, cit)}
@@ -357,6 +361,13 @@ function renderFormattedParagraphs(
                 >
                   {num}
                 </button>
+              );
+                          })();
+              return (
+                <React.Fragment key={nIdx}>
+                  {nIdx > 0 && comma}
+                  {badge}
+                </React.Fragment>
               );
             })}
           </span>
