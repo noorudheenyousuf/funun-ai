@@ -8,7 +8,7 @@ import { AdminUsersClient, type AdminUserRow } from '@/components/admin/AdminUse
 import type { ProfileRecord } from '@/types/database';
 import { getFreeDailyAiLimit } from '@/lib/ai/providers';
 import { getPlanTokens } from '@/lib/ai/planStore';
-import { PLANS, isPlanId, usedThisPeriod, type PlanId } from '@/lib/ai/plans';
+import { PLANS, isPlanId, planExpired, usedThisPeriod, type PlanId } from '@/lib/ai/plans';
 import { Sparkline } from '@/components/admin/charts';
 
 export default async function AdminUsersPage({
@@ -66,7 +66,7 @@ export default async function AdminUsersPage({
       getPlanTokens(),
     ]);
     for (const row of plansRes.data || []) {
-      if (!isPlanId(row.plan)) continue;
+      if (!isPlanId(row.plan) || planExpired(row.source as string, row.period_start as string)) continue;
       const total = planAmounts[row.plan as PlanId];
       planByUser.set(row.user_id as string, {
         id: row.plan,

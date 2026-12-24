@@ -50,4 +50,16 @@ export function usedThisPeriod(periodStart: string, used: number, now: number = 
   return now - Date.parse(periodStart) >= PERIOD_DAYS * 86_400_000 ? 0 : used;
 }
 
+/** A bought plan ends after one period. A plan the admin gave stays until the admin removes it. */
+export function planExpired(source: string, periodStart: string, now: number = Date.now()): boolean {
+  return source === 'payment' && now - Date.parse(periodStart) >= PERIOD_DAYS * 86_400_000;
+}
+
+/** A plan can be bought with none running, when the balance is used up, or to move to a dearer one. */
+export function canBuyPlan(wanted: PlanId, current: { plan: PlanId; left: number } | null): boolean {
+  if (!current || current.left < STANDARD_TOKENS) return true;
+  const rupees = (id: PlanId) => PLANS.find((p) => p.id === id)!.rupees;
+  return rupees(wanted) > rupees(current.plan);
+}
+
 export const formatTokens = (n: number) => n.toLocaleString('en-IN');

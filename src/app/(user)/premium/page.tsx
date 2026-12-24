@@ -1,10 +1,13 @@
 import { requireAuthenticatedUser } from '@/lib/auth/guards';
 import { ProPlans } from '@/components/billing/ProPlans';
-import { getPlanTokens } from '@/lib/ai/planStore';
+import { getPlanTokens, getUserPlan } from '@/lib/ai/planStore';
+import { canPay, isTestKey, paymentsReady } from '@/lib/billing/razorpay';
 
 export const metadata = { title: 'Funoon AI Pro — Funun AI' };
 
 export default async function PremiumPage() {
-  await requireAuthenticatedUser();
-  return <ProPlans tokens={await getPlanTokens()} />;
+  const ctx = await requireAuthenticatedUser();
+  const payable = canPay(ctx) && (await paymentsReady());
+  const [tokens, current] = await Promise.all([getPlanTokens(), ctx.user ? getUserPlan(ctx.user.id) : null]);
+  return <ProPlans tokens={tokens} payable={payable} testMode={payable && isTestKey()} current={current} />;
 }

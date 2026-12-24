@@ -2,16 +2,50 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft, Check, Crown } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { pick } from '@/lib/i18n/locale';
-import { PLANS, approxQuestions, formatTokens, type PlanId, type PlanTokens } from '@/lib/ai/plans';
+import { translateMessage } from '@/lib/i18n/messages';
+import { PLANS, approxQuestions, canBuyPlan, formatTokens, type PlanId, type PlanTokens } from '@/lib/ai/plans';
 
 type Tab = 'free' | PlanId;
 
-/** Free and the paid plans, one card at a time. No payment is taken yet. */
-export function ProPlans({ tokens }: { tokens: PlanTokens }) {
+type Checkout = new (options: Record<string, unknown>) => { open: () => void };
+
+/** Loads Razorpay's own checkout window, only when somebody taps Buy. */
+function loadCheckout(): Promise<Checkout | null> {
+  const found = () => (window as unknown as { Razorpay?: Checkout }).Razorpay ?? null;
+  if (found()) return Promise.resolve(found());
+  return new Promise((resolve) => {
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.onload = () => resolve(found());
+    script.onerror = () => {
+      script.remove();
+      resolve(null);
+    };
+    document.body.appendChild(script);
+  });
+}
+
+/** Free and the paid plans, one card at a time. "Coming soon" until payment is set up. */
+export function ProPlans({
+  tokens,
+  payable,
+  testMode,
+  current,
+}: {
+  tokens: PlanTokens;
+  payable: boolean;
+  testMode: boolean;
+  current: { plan: PlanId; left: number } | null;
+}) {
   const { locale } = useUI();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState(false);
   const [tab, setTab] = useState<Tab>('p99');
   const plan = PLANS.find((p) => p.id === tab);
   const free = pick(locale, 'Free', 'സൗജന്യം', 'مجاني');
@@ -28,6 +62,52 @@ export function ProPlans({ tokens }: { tokens: PlanTokens }) {
         pick(locale, 'Bookmarks, notes and favourites', 'ബുക്ക്മാർക്ക്, നോട്ട്, ഇഷ്ടപ്പെട്ട കിതാബുകൾ', 'العلامات والملاحظات والمفضلة'),
         pick(locale, 'AI questions for beta members, with a daily limit', 'ബീറ്റ അംഗങ്ങൾക്ക് AI ചോദ്യങ്ങൾ, ദിവസ പരിധിയോടെ', 'أسئلة الذكاء الاصطناعي لأعضاء النسخة التجريبية بحدٍّ يومي'),
       ];
+
+  const post = async (url: string, body: unknown) => {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'The payment could not be started. Please try again.');
+    return data;
+  };
+  const show = (err: unknown) => setError(err instanceof Error ? err.message : String(err));
+
+  async function buy(id: PlanId) {
+    setBusy(true);
+    setError('');
+    setDone(false);
+    try {
+      const Razorpay = await loadCheckout();
+      if (!Razorpay) throw new Error('The payment could not be started. Please try again.');
+      const order = await post('/api/v1/billing/razorpay/order', { plan: id });
+      new Razorpay({
+        key: order.keyId,
+        order_id: order.orderId,
+        amount: order.amount,
+        currency: 'INR',
+        name: 'Funoon AI',
+        description: `Pro ₹${PLANS.find((p) => p.id === id)!.rupees}`,
+        theme: { color: '#1E4B38' },
+        modal: { ondismiss: () => setBusy(false) },
+        handler: async (result: unknown) => {
+          try {
+            await post('/api/v1/billing/razorpay/verify', result);
+            setDone(true);
+            router.refresh();
+          } catch (err) {
+            show(err);
+          }
+          setBusy(false);
+        },
+      }).open();
+    } catch (err) {
+      show(err);
+      setBusy(false);
+    }
+  }
 
   return (
     <div className="mx-auto max-w-md space-y-4 px-4 py-8">
@@ -80,12 +160,42 @@ export function ProPlans({ tokens }: { tokens: PlanTokens }) {
             </li>
           ))}
         </ul>
-        {plan && (
-          <p className="mt-5 rounded-full bg-[#F3DC9A] px-4 py-3 text-sm font-bold text-[#112D21]">
-            {pick(locale, 'Coming soon', 'ഉടൻ വരുന്നു', 'قريبًا')}
-          </p>
-        )}
+        {plan &&
+          (payable && canBuyPlan(plan.id, current) ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => buy(plan.id)}
+              className="mt-5 min-h-11 w-full rounded-full bg-[#F3DC9A] px-4 py-3 text-sm font-bold text-[#112D21] disabled:opacity-60"
+            >
+              {pick(locale, 'Buy for one month', 'ഒരു മാസത്തേക്ക് വാങ്ങുക', 'اشترِ لمدة شهر')}
+            </button>
+          ) : (
+            <p className="mt-5 rounded-full bg-[#F3DC9A] px-4 py-3 text-sm font-bold text-[#112D21]">
+              {current?.plan === plan.id
+                ? pick(locale, 'Your plan', 'നിങ്ങളുടെ പ്ലാൻ', 'باقتك')
+                : payable
+                  ? pick(locale, 'You have a bigger plan', 'നിങ്ങൾക്ക് വലിയ പ്ലാൻ ഉണ്ട്', 'لديك باقة أكبر')
+                  : pick(locale, 'Coming soon', 'ഉടൻ വരുന്നു', 'قريبًا')}
+            </p>
+          ))}
       </section>
+
+      {done && (
+        <p role="status" className="text-center text-sm font-bold text-foreground">
+          {pick(locale, 'Payment received. Your plan is on.', 'പണം ലഭിച്ചു. നിങ്ങളുടെ പ്ലാൻ ഓണായി.', 'تم الدفع وفُعِّلت باقتك.')}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-center text-sm text-red-600">
+          {translateMessage(error, locale)}
+        </p>
+      )}
+      {plan && testMode && (
+        <p className="text-center text-xs font-bold text-muted-foreground">
+          {pick(locale, 'Test mode: no real money is taken.', 'ടെസ്റ്റ് മോഡ്: യഥാർത്ഥ പണം പോകില്ല.', 'وضع تجريبي: لا يُخصم مال حقيقي.')}
+        </p>
+      )}
 
       {plan && (
         <p className="text-center text-xs text-muted-foreground">

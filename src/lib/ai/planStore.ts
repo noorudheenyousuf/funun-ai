@@ -2,7 +2,7 @@
 // Anything that cannot be read counts as "no plan", so a fault never spends money.
 
 import { createServiceRoleClient } from '@/lib/supabase/admin';
-import { isPlanId, planTokens, usedThisPeriod, type PlanId, type PlanTokens } from './plans';
+import { isPlanId, planExpired, planTokens, usedThisPeriod, type PlanId, type PlanTokens } from './plans';
 import { anthropicKey, paidGeminiKey, type AiTier } from './tier';
 
 export const PLAN_TOKENS_KEY = 'ai_plan_tokens_v2';
@@ -34,10 +34,10 @@ export async function getUserPlan(userId: string): Promise<UserPlan | null> {
   if (!db) return null;
   const { data, error } = await db
     .from('user_plans')
-    .select('plan, period_start, used_tokens')
+    .select('plan, source, period_start, used_tokens')
     .eq('user_id', userId)
     .maybeSingle();
-  if (error || !data || !isPlanId(data.plan)) return null;
+  if (error || !data || !isPlanId(data.plan) || planExpired(data.source, data.period_start)) return null;
   const total = (await getPlanTokens())[data.plan];
   return { plan: data.plan, total, left: Math.max(0, total - usedThisPeriod(data.period_start, Number(data.used_tokens))) };
 }
