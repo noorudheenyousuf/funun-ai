@@ -101,10 +101,22 @@ export function pickByTitle<T extends { title_ar: string }>(books: T[], pattern:
   return pool.sort((a, b) => a.title_ar.length - b.title_ar.length)[0] ?? null;
 }
 
-/** Books whose upper text is another author's work: the model must not credit it to the book's author. */
+/** Books whose upper text on a page is ANOTHER book: title of the Hashiyah, then the book it annotates. */
+const MATN_OWNERS: Array<[RegExp, string]> = [
+  [/ترشيح المستفيدين|[إا]عانة الطالبين/, 'فتح المعين للمليباري'],
+  [/البجيرمي على الخطيب|تحفة الحبيب على شرح الخطيب/, 'الإقناع للخطيب الشربيني'],
+  [/البجيرمي على (شرح )?المنهج|التجريد لنفع العبيد|حاشية الجمل|فتوحات الوهاب/, 'شرح المنهج لزكريا الأنصاري'],
+  [/حاشية (الباجوري|البيجوري) على (شرح )?(ابن قاسم|فتح القريب)/, 'فتح القريب لابن قاسم الغزي'],
+  [/قليوبي وعميرة/, 'شرح المحلي على المنهاج'],
+  [/الشرقاوي على (تحفة الطلاب|التحرير|شرح التحرير)/, 'تحفة الطلاب لزكريا الأنصاري'],
+  [/رد المحتار/, 'الدر المختار للحصكفي'],
+  [/حاشية الدسوقي/, 'الشرح الكبير للدردير'],
+  [/بلغة السالك|حاشية الصاوي على الشرح الصغير/, 'الشرح الصغير للدردير'],
+  [/حاشية العدوي على كفاية الطالب/, 'كفاية الطالب الرباني لأبي الحسن'],
+];
+
 export function matnOwner(bookTitle: string): string | null {
-  if (/ترشيح المستفيدين|إعانة الطالبين/.test(bookTitle)) return 'فتح المعين للمليباري';
-  return null;
+  return MATN_OWNERS.find(([title]) => title.test(bookTitle))?.[1] ?? null;
 }
 
 /**
