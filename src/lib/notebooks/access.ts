@@ -1,14 +1,15 @@
 import { getAuthContext, type AuthenticatedContext } from '@/lib/auth/guards';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
+import { isPaymentTester } from '@/lib/billing/testers';
 
 const fail = (error: string, status: number) => ({ ok: false as const, response: Response.json({ error }, { status }) });
 
 /**
  * Who may open the notebook while it is being built: admins, plus the test accounts listed in
- * NOTEBOOK_TESTER_EMAILS (comma separated). Everyone else sees "coming soon".
+ * NOTEBOOK_TESTER_EMAILS or PAYMENT_TESTER_EMAILS (comma separated). Everyone else sees "coming soon".
  */
 export function canUseNotebook(ctx: Pick<AuthenticatedContext, 'user' | 'isAdmin'>): boolean {
-  if (ctx.isAdmin) return true;
+  if (ctx.isAdmin || isPaymentTester(ctx)) return true;
   const email = ctx.user?.email.trim().toLowerCase();
   if (!email) return false;
   return (process.env.NOTEBOOK_TESTER_EMAILS || '')

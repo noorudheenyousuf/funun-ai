@@ -9,6 +9,8 @@ export const SHOW_BOOK_ENGLISH_NAMES_KEY = 'show_book_english_names';
 export const SHOW_CATEGORY_LOCAL_NAMES_KEY = 'show_category_local_names';
 
 export const CARD_FONT_KEY = 'card_font';
+/** Off by default: only admins and test accounts see the Pro and Notebook entries. */
+export const SHOW_PRO_AND_NOTEBOOK_KEY = 'show_pro_and_notebook';
 
 /** classic = Amiri (printed look), modern = IBM Plex Sans Arabic. */
 export type CardFont = 'classic' | 'modern';
@@ -20,6 +22,7 @@ export interface DisplaySettings {
   showCategoryLocalNames: boolean;
   /** Typeface of the Arabic text on book cards. */
   cardFont: CardFont;
+  showProAndNotebook: boolean;
   tableMissing: boolean;
 }
 
@@ -27,6 +30,7 @@ const DEFAULTS: DisplaySettings = {
   showBookEnglishNames: true,
   showCategoryLocalNames: true,
   cardFont: 'classic',
+  showProAndNotebook: false,
   tableMissing: false,
 };
 
@@ -37,7 +41,7 @@ export async function getDisplaySettings(): Promise<DisplaySettings> {
     const { data, error } = await supabase
       .from('app_settings')
       .select('key, value')
-      .in('key', [SHOW_BOOK_ENGLISH_NAMES_KEY, SHOW_CATEGORY_LOCAL_NAMES_KEY, CARD_FONT_KEY]);
+      .in('key', [SHOW_BOOK_ENGLISH_NAMES_KEY, SHOW_CATEGORY_LOCAL_NAMES_KEY, CARD_FONT_KEY, SHOW_PRO_AND_NOTEBOOK_KEY]);
     if (error) return { ...DEFAULTS, tableMissing: true };
     const on = (key: string) => {
       const row = (data ?? []).find((r) => r.key === key);
@@ -47,6 +51,7 @@ export async function getDisplaySettings(): Promise<DisplaySettings> {
       showBookEnglishNames: on(SHOW_BOOK_ENGLISH_NAMES_KEY),
       showCategoryLocalNames: on(SHOW_CATEGORY_LOCAL_NAMES_KEY),
       cardFont: (data ?? []).find((r) => r.key === CARD_FONT_KEY)?.value === 'modern' ? 'modern' : 'classic',
+      showProAndNotebook: (data ?? []).find((r) => r.key === SHOW_PRO_AND_NOTEBOOK_KEY)?.value === true,
       tableMissing: false,
     };
   } catch {

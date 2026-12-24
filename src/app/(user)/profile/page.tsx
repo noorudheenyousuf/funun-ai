@@ -1,6 +1,7 @@
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { getDailyAiUsage } from '@/lib/ai/dailyUsage';
+import { getExtrasVisibility } from '@/lib/billing/visibility';
 import { ProfileHub } from '@/components/profile/ProfileHub';
 
 export default async function UserProfilePage({
@@ -45,8 +46,11 @@ export default async function UserProfilePage({
 
   const aiUsage = ctx.user && !ctx.isAdmin ? await getDailyAiUsage(ctx.user.id).catch(() => null) : null;
 
+  const extras = await getExtrasVisibility(ctx);
+
   return (
     <ProfileHub
+      extras={extras}
       message={params.message}
       error={params.error}
       isAuthenticated={Boolean(ctx.user)}

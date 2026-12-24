@@ -5,6 +5,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { paidGeminiKey } from '@/lib/ai/tier';
 import { PLANS, isPlanId, type PlanId } from '@/lib/ai/plans';
+import { isPaymentTester } from '@/lib/billing/testers';
 import type { AuthenticatedContext } from '@/lib/auth/guards';
 
 const API = 'https://api.razorpay.com/v1';
@@ -20,11 +21,7 @@ export const isTestKey = () => keyId().startsWith('rzp_test_');
  */
 export function canPay(ctx: Pick<AuthenticatedContext, 'user' | 'isAdmin'>): boolean {
   if (!ctx.user || !keyId() || !keySecret() || !paidGeminiKey()) return false;
-  if (!isTestKey() || ctx.isAdmin) return true;
-  const email = ctx.user.email.trim().toLowerCase();
-  return (process.env.PAYMENT_TESTER_EMAILS || '')
-    .split(',')
-    .some((e) => e.trim().toLowerCase() === email && email !== '');
+  return !isTestKey() || ctx.isAdmin || isPaymentTester(ctx);
 }
 
 interface Order {
