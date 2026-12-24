@@ -256,7 +256,7 @@ export function AdminCategoriesClient({
         />
       ) : (
         // grid-cols-1 = minmax(0,1fr): without it a long name widens the list past the screen
-        <ul className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-2 lg:gap-3">
+        <ul className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-2 lg:gap-3">
           {list.map((c) => {
             const n = count(c.id);
             return (
@@ -324,7 +324,7 @@ export function AdminCategoriesClient({
       {(toast || pending) && (
         <div
           role="status"
-          className="fixed left-1/2 lg:left-[calc(50%+8rem)] -translate-x-1/2 z-[1300] bottom-[calc(6rem+env(safe-area-inset-bottom))] lg:bottom-8 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
+          className="fixed left-1/2 md:left-[calc(50%+44px)] lg:left-[calc(50%+8rem)] -translate-x-1/2 z-[1300] bottom-[calc(6rem+env(safe-area-inset-bottom))] md:bottom-8 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
         >
           {pending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           {toast || 'Saving'}

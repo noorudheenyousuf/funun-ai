@@ -312,7 +312,7 @@ export function LibraryBrowser({
   const activeAuthorObj = authors.find((a) => a.id === filters.authorId);
 
   return (
-    <div className="w-full pb-24 lg:pb-12">
+    <div className="w-full pb-24 md:pb-12">
       {/* 1. Gold band: continues the app header's colour, the search row sits half over its edge */}
       <PageBand title={t.title} subtitle={t.subtitle} />
 

@@ -405,6 +405,7 @@ export function AdminUsersClient({
         />
       )}
 
+      <div className="lg:hidden grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
       {filtered.map((p) => (
         <button
           key={p.id}
@@ -413,7 +414,7 @@ export function AdminUsersClient({
             setSelectedId(p.id);
             setSheet('user');
           }}
-          className="block lg:hidden w-full rounded-[22px] border border-[#E8E3D6] bg-white px-[13px] py-4 text-start transition-colors hover:border-[#bd9d4f]"
+          className="block w-full min-w-0 rounded-[22px] border border-[#E8E3D6] bg-white px-[13px] py-4 text-start transition-colors hover:border-[#bd9d4f]"
         >
           <div className="flex items-start gap-[9px]">
             <span
@@ -448,6 +449,7 @@ export function AdminUsersClient({
           </div>
         </button>
       ))}
+      </div>
 
       {filtered.length === 0 && (
         <p className="py-8 text-center text-sm text-[#77736a]">

@@ -193,7 +193,7 @@ export function AiCostView({ data: initial }: { data: AiCost }) {
   const day = view?.days[picked ?? span - 1];
 
   return (
-    <div className="max-w-xl lg:max-w-none mx-auto space-y-2.5 lg:space-y-3">
+    <div className="max-w-xl md:max-w-none mx-auto space-y-2.5 lg:space-y-3">
       <div>
         <h1 className="text-xl lg:text-2xl font-bold text-[#292929]">AI cost</h1>
         <p className="mt-0.5 text-[13px] text-[#777777]">
@@ -255,7 +255,7 @@ export function AiCostView({ data: initial }: { data: AiCost }) {
           </p>
         </section>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 lg:gap-3 items-start">
           <div className="min-w-0 space-y-2.5 lg:space-y-3">
             <section className={card}>
               <p className="text-[13px] text-[#777777]">One question costs</p>
