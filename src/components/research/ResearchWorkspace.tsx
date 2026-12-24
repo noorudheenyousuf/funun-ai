@@ -220,6 +220,7 @@ function ReferencesPanel({
   locale,
   onOpen,
   modelLabel,
+  showAllRead,
 }: {
   refs: number[];
   citations: CitationItem[];
@@ -227,8 +228,11 @@ function ReferencesPanel({
   onOpen: (refNumber: number, citation: CitationItem) => void;
   /** Admin only: which AI wrote this answer. */
   modelLabel?: string;
+  /** Admin only: also list every page the AI was given, cited or not. */
+  showAllRead?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [readOpen, setReadOpen] = useState(false);
   if (refs.length === 0 && !modelLabel) return null;
   return (
     <div className="rounded-xl border border-[#E8DFC8] bg-white overflow-hidden">
@@ -284,6 +288,43 @@ function ReferencesPanel({
             <li dir="ltr" className="px-4 py-2.5 text-[11px] text-[#737373] bg-[#FAF3E0]/50">
               {pick(locale, 'AI model: ', 'AI മോഡൽ: ', 'النموذج: ')}
               <span className="font-semibold text-[#84611B]">{modelLabel}</span>
+            </li>
+          )}
+          {showAllRead && citations.length > 0 && (
+            <li dir="ltr" lang="en">
+              <button
+                type="button"
+                data-haptic="selection"
+                onClick={() => setReadOpen((v) => !v)}
+                aria-expanded={readOpen}
+                className="w-full min-h-[44px] flex items-center justify-between gap-2 px-4 py-2.5 text-[12px] font-semibold text-[#84611B] hover:bg-[#C49A3A]/8"
+              >
+                <span>Pages the AI read ({citations.length})</span>
+                <ChevronDown className={`w-4 h-4 transition-transform ${readOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {readOpen && (
+                <ul className="divide-y divide-[#E8DFC8]/70 border-t border-[#E8DFC8] bg-[#FAF3E0]/40">
+                  {citations.map((cit, i) => (
+                    <li key={i}>
+                      <button
+                        type="button"
+                        onClick={() => onOpen(i + 1, cit)}
+                        className="w-full min-h-[44px] flex items-center gap-2 px-4 py-2 text-start hover:bg-[#C49A3A]/8"
+                      >
+                        <span className="shrink-0 w-7 text-[11px] font-bold text-[#84611B]">{i + 1}</span>
+                        <span dir="rtl" className="flex-1 min-w-0 text-[12px] font-arabic text-[#171717]">
+                          <span className="block truncate">{cit.book_title_ar}</span>
+                          {cit.layer_label && <span className="block truncate text-[11px] text-[#737373]">{cit.layer_label}</span>}
+                        </span>
+                        <span dir="rtl" className="shrink-0 text-[11px] font-arabic text-[#737373]">
+                          ج {cit.volume_label || cit.volume_number} ص {cit.printed_page_number || cit.page_number}
+                        </span>
+                        <span className="shrink-0 w-9 text-end text-[10px] text-[#84611B]">{refs.includes(i + 1) ? 'cited' : ''}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           )}
         </ul>
@@ -1864,6 +1905,7 @@ export function ResearchWorkspace({
                       citations={citations}
                       locale={locale}
                       onOpen={openCitation}
+                      showAllRead={isAdmin}
                       modelLabel={
                         isAdmin && msg.model
                           ? `${msg.model}${isBackupModel ? ' (Groq backup)' : ''}`
