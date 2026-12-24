@@ -83,3 +83,5 @@ export function formatRelativeTime(timestamp: number | undefined, locale: Locale
   if (days < 7) return pick(locale, `${days}d ago`, `${days} ദിവസം മുമ്പ്`, `قبل ${days} ي`);
   return formatDate(timestamp, locale);
 }
+
+export const LANGUAGE_NAMES = { en: 'English', ml: 'മലയാളം', ar: 'عربي' } as const;

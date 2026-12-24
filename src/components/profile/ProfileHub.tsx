@@ -20,13 +20,15 @@ import {
   Sparkles,
   UserPen,
   Vibrate,
+  Compass,
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { SectionTitle } from '@/components/ui/PageBand';
+import { SHOW_WELCOME_EVENT } from '@/components/layout/AccountSession';
 import { RequestBookModal, TextErrorHelpModal } from '@/components/profile/HelpModals';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import { signOutAction, updateProfileAction } from '@/lib/auth/actions';
-import { LOCALE_OPTIONS, pick } from '@/lib/i18n/locale';
+import { LANGUAGE_NAMES, LOCALE_OPTIONS, pick } from '@/lib/i18n/locale';
 import { triggerHaptic } from '@/lib/haptics';
 import { translateMessage } from '@/lib/i18n/messages';
 
@@ -44,7 +46,6 @@ interface ProfileHubProps {
   aiUsage: { limit: number; left: number } | null;
 }
 
-const LANGUAGE_NAMES = { en: 'English', ml: 'മലയാളം', ar: 'عربي' } as const;
 /** The daily limit is only mentioned when it is close. */
 const SHOW_LIMIT_AT = 2;
 
@@ -360,6 +361,12 @@ export function ProfileHub({
         <section className="space-y-3">
           <SectionTitle>{pick(locale, 'Help & support', 'സഹായം', 'المساعدة والدعم')}</SectionTitle>
           <div className={groupClass}>
+            <LinkRow
+              icon={Compass}
+              title={pick(locale, 'App tour', 'ആപ്പ് പരിചയം', 'جولة في التطبيق')}
+              sub={pick(locale, 'See again what is where', 'എവിടെ എന്തുണ്ടെന്ന് വീണ്ടും കാണാം', 'تعرّف على أقسام التطبيق من جديد')}
+              onClick={() => window.dispatchEvent(new Event(SHOW_WELCOME_EVENT))}
+            />
             <LinkRow
               icon={Flag}
               title={pick(locale, 'Report a text error', 'എഴുത്തിലെ തെറ്റ് അറിയിക്കുക', 'الإبلاغ عن خطأ في النص')}

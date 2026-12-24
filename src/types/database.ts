@@ -29,6 +29,8 @@ export interface ReadingPreferences {
   zoom?: number;
   pageMode?: 'single' | 'scrollable';
   recentBooks?: RecentBookPreference[];
+  /** The first-visit welcome cards were closed. */
+  welcomeSeen?: boolean;
 }
 
 // 1. profiles

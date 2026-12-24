@@ -121,6 +121,7 @@ export async function PATCH(request: Request) {
     showHarakat,
     pageMode,
     recentBooks,
+    welcomeSeen: body.welcomeSeen === true || current.welcomeSeen === true,
   };
 
   const supabase = await createServerSupabaseClient();
