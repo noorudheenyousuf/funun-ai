@@ -33,6 +33,8 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab
   const [copied, setCopied] = useState(false);
   /** Where one tap cannot install: the Install button was tapped, so say how */
   const [howTo, setHowTo] = useState(false);
+  /** Opened again from Profile: the language is changed there, not here */
+  const [replayed, setReplayed] = useState(false);
 
   // The Profile dialog may have changed it since the cards were last shown
   useEffect(() => setChosen(madhhab), [madhhab]);
@@ -81,6 +83,7 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab
     };
     if (!seen) show();
     const replay = () => {
+      setReplayed(true);
       setStep(0);
       show();
     };
@@ -201,7 +204,7 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab
       onClose={installing && !last ? () => setStep(step + 1) : close}
       title={pick(locale, 'Welcome to Funoon AI', 'ഫുനൂൻ AI-യിലേക്ക് സ്വാഗതം', 'أهلًا بك في فنون AI')}
     >
-      {step === 0 && (
+      {step === 0 && !replayed && (
         <div role="radiogroup" aria-label="Language" className="mb-4 grid grid-cols-3 gap-1 rounded-full bg-white/60 dark:bg-black/30 p-1 ring-1 ring-[#C49A3A]/30">
           {LOCALE_OPTIONS.map(({ id }) => (
             <button
