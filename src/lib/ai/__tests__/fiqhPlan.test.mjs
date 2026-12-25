@@ -1,7 +1,7 @@
 import { dropRepeatedRefs } from '../../arabic/quoteMatch.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf, isBareDetailRequest, wantsDetail, focusCandidates, choosePages, namesAuthor, topicScorer } from '../fiqhPlan.ts';
+import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf, isBareDetailRequest, wantsDetail, focusCandidates, choosePages, namesAuthor, topicScorer, firstPagesFirst } from '../fiqhPlan.ts';
 
 test('madhhab is taken only from what the user named', () => {
   assert.deepEqual(detectMadhhabs('വുളൂവിന്റെ ഫർളുകൾ എത്ര?'), []);
@@ -55,8 +55,11 @@ test('candidate pages per book: search hits first, then the direct reading, plus
 
 test('the pages opened: what the model chose, two a book at most, first pages before second ones', () => {
   const candidates = [['a1', 'a2', 'a3'], ['b1', 'b2']];
-  assert.deepEqual(choosePages(candidates, 'Pages: [3,1,2,5]'), ['a3', 'b2', 'a1']);
-  assert.deepEqual(choosePages(candidates, 'no idea'), ['a1', 'b1']);
+  assert.deepEqual(firstPagesFirst(choosePages(candidates, 'Pages: [3,1,2,5]')), ['a3', 'b2', 'a1']);
+  assert.deepEqual(choosePages(candidates, 'no idea'), [['a1'], ['b1']]);
+  // Nothing chosen from a book: its pages are turned down, not sent anyway
+  assert.deepEqual(choosePages(candidates, '[2]'), [['a2'], []]);
+  assert.deepEqual(choosePages(candidates, '[]'), [[], []]);
 });
 
 test('a number repeated straight away is kept only after the last quote', () => {

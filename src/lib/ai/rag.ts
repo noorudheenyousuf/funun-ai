@@ -50,6 +50,7 @@ import {
   detectMadhhabs,
   SHAFII_READING,
   choosePages,
+  firstPagesFirst,
   focusCandidates,
   namesAuthor,
   PAGE_CANDIDATES,
@@ -60,6 +61,7 @@ import {
   pickByTitle,
   priorityShelf,
   topicScorer,
+  TOPIC_TOGETHER,
   type Madhhab,
   type QuestionType,
 } from '@/lib/ai/fiqhPlan';
@@ -2062,6 +2064,8 @@ async function addNextPages(supabase: SupabaseClient, rows: RawHybridRow[], top:
  * The pages of one book that name the subject most, read straight from its volumes (a search may never
  * surface them). The main text naming it counts double: a Hashiyah also mentions it in passing.
  * `volumes` limits the reading to those volumes (null = the whole book, for a one or two volume work).
+ * `again` is a second look: pages already offered are left out, the volumes not read yet come first, and
+ * at `until` (ms) it stops with what it has found so far.
  */
 async function scanBookPages(
   supabase: SupabaseClient,
@@ -2069,16 +2073,25 @@ async function scanBookPages(
   titleAr: string,
   volumes: Set<number> | null,
   score: (row: RawHybridRow) => number,
-  top: number
+  top: number,
+  again?: { offered: Set<string>; readVolumes: Set<number>; until: number }
 ): Promise<RawHybridRow[]> {
   const routing = await loadDynamicBookRoutingState(supabase);
   const book = routing.byId.get(bookId);
   if (!book) return [];
   const found: { row: RawHybridRow; value: number }[] = [];
-  for (const volume of routing.volumesByBook.get(bookId) || []) {
+  const inOrder = [...(routing.volumesByBook.get(bookId) || [])];
+  if (again) {
+    const read = (v: DynamicVolumeRoutingEntry) => Number(again.readVolumes.has(v.volume_number));
+    inOrder.sort((a, b) => read(a) - read(b));
+  }
+  for (const volume of inOrder) {
     if (volumes && !volumes.has(volume.volume_number)) continue;
-    const payload = await loadCompressedVolume(volume.storage_path);
+    if (again && Date.now() >= again.until) break;
+    const loading = loadCompressedVolume(volume.storage_path);
+    const payload = again ? await within(loading, again.until - Date.now(), null) : await loading;
     for (const [page, text] of Object.entries(payload?.pages || {})) {
+      if (again?.offered.has(`${bookId}:${volume.volume_number}:${page}`)) continue;
       const row: RawHybridRow = {
         text_block_id: `gz-${book.slug}-v${volume.volume_number}-p${page}`,
         book_id: bookId,
@@ -2107,14 +2120,16 @@ async function scanBookPages(
 /**
  * A small model reads an excerpt of each candidate page and says which pages really rule on the question:
  * holding its words is not the same as deciding it. On any failure each book's first candidate is read.
+ * With `mayRefuse` a book none of whose pages rules on it comes back empty; without it, its first page is read.
  */
 async function pickRulingPages(
   question: string,
   candidates: RawHybridRow[][],
   queryTokens: string[],
+  mayRefuse: boolean,
   isAdmin?: boolean
-): Promise<RawHybridRow[]> {
-  if (candidates.every((rows) => rows.length === 1)) return choosePages(candidates, '');
+): Promise<RawHybridRow[][]> {
+  if (!mayRefuse && candidates.every((rows) => rows.length === 1)) return choosePages(candidates, '');
   let n = 0;
   const books = candidates
     .map((rows) =>
@@ -2132,7 +2147,7 @@ async function pickRulingPages(
       provider: 'gemini',
       model: getUtilityGeminiModel(),
       systemPrompt:
-        'You choose which pages of classical Arabic books to open for a fiqh question. For each book pick the page that itself states the ruling asked about, not one that only mentions the subject in passing or deals with a related issue. Pick a second page of the same book only when it discusses the question again in another place. Reply with ONLY a JSON array of page numbers, e.g. [2,6,11].',
+        `You choose which pages of classical Arabic books to open for a fiqh question. For each book pick the page that itself states the ruling asked about, not one that only mentions the subject in passing or deals with a related issue. Pick a second page of the same book only when it discusses the question again in another place.${mayRefuse ? ' A ruling stated briefly inside another chapter (sale, hunting, purity) still counts. When no page of a book states the ruling, pick none of its pages.' : ''} Reply with ONLY a JSON array of page numbers, e.g. [2,6,11]${mayRefuse ? ', or [] when no page does' : ''}.`,
       messages: [{ role: 'user', content: `Question: ${question}\n\n${books}` }],
       temperature: 0,
       maxTokens: 200,
@@ -2141,7 +2156,8 @@ async function pickRulingPages(
       allowGroqFallback: false,
       maxModels: 1,
     });
-    return choosePages(candidates, res.text);
+    const chosen = choosePages(candidates, res.text);
+    return mayRefuse ? chosen : chosen.map((rows, i) => (rows.length > 0 ? rows : candidates[i].slice(0, 1)));
   } catch (err) {
     console.error('[RAG] page choice failed:', err instanceof Error ? err.message : err);
     return choosePages(candidates, '');
@@ -2503,6 +2519,7 @@ export async function prepareScholarlyRagPrompt(
 
     // A fiqh ruling is read from a few books, three whole pages each, not from scraps of many
     let focused: RawHybridRow[] = [];
+    const focusStart = Date.now();
     const isRuling =
       (questionType === 'ruling' || questionType === 'khilaf' || questionType === 'other') &&
       (expanded.discipline === 'fiqh' || madhhabs.length > 0);
@@ -2560,7 +2577,45 @@ export async function prepareScholarlyRagPrompt(
         // No subject, or a wrong one that no book names: go by the words of the search
         if (!byTopic && stems.length > 0) candidates = await gather(byWords);
         if (candidates.length > 0) {
-          hits = await pickRulingPages(question, candidates, byTopic ? topicTokens : promptQueryTokens, options.isAdmin);
+          const chosen = await pickRulingPages(question, candidates, byTopic ? topicTokens : promptQueryTokens, byTopic, options.isAdmin);
+          if (byTopic && topic) {
+            const pageScore = (r: RawHybridRow) => topic(normalizeArabicForSearch(r.original_text));
+            const pageKey = (r: RawHybridRow) => `${r.book_id}:${r.volume_number || 1}:${r.page_number}`;
+            const offered = new Set(candidates.flat().map(pageKey));
+            const elapsed = () => Date.now() - (options.startedAt ?? focusStart);
+            // No page of these books rules on it: read their other volumes and choose once more
+            const readAgain = async (books: string[][]) => {
+              const until = Date.now() + 4_000;
+              const found = await Promise.all(
+                books.flat().map((id) => {
+                  const title = catalog.books.find((b) => b.id === id)?.title_ar;
+                  const readVolumes = new Set(ranked.filter((r) => r.book_id === id).map((r) => r.volume_number || 1));
+                  if (!title) return Promise.resolve([] as RawHybridRow[]);
+                  return scanBookPages(options.supabase, id, title, null, pageScore, PAGE_CANDIDATES, { offered, readVolumes, until });
+                })
+              );
+              const more = focusCandidates([], found.flat(), books, pageScore, 0);
+              if (more.length === 0) return;
+              more.flat().forEach((r) => offered.add(pageKey(r)));
+              candidates.push(...more);
+              chosen.push(...(await pickRulingPages(question, more, topicTokens, true, options.isAdmin)));
+            };
+            const silent = (books: string[]) => !chosen.flat().some((r) => books.includes(r.book_id));
+            const unanswered = groups.filter((g) => g.length > 0 && silent(g));
+            if (unanswered.length > 0 && elapsed() < 24_000) await readAgain(unanswered);
+            // Still nothing: a page that joins the subject to what is asked is better than silence, but one
+            // that only mentions the subject is left out (unless no book has anything else)
+            const nothing = chosen.every((rows) => rows.length === 0);
+            for (const group of groups) {
+              if (!silent(group)) continue;
+              const best = candidates
+                .flat()
+                .filter((r) => group.includes(r.book_id))
+                .sort((a, b) => pageScore(b) - pageScore(a))[0];
+              if (best && (nothing || pageScore(best) >= TOPIC_TOGETHER)) chosen.push([best]);
+            }
+          }
+          hits = firstPagesFirst(chosen);
         }
         if (hits.length > 0) {
           const books = await within(addNeighbourPages(options.supabase, hits), 6_000, hits.map((h) => [h]));

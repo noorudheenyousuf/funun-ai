@@ -251,18 +251,23 @@ export function focusCandidates<T extends { book_id: string; volume_number?: num
 }
 
 /**
- * The pages to open, from the model's reply (a JSON array of candidate numbers, counted from 1 across
- * all books): at most two per book, and the first candidate of a book it chose nothing from. Returns every
- * book's first page before anyone's second, so a second place is what gets dropped when room runs out.
+ * The pages to open of each group, from the model's reply (a JSON array of candidate numbers, counted from
+ * 1 across all groups): at most two a group. A group it chose nothing from stays empty, so it can be searched
+ * again; a reply that holds no array at all is a failure and gives every group its first candidate.
  */
-export function choosePages<T>(candidates: T[][], reply: string): T[] {
-  const picked = (reply.match(/\[[\d\s,]*\]/)?.[0].match(/\d+/g) || []).map(Number);
+export function choosePages<T>(candidates: T[][], reply: string): T[][] {
+  const list = reply.match(/\[[\d\s,]*\]/)?.[0];
+  if (list === undefined) return candidates.map((rows) => rows.slice(0, 1));
+  const picked = [...new Set((list.match(/\d+/g) || []).map(Number))];
   let next = 1;
-  const chosen = candidates.map((rows) => {
+  return candidates.map((rows) => {
     const first = next;
     next += rows.length;
-    const mine = [...new Set(picked)].filter((n) => n >= first && n < next).map((n) => rows[n - first]);
-    return mine.length > 0 ? mine.slice(0, 2) : rows.slice(0, 1);
+    return picked.filter((n) => n >= first && n < next).map((n) => rows[n - first]).slice(0, 2);
   });
-  return [...chosen.flatMap((c) => c.slice(0, 1)), ...chosen.flatMap((c) => c.slice(1))];
+}
+
+/** Every group's first page before anyone's second, so a second place is what gets dropped when room runs out. */
+export function firstPagesFirst<T>(groups: T[][]): T[] {
+  return [...groups.flatMap((g) => g.slice(0, 1)), ...groups.flatMap((g) => g.slice(1))];
 }
