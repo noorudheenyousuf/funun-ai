@@ -23,6 +23,7 @@ import { getCachedLibraryCatalog } from '@/lib/library/catalogCache';
 import { fetchAllRows } from '@/lib/supabase/pagination';
 import {
   loadCompressedVolume,
+  readVolumeOnce,
   searchCompressedVolumes,
   type CompressedVolumeDescriptor,
 } from '@/lib/library/compressedStorage';
@@ -52,6 +53,9 @@ import {
   choosePages,
   firstPagesFirst,
   nextTitles,
+  rawTopicTest,
+  readingTitles,
+  shareAmongMadhhabs,
   focusCandidates,
   namesAuthor,
   PAGE_CANDIDATES,
@@ -2065,8 +2069,6 @@ async function addNextPages(supabase: SupabaseClient, rows: RawHybridRow[], top:
  * The pages of one book that name the subject most, read straight from its volumes (a search may never
  * surface them). The main text naming it counts double: a Hashiyah also mentions it in passing.
  * `volumes` limits the reading to those volumes (null = the whole book, for a one or two volume work).
- * `again` is a second look: pages already offered are left out, the volumes not read yet come first, and
- * at `until` (ms) it stops with what it has found so far.
  */
 async function scanBookPages(
   supabase: SupabaseClient,
@@ -2074,25 +2076,16 @@ async function scanBookPages(
   titleAr: string,
   volumes: Set<number> | null,
   score: (row: RawHybridRow) => number,
-  top: number,
-  again?: { offered: Set<string>; readVolumes: Set<number>; until: number }
+  top: number
 ): Promise<RawHybridRow[]> {
   const routing = await loadDynamicBookRoutingState(supabase);
   const book = routing.byId.get(bookId);
   if (!book) return [];
   const found: { row: RawHybridRow; value: number }[] = [];
-  const inOrder = [...(routing.volumesByBook.get(bookId) || [])];
-  if (again) {
-    const read = (v: DynamicVolumeRoutingEntry) => Number(again.readVolumes.has(v.volume_number));
-    inOrder.sort((a, b) => read(a) - read(b));
-  }
-  for (const volume of inOrder) {
+  for (const volume of routing.volumesByBook.get(bookId) || []) {
     if (volumes && !volumes.has(volume.volume_number)) continue;
-    if (again && Date.now() >= again.until) break;
-    const loading = loadCompressedVolume(volume.storage_path);
-    const payload = again ? await within(loading, again.until - Date.now(), null) : await loading;
+    const payload = await loadCompressedVolume(volume.storage_path);
     for (const [page, text] of Object.entries(payload?.pages || {})) {
-      if (again?.offered.has(`${bookId}:${volume.volume_number}:${page}`)) continue;
       const row: RawHybridRow = {
         text_block_id: `gz-${book.slug}-v${volume.volume_number}-p${page}`,
         book_id: bookId,
@@ -2118,6 +2111,104 @@ async function scanBookPages(
     .map((f) => f.row);
 }
 
+/** Where a page's Hashiyah begins: Shamela marks it with a line or with a heading such as «[حاشية الصاوي]». */
+const HASHIYAH_START = /<hr|\[(?:حاشية|رد المحتار)|(?:^|[\r\n])[ \t]*(?:\u0640{2,}|_{3,}|─{3,})/;
+const mainText = (raw: string) => raw.split(HASHIYAH_START)[0];
+/** A page's words without its markup, normalized. */
+const pageWords = (raw: string) => normalizeArabicForSearch(raw.replace(/<[^>]+>/g, ' '));
+
+/** Volumes read at the same time, and pages read between two looks at the clock. */
+const SCAN_WORKERS = 8;
+const SCAN_PAGES = 200;
+
+/**
+ * Reads whole books for what the question is about and returns each one's `top` best pages: the ruling often
+ * stands in a volume no search pointed at (dogs under sale, not purity). No AI. The volumes the search found
+ * come first, then every book's in turn; at `until` (ms) it stops with what it has.
+ */
+async function scanWholeBooks(
+  supabase: SupabaseClient,
+  books: { id: string; title: string; found: Set<number> }[],
+  subject: string[],
+  action: string[],
+  score: (row: RawHybridRow) => number,
+  top: number,
+  until: number
+): Promise<RawHybridRow[]> {
+  const routing = await loadDynamicBookRoutingState(supabase);
+  const queue = books
+    .flatMap(({ id, title, found }) =>
+      (routing.volumesByBook.get(id) || []).map((volume, i) => ({ id, title, volume, turn: found.has(volume.volume_number) ? -1 : i }))
+    )
+    .sort((a, b) => a.turn - b.turn);
+  const total = queue.length;
+  const namesSubject = rawTopicTest(subject, []);
+  const namesBoth = rawTopicTest(subject, action);
+  const strong = new Map<string, RawHybridRow[]>();
+  const weak = new Map<string, RawHybridRow[]>();
+  const signal = AbortSignal.timeout(Math.max(1, until - Date.now()));
+  const worker = async () => {
+    for (let next = queue.shift(); next && Date.now() < until; next = queue.shift()) {
+      const { id, title, volume } = next;
+      const book = routing.byId.get(id);
+      const payload = book ? await readVolumeOnce(volume.storage_path, signal) : null;
+      if (!book || !payload) continue;
+      let read = 0;
+      for (const [page, text] of Object.entries(payload.pages || {})) {
+        if (++read % SCAN_PAGES === 0 && Date.now() >= until) break;
+        if (!text || !namesSubject(text)) continue;
+        const into = namesBoth(text) ? strong : weak;
+        const rows = into.get(id) || [];
+        into.set(id, rows);
+        // Pages with the subject alone are only a reserve
+        if (into === weak && rows.length >= 40) continue;
+        rows.push({
+          text_block_id: `gz-${book.slug}-v${volume.volume_number}-p${page}`,
+          book_id: id,
+          book_slug: book.slug,
+          book_title_ar: title,
+          author_name_ar: null,
+          edition_name_ar: null,
+          volume_number: volume.volume_number,
+          volume_label: volume.volume_label,
+          page_number: Number(page),
+          printed_page_number: null,
+          section_title_ar: null,
+          original_text: text,
+          book_shorts: book.shorts,
+        });
+      }
+      const rows = strong.get(id);
+      if (rows && rows.length > top) strong.set(id, rows.sort((a, b) => score(b) - score(a)).slice(0, top));
+    }
+  };
+  await Promise.all(Array.from({ length: SCAN_WORKERS }, worker));
+  if (queue.length > 0) console.log(`[RAG] whole-book reading stopped with ${queue.length} of ${total} volumes left`);
+  return books.flatMap(({ id }) => {
+    const best = (strong.get(id) || []).filter((r) => score(r) > 0);
+    if (best.length >= top) return best;
+    const reserve = (weak.get(id) || []).filter((r) => score(r) > 0).sort((a, b) => score(b) - score(a));
+    return [...best, ...reserve].slice(0, top);
+  });
+}
+
+/** The part of a page (about `size` characters) where the question's subject is really dealt with. */
+function topicExcerpt(raw: string, size: number, topic: (text: string) => number): string {
+  // The book's own words rather than its Hashiyah, when they join the subject to what is asked
+  const main = mainText(raw);
+  const part = topic(pageWords(main)) >= TOPIC_TOGETHER ? main : raw;
+  const text = cleanShamelaPlainText(part).replace(/\s+/g, ' ').trim();
+  if (text.length <= size) return text;
+  let from = 0;
+  let best = -1;
+  for (let i = 0; i < text.length - size / 2; i += Math.floor(size / 4)) {
+    // Scored on its middle, so that the ruling is not cut at the edge
+    const value = topic(normalizeArabicForSearch(text.slice(i + size / 6, i + (size * 5) / 6)));
+    if (value > best) [from, best] = [i, value];
+  }
+  return `${from > 0 ? '…' : ''}${text.slice(from, from + size)}${from + size < text.length ? '…' : ''}`;
+}
+
 /**
  * A small model reads an excerpt of each candidate page and says which pages really rule on the question:
  * holding its words is not the same as deciding it. On any failure each book's first candidate is read.
@@ -2126,7 +2217,7 @@ async function scanBookPages(
 async function pickRulingPages(
   question: string,
   candidates: RawHybridRow[][],
-  queryTokens: string[],
+  excerpt: (row: RawHybridRow) => string,
   mayRefuse: boolean,
   isAdmin?: boolean
 ): Promise<RawHybridRow[][]> {
@@ -2136,10 +2227,7 @@ async function pickRulingPages(
     .map((rows) =>
       [
         `### ${rows[0].book_title_ar}`,
-        ...rows.map((r) => {
-          const text = extractQueryCenteredLayerText(cleanShamelaPlainText(r.original_text), 900, queryTokens);
-          return `[${++n}] ${text}`;
-        }),
+        ...rows.map((r) => `[${++n}] ${excerpt(r)}`),
       ].join('\n')
     )
     .join('\n\n');
@@ -2148,7 +2236,7 @@ async function pickRulingPages(
       provider: 'gemini',
       model: getUtilityGeminiModel(),
       systemPrompt:
-        `You choose which pages of classical Arabic books to open for a fiqh question. For each book pick the page that itself states the ruling asked about, not one that only mentions the subject in passing or deals with a related issue. Pick a second page of the same book only when it discusses the question again in another place.${mayRefuse ? ' A ruling stated briefly inside another chapter (sale, hunting, purity) still counts. When no page of a book states the ruling, pick none of its pages.' : ''} Reply with ONLY a JSON array of page numbers, e.g. [2,6,11]${mayRefuse ? ', or [] when no page does' : ''}.`,
+        `You choose which pages of classical Arabic books to open for a fiqh question. For each book pick the page that itself states the ruling asked about, not one that only mentions the subject in passing or deals with a related issue. Pick a second page of the same book only when it discusses the question again in another place.${mayRefuse ? ' A ruling stated briefly inside another chapter (such as sale or bequest) still counts. A page that brings the ruling in only as an argument for another question, or gives the ruling of something else compared with it, does not. When no page of a book states the ruling, pick none of its pages.' : ''} Reply with ONLY a JSON array of page numbers, e.g. [2,6,11]${mayRefuse ? ', or [] when no page does' : ''}.`,
       messages: [{ role: 'user', content: `Question: ${question}\n\n${books}` }],
       temperature: 0,
       maxTokens: 200,
@@ -2165,8 +2253,15 @@ async function pickRulingPages(
   }
 }
 
-/** The page before and the page after each chosen one, as sources of their own: sentences run across pages. */
-async function addNeighbourPages(supabase: SupabaseClient, hits: RawHybridRow[]): Promise<RawHybridRow[][]> {
+/**
+ * The page before and the page after each chosen one, as sources of their own: sentences run across pages.
+ * Those in `alone` come as whole pages without them (`loadPageContexts` gives the edges).
+ */
+async function addNeighbourPages(
+  supabase: SupabaseClient,
+  hits: RawHybridRow[],
+  alone: Set<RawHybridRow>
+): Promise<RawHybridRow[][]> {
   const routing = await loadDynamicBookRoutingState(supabase);
   return Promise.all(
     hits.map(async (row) => {
@@ -2176,6 +2271,7 @@ async function addNeighbourPages(supabase: SupabaseClient, hits: RawHybridRow[])
       return [-1, 0, 1].flatMap((step) => {
         // A semantic hit carries only a chunk of its page: send the whole page
         if (step === 0) return [{ ...row, original_text: payload?.pages?.[String(row.page_number)] || row.original_text }];
+        if (alone.has(row)) return [];
         const page = row.page_number + step;
         const text = payload?.pages?.[String(page)];
         if (!text) return [];
@@ -2499,6 +2595,7 @@ export async function prepareScholarlyRagPrompt(
     .map((t) => t.trim())
     .filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t));
   const focusHits = new Set<string>();
+  const singlePages = new Set<string>();
   if (!isGister) {
     const keep = detailed ? passageLimit + 4 : passageLimit;
     const reranked = await rerankPassages(question, rawRows, keep, promptQueryTokens, options.isAdmin);
@@ -2532,12 +2629,18 @@ export async function prepareScholarlyRagPrompt(
           return titles.flatMap((title) => pickByTitle(inCategory, title)?.id ?? []);
         };
         const named = (options.scope === 'selected_books' || options.scope === 'book' ? options.bookIds : intent.detectedBookIds) || [];
-        const groups =
+        const several = named.length === 0 && madhhabs.length !== 1;
+        const asked = madhhabs.length > 0 ? madhhabs : ALL_MADHHABS;
+        // By words only (no subject known): one page from the madhhab's shelf
+        const shelfGroups =
           named.length > 0
             ? named.slice(0, 3).map((id) => [id])
             : madhhabs.length === 1 && madhhabs[0] === 'shafii'
               ? shelfIds('shafii', SHAFII_READING).map((id) => [id])
               : priorityShelf(madhhabs, questionType).map((s) => shelfIds(s.madhhab, s.titles));
+        // With a subject every book is judged on its own
+        const booksOf = asked.map((m) => [...new Set(shelfIds(m, several ? readingTitles(m) : m === 'shafii' ? SHAFII_READING : [...readingTitles(m), ...nextTitles(m).slice(0, 1)]))]);
+        const topicGroups = named.length > 0 ? shelfGroups : booksOf.flat().map((id) => [id]);
         // Another book naming the subject (e.g. a Hashiyah that settles it) is read with the three
         const extra = named.length === 0 && madhhabs.length === 1 ? 1 : 0;
         const stems = [...promptQueryTokens]
@@ -2554,95 +2657,123 @@ export async function prepareScholarlyRagPrompt(
         // Tarshih al-Mustafidin states which view each of the three relies on: read it when it can
         const tarshih =
           extra > 0 && madhhabs[0] === 'shafii' ? pickByTitle(catalog.books, 'ترشيح المستفيدين') : undefined;
-        const allGroups = tarshih ? [...groups, [tarshih.id]] : groups;
+        const withTarshih = (groups: string[][]) => (tarshih ? [...groups, [tarshih.id]] : groups);
         let hits: RawHybridRow[] = [];
-        const topicTokens = [...expanded.subjectTerms, ...expanded.actionTerms].flatMap((t) => t.split(' ')).map(stripArabicPrefix);
-        const gather = async (score: (r: RawHybridRow) => number) => {
+        let alone = new Set<RawHybridRow>();
+        const elapsed = () => Date.now() - (options.startedAt ?? focusStart);
+
+        if (topic) {
+          const known = new WeakMap<RawHybridRow, number>();
+          // The main text naming it counts double: a Hashiyah also mentions it in passing
+          const pageScore = (r: RawHybridRow) => {
+            const value = known.get(r) ?? topic(pageWords(mainText(r.original_text))) * 2 + topic(pageWords(r.original_text));
+            known.set(r, value);
+            return value;
+          };
+          const perBook = several ? 4 : PAGE_CANDIDATES;
+          const excerpt = (r: RawHybridRow) => topicExcerpt(r.original_text, several ? 700 : 900, topic);
+          const read = async (ids: string[], ms: number) => {
+            const books = [...new Set(ids)].flatMap((id) => {
+              const title = catalog.books.find((b) => b.id === id)?.title_ar;
+              const found = new Set(ranked.filter((r) => r.book_id === id).map((r) => r.volume_number || 1));
+              return title ? [{ id, title, found }] : [];
+            });
+            return scanWholeBooks(options.supabase, books, expanded.subjectTerms, expanded.actionTerms, pageScore, perBook, Date.now() + ms);
+          };
+
+          const groups = withTarshih(topicGroups);
+          const scanned = await read(groups.flat(), Math.min(9_000, Math.max(3_000, 26_000 - elapsed())));
+          const candidates = focusCandidates(ranked, scanned, groups, pageScore, extra, 0, perBook);
+          if (candidates.length > 0) {
+            const chosen = await pickRulingPages(question, candidates, excerpt, true, options.isAdmin);
+            const silent = (books: string[]) => !chosen.flat().some((r) => books.includes(r.book_id));
+
+            // A madhhab whose books all said nothing: open its next ones
+            const opened = new Set(groups.flat());
+            const nextOf = named.length > 0
+              ? []
+              : asked.map((m, i) =>
+                  silent(booksOf[i])
+                    ? [...new Set(shelfIds(m, nextTitles(m)))].filter((id) => !opened.has(id)).slice(0, 2)
+                    : []
+                );
+            if (nextOf.flat().length > 0 && elapsed() < 28_000) {
+              const more = focusCandidates([], await read(nextOf.flat(), 4_000), nextOf.flat().map((id) => [id]), pageScore, 0, 0, perBook);
+              if (more.length > 0) {
+                candidates.push(...more);
+                chosen.push(...(await pickRulingPages(question, more, excerpt, true, options.isAdmin)));
+              }
+            }
+
+            // Still nothing: its best page that joins the subject to what is asked is better than silence,
+            // but one that only mentions the subject is left out (unless no book has anything else)
+            const nothing = chosen.flat().length === 0;
+            for (const books of named.length > 0 ? topicGroups : booksOf.map((b, i) => [...b, ...(nextOf[i] || [])])) {
+              if (!silent(books)) continue;
+              const best = candidates
+                .flat()
+                .filter((r) => books.includes(r.book_id))
+                .sort((a, b) => pageScore(b) - pageScore(a))[0];
+              if (best && (nothing || topic(pageWords(best.original_text)) >= TOPIC_TOGETHER)) chosen.push([best]);
+            }
+
+            if (several) {
+              const byMadhhab = asked.map((_, i) =>
+                [...booksOf[i], ...(nextOf[i] || [])].map((id) => chosen.flat().filter((r) => r.book_id === id))
+              );
+              hits = shareAmongMadhhabs(byMadhhab, 4);
+              // Room for more books: only each madhhab's first page brings its neighbours along
+              alone = new Set(hits.slice(byMadhhab.filter((books) => books.flat().length > 0).length));
+            } else {
+              hits = firstPagesFirst(chosen);
+            }
+          }
+        }
+
+        // No subject, or a wrong one that no book names: go by the words of the search
+        if (hits.length === 0 && stems.length > 0) {
+          const groups = withTarshih(shelfGroups);
           // Besides what the search found, read the volumes it pointed at (Tarshih: all of it)
-          const scans = allGroups.flat().map((id) => {
+          const scans = groups.flat().map((id) => {
             const whole = id === tarshih?.id;
             const volumes = new Set(ranked.filter((r) => r.book_id === id).map((r) => r.volume_number || 1));
             const title = catalog.books.find((b) => b.id === id)?.title_ar;
             if (!title || (!whole && volumes.size === 0)) return Promise.resolve([] as RawHybridRow[]);
             return within(
-              scanBookPages(options.supabase, id, title, whole ? null : volumes, score, PAGE_CANDIDATES),
+              scanBookPages(options.supabase, id, title, whole ? null : volumes, byWords, PAGE_CANDIDATES),
               5_000,
               [] as RawHybridRow[]
             );
           });
-          const scanned = (await Promise.all(scans)).flat();
-          return focusCandidates(ranked, scanned, allGroups, score, extra);
-        };
-        let candidates = topic ? await gather((r) => topic(normalizeArabicForSearch(r.original_text))) : [];
-        const byTopic = candidates.length > 0;
-        // No subject, or a wrong one that no book names: go by the words of the search
-        if (!byTopic && stems.length > 0) candidates = await gather(byWords);
-        if (candidates.length > 0) {
-          const chosen = await pickRulingPages(question, candidates, byTopic ? topicTokens : promptQueryTokens, byTopic, options.isAdmin);
-          if (byTopic && topic) {
-            const pageScore = (r: RawHybridRow) => topic(normalizeArabicForSearch(r.original_text));
-            const pageKey = (r: RawHybridRow) => `${r.book_id}:${r.volume_number || 1}:${r.page_number}`;
-            const offered = new Set(candidates.flat().map(pageKey));
-            const elapsed = () => Date.now() - (options.startedAt ?? focusStart);
-            // No page of these books rules on it: read their other volumes and choose once more
-            const readAgain = async (books: string[][]) => {
-              const until = Date.now() + 4_000;
-              const found = await Promise.all(
-                books.flat().map((id) => {
-                  const title = catalog.books.find((b) => b.id === id)?.title_ar;
-                  const readVolumes = new Set(ranked.filter((r) => r.book_id === id).map((r) => r.volume_number || 1));
-                  if (!title) return Promise.resolve([] as RawHybridRow[]);
-                  return scanBookPages(options.supabase, id, title, null, pageScore, PAGE_CANDIDATES, { offered, readVolumes, until });
-                })
-              );
-              const more = focusCandidates([], found.flat(), books, pageScore, 0);
-              if (more.length === 0) return;
-              more.flat().forEach((r) => offered.add(pageKey(r)));
-              candidates.push(...more);
-              chosen.push(...(await pickRulingPages(question, more, topicTokens, true, options.isAdmin)));
-            };
-            const silent = (books: string[]) => !chosen.flat().some((r) => books.includes(r.book_id));
-            const unanswered = groups.filter((g) => g.length > 0 && silent(g));
-            if (unanswered.length > 0 && elapsed() < 24_000) await readAgain(unanswered);
-            // Still nothing in a whole madhhab: open its next books
-            const opened = new Set(groups.flat());
-            const asked = named.length > 0 ? [] : madhhabs.length > 0 ? madhhabs : ALL_MADHHABS;
-            const shelves = asked.map((madhhab, i) => {
-              const books = asked.length === 1 ? groups.flat() : groups[i] || [];
-              const next = silent(books)
-                ? [...new Set(shelfIds(madhhab, nextTitles(madhhab)))].filter((id) => !opened.has(id)).slice(0, 2)
-                : [];
-              return { books, next };
-            });
-            const nextBooks = shelves.map((s) => s.next).filter((books) => books.length > 0);
-            if (nextBooks.length > 0 && elapsed() < 28_000) await readAgain(nextBooks);
-            // Still nothing: a page that joins the subject to what is asked is better than silence, but one
-            // that only mentions the subject is left out (unless no book has anything else)
-            const nothing = chosen.every((rows) => rows.length === 0);
-            for (const group of groups) {
-              const answered = shelves.some((s) => !silent(s.next) && group.every((id) => s.books.includes(id)));
-              if (answered || !silent(group)) continue;
-              const best = candidates
-                .flat()
-                .filter((r) => group.includes(r.book_id))
-                .sort((a, b) => pageScore(b) - pageScore(a))[0];
-              if (best && (nothing || pageScore(best) >= TOPIC_TOGETHER)) chosen.push([best]);
-            }
+          const candidates = focusCandidates(ranked, (await Promise.all(scans)).flat(), groups, byWords, extra);
+          if (candidates.length > 0) {
+            const excerpt = (r: RawHybridRow) =>
+              extractQueryCenteredLayerText(cleanShamelaPlainText(r.original_text), 900, promptQueryTokens);
+            hits = firstPagesFirst(await pickRulingPages(question, candidates, excerpt, false, options.isAdmin));
           }
-          hits = firstPagesFirst(chosen);
         }
         if (hits.length > 0) {
-          const books = await within(addNeighbourPages(options.supabase, hits), 6_000, hits.map((h) => [h]));
-          // A paid question has room for every book and a second place
+          const books = await within(addNeighbourPages(options.supabase, hits, alone), 6_000, hits.map((h) => [h]));
           let room = aiTier().paid ? 120_000 : 75_000;
-          for (const [i, pages] of books.entries()) {
-            const size = pages.reduce((sum, p) => sum + p.original_text.length, 0);
-            if (i > 0 && size > room) continue;
-            room -= size;
-            focused.push(...pages);
-            const hit = hits[i];
-            focusHits.add(hit.text_block_id);
+          const size = (rows: RawHybridRow[]) => rows.reduce((sum, r) => sum + r.original_text.length, 0);
+          // Every chosen page gets its place first, then the pages around them as far as there is room
+          const placed = books.map((pages, i) => {
+            const page = pages.filter((p) => p.text_block_id === hits[i].text_block_id);
+            if (i > 0 && size(page) > room) return [];
+            room -= size(page);
+            return page;
+          });
+          const around = books.map((pages, i) => size(pages) - size(placed[i]));
+          for (const i of [...books.keys()].sort((a, b) => around[a] - around[b])) {
+            if (placed[i].length === 0 || around[i] > room) continue;
+            room -= around[i];
+            placed[i] = books[i];
           }
+          placed.forEach((pages, i) => {
+            focused.push(...pages);
+            if (pages.length > 0) focusHits.add(hits[i].text_block_id);
+            if (pages.length === 1) singlePages.add(hits[i].text_block_id);
+          });
         }
       } catch (err) {
         console.error('[RAG] focused reading failed:', err instanceof Error ? err.message : err);
@@ -2742,9 +2873,10 @@ export async function prepareScholarlyRagPrompt(
   const questionProfile = `\n<QUESTION_PROFILE>\nMadhhab asked: ${madhhabs.length > 0 ? madhhabs.join(', ') : 'none named (answer all four if this is fiqh)'}. Question type: ${questionType}. Answer mode: ${detailed ? (aiTier().paid ? 'detailed' : 'detailed (section 4b)') : 'short'}.${explainsEarlier ? ` The user asks to explain the answer to this earlier question: "${question.trim()}".` : ''}\n</QUESTION_PROFILE>`;
   // Pages sent whole with their neighbours need no extra excerpts around them
   const backupSources = new Set(citations.filter((c) => focusHits.has(c.text_block_id)));
-  const contexts = isGister || focusHits.size > 0
+  const needEdges = focusHits.size > 0 ? citations.filter((c) => singlePages.has(c.text_block_id)) : citations;
+  const contexts = isGister || needEdges.length === 0
     ? undefined
-    : await within(loadPageContexts(options.supabase, citations), 4_000, new Map<RagCitation, PageContext>());
+    : await within(loadPageContexts(options.supabase, needEdges), 4_000, new Map<RagCitation, PageContext>());
   const rawEvidenceBlock = buildEvidenceContext(citations, maxCharsPerPassage, promptQueryTokens, contexts);
   const evidenceBlock =
     !isGister && focusHits.size === 0 && rawEvidenceBlock.length > 50000

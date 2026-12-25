@@ -172,6 +172,17 @@ export function fitToBudget<T extends { book_id: string }>(
 /** The three books a Shafi'i ruling is read from. */
 export const SHAFII_READING = ['تحفة المحتاج', 'نهاية المحتاج', 'مغني المحتاج'];
 
+/** The books a ruling is read from in each madhhab, each on its own, when the question is about several. */
+const READING: Record<Madhhab, string[]> = {
+  shafii: [...SHAFII_READING, 'فتح المعين'],
+  hanafi: ['رد المحتار', 'الهداية في شرح بداية'],
+  maliki: ['الشرح الكبير', 'حاشية الصاوي'],
+  hanbali: ['كشاف القناع', 'الروض المربع'],
+};
+export function readingTitles(madhhab: Madhhab): string[] {
+  return READING[madhhab];
+}
+
 /** Candidate pages looked at per book before one is chosen. */
 export const PAGE_CANDIDATES = 5;
 
@@ -188,15 +199,56 @@ function wordPattern(word: string): string {
   return `(?<!\\p{L})[وفبكل]{0,2}(?:ال)?${body}${bare.length <= 3 ? SHORT_ENDING : ''}`;
 }
 
+/** Letters that normalization folds together, as they stand in the printed text. */
+const RAW_LETTER: Record<string, string> = { ا: '[اأإآٱ]', ه: '[هة]', ي: '[يىئ]', و: '[وؤ]', ء: '[ءؤئ]' };
+
+/**
+ * A quick test for a page as printed (harakat and all), so that only pages naming the subject, and what is
+ * done with it, are normalized and scored. It may let too much through, never too little.
+ */
+export function rawTopicTest(subject: string[], action: string[]): (text: string) => boolean {
+  const mark = '[\\u064B-\\u065F\\u0670\\u06D6-\\u06ED\\u0640]*';
+  // A final ة turns into ت before a suffix («هرة», «هرته»)
+  const letters = (w: string) =>
+    [...w].map((c, i) => (c === 'ه' && i === w.length - 1 ? '[هةت]' : RAW_LETTER[c] ?? c.replace(/[^\p{L}]/u, '.'))).join(mark);
+  const ownWord = new RegExp(`(?:^|[^\\p{L}\\p{M}\\u0640])(?:[وفبكل]${mark}){0,2}(?:${letters('ال')}${mark})?$`, 'u');
+  const any = (terms: string[]): ((text: string) => boolean) | null => {
+    const words = terms.map((t) => t.split(/\s+/).sort((a, b) => b.length - a.length)[0]).filter((w) => w.length >= 2);
+    if (words.length === 0) return null;
+    const long = words.filter((w) => w.length > 3).map((w) => letters(w.length >= 5 && w.startsWith('ال') ? w.slice(2) : w));
+    // Short words («هر», «هرة») stand inside thousands of others («ظاهره»): only the word by itself counts.
+    // What comes before it is looked at afterwards; as part of the pattern it made the reading much slower.
+    const short = words
+      .filter((w) => w.length <= 3)
+      .map((w) => letters(w) + (w.length === 2 ? `${mark}(?:[اهةتكيونم]${mark}){0,3}(?!\\p{L})` : ''));
+    const longRe = long.length > 0 ? new RegExp(long.join('|'), 'u') : null;
+    const shortRe = short.length > 0 ? new RegExp(short.join('|'), 'gu') : null;
+    return (text) => {
+      if (longRe?.test(text)) return true;
+      if (!shortRe) return false;
+      for (const m of text.matchAll(shortRe)) {
+        if (ownWord.test(text.slice(Math.max(0, m.index - 16), m.index))) return true;
+      }
+      return false;
+    };
+  };
+  const a = any(subject);
+  const b = any(action);
+  return (text) => a !== null && a(text) && (b === null || b(text));
+}
+
 /** How far apart (in characters) the subject and what is done with it may stand to be one statement. */
 const NEAR = 80;
 /** `topicScore` of a page that speaks of the subject and what is done with it in one place. */
 export const TOPIC_TOGETHER = 4;
+const RULING_WORD =
+  /(?<!\p{L})[وفبكل]{0,2}(?:ال)?(?:يجوز|تجوز|جاز|جواز|جايز|يحرم|تحرم|حرم|حرمه|حرام|محرم|تحريم|يحل|تحل|حل|حلال|يباح|تباح|مباح|اباحه|يكره|تكره|كره|كراهه|مكروه|باس|ينبغي|يجب|تجب|يسن|تسن|يندب|يستحب|يمتنع|يصح|تصح)(?!\p{L})/gu;
 
 /**
  * Scores a page for what the question is about: 0 when the subject (any of its names) is not on it, however
- * often the other words are; 1 = the subject alone, 2 = also what is done with it, 4 = both together.
- * The fraction only orders equal pages. Terms and text must be normalized (`normalizeArabicForSearch`).
+ * often the other words are; 1 = the subject alone, 2 = also what is done with it, 4 to 8 = both in one place:
+ * more when they stand side by side («اقتناء الكلب») and when a ruling word («يجوز», «يحرم») goes with them.
+ * The fraction (how often) only orders equal pages. Terms and text must be normalized.
  */
 export function topicScorer(subject: string[], action: string[]): (text: string) => number {
   // A name of several words counts where all of them are on the page: its first word gives the place
@@ -207,7 +259,10 @@ export function topicScorer(subject: string[], action: string[]): (text: string)
     .flatMap((term) => term.split(/\s+/))
     .filter((w) => w.length >= 2)
     .map((w) => new RegExp(wordPattern(w), 'gu'));
-  const places = (text: string, re: RegExp) => Array.from(text.matchAll(re), (m) => m.index ?? 0);
+  type Place = { from: number; to: number };
+  const places = (text: string, re: RegExp): Place[] =>
+    Array.from(text.matchAll(re), (m) => ({ from: m.index ?? 0, to: (m.index ?? 0) + m[0].length }));
+  const gap = (a: Place, b: Place) => Math.max(0, Math.max(a.from, b.from) - Math.min(a.to, b.to));
   return (text) => {
     const at = names.flatMap((words) => {
       const found = words.map((re) => places(text, re));
@@ -215,22 +270,38 @@ export function topicScorer(subject: string[], action: string[]): (text: string)
     });
     if (at.length === 0) return 0;
     const done = actions.flatMap((re) => places(text, re));
-    const together = at.some((a) => done.some((b) => Math.abs(a - b) <= NEAR));
-    return (together ? TOPIC_TOGETHER : done.length > 0 ? 2 : 1) + Math.min(at.length, 9) / 100;
+    if (done.length === 0) return 1 + Math.min(at.length, 9) / 100;
+    const rulings = places(text, RULING_WORD);
+    let best = 0;
+    let pairs = 0;
+    for (const a of at) {
+      for (const b of done) {
+        const apart = gap(a, b);
+        if (apart > NEAR) continue;
+        pairs++;
+        const pair = { from: Math.min(a.from, b.from), to: Math.max(a.to, b.to) };
+        const ruled = rulings.some((r) => gap(r, pair) <= NEAR / 2);
+        best = Math.max(best, TOPIC_TOGETHER + (apart <= 8 ? 2 : apart <= 40 ? 1 : 0) + (ruled ? 2 : 0));
+      }
+    }
+    return best > 0 ? best + Math.min(pairs, 9) / 20 : 2 + Math.min(at.length, 9) / 100;
   };
 }
 
 /**
  * Candidate pages of each group of books: up to 3 the search ranked best among those naming the asked
  * words, then those a direct reading of the book scores highest. A group naming none of them is left out.
- * `extra` adds that many other books that name them.
+ * `extra` adds that many other books that name them. `searchedFirst` 0 = the whole books were read, so the
+ * score alone decides.
  */
 export function focusCandidates<T extends { book_id: string; volume_number?: number | null; page_number: number }>(
   ranked: T[],
   scanned: T[],
   groups: string[][],
   score: (row: T) => number,
-  extra: number
+  extra: number,
+  searchedFirst = 3,
+  perGroup = PAGE_CANDIDATES
 ): T[][] {
   const key = (r: T) => `${r.book_id}:${r.volume_number || 1}:${r.page_number}`;
   const listed = new Set(groups.flat());
@@ -247,8 +318,8 @@ export function focusCandidates<T extends { book_id: string; volume_number?: num
     const read = mine(scanned).sort((a, b) => score(b) - score(a));
     const out: T[] = [];
     const seen = new Set<string>();
-    for (const row of [...searched.slice(0, 3), ...read, ...searched.slice(3)]) {
-      if (out.length >= PAGE_CANDIDATES) break;
+    for (const row of [...searched.slice(0, searchedFirst), ...read, ...searched.slice(searchedFirst)]) {
+      if (out.length >= perGroup) break;
       if (!seen.has(key(row))) out.push(row);
       seen.add(key(row));
     }
@@ -271,6 +342,15 @@ export function choosePages<T>(candidates: T[][], reply: string): T[][] {
     next += rows.length;
     return picked.filter((n) => n >= first && n < next).map((n) => rows[n - first]).slice(0, 2);
   });
+}
+
+/**
+ * The pages of a question about several madhhabs, fairly shared: each madhhab's first page, then everyone's
+ * second, and so on, at most `perMadhhab` each. Every element of `madhhabs` holds the chosen pages by book.
+ */
+export function shareAmongMadhhabs<T>(madhhabs: T[][][], perMadhhab: number): T[] {
+  const queues = madhhabs.map((books) => firstPagesFirst(books).slice(0, perMadhhab));
+  return Array.from({ length: perMadhhab }, (_, i) => queues.flatMap((q) => q.slice(i, i + 1))).flat();
 }
 
 /** Every group's first page before anyone's second, so a second place is what gets dropped when room runs out. */

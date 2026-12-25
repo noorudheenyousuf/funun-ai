@@ -149,7 +149,20 @@ async function applyPageOverrides(
   }
 }
 
-async function fetchAndParseVolume(storagePath: string): Promise<CompressedVolumePayload | null> {
+/**
+ * A volume for one look through its pages: from memory when it is there, else fetched and NOT kept, so that
+ * reading fifty volumes does not push the useful ones out. Corrections are not merged in: load the chosen
+ * page with `loadCompressedVolume`.
+ */
+export async function readVolumeOnce(storagePath: string, signal?: AbortSignal): Promise<CompressedVolumePayload | null> {
+  if (!storagePath || storagePath.includes('..') || !/^[a-zA-Z0-9._/-]+$/.test(storagePath)) return null;
+  return volumeCache.get(storagePath) ?? fetchAndParseVolume(storagePath, { keep: false, signal });
+}
+
+async function fetchAndParseVolume(
+  storagePath: string,
+  options: { keep: boolean; signal?: AbortSignal } = { keep: true }
+): Promise<CompressedVolumePayload | null> {
   try {
     let compressedBuffer: Buffer | null = null;
 
@@ -169,6 +182,7 @@ async function fetchAndParseVolume(storagePath: string): Promise<CompressedVolum
         headers,
         redirect: 'follow',
         cache: 'no-store',
+        signal: options.signal,
       });
       if (res.ok) {
         compressedBuffer = Buffer.from(await res.arrayBuffer());
@@ -190,9 +204,10 @@ async function fetchAndParseVolume(storagePath: string): Promise<CompressedVolum
 
     const jsonStr = gunzipSync(compressedBuffer).toString('utf-8');
     const parsed = JSON.parse(jsonStr) as CompressedVolumePayload;
-    setCachedVolume(storagePath, parsed);
+    if (options.keep) setCachedVolume(storagePath, parsed);
     return parsed;
   } catch (err) {
+    if (options.signal?.aborted) return null;
     console.error(`[HF] Failed to load volume ${storagePath}:`, err instanceof Error ? err.message : err);
     return null;
   }

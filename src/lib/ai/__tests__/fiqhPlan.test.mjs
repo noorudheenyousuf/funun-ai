@@ -1,7 +1,11 @@
 import { dropRepeatedRefs } from '../../arabic/quoteMatch.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf, isBareDetailRequest, wantsDetail, focusCandidates, choosePages, namesAuthor, topicScorer, firstPagesFirst, nextTitles } from '../fiqhPlan.ts';
+import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf, isBareDetailRequest, wantsDetail, focusCandidates, choosePages, namesAuthor, topicScorer, firstPagesFirst, nextTitles,
+  rawTopicTest,
+  readingTitles,
+  shareAmongMadhhabs,
+} from '../fiqhPlan.ts';
 
 test('madhhab is taken only from what the user named', () => {
   assert.deepEqual(detectMadhhabs('വുളൂവിന്റെ ഫർളുകൾ എത്ര?'), []);
@@ -108,4 +112,33 @@ test('short words are matched whole, longer ones with their endings', () => {
 test('the next books of a madhhab are those not opened yet', () => {
   const opened = priorityShelf([], 'ruling').find((s) => s.madhhab === 'hanafi').titles;
   assert.deepEqual(nextTitles('hanafi').filter((title) => !opened.includes(title)), ['البحر الرائق', 'بدائع الصنائع']);
+});
+
+test('a page that states the ruling beats one that only argues from it', () => {
+  const score = topicScorer(['كلب', 'كلاب'], ['اقتناء', 'اتخاذ']);
+  const ruling = 'ويجوز اقتناء الكلب لمن يصيد به او يحفظ به نحو ماشيه';
+  const purity = 'وخنزير لانه اسوا حالا من الكلب لانه لا يقبل الانتفاع ولا هذا الاقتناء'.repeat(3);
+  assert.ok(score(ruling) > score(purity));
+  assert.equal(score('ويجوز اقتناء الخنزير'), 0);
+});
+
+test('the quick test on the printed page finds the word with its harakat, but not inside another', () => {
+  const dog = rawTopicTest(['كلب'], ['اقتناء']);
+  assert.ok(dog('وَاقْتِنَاءُ الْكَلْبِ لِمَنْ يَصِيدُ بِهِ'));
+  assert.ok(!dog('وَاقْتِنَاءُ الْخِنْزِيرِ'));
+  const cat = rawTopicTest(['هره', 'هر'], []);
+  assert.ok(cat('(وَيَجُوزُ بَيْعُ هِرٍّ)'));
+  assert.ok(cat('سُؤْرُ الْهِرَّةِ طَاهِرٌ'));
+  assert.ok(!cat('وَهُوَ ظَاهِرٌ فِي شَهْرِ رَمَضَانَ'));
+});
+
+test('several madhhabs share the pages, and Shafii has Mughni and Fath al-Muin', () => {
+  assert.ok(readingTitles('shafii').includes('مغني المحتاج') && readingTitles('shafii').includes('فتح المعين'));
+  assert.deepEqual(shareAmongMadhhabs([[['t1', 't2'], ['n1']], [['r1']], [], [['k1'], ['w1']]], 2), ['t1', 'r1', 'k1', 'n1', 'w1']);
+});
+
+test('after reading the whole books the score alone orders the candidates', () => {
+  const row = (page_number, value) => ({ book_id: 'a', volume_number: 1, page_number, value });
+  const picked = focusCandidates([row(1, 1), row(2, 2)], [row(3, 9), row(4, 8)], [['a']], (r) => r.value, 0, 0, 2);
+  assert.deepEqual(picked[0].map((r) => r.page_number), [3, 4]);
 });
