@@ -31,6 +31,12 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
+  // Both come from migration 0031. Until it is run they just fail and the library sorts as before.
+  const extras = Promise.all([
+    supabase.from('books').select('id, top_rank').not('top_rank', 'is', null).limit(1000),
+    supabase.rpc('book_open_counts').order('opens', { ascending: false }).limit(1000),
+  ]);
+
   const [catsRes, rawBooks, rawAuthors, joins] = await Promise.all([
     supabase
       .from('categories')
@@ -70,6 +76,14 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
     throw new Error(`Library catalog: categories query failed: ${catsRes.error.message}`);
   }
   const categories = (catsRes.data as CategoryRecord[]) || [];
+
+  const [rankRes, openRes] = await extras;
+  const topRankById = new Map(
+    ((rankRes.data as Array<{ id: string; top_rank: number }> | null) || []).map((r) => [r.id, r.top_rank])
+  );
+  const opensById = new Map(
+    ((openRes.data as Array<{ book_id: string; opens: number }> | null) || []).map((r) => [r.book_id, Number(r.opens)])
+  );
 
   const catById = new Map(categories.map((c) => [c.id, c]));
   const authorById = new Map(rawAuthors.map((a) => [a.id, a]));
@@ -119,6 +133,8 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
       categoryNameAr: cat?.name_ar,
       categoryNameEn: cat?.name_en,
       categorySlug: cat?.slug,
+      topRank: topRankById.get(b.id) ?? null,
+      openCount: opensById.get(b.id) ?? 0,
     };
   });
 
@@ -133,6 +149,6 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
 
 export const getCachedLibraryCatalog = unstable_cache(
   fetchLibraryCatalogFromSupabase,
-  ['library-catalog-v3'],
+  ['library-catalog-v4'],
   { revalidate: 600, tags: ['library-catalog'] }
 );

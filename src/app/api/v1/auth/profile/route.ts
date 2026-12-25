@@ -108,6 +108,8 @@ export async function PATCH(request: Request) {
         openedAt:
           typeof rb.openedAt === 'number' ? rb.openedAt : Date.now(),
       };
+      // Counts towards "Most opened"; once a day per reader and book (migration 0031)
+      await (await createServerSupabaseClient()).rpc('record_book_open', { p_slug: rb.slug });
       recentBooks = [
         entry,
         ...recentBooks.filter((item) => item.slug !== entry.slug),

@@ -70,6 +70,10 @@ const AUDIT_TEXT: Record<string, (m: Row, target: string) => { title: string; de
   }),
   CATEGORIES_REORDERED: () => ({ title: 'Reordered disciplines', detail: '' }),
   BOOKS_MOVED_CATEGORY: (m) => ({ title: `Moved ${Number(m.count) || 0} book${Number(m.count) === 1 ? '' : 's'}`, detail: `to ${str(m.to, 'another discipline')}` }),
+  BOOK_TOP_RANK_SET: (m, t) => ({
+    title: m.to ? `Put a book at #${Number(m.to)} in its Top 10` : 'Removed a book from its Top 10',
+    detail: str(m.name, t),
+  }),
   CATEGORIES_AUTO_ORGANIZED: (m) => ({ title: 'Auto-organised disciplines', detail: `${Number(m.count) || 0} books updated` }),
   FEEDBACK_REVIEWED: (m) => ({ title: m.all ? 'Marked all poor ratings reviewed' : 'Marked a poor rating reviewed', detail: '' }),
   BETA_MEMBER_ADDED: (m, t) => ({ title: 'Added someone to Beta 20', detail: str(m.name, t) }),
