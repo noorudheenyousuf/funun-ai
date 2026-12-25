@@ -2,6 +2,7 @@ import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { fetchAllRows } from '@/lib/supabase/pagination';
 import { AdminBooksClient, type AdminBookRow } from '@/components/admin/AdminBooksClient';
+import { compactRanks } from '@/lib/library/topRank';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,12 +19,13 @@ export default async function AdminBooksPage({ searchParams }: { searchParams: P
     index: ['indexed', 'pending'].includes(one(sp.index)) ? one(sp.index) : 'all',
     cat: one(sp.cat) || 'all',
     author: one(sp.author) || 'all',
-    sort: ['newest', 'oldest', 'title', 'volumes'].includes(one(sp.sort)) ? one(sp.sort) : 'title',
+    sort: ['discipline', 'newest', 'oldest', 'title', 'volumes'].includes(one(sp.sort)) ? one(sp.sort) : 'discipline',
   };
 
   let books: AdminBookRow[] = [];
   let categories: { id: string; name_en: string; name_ar: string }[] = [];
   let authors: { id: string; name_ar: string }[] = [];
+  let topReady = false;
 
   if (ctx.isConfigured) {
     const supabase = await createServerSupabaseClient();
@@ -58,6 +60,10 @@ export default async function AdminBooksPage({ searchParams }: { searchParams: P
     ]);
 
     categories = (catsRes.data as typeof categories) ?? [];
+    // Asked for on its own so the list still works before migration 0031 is run
+    const ranks = await supabase.from('books').select('id, top_rank').not('top_rank', 'is', null).limit(1000);
+    topReady = !ranks.error;
+    const topRankById = new Map((ranks.data ?? []).map((r) => [r.id as string, r.top_rank as number]));
     const authorName = new Map(authorRows.map((a) => [a.id, a.name_ar]));
     const byBook = new Map<string, string[]>();
     for (const rel of bookAuthors) {
@@ -66,7 +72,7 @@ export default async function AdminBooksPage({ searchParams }: { searchParams: P
       byBook.set(rel.book_id, list);
     }
     const usedAuthors = new Set<string>();
-    books = rawBooks.map((b) => {
+    books = compactRanks(rawBooks.map((b) => {
       const ids = byBook.get(b.id) || [];
       ids.forEach((i) => usedAuthors.add(i));
       return {
@@ -80,12 +86,13 @@ export default async function AdminBooksPage({ searchParams }: { searchParams: P
         volumes: b.total_volumes || 1,
         indexed: Boolean(b.is_indexed_in_qdrant),
         createdAt: b.created_at,
+        topRank: topRankById.get(b.id) ?? null,
         authorIds: ids,
         authorNames: ids.map((i) => authorName.get(i)).filter(Boolean) as string[],
       };
-    });
+    }));
     authors = authorRows.filter((a) => usedAuthors.has(a.id));
   }
 
-  return <AdminBooksClient books={books} categories={categories} authors={authors} initial={initial} />;
+  return <AdminBooksClient books={books} categories={categories} authors={authors} initial={initial} topReady={topReady} />;
 }

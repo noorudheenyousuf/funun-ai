@@ -2,17 +2,18 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Layers, PenLine, RotateCcw, Sparkles, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, Layers, PenLine, RotateCcw, Sparkles, type LucideIcon, Flame, Star } from 'lucide-react';
 import type { CategoryRecord } from '@/types/database';
 import { useUI } from '@/components/layout/UIProvider';
 import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
 import { categoryMatches, madhhabNameAr } from '@/lib/i18n/categoryNames';
 import { countBooks } from '@/lib/i18n/locale';
 
-export type LibrarySortOption = 'recent' | 'title' | 'author' | 'death_year';
+export type LibrarySortOption = 'recommended' | 'popular' | 'recent' | 'title' | 'author' | 'death_year';
 
 export interface LibraryFilters {
-  sort: LibrarySortOption;
+  /** '' = the default for what is being shown */
+  sort: LibrarySortOption | '';
   categorySlug: string;
   authorId: string;
   madhhab: string;
@@ -36,6 +37,8 @@ const STRINGS = {
     title: 'Sort & Filter',
     reset: 'Reset',
     sortBy: 'Sort By',
+    sortRecommended: 'Recommended',
+    sortPopular: 'Most opened',
     sortTitle: 'Title (A–Z)',
     sortAuthor: 'Author',
     sortDeath: 'Author Death Year',
@@ -55,6 +58,8 @@ const STRINGS = {
     title: 'ക്രമവും ഫിൽറ്ററും',
     reset: 'പഴയപടി',
     sortBy: 'ക്രമം',
+    sortRecommended: 'പ്രധാന കിതാബുകൾ',
+    sortPopular: 'കൂടുതൽ തുറന്നവ',
     sortTitle: 'പേര് (أ–ي)',
     sortAuthor: 'മുസന്നിഫ്',
     sortDeath: 'മുസന്നിഫിന്റെ വഫാത്ത്',
@@ -74,6 +79,8 @@ const STRINGS = {
     title: 'الترتيب والتصفية',
     reset: 'إعادة تعيين',
     sortBy: 'الترتيب حسب',
+    sortRecommended: 'الكتب المعتمدة',
+    sortPopular: 'الأكثر فتحاً',
     sortTitle: 'العنوان (أ–ي)',
     sortAuthor: 'المؤلف',
     sortDeath: 'سنة وفاة المؤلف',
@@ -260,7 +267,7 @@ function LibraryFilterDialog({
   const authorById = useMemo(() => new Map(authors.map((a) => [a.id, a])), [authors]);
 
   const isDirty =
-    filters.sort !== defaultSort ||
+    Boolean(filters.sort && filters.sort !== defaultSort) ||
     Boolean(filters.categorySlug || filters.authorId || filters.madhhab);
 
   const update = (patch: Partial<LibraryFilters>) => {
@@ -269,13 +276,17 @@ function LibraryFilterDialog({
 
   const resetAll = () => {
     setOpenPicker(null);
-    onChangeFilters({ sort: defaultSort, categorySlug: '', authorId: '', madhhab: '' });
+    onChangeFilters({ sort: '', categorySlug: '', authorId: '', madhhab: '' });
   };
 
   const togglePicker = (key: 'discipline' | 'author') =>
     setOpenPicker((current) => (current === key ? null : key));
 
   const sortOptions: Array<{ id: LibrarySortOption; label: string; icon: React.ReactNode }> = [
+    ...(filters.categorySlug
+      ? [{ id: 'recommended' as const, label: t.sortRecommended, icon: <Star className="h-4 w-4" /> }]
+      : []),
+    { id: 'popular', label: t.sortPopular, icon: <Flame className="h-4 w-4" /> },
     { id: 'title', label: t.sortTitle, icon: 'أ' },
     { id: 'author', label: t.sortAuthor, icon: <PenLine className="h-4 w-4" /> },
     { id: 'death_year', label: t.sortDeath, icon: 'هـ' },
@@ -313,7 +324,7 @@ function LibraryFilterDialog({
           <h3 className={`${SECTION_TITLE} !mt-1`}>{t.sortBy}</h3>
           <div className="grid grid-cols-2 gap-2.5">
             {sortOptions.map((opt) => {
-              const on = filters.sort === opt.id;
+              const on = (filters.sort || defaultSort) === opt.id;
               return (
                 <button
                   key={opt.id}

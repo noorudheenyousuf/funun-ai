@@ -28,7 +28,6 @@ import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
 import dynamic from 'next/dynamic';
 import type { LibraryFilters, LibrarySortOption } from '@/components/library/LibraryFilterSheet';
 
-const DEFAULT_LIBRARY_SORT: LibrarySortOption = 'title';
 
 const LibraryFilterSheet = dynamic(
   () => import('@/components/library/LibraryFilterSheet').then((m) => m.LibraryFilterSheet),
@@ -148,6 +147,10 @@ export interface LibraryBookWithMeta extends BookRecord {
   categoryNameAr?: string;
   categoryNameEn?: string;
   categorySlug?: string;
+  /** Place in the admin's Top 10 of its discipline */
+  topRank?: number | null;
+  /** Reader-days this book was opened on */
+  openCount?: number;
 }
 
 export interface LibraryAuthorWithBooks extends AuthorRecord {
@@ -221,7 +224,7 @@ export function LibraryBrowser({
     }
   };
   const [filters, setFilters] = useState<LibraryFilters>({
-    sort: DEFAULT_LIBRARY_SORT,
+    sort: '',
     categorySlug: initialCategorySlug,
     authorId: '',
     madhhab: '',
@@ -254,6 +257,9 @@ export function LibraryBrowser({
     [books]
   );
 
+  // Inside one discipline the admin's Top 10 leads; the mixed list stays alphabetical
+  const defaultSort: LibrarySortOption = filters.categorySlug ? 'recommended' : 'title';
+
   const filteredBooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
@@ -272,9 +278,15 @@ export function LibraryBrowser({
     });
 
     const ts = new Map<string, number>();
-    if (filters.sort === 'recent') for (const b of list) ts.set(b.id, new Date(b.created_at).getTime());
+    let sort = filters.sort || defaultSort;
+    if (sort === 'recommended' && !filters.categorySlug) sort = 'title';
+    if (sort === 'recent') for (const b of list) ts.set(b.id, new Date(b.created_at).getTime());
     return [...list].sort((a, b) => {
-      switch (filters.sort) {
+      switch (sort) {
+        case 'recommended':
+          return (a.topRank ?? 99) - (b.topRank ?? 99) || arCollator.compare(a.title_ar, b.title_ar);
+        case 'popular':
+          return (b.openCount ?? 0) - (a.openCount ?? 0) || arCollator.compare(a.title_ar, b.title_ar);
         case 'title':
           return arCollator.compare(a.title_ar, b.title_ar);
         case 'author':
@@ -286,7 +298,7 @@ export function LibraryBrowser({
           return (ts.get(b.id) ?? 0) - (ts.get(a.id) ?? 0);
       }
     });
-  }, [books, searchQuery, filters, authorBookIdSet]);
+  }, [books, searchQuery, filters, authorBookIdSet, defaultSort]);
 
   const filteredCategories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -306,7 +318,7 @@ export function LibraryBrowser({
     (filters.categorySlug ? 1 : 0) +
     (filters.authorId ? 1 : 0) +
     (filters.madhhab ? 1 : 0) +
-    (filters.sort !== DEFAULT_LIBRARY_SORT ? 1 : 0);
+    (filters.sort && filters.sort !== defaultSort ? 1 : 0);
 
   const activeCategoryObj = categories.find((c) => c.slug === filters.categorySlug);
   const activeAuthorObj = authors.find((a) => a.id === filters.authorId);
@@ -558,7 +570,7 @@ export function LibraryBrowser({
         authors={authors.map((a) => ({ id: a.id, name_ar: a.name_ar, name_en: a.name_en }))}
         availableMadhhabs={availableMadhhabs}
         resultCount={filteredBooks.length}
-        defaultSort={DEFAULT_LIBRARY_SORT}
+        defaultSort={defaultSort}
       />
       </div>
     </div>
