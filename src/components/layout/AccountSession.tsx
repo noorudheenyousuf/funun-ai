@@ -7,7 +7,7 @@ import { useUI } from '@/components/layout/UIProvider';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import { claimDevice } from '@/lib/device/deviceOwner';
 import { askToInstall, installMode, type InstallMode } from '@/lib/device/install';
-import { madhhabChoices, pick } from '@/lib/i18n/locale';
+import { LANGUAGE_NAMES, LOCALE_OPTIONS, madhhabChoices, pick } from '@/lib/i18n/locale';
 
 export const SHOW_WELCOME_EVENT = 'funun:show-welcome';
 
@@ -22,7 +22,7 @@ interface AccountSessionProps {
 
 /** Per-account work on every app page: keeps device history apart and shows the welcome cards once. */
 export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab }: AccountSessionProps) {
-  const { locale } = useUI();
+  const { locale, setLocale } = useUI();
   const pathname = usePathname();
   const [step, setStep] = useState(0);
   const [open, setOpen] = useState(false);
@@ -31,6 +31,8 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab
   const [mode, setMode] = useState<InstallMode>('none');
   const [installed, setInstalled] = useState(false);
   const [copied, setCopied] = useState(false);
+  /** Where one tap cannot install: the Install button was tapped, so say how */
+  const [howTo, setHowTo] = useState(false);
 
   // The Profile dialog may have changed it since the cards were last shown
   useEffect(() => setChosen(madhhab), [madhhab]);
@@ -74,6 +76,7 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab
       // Fixed while the cards are open, so their number does not change under the reader
       setMode(installMode());
       setInstalled(false);
+      setHowTo(false);
       setOpen(true);
     };
     if (!seen) show();
@@ -107,7 +110,7 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab
     icon: Download,
     title: pick(locale, 'Install the app', 'ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യൂ', 'ثبّت التطبيق'),
     text:
-      mode === 'prompt'
+      mode === 'prompt' || !howTo
         ? pick(locale, 'Put Funun AI on your phone and open it like any other app.', 'Funun AI ഫോണിൽ ചേർക്കൂ, മറ്റ് ആപ്പുകൾ പോലെ തുറക്കാം.', 'أضف Funun AI إلى هاتفك وافتحه كأي تطبيق.')
         : mode === 'ios'
           ? pick(locale, 'Put Funun AI on your home screen in three taps:', 'മൂന്ന് അമർത്തലിൽ Funun AI ഹോം സ്ക്രീനിൽ ചേർക്കാം:', 'أضف Funun AI إلى الشاشة الرئيسية بثلاث خطوات:')
@@ -173,30 +176,58 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab
       setStep(step + 1);
     } else {
       setMode('menu'); // the browser will not ask again on this visit
+      setHowTo(true);
     }
   };
   const copyLink = () => {
     void navigator.clipboard?.writeText(location.origin).then(() => setCopied(true)).catch(() => {});
   };
+  const installLabel = pick(locale, 'Install', 'ഇൻസ്റ്റാൾ ചെയ്യുക', 'تثبيت');
   const primary =
     installing && mode === 'prompt'
-      ? { label: pick(locale, 'Install', 'ഇൻസ്റ്റാൾ ചെയ്യുക', 'تثبيت'), run: () => void install() }
-      : installing && mode === 'inapp'
-        ? { label: copied ? pick(locale, 'Copied', 'കോപ്പി ചെയ്തു', 'تم النسخ') : pick(locale, 'Copy link', 'ലിങ്ക് കോപ്പി ചെയ്യുക', 'نسخ الرابط'), run: copyLink }
-        : last
-          ? { label: pick(locale, 'Start', 'തുടങ്ങാം', 'ابدأ'), run: close }
-          : { label: pick(locale, 'Next', 'അടുത്തത്', 'التالي'), run: () => setStep(step + 1) };
+      ? { label: installLabel, run: () => void install() }
+      : installing && !howTo
+        ? { label: installLabel, run: () => setHowTo(true) }
+        : installing && mode === 'inapp' && !copied
+          ? { label: pick(locale, 'Copy link', 'ലിങ്ക് കോപ്പി ചെയ്യുക', 'نسخ الرابط'), run: copyLink }
+          : last
+            ? { label: pick(locale, 'Start', 'തുടങ്ങാം', 'ابدأ'), run: close }
+            : { label: pick(locale, 'Next', 'അടുത്തത്', 'التالي'), run: () => setStep(step + 1) };
 
   return (
-    <GoldGlassModal open={open} onClose={close} title={pick(locale, 'Welcome to Funoon AI', 'ഫുനൂൻ AI-യിലേക്ക് സ്വാഗതം', 'أهلًا بك في فنون AI')} maxWidthClass="max-w-sm">
+    <GoldGlassModal
+      centered
+      open={open}
+      onClose={installing && !last ? () => setStep(step + 1) : close}
+      title={pick(locale, 'Welcome to Funoon AI', 'ഫുനൂൻ AI-യിലേക്ക് സ്വാഗതം', 'أهلًا بك في فنون AI')}
+    >
+      {step === 0 && (
+        <div role="radiogroup" aria-label="Language" className="mb-4 grid grid-cols-3 gap-1 rounded-full bg-white/60 dark:bg-black/30 p-1 ring-1 ring-[#C49A3A]/30">
+          {LOCALE_OPTIONS.map(({ id }) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              lang={id}
+              aria-checked={locale === id}
+              onClick={() => locale !== id && setLocale(id)}
+              className={`min-h-9 rounded-full text-xs font-bold ${
+                locale === id ? 'bg-gradient-to-b from-[#C49A3A] to-[#A77D24] text-white shadow' : 'text-foreground'
+              }`}
+            >
+              {LANGUAGE_NAMES[id]}
+            </button>
+          ))}
+        </div>
+      )}
       {/* A fixed height keeps the buttons still from one card to the next */}
       <div className="flex min-h-[196px] flex-col items-center text-center" aria-live="polite">
-        <span className="grid h-14 w-14 place-items-center rounded-2xl bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong">
-          <Icon className="h-7 w-7" />
+        <span className="grid h-16 w-16 place-items-center rounded-[20px] bg-gradient-to-br from-[#E2BE62] to-[#A77D24] text-white shadow-[0_10px_24px_-8px_rgba(167,125,36,0.8),inset_0_1px_0_rgba(255,255,255,0.45)]">
+          <Icon className="h-8 w-8" />
         </span>
-        <h2 className="mt-3 text-lg font-bold text-foreground">{card.title}</h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{card.text}</p>
-        {installing && mode === 'ios' && (
+        <h2 className="mt-3.5 text-[22px] font-extrabold leading-tight tracking-tight text-foreground">{card.title}</h2>
+        <p className="mt-2 text-[15px] font-medium leading-relaxed text-foreground/75">{card.text}</p>
+        {installing && howTo && mode === 'ios' && (
           <ol className="mt-3 w-full space-y-1.5 text-start text-sm text-foreground">
             {[
               { icon: Share, text: pick(locale, 'Tap the Share button', 'Share ബട്ടൺ അമർത്തുക', 'اضغط زر المشاركة') },
@@ -212,7 +243,7 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab
           </ol>
         )}
         {card.kind === 'madhhab' && (
-          <div role="radiogroup" aria-label={card.title} className="mt-3 flex flex-wrap justify-center gap-2">
+          <div role="radiogroup" aria-label={card.title} className="-mx-2 mt-4 grid w-[calc(100%+1rem)] grid-cols-5 gap-1">
             {madhhabChoices(locale).map(([value, label]) => (
               <button
                 key={value || 'none'}
@@ -220,32 +251,30 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab
                 role="radio"
                 aria-checked={chosen === value}
                 onClick={() => chooseMadhhab(value)}
-                className={`min-h-10 rounded-full border px-3.5 text-xs font-semibold ${
-                  chosen === value ? 'border-[#A77D24] bg-[#A77D24] text-white' : 'border-border bg-background text-foreground'
+                className={`min-h-11 min-w-0 rounded-xl border text-[11px] font-bold ${
+                  chosen === value
+                    ? 'border-[#A77D24] bg-gradient-to-b from-[#C49A3A] to-[#A77D24] text-white shadow'
+                    : 'border-[#C49A3A]/30 bg-white/70 dark:bg-black/30 text-foreground'
                 }`}
               >
-                {label}
+                {value ? label : pick(locale, 'None', 'ഇല്ല', 'بلا')}
               </button>
             ))}
           </div>
         )}
       </div>
-      <div className="mt-2 flex justify-center gap-1.5" aria-label={`${step + 1} / ${cards.length}`}>
+      <div className={`mt-2 flex justify-center gap-1.5 ${installing ? 'invisible' : ''}`} aria-label={`${step + 1} / ${cards.length}`}>
         {cards.map((c, i) => (
           <span key={c.title} className={`h-1.5 rounded-full ${i === step ? 'w-5 bg-[#A77D24]' : 'w-1.5 bg-[#A77D24]/30'}`} />
         ))}
       </div>
       <div className="mt-4 flex gap-2">
-        {!last && (
-          <button
-            type="button"
-            onClick={installing ? () => setStep(step + 1) : close}
-            className="min-h-[46px] rounded-2xl border border-border px-4 text-sm font-semibold text-foreground"
-          >
-            {installing ? pick(locale, 'Later', 'പിന്നീട്', 'لاحقًا') : pick(locale, 'Skip', 'ഒഴിവാക്കുക', 'تخطي')}
+        {!last && !installing && (
+          <button type="button" onClick={close} className="min-h-[48px] rounded-2xl border border-[#C49A3A]/35 bg-white/60 dark:bg-black/30 px-4 text-sm font-semibold text-foreground">
+            {pick(locale, 'Skip', 'ഒഴിവാക്കുക', 'تخطي')}
           </button>
         )}
-        <button type="button" onClick={primary.run} className="min-h-[46px] flex-1 rounded-2xl bg-[#A77D24] text-sm font-semibold text-white">
+        <button type="button" onClick={primary.run} className="min-h-[48px] flex-1 rounded-2xl bg-gradient-to-b from-[#C49A3A] to-[#9A7220] text-[15px] font-bold text-white shadow-[0_10px_22px_-10px_rgba(167,125,36,0.9),inset_0_1px_0_rgba(255,255,255,0.35)]">
           {primary.label}
         </button>
       </div>
