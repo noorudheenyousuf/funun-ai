@@ -20,5 +20,5 @@ export default async function UserAdvancedSearchPage() {
     conversations = (data as ConversationRecord[]) || [];
   }
 
-  return <UnifiedSearchLanding defaultMode="text" conversations={conversations} aiClosed={Boolean(ctx.user) && !access} isBeta={access === 'beta'} />;
+  return <UnifiedSearchLanding defaultMode="text" conversations={conversations} aiClosed={Boolean(ctx.user) && !access} />;
 }

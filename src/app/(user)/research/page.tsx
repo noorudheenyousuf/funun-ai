@@ -34,7 +34,7 @@ export default async function UserAIResearchPage() {
         </div>
       }
     >
-      <ResearchWorkspace conversations={conversations} isAdmin={Boolean(ctx.isAdmin)} aiClosed={Boolean(ctx.user) && !access} isBeta={access === 'beta'} />
+      <ResearchWorkspace conversations={conversations} isAdmin={Boolean(ctx.isAdmin)} aiClosed={Boolean(ctx.user) && !access} />
     </Suspense>
   );
 }
