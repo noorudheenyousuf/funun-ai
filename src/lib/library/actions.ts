@@ -3,8 +3,11 @@
 import { revalidatePath, updateTag } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { fetchAllRows } from '@/lib/supabase/pagination';
 import { writeAdminAudit } from '@/lib/admin/audit';
+import { DISCIPLINE_COLOURS_KEY } from '@/lib/admin/displaySettings';
+import { isPaletteColour, parseDisciplineColours, type DisciplineColours } from '@/lib/library/disciplineColours';
 import { checkStorageQuota } from '@/lib/library/quota';
 import { requireAdminUser, requireAuthenticatedUser } from '@/lib/auth/guards';
 
@@ -526,6 +529,36 @@ function slugifyCategory(input: string): string {
 }
 
 /**
+ * Changes the saved discipline colours (one JSON row in app_settings, keyed by category slug).
+ * Only called from the admin actions below. Returns an error message, or null when saved.
+ */
+async function changeDisciplineColours(
+  adminId: string,
+  change: (colours: DisciplineColours) => void
+): Promise<string | null> {
+  const db = createServiceRoleClient() ?? (await createServerSupabaseClient());
+  const { data, error: readError } = await db
+    .from('app_settings')
+    .select('value')
+    .eq('key', DISCIPLINE_COLOURS_KEY)
+    .maybeSingle();
+  if (readError) return readError.message;
+  const before = parseDisciplineColours(data?.value);
+  const next = { ...before };
+  change(next);
+  if (JSON.stringify(next) === JSON.stringify(before)) return null;
+  const { error } = await db
+    .from('app_settings')
+    .upsert(
+      { key: DISCIPLINE_COLOURS_KEY, value: next, updated_by: adminId, updated_at: new Date().toISOString() },
+      { onConflict: 'key' }
+    );
+  if (error) return error.message;
+  revalidatePath('/', 'layout');
+  return null;
+}
+
+/**
  * Admin Action: Create a new book category.
  */
 export async function adminCreateCategoryAction(params: {
@@ -533,6 +566,7 @@ export async function adminCreateCategoryAction(params: {
   name_en: string;
   slug?: string;
   sort_order?: number;
+  colour?: string | null;
 }): Promise<{ ok: boolean; error?: string }> {
   const ctx = await requireAdminUser();
   if (!ctx.isConfigured || !ctx.user) {
@@ -572,6 +606,14 @@ export async function adminCreateCategoryAction(params: {
     metadata: { name: nameEn, name_ar: nameAr },
   });
 
+  const { colour } = params;
+  const colourError = isPaletteColour(colour)
+    ? await changeDisciplineColours(ctx.user.id, (c) => {
+        c[slug] = colour;
+      })
+    : null;
+  if (colourError) console.error('[disciplines] colour not saved:', colourError);
+
   revalidatePath('/admin/categories');
   revalidatePath('/admin/books');
   invalidateLibraryCatalog();
@@ -589,6 +631,7 @@ export async function adminUpdateCategoryAction(params: {
   name_en: string;
   sort_order?: number;
   slug?: string;
+  colour?: string | null;
 }): Promise<{ ok: boolean; error?: string }> {
   const ctx = await requireAdminUser();
   if (!ctx.isConfigured || !ctx.user) {
@@ -630,6 +673,18 @@ export async function adminUpdateCategoryAction(params: {
     };
   }
 
+  // Colours are stored by link name, so a renamed link takes its colour along.
+  const { colour } = params;
+  const oldSlug = before?.slug as string | undefined;
+  const finalSlug = (patch.slug as string | undefined) ?? oldSlug;
+  const colourError = finalSlug
+    ? await changeDisciplineColours(ctx.user.id, (c) => {
+        const kept = isPaletteColour(colour) ? colour : oldSlug ? c[oldSlug] : undefined;
+        if (oldSlug && oldSlug !== finalSlug) delete c[oldSlug];
+        if (kept) c[finalSlug] = kept;
+      })
+    : null;
+
   await writeAdminAudit(supabase, {
     actorId: ctx.user.id,
     action: 'CATEGORY_UPDATED',
@@ -643,6 +698,7 @@ export async function adminUpdateCategoryAction(params: {
   invalidateLibraryCatalog();
   revalidatePath('/library');
   revalidatePath('/categories');
+  if (colourError) return { ok: false, error: 'The names were saved, but the colour was not. Try again.' };
   return { ok: true };
 }
 
@@ -696,6 +752,11 @@ export async function adminDeleteCategoryAction(
     recordId: id,
     metadata: { name: before.name_en, moved: bookCount },
   });
+
+  const colourError = await changeDisciplineColours(ctx.user.id, (c) => {
+    delete c[before.slug];
+  });
+  if (colourError) console.error('[disciplines] colour not removed:', colourError);
 
   revalidatePath('/admin/categories');
   revalidatePath('/admin/books');

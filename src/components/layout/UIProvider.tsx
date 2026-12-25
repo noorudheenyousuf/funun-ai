@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import type { DisciplineColours } from '@/lib/library/disciplineColours';
 import { getDictionary, type Dictionary } from '@/lib/i18n/dictionaries';
 import { isLocale, localeDir, LOCALE_OPTIONS, type Locale } from '@/lib/i18n/locale';
 import {
@@ -26,6 +27,8 @@ interface UIContextValue {
   /** Admin display switches (Admin > Display settings). */
   showBookEnglishNames: boolean;
   showCategoryLocalNames: boolean;
+  /** Cover colours by category slug (Admin > Disciplines). */
+  disciplineColours: DisciplineColours;
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
   setLocale: (locale: Locale) => void;
@@ -39,6 +42,8 @@ interface UIContextValue {
   haptic: (type?: HapticType) => void;
 }
 
+const NO_COLOURS: DisciplineColours = {};
+
 const UIContext = createContext<UIContextValue>({
   theme: 'light',
   resolvedTheme: 'light',
@@ -49,6 +54,7 @@ const UIContext = createContext<UIContextValue>({
   hapticsEnabled: true,
   showBookEnglishNames: true,
   showCategoryLocalNames: true,
+  disciplineColours: NO_COLOURS,
   toggleTheme: () => {},
   setTheme: () => {},
   setLocale: () => {},
@@ -78,11 +84,13 @@ export function UIProvider({
   initialLocale = 'en',
   showBookEnglishNames = true,
   showCategoryLocalNames = true,
+  disciplineColours = NO_COLOURS,
 }: {
   children: React.ReactNode;
   initialLocale?: Locale;
   showBookEnglishNames?: boolean;
   showCategoryLocalNames?: boolean;
+  disciplineColours?: DisciplineColours;
 }) {
   const router = useRouter();
   const [theme, setThemeState] = useState<ThemeMode>('light');
@@ -260,6 +268,7 @@ export function UIProvider({
         hapticsEnabled,
         showBookEnglishNames,
         showCategoryLocalNames,
+        disciplineColours,
         toggleTheme,
         setTheme,
         setLocale,

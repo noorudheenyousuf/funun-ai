@@ -119,6 +119,7 @@ export default async function RootLayout({
           initialLocale={locale}
           showBookEnglishNames={display.showBookEnglishNames}
           showCategoryLocalNames={display.showCategoryLocalNames}
+          disciplineColours={display.disciplineColours}
         >
           {children}
           <AppLaunchCover />
