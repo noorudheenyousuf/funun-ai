@@ -20,7 +20,7 @@ import {
   ChevronRight,
   Check,
 } from 'lucide-react';
-import { AiClosedNotice, BetaPrivacyNote } from '@/components/research/AiAccessNotice';
+import { AiClosedNotice } from '@/components/research/AiAccessNotice';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
@@ -304,7 +304,6 @@ interface UnifiedSearchLandingProps {
   conversations?: ConversationRecord[];
   /** Signed in, but not in Beta 20 and not paying: the question box is replaced by a notice. */
   aiClosed?: boolean;
-  isBeta?: boolean;
 }
 
 interface FilterBookOption {
@@ -325,7 +324,6 @@ const FILTER_INITIAL_LIMIT = 6;
 function UnifiedSearchInner({
   defaultMode = 'ai',
   aiClosed = false,
-  isBeta = false,
 }: UnifiedSearchLandingProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -1068,7 +1066,6 @@ interface DisciplineOption {
                   </div>
                 </div>
               </form>
-              {isBeta && <BetaPrivacyNote />}
             </div>
           )}
 

@@ -20,5 +20,5 @@ export default async function SearchLandingPage() {
     conversations = (data as ConversationRecord[]) || [];
   }
 
-  return <UnifiedSearchLanding defaultMode="ai" conversations={conversations} aiClosed={Boolean(ctx.user) && !access} isBeta={access === 'beta'} />;
+  return <UnifiedSearchLanding defaultMode="ai" conversations={conversations} aiClosed={Boolean(ctx.user) && !access} />;
 }

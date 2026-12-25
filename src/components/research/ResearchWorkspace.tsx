@@ -57,7 +57,7 @@ import {
 } from '@/components/research/AnswerFeedbackModal';
 import type { AIProviderKey, ConversationRecord, ScholarlyCitation } from '@/types/database';
 import { pick, type Locale } from '@/lib/i18n/locale';
-import { AiClosedNotice, BetaPrivacyNote } from '@/components/research/AiAccessNotice';
+import { AiClosedNotice } from '@/components/research/AiAccessNotice';
 import { translateMessage } from '@/lib/i18n/messages';
 
 interface ProviderStatus {
@@ -113,7 +113,6 @@ interface ResearchWorkspaceProps {
   isAdmin?: boolean;
   /** Signed in, but not in Beta 20 and not paying: the question box is replaced by a notice. */
   aiClosed?: boolean;
-  isBeta?: boolean;
 }
 
 interface ActiveCitationModalState {
@@ -597,7 +596,6 @@ export function ResearchWorkspace({
   conversations: initialConversations,
   isAdmin = false,
   aiClosed = false,
-  isBeta = false,
 }: ResearchWorkspaceProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -2239,7 +2237,6 @@ export function ResearchWorkspace({
           </div>
         </form>
         )}
-        {isBeta && <BetaPrivacyNote />}
         </div>
       </div>
 

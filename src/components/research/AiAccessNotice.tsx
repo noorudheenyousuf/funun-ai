@@ -43,18 +43,3 @@ export function AiClosedNotice({ onTextSearch }: { onTextSearch?: () => void }) 
     </div>
   );
 }
-
-/** Beta questions run on Google's free plan, whose terms allow Google to use them. */
-export function BetaPrivacyNote() {
-  const { locale } = useUI();
-  return (
-    <p className="mt-1.5 text-center text-[11px] leading-snug text-[#6b6455] dark:text-muted-foreground">
-      {pick(
-        locale,
-        'Beta: Google may use your questions to improve its products.',
-        'ബീറ്റ: നിങ്ങളുടെ ചോദ്യങ്ങൾ Google അവരുടെ സേവനം മെച്ചപ്പെടുത്താൻ ഉപയോഗിച്ചേക്കാം.',
-        'نسخة تجريبية: قد تستخدم Google أسئلتك لتحسين منتجاتها.'
-      )}
-    </p>
-  );
-}
