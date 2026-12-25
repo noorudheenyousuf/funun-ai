@@ -15,6 +15,10 @@ test('question types', () => {
   assert.equal(classifyQuestion('കടലാമ തിന്നുന്നതിന്റെ വിധി എന്ത്'), 'ruling');
   assert.equal(classifyQuestion('ما هو الخلاف في المسألة'), 'khilaf');
   assert.equal(classifyQuestion('ഇഅ്തികാഫ് എന്താണ്'), 'definition');
+  // «حكم» holds the letters of «كم»
+  assert.equal(classifyQuestion('ما حكم اقتناء الكلب'), 'ruling');
+  assert.equal(classifyQuestion('كم فروض الوضوء'), 'list');
+  assert.equal(classifyQuestion('وكم ركعة في الوتر'), 'list');
 });
 
 test('short books first for a list, the references first for a ruling', () => {

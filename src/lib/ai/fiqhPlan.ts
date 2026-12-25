@@ -60,7 +60,7 @@ export function isBareDetailRequest(question: string): boolean {
 export function classifyQuestion(question: string): QuestionType {
   const q = question.toLowerCase().replace(/[\u064B-\u0652\u0670]/g, '');
   if (/ഖിലാഫ്|അഭിപ്രായ\s*വ്യത്യാസ|تحقيق الخلاف|خلاف|khilaf|disagree|difference of opinion/.test(q)) return 'khilaf';
-  if (/എത്ര|എന്തെല്ലാം|ഏതെല്ലാം|ഏതൊക്കെ|എന്തൊക്കെ|كم |عدد|ما هي|ما فروض|فروض|فرائض|أركان|اركان|شروط|نواقض|مبطلات|سنن|how many|what are|list/.test(q))
+  if (/എത്ര|എന്തെല്ലാം|ഏതെല്ലാം|ഏതൊക്കെ|എന്തൊക്കെ|(?<!\p{L})[وب]?كم |عدد|ما هي|ما فروض|فروض|فرائض|أركان|اركان|شروط|نواقض|مبطلات|سنن|how many|what are|list/u.test(q))
     return 'list';
   if (/വിധി|ഹുക്മ്|ഹറാം|ഹലാൽ|ജാഇസ്|അനുവദനീയ|പറ്റുമോ|ആകുമോ|حكم|هل |يجوز|ruling|permissible|halal|haram|can i|is it/.test(q))
     return 'ruling';
