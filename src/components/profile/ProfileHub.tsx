@@ -26,8 +26,8 @@ import { useUI } from '@/components/layout/UIProvider';
 import { SectionTitle } from '@/components/ui/PageBand';
 import { SHOW_WELCOME_EVENT } from '@/components/layout/AccountSession';
 import { RequestBookModal, TextErrorHelpModal } from '@/components/profile/HelpModals';
-import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
-import { signOutAction, updateProfileAction } from '@/lib/auth/actions';
+import { signOutAction } from '@/lib/auth/actions';
+import { ScholarDetailsDialog } from '@/components/profile/ScholarDetailsDialog';
 import { LANGUAGE_NAMES, LOCALE_OPTIONS, madhhabChoices, pick } from '@/lib/i18n/locale';
 import { triggerHaptic } from '@/lib/haptics';
 import { translateMessage } from '@/lib/i18n/messages';
@@ -418,87 +418,15 @@ export function ProfileHub({
       <TextErrorHelpModal open={activeModal === 'textError'} onClose={() => setActiveModal('none')} />
       <RequestBookModal open={activeModal === 'requestBook'} onClose={() => setActiveModal('none')} />
 
-      {/* Edit profile */}
-      <GoldGlassModal
+      <ScholarDetailsDialog
         open={activeModal === 'editProfile'}
         onClose={() => setActiveModal('none')}
-        title={dict.profilePage.editIdentityTitle}
-        icon={<UserPen className="w-4 h-4 text-primary" />}
-        maxWidthClass="max-w-md"
-      >
-        <form action={updateProfileAction} className="space-y-4">
-          <div className="space-y-1.5">
-            <label htmlFor="modal_full_name" className="block text-xs font-semibold text-foreground">
-              {dict.profilePage.fullNameEn}
-            </label>
-            <input
-              id="modal_full_name"
-              name="full_name"
-              type="text"
-              defaultValue={fullName}
-              required
-              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
-            />
-          </div>
-
-          <fieldset className="space-y-1.5">
-            <legend className="mb-1.5 text-xs font-semibold text-foreground">
-              {pick(locale, 'Your madhhab', 'നിങ്ങളുടെ മദ്ഹബ്', 'مذهبك')}
-            </legend>
-            <div className="flex flex-wrap gap-2">
-              {madhhabChoices(locale).map(([value, label]) => (
-                <label
-                  key={value || 'none'}
-                  className="cursor-pointer rounded-full border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-primary-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary"
-                >
-                  <input type="radio" name="madhhab" value={value} defaultChecked={madhhab === value} className="sr-only" />
-                  {label}
-                </label>
-              ))}
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              {pick(
-                locale,
-                'AI answers follow it. Without one, all four madhhabs are given. A madhhab named in the question comes first.',
-                'AI ഉത്തരം ഇതനുസരിച്ചായിരിക്കും. തിരഞ്ഞെടുത്തില്ലെങ്കിൽ 4 മദ്ഹബും. ചോദ്യത്തിൽ മദ്ഹബ് പറഞ്ഞാൽ അതിനാണ് മുൻഗണന.',
-                'تتبعه أجوبة الذكاء الاصطناعي، وبدونه تُذكر المذاهب الأربعة. والمذهب المذكور في السؤال مقدَّم.'
-              )}
-            </p>
-          </fieldset>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs pt-1">
-            <div className="rounded-xl border border-border bg-background/80 px-3 py-2 space-y-0.5">
-              <span className="text-[11px] text-muted-foreground">
-                {dict.profilePage.userIdLabel}
-              </span>
-              <p className="font-mono font-bold text-primary-strong">{userCode}</p>
-            </div>
-            <div className="rounded-xl border border-border bg-background/80 px-3 py-2 space-y-0.5">
-              <span className="text-[11px] text-muted-foreground">
-                {dict.profilePage.emailLabel}
-              </span>
-              <p className="font-semibold text-foreground truncate">{email}</p>
-            </div>
-          </div>
-
-          <div className="pt-2 flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveModal('none')}
-              className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:text-foreground"
-            >
-              {pick(locale, 'Cancel', 'വേണ്ട', 'إلغاء')}
-            </button>
-            <button
-              type="submit"
-              data-haptic="medium"
-              className="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
-            >
-              {dict.profilePage.saveProfile}
-            </button>
-          </div>
-        </form>
-      </GoldGlassModal>
+        userCode={userCode}
+        email={email}
+        fullName={fullName}
+        avatarUrl={avatarUrl}
+        madhhab={madhhab}
+      />
     </div>
   );
 }

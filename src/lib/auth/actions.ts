@@ -255,13 +255,14 @@ export async function requestPasswordResetAction(formData: FormData) {
 /**
  * Update User Profile (Full Name, Arabic Name)
  */
-export async function updateProfileAction(formData: FormData) {
+export async function updateProfileAction(formData: FormData): Promise<{ error?: string }> {
   const ctx = await requireAuthenticatedUser();
   if (!ctx.isConfigured || !ctx.user) {
     redirect('/profile?error=supabase_not_configured');
   }
 
-  const fullName = String(formData.get('full_name') || '').trim();
+  const fullName = String(formData.get('full_name') || '').trim().slice(0, 80);
+  if (!fullName) return { error: 'missing_name' };
 
   const supabase = await createServerSupabaseClient();
   const { error } = await supabase
@@ -275,12 +276,11 @@ export async function updateProfileAction(formData: FormData) {
     })
     .eq('id', ctx.user.id);
 
-  if (error) {
-    redirect(`/profile?error=${encodeURIComponent(error.message)}`);
-  }
+  if (error) return { error: error.message };
 
-  revalidatePath('/profile');
-  redirect('/profile?message=profile_updated');
+  // The header shows the name and photo on every page
+  revalidatePath('/', 'layout');
+  return {};
 }
 
 /**
