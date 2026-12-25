@@ -6,16 +6,8 @@ import { Heart } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { hasLatinText } from '@/lib/arabic/transliterate';
 import { countVolumes, pick } from '@/lib/i18n/locale';
+import { disciplineColour } from '@/lib/library/disciplineColours';
 import { warmBookFromHref } from '@/lib/library/warmBook';
-
-/** Spine colours; a discipline always gets the same one. */
-const SPINE_COLOURS = ['#2F7655', '#3F5F9A', '#A07C2C', '#8A4B6B', '#7A4A2B', '#2F6F7A'];
-
-export function spineColour(seed: string): string {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) | 0;
-  return SPINE_COLOURS[Math.abs(hash) % SPINE_COLOURS.length];
-}
 
 export function firstArabicLetter(title: string): string {
   return title.trim().replace(/^ال/, '').match(/[\u0621-\u064A]/)?.[0] ?? 'ك';
@@ -54,8 +46,8 @@ export function LibraryBookCard({
   isFavorited: boolean;
   onToggleFavorite: () => void;
 }) {
-  const { locale, showBookEnglishNames } = useUI();
-  const colour = spineColour(disciplineKey || titleAr);
+  const { locale, showBookEnglishNames, disciplineColours } = useUI();
+  const colour = disciplineColour(disciplineKey || titleAr, disciplineColours);
   const englishLine = showBookEnglishNames
     ? [titleEn, authorEn].filter((s) => hasLatinText(s)).join(' · ')
     : '';

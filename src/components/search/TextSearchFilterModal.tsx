@@ -3,7 +3,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Loader2, Search, X } from 'lucide-react';
-import { firstArabicLetter, spineColour } from '@/components/library/LibraryBookCard';
+import { firstArabicLetter } from '@/components/library/LibraryBookCard';
+import { disciplineColour } from '@/lib/library/disciplineColours';
 import type {
   ScopeAuthorItem,
   ScopeBookItem,
@@ -45,7 +46,7 @@ export function TextSearchFilterModal({
   authors,
   categories,
 }: TextSearchFilterModalProps) {
-  const { locale, dict } = useUI();
+  const { locale, dict, disciplineColours } = useUI();
   const [bookIds, setBookIds] = useState(initial.bookIds);
   const [disciplineIds, setDisciplineIds] = useState(initial.disciplineIds);
   const [matchMode, setMatchMode] = useState(initial.matchMode);
@@ -249,8 +250,9 @@ export function TextSearchFilterModal({
                       <span
                         aria-hidden="true"
                         style={{
-                          backgroundColor: spineColour(
-                            slugByCategoryId.get(book.category_id || '') || book.title_ar
+                          backgroundColor: disciplineColour(
+                            slugByCategoryId.get(book.category_id || '') || book.title_ar,
+                            disciplineColours
                           ),
                         }}
                         className="flex h-12 w-10 shrink-0 items-center justify-center rounded-[11px] text-[21px] font-bold text-white"

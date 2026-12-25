@@ -4,6 +4,7 @@
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
+import { parseDisciplineColours, type DisciplineColours } from '@/lib/library/disciplineColours';
 
 export const SHOW_BOOK_ENGLISH_NAMES_KEY = 'show_book_english_names';
 export const SHOW_CATEGORY_LOCAL_NAMES_KEY = 'show_category_local_names';
@@ -11,6 +12,9 @@ export const SHOW_CATEGORY_LOCAL_NAMES_KEY = 'show_category_local_names';
 export const CARD_FONT_KEY = 'card_font';
 /** Off by default: only admins and test accounts see the Pro and Notebook entries. */
 export const SHOW_PRO_AND_NOTEBOOK_KEY = 'show_pro_and_notebook';
+
+/** Cover colours by category slug, chosen on the Disciplines page. */
+export const DISCIPLINE_COLOURS_KEY = 'discipline_colours';
 
 /** classic = Amiri (printed look), modern = IBM Plex Sans Arabic. */
 export type CardFont = 'classic' | 'modern';
@@ -23,6 +27,7 @@ export interface DisplaySettings {
   /** Typeface of the Arabic text on book cards. */
   cardFont: CardFont;
   showProAndNotebook: boolean;
+  disciplineColours: DisciplineColours;
   tableMissing: boolean;
 }
 
@@ -31,6 +36,7 @@ const DEFAULTS: DisplaySettings = {
   showCategoryLocalNames: true,
   cardFont: 'classic',
   showProAndNotebook: false,
+  disciplineColours: {},
   tableMissing: false,
 };
 
@@ -41,7 +47,7 @@ export async function getDisplaySettings(): Promise<DisplaySettings> {
     const { data, error } = await supabase
       .from('app_settings')
       .select('key, value')
-      .in('key', [SHOW_BOOK_ENGLISH_NAMES_KEY, SHOW_CATEGORY_LOCAL_NAMES_KEY, CARD_FONT_KEY, SHOW_PRO_AND_NOTEBOOK_KEY]);
+      .in('key', [SHOW_BOOK_ENGLISH_NAMES_KEY, SHOW_CATEGORY_LOCAL_NAMES_KEY, CARD_FONT_KEY, SHOW_PRO_AND_NOTEBOOK_KEY, DISCIPLINE_COLOURS_KEY]);
     if (error) return { ...DEFAULTS, tableMissing: true };
     const on = (key: string) => {
       const row = (data ?? []).find((r) => r.key === key);
@@ -52,6 +58,7 @@ export async function getDisplaySettings(): Promise<DisplaySettings> {
       showCategoryLocalNames: on(SHOW_CATEGORY_LOCAL_NAMES_KEY),
       cardFont: (data ?? []).find((r) => r.key === CARD_FONT_KEY)?.value === 'modern' ? 'modern' : 'classic',
       showProAndNotebook: (data ?? []).find((r) => r.key === SHOW_PRO_AND_NOTEBOOK_KEY)?.value === true,
+      disciplineColours: parseDisciplineColours((data ?? []).find((r) => r.key === DISCIPLINE_COLOURS_KEY)?.value),
       tableMissing: false,
     };
   } catch {
