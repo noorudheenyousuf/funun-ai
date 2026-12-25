@@ -151,6 +151,24 @@ function NoteCard({
   );
 }
 
+function EmptyIcon({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="w-14 h-14 shrink-0 rounded-[18px] bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong flex items-center justify-center">
+      {children}
+    </div>
+  );
+}
+
+function EmptyCard({ icon, title, description }: { icon: React.ReactNode; title: string; description: string }) {
+  return (
+    <div className="flex flex-col items-center rounded-3xl border border-[#e8dfc4] dark:border-border bg-surface px-6 py-10 text-center">
+      <EmptyIcon>{icon}</EmptyIcon>
+      <p className="mt-4 text-lg font-bold text-foreground">{title}</p>
+      <p className="mt-1.5 max-w-xs text-sm text-muted-foreground">{description}</p>
+    </div>
+  );
+}
+
 export function WorkspaceHub({
   bookmarks: initialBookmarks,
   annotationNotes,
@@ -495,9 +513,27 @@ export function WorkspaceHub({
             onRemoveBook={handleRemoveRecent}
             onBrowseBooks={() => router.push('/library')}
           />
-          {recentBooks.length > 1 && (
+          {recentBooks.length > 0 && (
             <section className="space-y-3">
               <SectionTitle>{pick(locale, 'Recent', 'ഈയിടെ വായിച്ചവ', 'الأخيرة')}</SectionTitle>
+            {recentBooks.length === 1 ? (
+              <div className="flex items-center gap-4 rounded-3xl border border-[#e8dfc4] dark:border-border bg-surface p-5">
+                <EmptyIcon>
+                  <Clock className="w-6 h-6" />
+                </EmptyIcon>
+                <div className="min-w-0">
+                  <p className="text-base font-bold text-foreground">
+                    {pick(locale, 'No other books yet', 'വേറെ കിതാബുകളില്ല', 'لا توجد كتب أخرى بعد')}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {pick(locale, 'Other books you open will appear here.', 'നിങ്ങൾ തുറക്കുന്ന മറ്റു കിതാബുകൾ ഇവിടെ കാണാം.', 'ستظهر هنا الكتب الأخرى التي تفتحها.')}
+                  </p>
+                  <Link href="/library" className="inline-flex items-center min-h-[44px] -mb-3 text-sm font-semibold text-primary-strong">
+                    {pick(locale, 'Browse Library', 'ലൈബ്രറി നോക്കൂ', 'تصفح المكتبة')}
+                  </Link>
+                </div>
+              </div>
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {recentBooks.slice(1).map((item) => {
               const matched = catalogBySlug.get(item.slug);
@@ -567,6 +603,7 @@ export function WorkspaceHub({
               );
             })}
             </div>
+            )}
             </section>
           )}
         </div>
@@ -608,15 +645,15 @@ export function WorkspaceHub({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 rounded-[18px] border border-[#e8dfc4] dark:border-border bg-surface px-4 h-[50px] focus-within:border-primary transition-colors">
-            <Search className="w-4 h-4 text-primary shrink-0" />
+          <div className="flex items-center gap-3 rounded-[20px] border border-[#ece7da] dark:border-border bg-surface px-[18px] h-14 focus-within:border-primary transition-colors">
+            <Search className="w-5 h-5 text-muted-foreground shrink-0" />
             <input
               type="search"
               value={noteQuery}
               onChange={(e) => setNoteQuery(e.target.value)}
-              placeholder={pick(locale, 'Search bookmarks and highlights...', 'ബുക്ക്മാർക്കും ഹൈലൈറ്റും തിരയൂ...', 'ابحث في الإشارات والتظليلات...')}
+              placeholder={pick(locale, 'Search bookmarks and highlights', 'ബുക്ക്മാർക്കും ഹൈലൈറ്റും തിരയൂ', 'ابحث في الإشارات والتظليلات')}
               aria-label={pick(locale, 'Search notes', 'കുറിപ്പുകൾ തിരയുക', 'بحث في الملاحظات')}
-              className="flex-1 min-w-0 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+              className="flex-1 min-w-0 bg-transparent text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
             />
             {noteQuery && (
               <button
@@ -631,17 +668,25 @@ export function WorkspaceHub({
           </div>
 
           {noteGroups.length === 0 ? (
-            <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-2">
-              <Bookmark className="w-8 h-8 text-primary mx-auto" />
-              <p className="text-sm font-bold text-foreground">
-                {noteQuery ? (pick(locale, 'No matches', 'ഒന്നും കണ്ടെത്തിയില്ല', 'لا توجد نتائج')) : dict.bookmarksPage.emptyTitle}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {noteQuery
-                  ? pick(locale, 'Try different words.', 'മറ്റു വാക്കുകൾ നോക്കൂ.', 'جرّب كلمات أخرى.')
-                  : dict.bookmarksPage.emptyDesc}
-              </p>
-            </div>
+            noteQuery ? (
+              <EmptyCard
+                icon={<Search className="w-7 h-7" />}
+                title={pick(locale, 'No matches', 'ഒന്നും കണ്ടെത്തിയില്ല', 'لا توجد نتائج')}
+                description={pick(locale, 'Try different words.', 'മറ്റു വാക്കുകൾ നോക്കൂ.', 'جرّب كلمات أخرى.')}
+              />
+            ) : savedFilter === 'highlights' ? (
+              <EmptyCard
+                icon={<Highlighter className="w-7 h-7" />}
+                title={pick(locale, 'No highlights yet', 'ഹൈലൈറ്റുകളൊന്നും ഇല്ല', 'لا توجد تظليلات بعد')}
+                description={pick(locale, 'Text you highlight while reading will show up here.', 'വായിക്കുമ്പോൾ ഹൈലൈറ്റ് ചെയ്യുന്ന വാചകങ്ങൾ ഇവിടെ കാണാം.', 'ستظهر هنا النصوص التي تظللها أثناء القراءة.')}
+              />
+            ) : (
+              <EmptyCard
+                icon={<Bookmark className="w-7 h-7" />}
+                title={dict.bookmarksPage.emptyTitle}
+                description={dict.bookmarksPage.emptyDesc}
+              />
+            )
           ) : (
             noteGroups.map((group) => (
               <section key={group.key} className="space-y-2">
@@ -780,15 +825,11 @@ export function WorkspaceHub({
             })}
             </div>
           ) : (
-            <div className="rounded-3xl border border-[#e8dfc4] dark:border-border bg-surface p-10 text-center space-y-2">
-              <Heart className="w-8 h-8 text-red-500 mx-auto" />
-              <p className="text-sm font-bold text-foreground">
-                {pick(locale, 'No Favorite Books Yet', 'ഇഷ്ടപ്പെട്ട കിതാബുകളൊന്നും ഇല്ല', 'لا توجد كتب مفضلة بعد')}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {pick(locale, 'Tap the heart icon on any book to add it to your Favorites.', 'കിതാബിലെ ഹൃദയ ചിഹ്നം തൊട്ടാൽ ഇവിടെ ചേരും.', 'اضغط على أيقونة القلب في أي كتاب لإضافته إلى المفضلة.')}
-              </p>
-            </div>
+            <EmptyCard
+              icon={<Heart className="w-7 h-7" />}
+              title={pick(locale, 'No favorite books yet', 'ഇഷ്ടപ്പെട്ട കിതാബുകളൊന്നും ഇല്ല', 'لا توجد كتب مفضلة بعد')}
+              description={pick(locale, 'Tap the heart icon on any book to add it to your Favorites.', 'കിതാബിലെ ഹൃദയ ചിഹ്നം തൊട്ടാൽ ഇവിടെ ചേരും.', 'اضغط على أيقونة القلب في أي كتاب لإضافته إلى المفضلة.')}
+            />
           )}
         </div>
       )}

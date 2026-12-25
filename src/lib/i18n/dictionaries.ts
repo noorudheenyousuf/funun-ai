@@ -84,8 +84,8 @@ export const en = {
     emptyPage: 'No text blocks recorded on this page.',
   },
   bookmarksPage: {
-    emptyTitle: 'No Bookmarks Saved Yet',
-    emptyDesc: 'Bookmark pages or quotations while reading in the Turathi Book Reader to access them here.',
+    emptyTitle: 'No bookmarks yet',
+    emptyDesc: 'Bookmarks you save while reading will show up here.',
   },
   notesPage: {
     eyebrow: 'Private Annotations',
@@ -240,8 +240,8 @@ export const ar: Dictionary = {
     emptyPage: 'لا توجد فقرات مسجلة في هذه الصفحة.',
   },
   bookmarksPage: {
-    emptyTitle: 'لا توجد إشارات مرجعية محفوظة بعد',
-    emptyDesc: 'احفظ الصفحات والاقتباسات من داخل القارئ التراثي لتظهر هنا بخصوصية تامة.',
+    emptyTitle: 'لا توجد إشارات مرجعية بعد',
+    emptyDesc: 'ستظهر هنا الإشارات التي تحفظها أثناء القراءة.',
   },
   notesPage: {
     eyebrow: 'التعليقات والفوائد الخاصة',
@@ -395,7 +395,7 @@ export const ml: Dictionary = {
   },
   bookmarksPage: {
     emptyTitle: 'ബുക്ക്മാർക്കുകളൊന്നും ഇല്ല',
-    emptyDesc: 'വായിക്കുമ്പോൾ പേജോ വാചകമോ സേവ് ചെയ്താൽ ഇവിടെ കാണാം.',
+    emptyDesc: 'വായിക്കുമ്പോൾ സേവ് ചെയ്യുന്ന ബുക്ക്മാർക്കുകൾ ഇവിടെ കാണാം.',
   },
   notesPage: {
     eyebrow: 'സ്വകാര്യ കുറിപ്പുകൾ',
