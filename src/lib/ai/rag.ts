@@ -51,6 +51,7 @@ import {
   SHAFII_READING,
   choosePages,
   firstPagesFirst,
+  nextTitles,
   focusCandidates,
   namesAuthor,
   PAGE_CANDIDATES,
@@ -555,7 +556,7 @@ Return ONLY valid JSON (no markdown fences) with this exact shape:
 }
 Rules for subject and action:
 - "subject": the ONE thing the question is about, never what is done with it: its Arabic name, its plural and its other classical names (1 to 4 entries, singular first). If the question is about an act of worship or a contract itself, that act is the subject.
-- "action": what is done with the subject or asked about it, with the other words classical fiqh books use for the same act (0 to 5 entries). Never general words such as حكم or يجوز.
+- "action": what is done with the subject or asked about it, with the other words classical fiqh books use for the same act and its past-tense verb (0 to 6 single words). Never general words such as حكم or يجوز.
 Rules for discipline: exactly one of fiqh, usul-al-fiqh, hadith, tafsir, aqeedah, arabic-grammar, arabic-literature, tasawwuf, islamic-history, other (use \"other\" when unsure).
 Rules for likelyChapters:
 - 1 to 2 classical chapter headings (كتاب / باب) under which Shafi'i fiqh manuals such as Tuhfat al-Muhtaj discuss this topic (e.g. eating/hunting/slaughter -> "كتاب الأطعمة"; ablution -> "كتاب الطهارة"). Use [] when the question is not a fiqh topic.
@@ -589,7 +590,7 @@ Rules for searchTerms:
               .slice(0, max)
           : [];
       const subjectTerms = terms(parsed.subject, 4);
-      const actionTerms = terms(parsed.action, 5).filter((t) => !subjectTerms.includes(t));
+      const actionTerms = terms(parsed.action, 6).filter((t) => !subjectTerms.includes(t));
       if (known) return { ...known, subjectTerms, actionTerms };
 
       const rawTerms = Array.isArray(parsed.searchTerms)
@@ -2603,11 +2604,24 @@ export async function prepareScholarlyRagPrompt(
             const silent = (books: string[]) => !chosen.flat().some((r) => books.includes(r.book_id));
             const unanswered = groups.filter((g) => g.length > 0 && silent(g));
             if (unanswered.length > 0 && elapsed() < 24_000) await readAgain(unanswered);
+            // Still nothing in a whole madhhab: open its next books
+            const opened = new Set(groups.flat());
+            const asked = named.length > 0 ? [] : madhhabs.length > 0 ? madhhabs : ALL_MADHHABS;
+            const shelves = asked.map((madhhab, i) => {
+              const books = asked.length === 1 ? groups.flat() : groups[i] || [];
+              const next = silent(books)
+                ? [...new Set(shelfIds(madhhab, nextTitles(madhhab)))].filter((id) => !opened.has(id)).slice(0, 2)
+                : [];
+              return { books, next };
+            });
+            const nextBooks = shelves.map((s) => s.next).filter((books) => books.length > 0);
+            if (nextBooks.length > 0 && elapsed() < 28_000) await readAgain(nextBooks);
             // Still nothing: a page that joins the subject to what is asked is better than silence, but one
             // that only mentions the subject is left out (unless no book has anything else)
             const nothing = chosen.every((rows) => rows.length === 0);
             for (const group of groups) {
-              if (!silent(group)) continue;
+              const answered = shelves.some((s) => !silent(s.next) && group.every((id) => s.books.includes(id)));
+              if (answered || !silent(group)) continue;
               const best = candidates
                 .flat()
                 .filter((r) => group.includes(r.book_id))

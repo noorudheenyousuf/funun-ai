@@ -105,6 +105,12 @@ export function priorityShelf(madhhabs: Madhhab[], type: QuestionType): Array<{ 
   });
 }
 
+/** All the madhhab's books in the order to turn to them when those opened first are silent. */
+export function nextTitles(madhhab: Madhhab): string[] {
+  const { basic, major, support } = SHELVES[madhhab];
+  return [...support, ...major, ...basic];
+}
+
 /** The book matching a title pattern: a title that starts with it wins over one that only contains it. */
 export function pickByTitle<T extends { title_ar: string }>(books: T[], pattern: string): T | null {
   const p = fold(pattern);

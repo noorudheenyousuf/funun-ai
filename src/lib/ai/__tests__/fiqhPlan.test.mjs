@@ -1,7 +1,7 @@
 import { dropRepeatedRefs } from '../../arabic/quoteMatch.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf, isBareDetailRequest, wantsDetail, focusCandidates, choosePages, namesAuthor, topicScorer, firstPagesFirst } from '../fiqhPlan.ts';
+import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf, isBareDetailRequest, wantsDetail, focusCandidates, choosePages, namesAuthor, topicScorer, firstPagesFirst, nextTitles } from '../fiqhPlan.ts';
 
 test('madhhab is taken only from what the user named', () => {
   assert.deepEqual(detectMadhhabs('വുളൂവിന്റെ ഫർളുകൾ എത്ര?'), []);
@@ -103,4 +103,9 @@ test('short words are matched whole, longer ones with their endings', () => {
   assert.equal(topicScorer(['اناء الذهب'], [])('كسر الاناء'), 0);
   assert.ok(topicScorer(['اناء الذهب'], [])('يحرم اناء من ذهب') > 0);
   assert.equal(topicScorer([], ['بيع'])('بيع'), 0);
+});
+
+test('the next books of a madhhab are those not opened yet', () => {
+  const opened = priorityShelf([], 'ruling').find((s) => s.madhhab === 'hanafi').titles;
+  assert.deepEqual(nextTitles('hanafi').filter((title) => !opened.includes(title)), ['البحر الرائق', 'بدائع الصنائع']);
 });
