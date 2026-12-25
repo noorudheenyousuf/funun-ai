@@ -2,11 +2,10 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ChevronLeft, Heart } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { hasLatinText, transliterateArabicToLatin } from '@/lib/arabic/transliterate';
 import { useUI } from '@/components/layout/UIProvider';
 import { warmBookFromHref } from '@/lib/library/warmBook';
-import { countVolumes, pick } from '@/lib/i18n/locale';
 
 export interface BookRowProps {
   href: string;
@@ -17,17 +16,9 @@ export interface BookRowProps {
   authorEn?: string | null;
   coverImageUrl?: string | null;
   disciplineKey?: string | null;
-  /** Arabic name of the discipline (shown in Arabic in every language). */
-  disciplineLabel?: string | null;
   volumeLabel?: string | null;
   pageNumber?: number | null;
-  volumeCount?: number | null;
-  deathYearHijri?: number | null;
-  progressPercent?: number | null;
-  variant?: 'default' | 'compact';
   actionSlot?: React.ReactNode;
-  isFavorited?: boolean;
-  onToggleFavorite?: () => void;
 }
 
 const TILE_PALETTES = [
@@ -53,6 +44,7 @@ function getArabicInitial(title: string): string {
   return title.trim().charAt(0) || 'ك';
 }
 
+/** Small book card for the sideways lists on a book's page. */
 export function BookRow({
   href,
   titleAr,
@@ -61,18 +53,11 @@ export function BookRow({
   authorEn,
   coverImageUrl,
   disciplineKey,
-  disciplineLabel,
   volumeLabel,
   pageNumber,
-  volumeCount,
-  deathYearHijri,
-  progressPercent,
-  variant = 'default',
   actionSlot,
-  isFavorited = false,
-  onToggleFavorite,
 }: BookRowProps) {
-  const { locale, showBookEnglishNames } = useUI();
+  const { showBookEnglishNames } = useUI();
   const resolvedTitleEn = showBookEnglishNames
     ? hasLatinText(titleEn)
       ? titleEn!.trim()
@@ -89,84 +74,13 @@ export function BookRow({
   const initial = getArabicInitial(titleAr);
   const hasPosition = typeof pageNumber === 'number' && pageNumber > 0;
 
-  if (variant === 'compact') {
-    return (
-      <div className="relative shrink-0 w-[236px] snap-start rounded-2xl border border-[#E8D5A5]/80 dark:border-border bg-surface hover:border-[#C49A3A] transition-colors">
-        <Link
-          href={href}
-          onPointerEnter={(e) => e.pointerType === 'mouse' && warmBookFromHref(href)}
-          onPointerDown={() => warmBookFromHref(href)}
-          className="flex items-center gap-3 p-3 min-h-[76px] focus-visible:rounded-2xl"
-        >
-          {coverImageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={coverImageUrl}
-              alt={titleAr}
-              className="w-11 h-14 rounded-xl object-cover border border-[#E8D5A5]/80 shrink-0"
-            />
-          ) : (
-            <div
-              aria-hidden="true"
-              className={`w-11 h-14 rounded-xl bg-gradient-to-br border flex items-center justify-center shrink-0 font-classical text-xl font-bold ${tileClass}`}
-            >
-              {initial}
-            </div>
-          )}
-
-          <div className="flex-1 min-w-0 space-y-0.5">
-            <h3
-              dir="rtl"
-              lang="ar"
-              className="text-right font-arabic text-sm font-bold text-foreground leading-loose tracking-normal truncate"
-            >
-              {titleAr}
-            </h3>
-            {resolvedTitleEn && (
-              <p dir="ltr" lang="en" className="text-left text-[11px] font-semibold text-foreground/80 truncate">
-                {resolvedTitleEn}
-              </p>
-            )}
-            {authorAr && (
-              <p
-                dir="rtl"
-                lang="ar"
-                className="text-right font-arabic text-xs text-muted-foreground tracking-normal truncate"
-              >
-                {authorAr}
-              </p>
-            )}
-            {hasPosition && (
-              <p
-                dir="rtl"
-                className="text-right font-arabic text-[11px] font-semibold text-primary-strong tracking-normal"
-              >
-                {volumeLabel ? (
-                  <>
-                    ج <bdi>{volumeLabel}</bdi> •{' '}
-                  </>
-                ) : null}
-                ص <bdi>{pageNumber}</bdi>
-              </p>
-            )}
-          </div>
-
-          <ChevronLeft className="w-4 h-4 text-muted-foreground shrink-0" />
-        </Link>
-        {actionSlot && (
-          <div className="absolute top-1.5 left-1.5 z-10">{actionSlot}</div>
-        )}
-      </div>
-    );
-  }
-
   return (
-    <div className="relative rounded-2xl border border-[#E8D5A5]/85 dark:border-border bg-surface hover:border-[#C49A3A] transition-colors">
+    <div className="relative shrink-0 w-[236px] snap-start rounded-2xl border border-[#E8D5A5]/80 dark:border-border bg-surface hover:border-[#C49A3A] transition-colors">
       <Link
         href={href}
         onPointerEnter={(e) => e.pointerType === 'mouse' && warmBookFromHref(href)}
         onPointerDown={() => warmBookFromHref(href)}
-        className="flex items-center gap-3.5 px-3.5 py-3 min-h-[72px] focus-visible:rounded-2xl"
+        className="flex items-center gap-3 p-3 min-h-[76px] focus-visible:rounded-2xl"
       >
         {coverImageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -184,111 +98,47 @@ export function BookRow({
           </div>
         )}
 
-        <div className="flex-1 min-w-0 space-y-1">
+        <div className="flex-1 min-w-0 space-y-0.5">
           <h3
             dir="rtl"
             lang="ar"
-            className="text-right font-arabic text-base font-bold text-foreground leading-loose tracking-normal line-clamp-2"
+            className="text-right font-arabic text-sm font-bold text-foreground leading-loose tracking-normal truncate"
           >
             {titleAr}
           </h3>
-
           {resolvedTitleEn && (
-            <p dir="ltr" lang="en" className="text-left text-xs font-semibold text-foreground/80 leading-snug line-clamp-1">
+            <p dir="ltr" lang="en" className="text-left text-[11px] font-semibold text-foreground/80 truncate">
               {resolvedTitleEn}
             </p>
           )}
-
-          {(authorAr || resolvedAuthorEn) && (
-            <div className="flex items-baseline justify-between gap-2">
-              {resolvedAuthorEn ? (
-                <p dir="ltr" lang="en" className="text-left text-[11px] text-muted-foreground truncate">
-                  {resolvedAuthorEn}
-                </p>
-              ) : (
-                <span />
-              )}
-              {authorAr && (
-                <p
-                  dir="rtl"
-                  lang="ar"
-                  className="text-right font-arabic text-xs text-muted-foreground tracking-normal truncate shrink-0 max-w-[55%]"
-                >
-                  {authorAr}
-                  {deathYearHijri ? (
-                    <span className="text-muted-foreground/80">
-                      {' '}
-                      (ت <bdi>{deathYearHijri}</bdi> هـ)
-                    </span>
-                  ) : null}
-                </p>
-              )}
-            </div>
+          {authorAr && (
+            <p
+              dir="rtl"
+              lang="ar"
+              className="text-right font-arabic text-xs text-muted-foreground tracking-normal truncate"
+            >
+              {authorAr}
+            </p>
           )}
-
-          <div className="flex items-center justify-end gap-2 flex-wrap pt-0.5">
-            {onToggleFavorite && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onToggleFavorite();
-                }}
-                aria-label={isFavorited ? pick(locale, 'Remove from Favorites', 'ഇഷ്ടപ്പെട്ടവയിൽനിന്ന് മാറ്റുക', 'إزالة من المفضلة') : pick(locale, 'Add to Favorites', 'ഇഷ്ടപ്പെട്ടവയിൽ ചേർക്കുക', 'إضافة إلى المفضلة')}
-                className="p-1 rounded-lg hover:bg-[#C49A3A]/15 transition-colors"
-              >
-                <Heart
-                  className={`w-4 h-4 transition-colors ${
-                    isFavorited ? 'text-red-500 fill-red-500' : 'text-muted-foreground hover:text-red-500'
-                  }`}
-                />
-              </button>
-            )}
-            {hasPosition && (
-              <span
-                dir="rtl"
-                className="font-arabic text-xs font-semibold text-primary-strong tracking-normal"
-              >
-                {volumeLabel ? (
-                  <>
-                    ج <bdi>{volumeLabel}</bdi> •{' '}
-                  </>
-                ) : null}
-                ص <bdi>{pageNumber}</bdi>
-              </span>
-            )}
-            {typeof volumeCount === 'number' && volumeCount > 1 && !hasPosition && (
-              <span className="text-[11px] font-medium text-primary-strong">
-                {countVolumes(volumeCount, locale)}
-              </span>
-            )}
-            {disciplineLabel && (
-              <span lang="ar" className="font-arabic px-2 py-0.5 rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong text-[11px] font-semibold">
-                {disciplineLabel}
-              </span>
-            )}
-          </div>
-
-          {typeof progressPercent === 'number' && (
-            <div className="pt-1 flex items-center gap-2">
-              <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-[#C49A3A]"
-                  style={{ width: `${Math.min(100, Math.max(0, progressPercent))}%` }}
-                />
-              </div>
-              <span className="text-[10px] font-mono text-muted-foreground">
-                {Math.round(progressPercent)}%
-              </span>
-            </div>
+          {hasPosition && (
+            <p
+              dir="rtl"
+              className="text-right font-arabic text-[11px] font-semibold text-primary-strong tracking-normal"
+            >
+              {volumeLabel ? (
+                <>
+                  ج <bdi>{volumeLabel}</bdi> •{' '}
+                </>
+              ) : null}
+              ص <bdi>{pageNumber}</bdi>
+            </p>
           )}
         </div>
 
         <ChevronLeft className="w-4 h-4 text-muted-foreground shrink-0" />
       </Link>
       {actionSlot && (
-        <div className="absolute top-2 left-2 z-10">{actionSlot}</div>
+        <div className="absolute top-1.5 left-1.5 z-10">{actionSlot}</div>
       )}
     </div>
   );

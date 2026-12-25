@@ -1,5 +1,6 @@
 import { gunzipSync } from 'node:zlib';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
+import { createHarakatMatcher } from '@/lib/arabic/harakatMatch';
 import { normalizeArabicForSearch } from '@/lib/arabic/normalize';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 
@@ -419,6 +420,8 @@ export async function searchCompressedVolumesGrouped(
     return Array.from(new Set(list));
   });
 
+  const matchesHarakat = createHarakatMatcher(trimmed, mode);
+
   const perBookRaw = new Map<
     string,
     Array<Omit<CompressedGroupedHit, 'book_total_matches' | 'book_hit_rank'>>
@@ -438,7 +441,9 @@ export async function searchCompressedVolumesGrouped(
       for (const { pageNumber, rawText, norm } of pages) {
         let matched = false;
         if (matchDiacritics) {
-          matched = cleanShamelaPlainText(rawText).includes(trimmed);
+          // The letters are compared first (cheap); only those pages are checked for harakat
+          matched =
+            tokens.every((t) => norm.includes(t)) && matchesHarakat(cleanShamelaPlainText(rawText));
         } else if (mode === 'phrase') {
           matched = norm.includes(normalizedQuery);
         } else {

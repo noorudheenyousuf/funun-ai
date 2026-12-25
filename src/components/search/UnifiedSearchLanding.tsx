@@ -20,19 +20,24 @@ import {
   ChevronRight,
   Check,
 } from 'lucide-react';
+import { AiClosedNotice } from '@/components/research/AiAccessNotice';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState } from '@/components/layout/TabStateProvider';
 import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
-import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
 import {
   SearchScopeSheet,
   SelectedScopeBadges,
   type ScopeCategoryItem,
 } from '@/components/search/SearchScopeSheet';
 import {
+  TextSearchFilterModal,
+  type TextSearchFilters,
+} from '@/components/search/TextSearchFilterModal';
+import {
   RecentChatsModal,
   type RecentChatItem,
 } from '@/components/research/RecentChatsModal';
+import { DeepSwitch, usePaidPlan } from '@/components/research/DeepSwitch';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 import type { AIProviderKey, ConversationRecord } from '@/types/database';
 import { countBooks, pick, type Locale } from '@/lib/i18n/locale';
@@ -297,6 +302,8 @@ function highlightMatch(
 interface UnifiedSearchLandingProps {
   defaultMode?: MainSearchMode;
   conversations?: ConversationRecord[];
+  /** Signed in, but not in Beta 20 and not paying: the question box is replaced by a notice. */
+  aiClosed?: boolean;
 }
 
 interface FilterBookOption {
@@ -316,6 +323,7 @@ const FILTER_INITIAL_LIMIT = 6;
 
 function UnifiedSearchInner({
   defaultMode = 'ai',
+  aiClosed = false,
 }: UnifiedSearchLandingProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -364,6 +372,8 @@ function UnifiedSearchInner({
 
   // Search Scope Bottom-Sheet state (Books, Authors, Categories)
   const [scopeSheetOpen, setScopeSheetOpen] = useState(false);
+  // Text Search filter modal
+  const [showFilters, setShowFilters] = useState(false);
   const [recentsModalOpen, setRecentsModalOpen] = useState(false);
   const [recentChats, setRecentChats] = useState<RecentChatItem[]>([]);
 
@@ -403,6 +413,7 @@ function UnifiedSearchInner({
   useEffect(() => {
     const needsLoad =
       scopeSheetOpen ||
+      showFilters ||
       selectedBookIds.length > 0 ||
       selectedAuthorIds.length > 0 ||
       selectedCategoryIds.length > 0;
@@ -429,6 +440,7 @@ function UnifiedSearchInner({
     };
   }, [
     scopeSheetOpen,
+    showFilters,
     selectedBookIds.length,
     selectedAuthorIds.length,
     selectedCategoryIds.length,
@@ -511,14 +523,13 @@ interface DisciplineOption {
   const [textScopedBookTitle, setTextScopedBookTitle] = useState<string>(urlBookTitle);
   const lastAutoUrlSearchRef = React.useRef<string | null>(null);
   const [disciplines, setDisciplines] = useState<DisciplineOption[]>([]);
-  const [selectedDisciplineId, setSelectedDisciplineId] = useState<string | null>(null);
+  const [selectedDisciplineIds, setSelectedDisciplineIds] = useState<string[]>([]);
   const [textScope, setTextScope] = useState<TextSearchScope>(savedSearch?.textScope || 'content');
   const [matchMode, setMatchMode] = useState<'keyword' | 'phrase'>(
     savedSearch?.matchMode || 'keyword'
   );
   const [madhhab, setMadhhab] = useState(savedSearch?.madhhab || 'all');
   const [matchHarakat, setMatchHarakat] = useState(savedSearch?.matchHarakat || false);
-  const [showFilters, setShowFilters] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [scanProgress, setScanProgress] = useState<{
@@ -597,7 +608,8 @@ interface DisciplineOption {
       rawQuery: string,
       _appendOffset?: string | number | null,
       overrideBookIds?: string[],
-      overrideDisciplineId?: string | null
+      overrideDisciplineIds?: string[],
+      overrideMatch?: Pick<TextSearchFilters, 'matchMode' | 'matchHarakat'>
     ) => {
       const trimmed = rawQuery.trim();
       if (trimmed.length < 2) {
@@ -606,8 +618,9 @@ interface DisciplineOption {
       }
 
       const activeBookIds = overrideBookIds !== undefined ? overrideBookIds : textScopedBookIds;
-      const activeDisciplineId =
-        overrideDisciplineId !== undefined ? overrideDisciplineId : selectedDisciplineId;
+      const activeDisciplineIds = overrideDisciplineIds ?? selectedDisciplineIds;
+      const runMatchMode = overrideMatch?.matchMode ?? matchMode;
+      const runMatchHarakat = overrideMatch?.matchHarakat ?? matchHarakat;
       const runId = ++searchRunIdRef.current;
 
       setLoading(true);
@@ -615,7 +628,7 @@ interface DisciplineOption {
       setScanProgress(null);
       setNextPageOffset(null);
       setActiveSearchQuery(trimmed);
-      setActiveMatchMode(matchMode);
+      setActiveMatchMode(runMatchMode);
       setTextScope('content');
       setError(null);
       setHasSearched(true);
@@ -632,9 +645,9 @@ interface DisciplineOption {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               query: trimmed,
-              mode: matchMode,
-              matchDiacritics: matchHarakat,
-              categoryIds: activeDisciplineId ? [activeDisciplineId] : undefined,
+              mode: runMatchMode,
+              matchDiacritics: runMatchHarakat,
+              categoryIds: activeDisciplineIds.length > 0 ? activeDisciplineIds : undefined,
               bookIds: activeBookIds.length > 0 ? activeBookIds : undefined,
               bookOffset,
             }),
@@ -684,8 +697,27 @@ interface DisciplineOption {
         }
       }
     },
-    [dict.searchPage.minCharsError, matchHarakat, matchMode, selectedDisciplineId, textScopedBookIds]
+    [dict.searchPage.minCharsError, matchHarakat, matchMode, selectedDisciplineIds, textScopedBookIds]
   );
+
+  const applyTextFilters = (next: TextSearchFilters) => {
+    setMatchMode(next.matchMode);
+    setMatchHarakat(next.matchHarakat);
+    setSelectedDisciplineIds(next.disciplineIds);
+    setTextScopedBookIds(next.bookIds);
+    setTextScopedBookTitle(
+      next.bookIds.length === 1
+        ? filterBooks.find((b) => b.id === next.bookIds[0])?.title_ar || textScopedBookTitle
+        : next.bookIds.length > 1
+          ? countBooks(next.bookIds.length, locale)
+          : ''
+    );
+    setShowFilters(false);
+    if (textQuery.trim().length >= 2) {
+      void executeTextSearch(textQuery, null, next.bookIds, next.disciplineIds, next);
+    }
+  };
+  const closeTextFilters = useCallback(() => setShowFilters(false), []);
 
   // Sync book-scoped arrival from Reader (AI Search or Text Search)
   useEffect(() => {
@@ -713,7 +745,7 @@ interface DisciplineOption {
       setNextPageOffset(null);
       setActiveSearchQuery('');
       setScanProgress(null);
-      setSelectedDisciplineId(null);
+      setSelectedDisciplineIds([]);
       setTextScopedBookIds([]);
       setTextScopedBookTitle('');
       setSelectedBookIds([]);
@@ -827,6 +859,9 @@ interface DisciplineOption {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlQuery, urlMode, urlBooksParam]);
 
+  const [paidPlan] = usePaidPlan();
+  const [deepAnswer, setDeepAnswer] = useState(false);
+
   const handleAiSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = aiQuery.trim();
@@ -842,6 +877,7 @@ interface DisciplineOption {
     if (selectedCategoryIds.length > 0) {
       params.set('categories', selectedCategoryIds.join(','));
     }
+    if (paidPlan && deepAnswer) params.set('deep', '1');
     router.push(`/research?${params.toString()}`);
   };
 
@@ -851,20 +887,21 @@ interface DisciplineOption {
     <section
       className={`w-full bg-gold-hero px-4 sm:px-6 lg:px-8 flex flex-col ${
         showingResults
-          ? 'min-h-[calc(100dvh-7.5rem)] lg:min-h-[calc(100dvh-4rem)] justify-start pt-6 pb-10'
-          : 'h-[calc(100dvh-3.5rem-3.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-4rem-3.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-4rem)] overflow-hidden overscroll-none justify-between lg:justify-center pt-8 pb-5 lg:py-12'
+          ? 'min-h-[calc(100dvh-7.5rem)] md:min-h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:min-h-[calc(100dvh-4rem)] justify-start pt-6 pb-10'
+          : 'h-[calc(100dvh-3.5rem-3.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-4rem-3.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] md:h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-4rem)] overflow-hidden overscroll-none justify-between md:justify-center pt-8 pb-5 md:py-12'
       }`}
     >
       <div
         className={`w-full mx-auto flex flex-col flex-1 ${
           showingResults
             ? 'max-w-6xl xl:max-w-[1360px] justify-start gap-4'
-            : 'max-w-5xl xl:max-w-6xl justify-between lg:justify-center gap-8'
+            : // Desktop: free space is split 5:2 above and below, so the box sits a little under the middle
+              'max-w-5xl xl:max-w-6xl justify-between md:justify-center gap-8 lg:before:flex-[5] lg:after:flex-[2]'
         }`}
       >
         {/* Top / Upper-Middle Scholarly Heading (AI Search pre-search) or spacer for bottom-anchored Text Search */}
         {!showingResults && (
-          <div className="text-center space-y-2.5 my-auto lg:my-0">
+          <div className="text-center space-y-2.5 my-auto md:my-0">
             {mode === 'ai' ? (
               <>
                 <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5]">
@@ -934,8 +971,9 @@ interface DisciplineOption {
           )}
 
           {/* MODE A: AI SEARCH */}
-          {mode === 'ai' && (
-            <div className="space-y-4">
+          {mode === 'ai' && aiClosed && <AiClosedNotice onTextSearch={() => setMode('text')} />}
+          {mode === 'ai' && !aiClosed && (
+            <div>
               <form
                 onSubmit={handleAiSubmit}
                 className="rounded-2xl border border-[#A77D24]/30 dark:border-border bg-surface p-4 sm:p-5 space-y-3 shadow-md focus-within:border-[#A77D24] transition-colors"
@@ -991,6 +1029,7 @@ interface DisciplineOption {
                     >
                       <History className="w-4 h-4 text-primary" />
                     </button>
+                    <DeepSwitch plan={paidPlan} deep={deepAnswer} onToggle={() => setDeepAnswer((v) => !v)} />
                   </div>
 
                   {/* Right: Filter Scope Button + Ask Button */}
@@ -1045,14 +1084,17 @@ interface DisciplineOption {
                   value={textQuery}
                   onChange={(e) => setTextQuery(e.target.value)}
                   placeholder={dict.searchPage.placeholder}
-                  className="flex-1 bg-transparent text-sm sm:text-base text-foreground placeholder:text-muted-foreground focus:outline-none font-arabic"
+                  className="flex-1 min-w-0 bg-transparent text-sm sm:text-base text-foreground placeholder:text-muted-foreground focus:outline-none font-arabic"
                 />
                 <button
                   type="button"
-                  onClick={() => setShowFilters((v) => !v)}
+                  onClick={() => setShowFilters(true)}
                   aria-label={dict.searchPage.toggleFilters}
                   className={`p-2 rounded-xl transition-colors ${
-                    showFilters
+                    matchMode === 'phrase' ||
+                    matchHarakat ||
+                    selectedDisciplineIds.length > 0 ||
+                    textScopedBookIds.length > 0
                       ? 'bg-primary-soft text-primary-strong'
                       : 'text-muted-foreground hover:bg-muted'
                   }`}
@@ -1080,13 +1122,13 @@ interface DisciplineOption {
                     <button
                       type="button"
                       onClick={() => {
-                        setSelectedDisciplineId(null);
+                        setSelectedDisciplineIds([]);
                         if (textQuery.trim().length >= 2) {
-                          void executeTextSearch(textQuery, null, undefined, null);
+                          void executeTextSearch(textQuery, null, undefined, []);
                         }
                       }}
                       className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                        selectedDisciplineId === null
+                        selectedDisciplineIds.length === 0
                           ? 'border-[#292929] bg-[#292929] text-[#FFFDF7] dark:border-primary dark:bg-primary dark:text-[#171717]'
                           : 'border-[#292929]/20 bg-[#FFFDF7]/85 text-[#292929] hover:bg-[#FFFDF7] dark:border-border dark:bg-surface dark:text-muted-foreground dark:hover:text-foreground'
                       }`}
@@ -1094,15 +1136,15 @@ interface DisciplineOption {
                       {pick(locale, 'All Disciplines', 'എല്ലാം', 'الكل')}
                     </button>
                     {disciplines.map((disc) => {
-                      const isActive = selectedDisciplineId === disc.id;
+                      const isActive = selectedDisciplineIds.includes(disc.id);
                       return (
                         <button
                           key={disc.id}
                           type="button"
                           onClick={() => {
-                            setSelectedDisciplineId(disc.id);
+                            setSelectedDisciplineIds([disc.id]);
                             if (textQuery.trim().length >= 2) {
-                              void executeTextSearch(textQuery, null, undefined, disc.id);
+                              void executeTextSearch(textQuery, null, undefined, [disc.id]);
                             }
                           }}
                           className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
@@ -1140,36 +1182,6 @@ interface DisciplineOption {
                   </button>
                 )}
               </div>
-
-              {showFilters && (
-                <div className="rounded-2xl gold-glass-surface animate-gold-glass-in p-4 space-y-3 text-xs">
-                  <div>
-                    <label className="block font-semibold mb-1.5 opacity-80">
-                      {dict.searchPage.matchMode}
-                    </label>
-                    <GoldGlassDropdown
-                      ariaLabel={dict.searchPage.matchMode}
-                      value={matchMode}
-                      onChange={(val) => setMatchMode(val as 'keyword' | 'phrase')}
-                      options={[
-                        { value: 'keyword', label: dict.searchPage.modeKeyword },
-                        { value: 'phrase', label: dict.searchPage.modePhrase },
-                      ]}
-                    />
-                  </div>
-                  <label className="flex items-center gap-2 pt-1 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={matchHarakat}
-                      onChange={(e) => setMatchHarakat(e.target.checked)}
-                      className="rounded border-border accent-[#C49A3A]"
-                    />
-                    <span className="font-medium">
-                      {dict.searchPage.matchHarakat}
-                    </span>
-                  </label>
-                </div>
-              )}
 
               {error && (
                 <div className="rounded-xl border border-red-500/40 bg-surface p-3.5 text-xs text-red-700 dark:text-red-300 shadow-xs">
@@ -1328,6 +1340,23 @@ interface DisciplineOption {
           setSelectedCategoryIds([]);
         }}
       />
+
+      {showFilters && (
+        <TextSearchFilterModal
+          onClose={closeTextFilters}
+          onApply={applyTextFilters}
+          initial={{
+            bookIds: textScopedBookIds,
+            disciplineIds: selectedDisciplineIds,
+            matchMode,
+            matchHarakat,
+          }}
+          loading={filterLoading}
+          books={filterBooks}
+          authors={filterAuthors}
+          categories={filterCategories}
+        />
+      )}
 
       <RecentChatsModal
         open={recentsModalOpen}

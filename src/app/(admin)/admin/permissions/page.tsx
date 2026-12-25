@@ -41,6 +41,8 @@ export default async function AdminPermissionsPage() {
       <AdminPermissionsClient
         initialBookEnglish={s.showBookEnglishNames}
         initialCategoryLocal={s.showCategoryLocalNames}
+        initialCardFont={s.cardFont}
+        initialProAndNotebook={s.showProAndNotebook}
         tableMissing={s.tableMissing}
       />
       <NotebookAccessCard

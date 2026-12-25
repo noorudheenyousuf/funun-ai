@@ -1,42 +1,16 @@
 import { redirect } from 'next/navigation';
 import { requireAuthenticatedUser } from '@/lib/auth/guards';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
-import {
-  PremiumCheckoutView,
-  type PaymentOrderItem,
-} from '@/components/billing/PremiumCheckoutView';
+import { getExtrasVisibility } from '@/lib/billing/visibility';
+import { ProPlans } from '@/components/billing/ProPlans';
+import { getPlanTokens, getUserPlan } from '@/lib/ai/planStore';
+import { canPay, isTestKey, paymentsReady } from '@/lib/billing/razorpay';
+
+export const metadata = { title: 'Funoon AI Pro — Funoon AI' };
 
 export default async function PremiumPage() {
   const ctx = await requireAuthenticatedUser();
-  if (!ctx.isAdmin) {
-    redirect('/');
-  }
-  let orders: PaymentOrderItem[] = [];
-
-  if (ctx.isConfigured && ctx.user) {
-    const supabase = await createServerSupabaseClient();
-    const { data } = await supabase
-      .from('payment_orders')
-      .select('id, plan_id, amount_inr, duration_days, upi_utr, status, created_at')
-      .eq('user_id', ctx.user.id)
-      .order('created_at', { ascending: false })
-      .limit(10);
-    if (Array.isArray(data)) {
-      orders = data as PaymentOrderItem[];
-    }
-  }
-
-  const tier = ctx.profile?.subscription_tier || 'free';
-  const expiresAt = ctx.profile?.subscription_expires_at || null;
-  const isPremium =
-    tier === 'premium' && (!expiresAt || new Date(expiresAt).getTime() > Date.now());
-
-  return (
-    <PremiumCheckoutView
-      isPremium={isPremium}
-      isAdmin={ctx.isAdmin}
-      expiresAt={expiresAt}
-      initialOrders={orders}
-    />
-  );
+  if (!(await getExtrasVisibility(ctx)).pro) redirect('/profile');
+  const payable = canPay(ctx) && (await paymentsReady());
+  const [tokens, current] = await Promise.all([getPlanTokens(), ctx.user ? getUserPlan(ctx.user.id) : null]);
+  return <ProPlans tokens={tokens} payable={payable} testMode={payable && isTestKey()} current={current} />;
 }

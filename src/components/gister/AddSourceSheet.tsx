@@ -113,7 +113,7 @@ export function AddSourceSheet(props: AddSourceSheetProps) {
     ? books.filter((b) => matchesBookSearchQuery(filter.trim().toLowerCase(), { titleAr: b.title_ar, titleEn: b.title_en, authorAr: b.author_name_ar }))
     : books;
 
-  const library = { label: 'Library books', hint: 'Books of the Funun library', icon: BookOpen, onClick: () => setView('library') };
+  const library = { label: 'Library books', hint: 'Books of the Funoon library', icon: BookOpen, onClick: () => setView('library') };
   const options: Array<{ label: string; hint: string; icon: typeof Mic; onClick: () => void }> = beta ? [
     library,
     { label: 'Files', hint: `PDF with real text, or Word (.docx), up to ${BETA_LIMITS.pages} pages`, icon: FolderOpen, onClick: () => filesRef.current?.click() },

@@ -105,7 +105,6 @@ export function AuthorSection({
             {moreFromAuthor.map((rel) => (
               <BookRow
                 key={rel.slug}
-                variant="compact"
                 href={`/library/books/${rel.slug}`}
                 titleAr={rel.title_ar}
                 authorAr={author.name_ar}

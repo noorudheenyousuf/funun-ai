@@ -10,6 +10,8 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      // 700 instead of 768: a Galaxy Tab FE+ held upright is only ~753px wide
+      screens: { md: '700px' },
       colors: {
         funun: {
           gold: {
@@ -60,6 +62,8 @@ const config: Config = {
       fontFamily: {
         sans: ['var(--font-inter)', 'var(--font-malayalam)', 'var(--font-ibm-arabic)', 'system-ui', 'sans-serif'],
         arabic: ['var(--font-ibm-arabic)', 'var(--font-malayalam)', 'var(--font-amiri)', 'sans-serif'],
+        // Arabic on book cards; the admin picks the typeface (html[data-card-font] in globals.css)
+        card: ['var(--font-card)'],
         classical: ['var(--font-amiri)', 'var(--font-scheherazade)', 'serif'],
       },
     },
@@ -68,6 +72,8 @@ const config: Config = {
     // `rdark:` = dark styling driven by the reader's own tone toggle (independent of the app theme).
     plugin(({ addVariant }) => {
       addVariant('rdark', '.reader-is-dark &');
+      // `lg:touch:` = big tablets held sideways (1024px and up, finger as the main pointer).
+      addVariant('touch', '@media (pointer: coarse)');
     }),
   ],
 };

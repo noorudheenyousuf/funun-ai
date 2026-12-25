@@ -706,6 +706,41 @@ export async function adminDeleteCategoryAction(
 }
 
 /**
+ * Admin Action: put a book at a place in its discipline's Top 10 (null removes it).
+ */
+export async function adminSetBookTopRankAction(params: {
+  bookId: string;
+  rank: number | null;
+}): Promise<{ ok: boolean; error?: string }> {
+  const ctx = await requireAdminUser();
+  if (!ctx.isConfigured || !ctx.user) {
+    return { ok: false, error: 'Admin access required.' };
+  }
+  const { bookId, rank } = params;
+  if (!UUID_RE.test(bookId) || (rank !== null && !(Number.isInteger(rank) && rank >= 1 && rank <= 10))) {
+    return { ok: false, error: 'Choose a place from 1 to 10.' };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase.rpc('set_book_top_rank', { p_book: bookId, p_rank: rank });
+  if (error) return { ok: false, error: error.message };
+
+  const { data: book } = await supabase.from('books').select('title_ar').eq('id', bookId).maybeSingle();
+  await writeAdminAudit(supabase, {
+    actorId: ctx.user.id,
+    action: 'BOOK_TOP_RANK_SET',
+    table: 'books',
+    recordId: bookId,
+    metadata: { name: book?.title_ar ?? null, to: rank },
+  });
+
+  revalidatePath('/admin/books');
+  invalidateLibraryCatalog();
+  revalidatePath('/library');
+  return { ok: true };
+}
+
+/**
  * Admin Action: Save a new order for the disciplines (first id = first in the library).
  */
 export async function adminReorderCategoriesAction(orderedIds: string[]): Promise<{ ok: boolean; error?: string }> {

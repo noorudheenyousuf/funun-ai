@@ -1,13 +1,12 @@
 export default function ProfileLoading() {
   return (
-    <div className="space-y-5 animate-pulse">
-      <div className="h-28 rounded-2xl bg-muted" />
-      <div className="grid grid-cols-3 gap-3">
-        <div className="h-20 rounded-2xl bg-muted" />
-        <div className="h-20 rounded-2xl bg-muted" />
-        <div className="h-20 rounded-2xl bg-muted" />
+    <div className="w-full animate-pulse">
+      <div className="h-24 rounded-b-[30px] bg-gradient-to-b from-[#C49A3A] to-[#84611B]" />
+      <div className="mx-auto max-w-xl px-4 sm:px-6 space-y-6">
+        <div className="relative -mt-9 h-64 rounded-[28px] bg-muted" />
+        <div className="h-20 rounded-[22px] bg-muted" />
+        <div className="h-52 rounded-[22px] bg-muted" />
       </div>
-      <div className="h-64 rounded-2xl bg-muted" />
     </div>
   );
 }

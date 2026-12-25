@@ -315,7 +315,6 @@ export interface UserStorageBreakdown {
   annotationsCount: number;
   annotationsBytes: number;
   aiChatsCount: number;
-  aiChatsBytes: number;
   searchesCount: number;
   searchesBytes: number;
   favoritesCount: number;
@@ -353,7 +352,6 @@ export async function getPerUserStorageMap(
       annotationsCount: 0,
       annotationsBytes: 0,
       aiChatsCount: 0,
-      aiChatsBytes: 0,
       searchesCount: 0,
       searchesBytes: 0,
       favoritesCount: recentCountByUser.get(id) ?? 0,
@@ -387,7 +385,7 @@ export async function getPerUserStorageMap(
       .limit(2000),
     client
       .from('conversations')
-      .select('id, user_id, title')
+      .select('id, user_id')
       .in('user_id', userIds)
       .limit(1000),
     client
@@ -431,25 +429,19 @@ export async function getPerUserStorageMap(
     if (!entry) continue;
     convOwner.set(cid, uid);
     convIds.push(cid);
-    const bytes = 128 + estimateJsonBytes(row);
     entry.aiChatsCount += 1;
-    entry.aiChatsBytes += bytes;
-    entry.totalBytes += bytes;
   }
 
   if (convIds.length > 0) {
     const msgRes = await client
       .from('messages')
-      .select('conversation_id, content, citations, role, created_at')
+      .select('conversation_id, role, created_at')
       .in('conversation_id', convIds.slice(0, 500))
       .order('created_at', { ascending: false })
       .limit(3000);
     for (const msg of msgRes.data || []) {
       const uid = convOwner.get(msg.conversation_id as string);
       if (!uid || !result[uid]) continue;
-      const bytes = 128 + estimateJsonBytes(msg);
-      result[uid].aiChatsBytes += bytes;
-      result[uid].totalBytes += bytes;
       if (msg.role === 'assistant' && typeof msg.created_at === 'string') {
         const t = Date.parse(msg.created_at);
         if (t >= todayStart) result[uid].aiAnswersToday += 1;

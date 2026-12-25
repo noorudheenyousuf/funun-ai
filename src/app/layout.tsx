@@ -1,3 +1,4 @@
+import { CAPTURE_INSTALL_PROMPT } from '@/lib/device/install';
 import type { Metadata, Viewport } from 'next';
 import {
   Inter,
@@ -73,13 +74,13 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'Funun AI',
+  title: 'Funoon AI',
   description:
     'A premium Islamic digital library and scholarly research platform featuring classical Arabic texts with Harakat preservation, exact search, and multi-model AI research.',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'Funun AI',
+    title: 'Funoon AI',
   },
   icons: {
     icon: [
@@ -104,6 +105,7 @@ export default async function RootLayout({
     <html
       lang={locale}
       dir={dir}
+      data-card-font={display.cardFont}
       suppressHydrationWarning
       className={`${inter.variable} ${ibmArabic.variable} ${amiri.variable} ${scheherazade.variable} ${notoNaskh.variable} ${playfair.variable} ${malayalam.variable}`}
     >
@@ -112,6 +114,7 @@ export default async function RootLayout({
           locale === 'ar' ? 'font-arabic' : 'font-sans'
         }`}
       >
+        <script dangerouslySetInnerHTML={{ __html: CAPTURE_INSTALL_PROMPT }} />
         <UIProvider
           initialLocale={locale}
           showBookEnglishNames={display.showBookEnglishNames}

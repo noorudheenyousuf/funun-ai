@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useCallback, useMemo, useRef, useState, useTransition } from 'react';
+import React, { useCallback, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowDown, ArrowUp, Layers, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import type { CategoryRecord } from '@/types/database';
+import { useHoldToReorder } from '@/components/admin/useHoldToReorder';
 import { AdminSheet } from '@/components/admin/AdminSheet';
 import { AdminEmptyState } from '@/components/admin/AdminPrimitives';
 import {
@@ -54,8 +55,6 @@ export function AdminCategoriesClient({
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const dragId = useRef<string | null>(null);
-  const [overId, setOverId] = useState<string | null>(null);
 
   const showToast = useCallback((m: string) => {
     setToast(m);
@@ -165,19 +164,11 @@ export function AdminCategoriesClient({
     setSheet(null);
     persistOrder(next);
   };
-  const drop = (targetId: string) => {
-    const from = dragId.current;
-    dragId.current = null;
-    setOverId(null);
-    if (!from || from === targetId) return;
-    const next = [...cats];
-    const i = next.findIndex((c) => c.id === from);
-    const j = next.findIndex((c) => c.id === targetId);
-    if (i < 0 || j < 0) return;
-    const [moved] = next.splice(i, 1);
-    next.splice(j, 0, moved);
-    persistOrder(next);
-  };
+  const hold = useHoldToReorder(
+    list.map((c) => c.id),
+    canReorder,
+    (ids) => persistOrder(ids.map((id) => cats.find((c) => c.id === id)!)),
+  );
 
   const field =
     'w-full h-12 rounded-xl border border-[#E8E3D6] bg-white px-3 text-sm text-[#292929] focus:outline-none focus:border-[#C29D3D] focus:ring-2 focus:ring-[#C29D3D]/20';
@@ -256,30 +247,25 @@ export function AdminCategoriesClient({
         />
       ) : (
         // grid-cols-1 = minmax(0,1fr): without it a long name widens the list past the screen
-        <ul className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-2 lg:gap-3">
+        <ul className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-2 lg:gap-3">
           {list.map((c) => {
             const n = count(c.id);
             return (
               <li
                 key={c.id}
-                draggable={canReorder}
-                onDragStart={() => (dragId.current = c.id)}
-                onDragOver={(e) => {
-                  if (canReorder) {
-                    e.preventDefault();
-                    setOverId(c.id);
-                  }
-                }}
-                onDragLeave={() => setOverId((o) => (o === c.id ? null : o))}
-                onDrop={() => drop(c.id)}
-                onDragEnd={() => setOverId(null)}
-                className={`min-w-0 rounded-2xl bg-white shadow-[0_2px_10px_rgba(61,50,16,0.07)] transition-all motion-reduce:transition-none ${
-                  overId === c.id ? 'ring-2 ring-[#C29D3D]' : ''
+                data-hold-id={c.id}
+                onPointerDown={(e) => hold.onPointerDown(e, c.id)}
+                style={hold.styleFor(c.id)}
+                className={`min-w-0 rounded-2xl bg-white ${canReorder ? 'select-none [-webkit-touch-callout:none]' : ''} ${
+                  hold.draggingId === c.id
+                    ? 'shadow-[0_14px_30px_rgba(61,50,16,0.22)] ring-2 ring-[#C29D3D] cursor-grabbing'
+                    : 'shadow-[0_2px_10px_rgba(61,50,16,0.07)]'
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => {
+                    if (hold.wasDragged()) return;
                     setMenuId(c.id);
                     setSheet('menu');
                   }}
@@ -324,7 +310,7 @@ export function AdminCategoriesClient({
       {(toast || pending) && (
         <div
           role="status"
-          className="fixed left-1/2 lg:left-[calc(50%+8rem)] -translate-x-1/2 z-[1300] bottom-[calc(6rem+env(safe-area-inset-bottom))] lg:bottom-8 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
+          className="fixed left-1/2 md:left-[calc(50%+44px)] lg:left-[calc(50%+8rem)] -translate-x-1/2 z-[1300] bottom-[calc(6rem+env(safe-area-inset-bottom))] md:bottom-8 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
         >
           {pending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           {toast || 'Saving'}

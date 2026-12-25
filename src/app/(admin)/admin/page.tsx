@@ -14,6 +14,8 @@ import {
   ThumbsDown,
   type LucideIcon,
 } from 'lucide-react';
+import { BETA_SEATS } from '@/lib/ai/beta';
+import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { getAuthContext } from '@/lib/auth/guards';
 import { getAdminTelemetry } from '@/lib/admin/telemetry';
 import { getActivityPage } from '@/lib/admin/activity';
@@ -131,10 +133,11 @@ function AttentionStrip({
 export default async function AdminOverviewPage() {
   const ctx = await getAuthContext();
   const configured = ctx.isConfigured;
-  const [telemetry, activity, insights] = await Promise.all([
+  const [telemetry, activity, insights, beta] = await Promise.all([
     getAdminTelemetry(configured),
     configured ? getActivityPage({ limit: 6 }).then((p) => p.events) : Promise.resolve([]),
     configured ? getDashboardInsights() : Promise.resolve(null),
+    ctx.isAdmin ? createServiceRoleClient()?.from('beta_members').select('user_id', { count: 'exact', head: true }) : null,
   ]);
 
   const { libraryStats, storage, aiUsage } = telemetry;
@@ -154,7 +157,6 @@ export default async function AdminOverviewPage() {
   const signupSeries = days.map((d) => d.signups);
   const last = (arr: number[], back = 0) => arr[arr.length - 1 - back] ?? 0;
 
-  const maxBeta = Number(process.env.MAX_BETA_USERS) || 20;
   const dbBytes = storage.database?.total_db_bytes ?? 0;
   const qd = storage.qdrant;
   const fbTotal = (insights?.feedbackUp ?? 0) + (insights?.feedbackDown ?? 0);
@@ -223,9 +225,9 @@ export default async function AdminOverviewPage() {
       </section>
 
       {/* One grid: phones read top to bottom, wide screens put system health beside the trend */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
         {/* Usage trend, 7 or 30 days */}
-        <div className="min-w-0 lg:col-span-2 xl:order-1 grid">
+        <div className="min-w-0 md:col-span-2 xl:order-1 grid">
           {days.length > 0 ? (
             <UsageTrend labels={days.map((d) => d.label)} ai={aiSeries} searches={searchSeries} />
           ) : (
@@ -317,12 +319,12 @@ export default async function AdminOverviewPage() {
           />
           <Gauge
             size={96}
-            value={libraryStats.totalUsers}
-            max={maxBeta}
-            label="Beta seats"
-            sublabel={`${libraryStats.totalUsers} of ${maxBeta} used`}
-            warnAt={0.75}
-            dangerAt={1}
+            value={beta?.count ?? 0}
+            max={BETA_SEATS}
+            label="Beta 20"
+            sublabel={`${beta?.count ?? 0} of ${BETA_SEATS} seats`}
+            warnAt={2}
+            dangerAt={2}
           />
         </div>
         <div className="mt-4 divide-y divide-[#E8E3D6] text-[13px]">
@@ -349,7 +351,7 @@ export default async function AdminOverviewPage() {
       </section>
 
       {/* Recent activity */}
-      <section className={`${card} min-w-0 lg:col-span-2 xl:col-span-3 xl:order-4 p-4 sm:p-5`}>
+      <section className={`${card} min-w-0 md:col-span-2 xl:col-span-3 xl:order-4 p-4 sm:p-5`}>
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-sm font-bold text-[#292929] flex items-center gap-2">
             <Activity className="w-4 h-4 text-[#C29D3D]" /> Recent activity

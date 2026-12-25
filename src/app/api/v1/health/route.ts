@@ -7,7 +7,7 @@ import { isSupabaseConfigured } from '@/lib/supabase/client';
  */
 export async function GET() {
   return NextResponse.json({
-    platform: 'Funun AI (فنون AI)',
+    platform: 'Funoon AI (فنون AI)',
     apiVersion: 'v1',
     phase: 'Phase 1 — Foundation',
     status: 'operational',

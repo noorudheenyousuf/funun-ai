@@ -56,7 +56,7 @@ export function MobileNavDrawer({ open, onClose, user }: MobileNavDrawerProps) {
           onClick={onClose}
           className="flex items-baseline gap-2 text-white select-none"
         >
-          <span className="font-serif text-xl font-bold tracking-tight">Funun AI</span>
+          <span className="font-serif text-xl font-bold tracking-tight">Funoon AI</span>
           <span className="text-white/50 text-xs">|</span>
           <span dir="rtl" lang="ar" className="font-classical text-xl font-bold">
             فُنُون

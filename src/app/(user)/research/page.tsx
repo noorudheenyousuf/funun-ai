@@ -1,12 +1,14 @@
 import React, { Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
+import { getReaderAccess } from '@/lib/ai/access';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { ResearchWorkspace } from '@/components/research/ResearchWorkspace';
 import type { ConversationRecord } from '@/types/database';
 
 export default async function UserAIResearchPage() {
   const ctx = await getAuthContext();
+  const access = await getReaderAccess(ctx);
   let conversations: ConversationRecord[] = [];
 
   if (ctx.isConfigured && ctx.user) {
@@ -32,7 +34,7 @@ export default async function UserAIResearchPage() {
         </div>
       }
     >
-      <ResearchWorkspace conversations={conversations} isAdmin={Boolean(ctx.isAdmin)} />
+      <ResearchWorkspace conversations={conversations} isAdmin={Boolean(ctx.isAdmin)} aiClosed={Boolean(ctx.user) && !access} />
     </Suspense>
   );
 }

@@ -28,7 +28,7 @@ export default async function RegisterPage({
           className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary"
         >
           <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
-          <span>{pick(locale, 'Back to Funun AI', 'ഹോമിലേക്ക്', 'العودة إلى فنون AI')}</span>
+          <span>{pick(locale, 'Back to Funoon AI', 'ഹോമിലേക്ക്', 'العودة إلى فنون AI')}</span>
         </Link>
         <ThemeAndDirectionControls />
       </header>
@@ -50,7 +50,7 @@ export default async function RegisterPage({
           {params.error && (
             <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3.5 text-xs text-red-700 dark:text-red-300 flex items-start gap-2">
               <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{translateMessage(params.error, locale)}</span>
+              <span>{translateMessage(/database error saving new user/i.test(params.error) ? 'signups_full' : params.error, locale)}</span>
             </div>
           )}
 
@@ -80,20 +80,6 @@ export default async function RegisterPage({
                   className="w-full rounded-xl border border-border bg-background ps-9 pe-3.5 py-2.5 text-sm text-foreground"
                 />
               </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="arabic_name" className="block text-xs font-semibold text-foreground">
-                {pick(locale, 'Arabic Name (optional)', 'പേര് അറബിയിൽ (നിർബന്ധമില്ല)', 'الاسم بالعربية (اختياري)')}
-              </label>
-              <input
-                id="arabic_name"
-                name="arabic_name"
-                type="text"
-                dir="rtl"
-                placeholder="أحمد الشافعي"
-                className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground font-arabic"
-              />
             </div>
 
             <div className="space-y-1.5">

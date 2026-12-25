@@ -1,0 +1,28 @@
+import React from 'react';
+
+/** Page width and side padding shared by the band and the content under it. */
+export const PAGE_WIDTH = 'max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10';
+
+/**
+ * Gold band that continues the app header's colour. The first element after it
+ * takes `relative -mt-7` so that it sits half over the band's edge.
+ */
+export function PageBand({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <div className="bg-gradient-to-b from-[#C49A3A] to-[#84611B] rounded-b-[30px] text-[#FFFDF7]">
+      <div className={`${PAGE_WIDTH} pt-5 pb-[52px]`}>
+        <h1 className="text-[32px] sm:text-[36px] font-extrabold tracking-tight leading-tight">{title}</h1>
+        <p className="mt-1.5 text-sm leading-normal">{subtitle}</p>
+      </div>
+    </div>
+  );
+}
+
+export function SectionTitle({ id, children }: { id?: string; children: React.ReactNode }) {
+  return (
+    <h2 id={id} className="flex items-center gap-2 text-base font-bold text-foreground">
+      <span aria-hidden="true" className="w-1 h-[18px] rounded-full bg-primary" />
+      {children}
+    </h2>
+  );
+}

@@ -1,10 +1,12 @@
 import { getAuthContext } from '@/lib/auth/guards';
+import { getReaderAccess } from '@/lib/ai/access';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { UnifiedSearchLanding } from '@/components/search/UnifiedSearchLanding';
 import type { ConversationRecord } from '@/types/database';
 
 export default async function SearchLandingPage() {
   const ctx = await getAuthContext();
+  const access = await getReaderAccess(ctx);
   let conversations: ConversationRecord[] = [];
 
   if (ctx.isConfigured && ctx.user) {
@@ -18,5 +20,5 @@ export default async function SearchLandingPage() {
     conversations = (data as ConversationRecord[]) || [];
   }
 
-  return <UnifiedSearchLanding defaultMode="ai" conversations={conversations} />;
+  return <UnifiedSearchLanding defaultMode="ai" conversations={conversations} aiClosed={Boolean(ctx.user) && !access} />;
 }

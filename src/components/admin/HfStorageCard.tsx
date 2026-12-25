@@ -25,7 +25,7 @@ export function HfStorageCard({ stats }: { stats: HfStorageStats | null }) {
     </div>
   );
   return (
-    <section className={`${card} lg:col-span-2`}>
+    <section className={`${card} md:col-span-2`}>
       <h2 className="flex items-center justify-between gap-2 text-[15px] font-bold text-[#292929] mb-3">
         <span className="flex items-center gap-2">
           <CloudUpload className="w-4 h-4 text-[#C29D3D]" /> Book files (Hugging Face)

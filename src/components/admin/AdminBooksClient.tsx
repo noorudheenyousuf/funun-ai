@@ -21,7 +21,9 @@ import {
 } from 'lucide-react';
 import { AdminEmptyState } from '@/components/admin/AdminPrimitives';
 import { AdminSheet } from '@/components/admin/AdminSheet';
-import { adminMoveBooksCategoryAction, adminSetBooksStatusAction } from '@/lib/library/actions';
+import { TopRankControl } from '@/components/admin/TopRankControl';
+import { topOfCategory, withTopRank } from '@/lib/library/topRank';
+import { adminMoveBooksCategoryAction, adminSetBookTopRankAction, adminSetBooksStatusAction } from '@/lib/library/actions';
 import { normalizeArabicForSearch } from '@/lib/arabic/normalize';
 
 export interface AdminBookRow {
@@ -33,6 +35,7 @@ export interface AdminBookRow {
   categoryId: string | null;
   madhhab: string;
   volumes: number;
+  topRank: number | null;
   indexed: boolean;
   createdAt: string;
   authorIds: string[];
@@ -53,9 +56,11 @@ interface Props {
   categories: { id: string; name_en: string; name_ar: string }[];
   authors: { id: string; name_ar: string }[];
   initial: Filters;
+  /** false until migration 0031 is run */
+  topReady: boolean;
 }
 
-const DEFAULTS: Filters = { q: '', status: 'all', index: 'all', cat: 'all', author: 'all', sort: 'title' };
+const DEFAULTS: Filters = { q: '', status: 'all', index: 'all', cat: 'all', author: 'all', sort: 'discipline' };
 const PAGE = 48;
 const COVERS = ['#6b3f2a', '#14503f', '#27476e', '#6d2e46', '#4a3b72', '#0f5663', '#7a5417', '#3f4a2a'];
 
@@ -104,7 +109,7 @@ function Seg({
   );
 }
 
-export function AdminBooksClient({ books: initialBooks, categories, authors, initial }: Props) {
+export function AdminBooksClient({ books: initialBooks, categories, authors, initial, topReady }: Props) {
   const router = useRouter();
   const [books, setBooks] = useState(initialBooks);
   const [f, setF] = useState<Filters>(initial);
@@ -160,9 +165,15 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
         title: (a, b) => titleKey(a.title_ar).localeCompare(titleKey(b.title_ar), 'ar'),
         volumes: (a, b) => b.volumes - a.volumes,
       };
-      return list.sort(by[o.sort] || by.newest);
+      // Disciplines in library order, each with its Top 10 first
+      const order = new Map(categories.map((c, i) => [c.id, i]));
+      by.discipline = (a, b) =>
+        (order.get(a.categoryId || '') ?? 999) - (order.get(b.categoryId || '') ?? 999) ||
+        (a.topRank ?? 99) - (b.topRank ?? 99) ||
+        by.title(a, b);
+      return list.sort(by[o.sort] || by.discipline);
     },
-    [books, haystack]
+    [books, haystack, categories]
   );
 
   const result = useMemo(() => match(f), [match, f]);
@@ -192,7 +203,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
     if (k === 'index') return f.index === 'indexed' ? 'Indexed' : 'Not indexed';
     if (k === 'cat') return catName.get(f.cat) || 'Discipline';
     if (k === 'author') return authorName.get(f.author) || 'Author';
-    return { newest: 'Newest', oldest: 'Oldest', title: 'Title A to Z', volumes: 'Most volumes' }[f.sort] || f.sort;
+    return { discipline: 'By discipline', newest: 'Newest', oldest: 'Oldest', title: 'Title A to Z', volumes: 'Most volumes' }[f.sort] || f.sort;
   };
 
   /* ---------- actions ---------- */
@@ -216,7 +227,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
 
   const moveTo = (ids: string[], categoryId: string) => {
     const before = books;
-    setBooks((prev) => prev.map((b) => (ids.includes(b.id) ? { ...b, categoryId } : b)));
+    setBooks((prev) => prev.map((b) => (ids.includes(b.id) && b.categoryId !== categoryId ? { ...b, categoryId, topRank: null } : b)));
     setSheet(null);
     startTransition(async () => {
       const res = await adminMoveBooksCategoryAction({ bookIds: ids, categoryId });
@@ -226,6 +237,23 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
       } else {
         showToast(`Moved ${ids.length} book${ids.length > 1 ? 's' : ''}`);
         setSelected(new Set());
+        router.refresh();
+      }
+    });
+  };
+
+  const setTopRank = (id: string, rank: number | null) => {
+    const before = books;
+    const next = withTopRank(books, id, rank);
+    const placed = next.find((b) => b.id === id)?.topRank;
+    setBooks(next);
+    startTransition(async () => {
+      const res = await adminSetBookTopRankAction({ bookId: id, rank });
+      if (!res.ok) {
+        setBooks(before);
+        showToast(res.error || 'Could not save.');
+      } else {
+        showToast(placed ? `Now #${placed} in the Top 10` : 'Removed from the Top 10');
         router.refresh();
       }
     });
@@ -387,11 +415,17 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
-          {shown.map((b) => {
+          {shown.map((b, i) => {
             const isSel = selected.has(b.id);
+            const heading = f.sort === 'discipline' && (i === 0 || shown[i - 1].categoryId !== b.categoryId);
             return (
+              <React.Fragment key={b.id}>
+              {heading && (
+                <h2 className="col-span-full pt-1 text-xs font-bold text-[#967323]">
+                  {catName.get(b.categoryId || '') || 'No discipline'}
+                </h2>
+              )}
               <article
-                key={b.id}
                 dir="rtl"
                 tabIndex={0}
                 onPointerDown={(e) => down(e, b.id)}
@@ -448,10 +482,14 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
                     >
                       {b.indexed ? 'Indexed' : 'Not indexed'}
                     </span>
+                    {b.topRank != null && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#C29D3D] text-white">Top #{b.topRank}</span>
+                    )}
                     {b.volumes > 1 && <span className="text-[#777777] font-medium">{b.volumes} vols</span>}
                   </div>
                 </div>
               </article>
+              </React.Fragment>
             );
           })}
         </div>
@@ -471,7 +509,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
 
       {/* Selection bar, above the phone tab bar */}
       <div
-        className={`fixed inset-x-0 z-[1050] bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-0 lg:start-64 transition-all duration-200 motion-reduce:transition-none ${
+        className={`fixed inset-x-0 z-[1050] bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:start-[88px] lg:start-64 transition-all duration-200 motion-reduce:transition-none ${
           bulk ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'
         }`}
       >
@@ -515,7 +553,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
       {(toast || pending) && (
         <div
           role="status"
-          className="fixed left-1/2 lg:left-[calc(50%+8rem)] -translate-x-1/2 z-[1300] bottom-[calc(9rem+env(safe-area-inset-bottom))] lg:bottom-16 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
+          className="fixed left-1/2 md:left-[calc(50%+44px)] lg:left-[calc(50%+8rem)] -translate-x-1/2 z-[1300] bottom-[calc(9rem+env(safe-area-inset-bottom))] md:bottom-16 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
         >
           {pending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           {toast || 'Saving'}
@@ -585,6 +623,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
           <div className="space-y-2">
             <p className="text-xs font-bold text-[#777777]">Sort</p>
             <select value={draft.sort} onChange={(e) => setDraft({ ...draft, sort: e.target.value })} className="w-full h-12 rounded-xl border border-[#E8E3D6] bg-white px-3 text-sm">
+              <option value="discipline">By discipline (Top 10 first)</option>
               <option value="title">Title A to Z</option>
               <option value="newest">Newest first</option>
               <option value="oldest">Oldest first</option>
@@ -621,6 +660,21 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
               {catName.get(current.categoryId || '') || 'No discipline'}
               {current.volumes > 1 ? ` · ${current.volumes} volumes` : ''}
             </p>
+            {current.categoryId &&
+              (topReady ? (
+                <TopRankControl
+                  key={current.id}
+                  categoryName={catName.get(current.categoryId) || ''}
+                  rank={current.topRank}
+                  total={topOfCategory(books, current.categoryId).length}
+                  disabled={pending}
+                  onSet={(rank) => setTopRank(current.id, rank)}
+                />
+              ) : (
+                <p className="rounded-xl bg-[#FDF0DC] p-3 text-xs text-[#7a5417]">
+                  To choose a Top 10, run migration 0031 in Supabase.
+                </p>
+              ))}
             <div className="grid gap-2">
               <Link href={`/read/${current.slug}/1`} className="h-12 rounded-xl bg-[#C29D3D] text-white font-bold text-sm inline-flex items-center justify-center gap-2">
                 <Eye className="w-4 h-4" /> Read

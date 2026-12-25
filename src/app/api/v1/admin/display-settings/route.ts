@@ -4,7 +4,12 @@ import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { writeAdminAudit } from '@/lib/admin/audit';
-import { SHOW_BOOK_ENGLISH_NAMES_KEY, SHOW_CATEGORY_LOCAL_NAMES_KEY } from '@/lib/admin/displaySettings';
+import {
+  CARD_FONT_KEY,
+  SHOW_BOOK_ENGLISH_NAMES_KEY,
+  SHOW_CATEGORY_LOCAL_NAMES_KEY,
+  SHOW_PRO_AND_NOTEBOOK_KEY,
+} from '@/lib/admin/displaySettings';
 
 export async function POST(request: Request) {
   const ctx = await getAuthContext();
@@ -15,19 +20,25 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Administrator access required.' }, { status: 403 });
   }
 
-  let body: { showBookEnglishNames?: boolean; showCategoryLocalNames?: boolean };
+  let body: { showBookEnglishNames?: boolean; showCategoryLocalNames?: boolean; showProAndNotebook?: boolean; cardFont?: string };
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
   }
 
-  const changes: Array<{ key: string; value: boolean }> = [];
+  const changes: Array<{ key: string; value: boolean | string }> = [];
   if (typeof body.showBookEnglishNames === 'boolean') {
     changes.push({ key: SHOW_BOOK_ENGLISH_NAMES_KEY, value: body.showBookEnglishNames });
   }
   if (typeof body.showCategoryLocalNames === 'boolean') {
     changes.push({ key: SHOW_CATEGORY_LOCAL_NAMES_KEY, value: body.showCategoryLocalNames });
+  }
+  if (typeof body.showProAndNotebook === 'boolean') {
+    changes.push({ key: SHOW_PRO_AND_NOTEBOOK_KEY, value: body.showProAndNotebook });
+  }
+  if (body.cardFont === 'classic' || body.cardFont === 'modern') {
+    changes.push({ key: CARD_FONT_KEY, value: body.cardFont });
   }
   if (changes.length === 0) {
     return NextResponse.json({ error: 'Nothing to change.' }, { status: 400 });

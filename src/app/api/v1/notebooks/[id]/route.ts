@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
-import { notebookClosed } from '@/lib/notebooks/access';
+import { isNotebookTester, notebookClosed } from '@/lib/notebooks/access';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { removeSourceFiles } from '@/lib/notebooks/process';
@@ -96,7 +96,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     const uniqueBookIds = Array.from(new Set(body.bookIds.filter(Boolean)));
     const isPremium = isUserPremium(ctx);
     try {
-      enforceNotebookBookLimit(uniqueBookIds, isPremium, ctx.isAdmin);
+      enforceNotebookBookLimit(uniqueBookIds, isPremium, isNotebookTester(ctx));
     } catch (err) {
       if (err instanceof SafetyGuardError) {
         return NextResponse.json({ error: err.message }, { status: err.status });

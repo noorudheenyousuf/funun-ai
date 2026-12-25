@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { DeepSwitch, usePaidPlan } from '@/components/research/DeepSwitch';
 import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
 import {
   extractQuotesByRef,
@@ -56,6 +57,7 @@ import {
 } from '@/components/research/AnswerFeedbackModal';
 import type { AIProviderKey, ConversationRecord, ScholarlyCitation } from '@/types/database';
 import { pick, type Locale } from '@/lib/i18n/locale';
+import { AiClosedNotice } from '@/components/research/AiAccessNotice';
 import { translateMessage } from '@/lib/i18n/messages';
 
 interface ProviderStatus {
@@ -109,6 +111,8 @@ interface ResearchWorkspaceProps {
   conversations: ConversationRecord[];
   /** Admins see which AI model wrote each answer. */
   isAdmin?: boolean;
+  /** Signed in, but not in Beta 20 and not paying: the question box is replaced by a notice. */
+  aiClosed?: boolean;
 }
 
 interface ActiveCitationModalState {
@@ -219,6 +223,7 @@ function ReferencesPanel({
   locale,
   onOpen,
   modelLabel,
+  showAllRead,
 }: {
   refs: number[];
   citations: CitationItem[];
@@ -226,8 +231,11 @@ function ReferencesPanel({
   onOpen: (refNumber: number, citation: CitationItem) => void;
   /** Admin only: which AI wrote this answer. */
   modelLabel?: string;
+  /** Admin only: also list every page the AI was given, cited or not. */
+  showAllRead?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [readOpen, setReadOpen] = useState(false);
   if (refs.length === 0 && !modelLabel) return null;
   return (
     <div className="rounded-xl border border-[#E8DFC8] bg-white overflow-hidden">
@@ -285,6 +293,43 @@ function ReferencesPanel({
               <span className="font-semibold text-[#84611B]">{modelLabel}</span>
             </li>
           )}
+          {showAllRead && citations.length > 0 && (
+            <li dir="ltr" lang="en">
+              <button
+                type="button"
+                data-haptic="selection"
+                onClick={() => setReadOpen((v) => !v)}
+                aria-expanded={readOpen}
+                className="w-full min-h-[44px] flex items-center justify-between gap-2 px-4 py-2.5 text-[12px] font-semibold text-[#84611B] hover:bg-[#C49A3A]/8"
+              >
+                <span>Pages the AI read ({citations.length})</span>
+                <ChevronDown className={`w-4 h-4 transition-transform ${readOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {readOpen && (
+                <ul className="divide-y divide-[#E8DFC8]/70 border-t border-[#E8DFC8] bg-[#FAF3E0]/40">
+                  {citations.map((cit, i) => (
+                    <li key={i}>
+                      <button
+                        type="button"
+                        onClick={() => onOpen(i + 1, cit)}
+                        className="w-full min-h-[44px] flex items-center gap-2 px-4 py-2 text-start hover:bg-[#C49A3A]/8"
+                      >
+                        <span className="shrink-0 w-7 text-[11px] font-bold text-[#84611B]">{i + 1}</span>
+                        <span dir="rtl" className="flex-1 min-w-0 text-[12px] font-arabic text-[#171717]">
+                          <span className="block truncate">{cit.book_title_ar}</span>
+                          {cit.layer_label && <span className="block truncate text-[11px] text-[#737373]">{cit.layer_label}</span>}
+                        </span>
+                        <span dir="rtl" className="shrink-0 text-[11px] font-arabic text-[#737373]">
+                          ج {cit.volume_label || cit.volume_number} ص {cit.printed_page_number || cit.page_number}
+                        </span>
+                        <span className="shrink-0 w-9 text-end text-[10px] text-[#84611B]">{refs.includes(i + 1) ? 'cited' : ''}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          )}
         </ul>
       )}
     </div>
@@ -331,14 +376,19 @@ function renderFormattedParagraphs(
           .map((s) => Number.parseInt(s.trim(), 10))
           .filter((n) => !Number.isNaN(n) && n >= 1);
 
+        // [10][11] would read as 1011: put a comma between numbers that touch
+        const followsNumber = parts[idx - 1] === '' && /^\[\d+(?:\s*[,،]\s*\d+)*\]$/.test(parts[idx - 2] || '');
+        const comma = <span className="relative -top-[0.55em] text-[10px] leading-none text-[#A77D24]">,</span>;
+
         return (
-          <span key={`${keyPrefix}-${idx}`} className="inline mx-0.5 align-baseline">
+          <span key={`${keyPrefix}-${idx}`} className="inline align-baseline">
+            {followsNumber && comma}
             {nums.map((num, nIdx) => {
+              const badge = (() => {
               const cit = citations[num - 1];
               if (!cit) {
                 return (
                   <span
-                    key={nIdx}
                     className="inline-block px-1.5 py-0.5 mx-0.5 rounded-md text-[11px] font-bold bg-[#F5F1E6] text-[#525252]"
                   >
                     [{num}]
@@ -347,15 +397,21 @@ function renderFormattedParagraphs(
               }
               return (
                 <button
-                  key={nIdx}
                   type="button"
                   data-haptic="selection"
                   onClick={() => onOpenCitation(num, cit)}
                   title={`${cit.book_title_ar} — ج ${cit.volume_number} ص ${cit.printed_page_number || cit.page_number}`}
-                  className="inline-block px-1.5 py-0.5 mx-0.5 rounded-md text-[11px] font-bold bg-[#C49A3A]/15 hover:bg-[#C49A3A] text-[#84611B] hover:text-white border border-[#C49A3A]/40 transition-colors cursor-pointer"
+                  className="relative -top-[0.55em] inline-block px-0.5 text-[10px] leading-none font-bold text-[#A77D24] hover:text-[#171717] cursor-pointer after:absolute after:-inset-2"
                 >
-                  [{num}]
+                  {num}
                 </button>
+              );
+                          })();
+              return (
+                <React.Fragment key={nIdx}>
+                  {nIdx > 0 && comma}
+                  {badge}
+                </React.Fragment>
               );
             })}
           </span>
@@ -377,9 +433,9 @@ function renderFormattedParagraphs(
             data-haptic="selection"
             onClick={() => onOpenCitation(matched.refNumber, matched.citation)}
             title={`${matched.citation.book_title_ar} — ج ${matched.citation.volume_number} ص ${matched.citation.printed_page_number || matched.citation.page_number}`}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded-md text-[11px] font-bold bg-[#C49A3A]/15 hover:bg-[#C49A3A] text-[#84611B] hover:text-white border border-[#C49A3A]/40 transition-colors cursor-pointer align-baseline"
+            className="relative -top-[0.55em] inline-block px-0.5 text-[10px] leading-none font-bold text-[#A77D24] hover:text-[#171717] cursor-pointer after:absolute after:-inset-2"
           >
-            <span>[{matched.refNumber}]</span>
+            <span>{matched.refNumber}</span>
           </button>
         );
       }
@@ -539,11 +595,16 @@ function ThreeSquareDotsLoader() {
 export function ResearchWorkspace({
   conversations: initialConversations,
   isAdmin = false,
+  aiClosed = false,
 }: ResearchWorkspaceProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const newSessionRequestedRef = useRef(false);
   const { locale, haptic, dict } = useUI();
+  const [paidPlan, loadPlan] = usePaidPlan();
+  const [deepAnswer, setDeepAnswer] = useState(false);
+  // A question arriving from the first screen brings its own choice, before the state has caught up
+  const deepFromUrlRef = useRef<boolean | null>(null);
   const {
     researchState: savedResearch,
     setResearchState: setSavedResearch,
@@ -1062,6 +1123,7 @@ export function ResearchWorkspace({
             categoryIds: selectedCategoryIds,
             bookIds: effectiveBookIds,
             stream: true,
+            deep: deepFromUrlRef.current ?? deepAnswer,
           }),
         });
 
@@ -1277,13 +1339,14 @@ export function ResearchWorkspace({
             : raw
         );
       } finally {
+        void loadPlan();
         if (abortControllerRef.current === controller) {
           abortControllerRef.current = null;
         }
         setLoading(false);
       }
     },
-    [activeConversationId, loading, provider, selectedModel, responseLength, effectiveBookIds, setTabRoute, locale, recoverPendingAnswer]
+    [activeConversationId, loading, provider, selectedModel, responseLength, effectiveBookIds, setTabRoute, locale, recoverPendingAnswer, deepAnswer, loadPlan]
   );
 
   useEffect(() => {
@@ -1295,11 +1358,16 @@ export function ResearchWorkspace({
   }, [urlConversationId, loadConversation]);
 
   useEffect(() => {
-    if (urlQuery.trim().length >= 2 && !urlConversationId && autoRanQueryRef.current !== urlQuery) {
+    if (!aiClosed && urlQuery.trim().length >= 2 && !urlConversationId && autoRanQueryRef.current !== urlQuery) {
       autoRanQueryRef.current = urlQuery;
-      void sendQuestion(urlQuery, null);
+      const deep = searchParams.get('deep') === '1';
+      setDeepAnswer(deep);
+      deepFromUrlRef.current = deep;
+      void sendQuestion(urlQuery, null).finally(() => {
+        deepFromUrlRef.current = null;
+      });
     }
-  }, [urlQuery, urlConversationId, sendQuestion]);
+  }, [aiClosed, urlQuery, urlConversationId, sendQuestion, searchParams]);
 
   useEffect(() => {
     if (!activeCitationModal) return;
@@ -1578,7 +1646,7 @@ export function ResearchWorkspace({
   const activeModelMeta = geminiModels.find((m) => m.id === selectedModel) || geminiModels[0];
 
   return (
-    <div className="min-h-[calc(100dvh-7.5rem)] lg:h-[calc(100dvh-4rem)] bg-[#FFFDF7] text-[#171717] flex flex-col lg:flex-row lg:overflow-hidden">
+    <div className="min-h-[calc(100dvh-7.5rem)] md:min-h-0 md:h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-4rem)] bg-[#FFFDF7] text-[#171717] flex flex-col lg:flex-row md:overflow-hidden">
       {/* Desktop Persistent Recent Chats Sidebar */}
       <aside
         aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
@@ -1652,9 +1720,9 @@ export function ResearchWorkspace({
       />
 
       {/* Main Clean Light-Theme Q&A Column (Scrollable independently on desktop) */}
-      <div className="flex-1 min-w-0 flex flex-col lg:h-full lg:overflow-hidden">
+      <div className="flex-1 min-w-0 flex flex-col md:h-full md:overflow-hidden">
         {/* Chat Sub-Header: Left 3-line Recents, Center Topic + New Chat, Right 3-Dot Hanging Menu */}
-        <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] lg:static z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
+        <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] md:static md:z-auto z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
           <div className="max-w-5xl xl:max-w-6xl mx-auto flex items-center justify-between gap-2">
             {/* Left: New Chat */}
             <button
@@ -1784,8 +1852,8 @@ export function ResearchWorkspace({
           </div>
         </div>
 
-        <div className="flex-1 w-full lg:overflow-y-auto">
-          <div className="w-full max-w-5xl xl:max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 pt-5 pb-52 lg:pb-8 space-y-6">
+        <div className="flex-1 w-full md:overflow-y-auto">
+          <div className="w-full max-w-5xl xl:max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 pt-5 pb-52 md:pb-8 space-y-6">
         {activeProviderMeta && !activeProviderMeta.configured && (
           <div className="rounded-xl border border-amber-500/40 bg-amber-50 px-4 py-3 text-xs text-[#171717] flex items-start gap-2.5">
             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -1808,7 +1876,7 @@ export function ResearchWorkspace({
               const isArabicMsg = isPredominantlyArabic(msg.content);
               const quoteMap = isUser ? null : extractQuotesByRef(msg.content);
               const isBackupModel =
-                !isUser && (msg.provider === 'groq' || (!!msg.model && !/^gemini/i.test(msg.model)));
+                !isUser && (msg.provider === 'groq' || (!!msg.model && !/^(gemini|claude)/i.test(msg.model)));
               const openCitation = (refNum: number, cit: CitationItem) =>
                 setActiveCitationModal({
                   refNumber: refNum,
@@ -1852,6 +1920,7 @@ export function ResearchWorkspace({
                       citations={citations}
                       locale={locale}
                       onOpen={openCitation}
+                      showAllRead={isAdmin}
                       modelLabel={
                         isAdmin && msg.model
                           ? `${msg.model}${isBackupModel ? ' (Groq backup)' : ''}`
@@ -2061,7 +2130,8 @@ export function ResearchWorkspace({
         </div>
 
         {/* Bottom-Docked Unified AI Search Input (Fixed on Mobile with breathing gap above Bottom Nav, Docked on Desktop) */}
-        <div className="fixed bottom-[74px] inset-x-0 z-30 bg-gradient-to-t from-[#FFFDF7] via-[#FFFDF7]/95 to-transparent pt-4 pb-2 px-4 sm:px-6 lg:static lg:inset-auto lg:z-auto lg:bg-none lg:bg-[#FFFDF7] lg:border-t lg:border-[#E8DFC8]/70 lg:pt-3 lg:pb-4 lg:px-8 shrink-0">
+        <div className="fixed bottom-[74px] inset-x-0 z-30 bg-gradient-to-t from-[#FFFDF7] via-[#FFFDF7]/95 to-transparent pt-4 pb-2 px-4 sm:px-6 md:static md:inset-auto md:z-auto md:bg-none md:bg-[#FFFDF7] md:border-t md:border-[#E8DFC8]/70 md:pt-3 md:pb-[max(1rem,env(safe-area-inset-bottom))] lg:px-8 shrink-0">
+        {aiClosed ? <AiClosedNotice /> : (
         <form
           onSubmit={handleSubmit}
           className="max-w-5xl xl:max-w-6xl mx-auto rounded-2xl border border-[#A77D24]/30 bg-white px-3.5 py-2.5 space-y-2.5 shadow-md focus-within:border-[#A77D24] transition-colors"
@@ -2116,6 +2186,7 @@ export function ResearchWorkspace({
               >
                 <History className="w-4 h-4 text-[#C49A3A]" />
               </button>
+              <DeepSwitch plan={paidPlan} deep={deepAnswer} onToggle={() => setDeepAnswer((v) => !v)} />
             </div>
 
             {/* Right: Filter Scope Button + Send / Stop Arrow */}
@@ -2165,6 +2236,7 @@ export function ResearchWorkspace({
             </div>
           </div>
         </form>
+        )}
         </div>
       </div>
 

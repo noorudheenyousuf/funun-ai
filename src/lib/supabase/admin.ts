@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 
 /**
  * Server-only Service Role Supabase Client.
- * Strictly used on the server for resolving Funun User ID (e.g., FN-10001) to email
+ * Strictly used on the server for resolving Funoon User ID (e.g., FN-10001) to email
  * during login and for audited administrative operations.
  * NEVER import this file in client components.
  */

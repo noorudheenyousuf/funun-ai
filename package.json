@@ -11,9 +11,10 @@
     "typecheck": "tsc --noEmit",
     "backup": "node scripts/backup-supabase.mjs",
     "restore": "node scripts/restore-supabase.mjs",
-    "test": "node --test src/lib/arabic/__tests__/normalize.test.mjs src/lib/arabic/__tests__/textMatch.test.mjs src/lib/arabic/__tests__/wordDiff.test.mjs src/lib/admin/reindex/__tests__/chunker.test.mjs src/lib/notebooks/__tests__/sources.test.mjs"
+    "test": "node --test src/lib/arabic/__tests__/normalize.test.mjs src/lib/arabic/__tests__/textMatch.test.mjs src/lib/arabic/__tests__/wordDiff.test.mjs src/lib/arabic/__tests__/harakatMatch.test.mjs src/lib/admin/reindex/__tests__/chunker.test.mjs src/lib/notebooks/__tests__/sources.test.mjs src/lib/auth/__tests__/loginThrottle.test.mjs src/lib/ai/__tests__/usage.test.mjs src/lib/ai/__tests__/fiqhPlan.test.mjs src/lib/ai/__tests__/plans.test.mjs src/lib/device/__tests__/deviceOwner.test.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@google/genai": "^3.7.0",
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.1",

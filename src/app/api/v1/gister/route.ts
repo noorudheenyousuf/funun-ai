@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
 import { notebookClosed } from '@/lib/notebooks/access';
+import { aiPausedResponse } from '@/lib/ai/pause';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { getCachedLibraryCatalog } from '@/lib/library/catalogCache';
 import { runGisterDeepResearch } from '@/lib/ai/rag';
@@ -75,9 +76,8 @@ export async function POST(request: Request) {
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
-  if (!ctx.isAdmin) {
-    return NextResponse.json({ error: 'Admin access required during Phase 1 beta.' }, { status: 403 });
-  }
+  const closed = await notebookClosed(ctx);
+  if (closed) return closed;
 
   let body: GisterPostBody;
   try {
@@ -103,6 +103,9 @@ export async function POST(request: Request) {
     : [];
 
   const supabase = await createServerSupabaseClient();
+
+  const stopped = await aiPausedResponse(ctx);
+  if (stopped) return stopped;
 
   if (!ctx.isAdmin) {
     const { data: allowed } = await supabase.rpc('consume_rate_limit', {

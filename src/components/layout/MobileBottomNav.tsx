@@ -8,7 +8,7 @@ import { useUI } from '@/components/layout/UIProvider';
 import { useTabState, type MainTabKey } from '@/components/layout/TabStateProvider';
 import { pick } from '@/lib/i18n/locale';
 
-export function MobileBottomNav() {
+export function MobileBottomNav({ hideOnTablet = false }: { hideOnTablet?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const { dict, locale } = useUI();
@@ -70,7 +70,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label={pick(locale, 'Bottom Navigation', 'താഴത്തെ മെനു', 'القائمة السفلية')}
-      className="app-chrome-bottom lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFFFF] dark:bg-[#222222] border-t border-[#E6E4DE] dark:border-[#383838] safe-area-bottom"
+      className={`app-chrome-bottom ${hideOnTablet ? 'md:hidden' : 'lg:hidden'} fixed bottom-0 inset-x-0 z-40 bg-[#FFFFFF] dark:bg-[#222222] border-t border-[#E6E4DE] dark:border-[#383838] safe-area-bottom`}
     >
       <div className="grid grid-cols-4 h-[66px] max-w-lg mx-auto px-2">
         {items.map((item) => {

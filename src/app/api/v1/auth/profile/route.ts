@@ -1,3 +1,4 @@
+import { asMadhhab } from '@/lib/ai/fiqhPlan';
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
@@ -107,6 +108,8 @@ export async function PATCH(request: Request) {
         openedAt:
           typeof rb.openedAt === 'number' ? rb.openedAt : Date.now(),
       };
+      // Counts towards "Most opened"; once a day per reader and book (migration 0031)
+      await (await createServerSupabaseClient()).rpc('record_book_open', { p_slug: rb.slug });
       recentBooks = [
         entry,
         ...recentBooks.filter((item) => item.slug !== entry.slug),
@@ -121,6 +124,9 @@ export async function PATCH(request: Request) {
     showHarakat,
     pageMode,
     recentBooks,
+    welcomeSeen: body.welcomeSeen === true || current.welcomeSeen === true,
+    // '' clears it; anything else unknown leaves it as it was
+    madhhab: body.madhhab === '' ? undefined : (asMadhhab(body.madhhab) ?? current.madhhab),
   };
 
   const supabase = await createServerSupabaseClient();

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
-import { notebookClosed } from '@/lib/notebooks/access';
+import { isNotebookTester, notebookClosed } from '@/lib/notebooks/access';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import {
   enforceNotebookBookLimit,
@@ -48,7 +48,7 @@ export async function GET() {
     questionsLeft: Math.max(0, questionLimit - (usage?.total_count || 0)),
     isPremium,
     isAdmin: ctx.isAdmin,
-    maxBooks: ctx.isAdmin
+    maxBooks: isNotebookTester(ctx)
       ? 50
       : isPremium
         ? NOTEBOOK_LIMITS.PREMIUM_MAX_BOOKS
@@ -107,13 +107,13 @@ export async function POST(request: Request) {
   }
 
   const bookIds = Array.from(new Set((body.bookIds || []).filter(Boolean)));
-  if (bookIds.length === 0 && !(body.allowEmpty === true)) {
+  if (bookIds.length === 0 && body.allowEmpty !== true) {
     return NextResponse.json({ error: 'Please select at least 1 book.' }, { status: 400 });
   }
 
   const isPremium = isUserPremium(ctx);
   try {
-    enforceNotebookBookLimit(bookIds, isPremium, ctx.isAdmin);
+    enforceNotebookBookLimit(bookIds, isPremium, isNotebookTester(ctx));
   } catch (err) {
     if (err instanceof SafetyGuardError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

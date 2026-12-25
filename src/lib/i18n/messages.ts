@@ -24,6 +24,18 @@ const INTERRUPTED: Translation = {
 
 /** Server messages are written in English; keys here must match them exactly. */
 const MESSAGES: Record<string, Translation> = {
+  'Not enough tokens for a deep answer. Turn off the deep switch or wait for the next period.': {
+    ml: 'ആഴത്തിലുള്ള ഉത്തരത്തിന് ടോക്കൺ തികയില്ല. "ആഴത്തിൽ" ഓഫ് ചെയ്യുക, അല്ലെങ്കിൽ അടുത്ത കാലയളവ് വരെ കാത്തിരിക്കുക.',
+    ar: 'الرصيد لا يكفي للجواب المعمّق. أوقف خيار التعمّق أو انتظر الفترة التالية.',
+  },
+  'The AI is busy right now. Your tokens were not taken. Please tap Retry.': {
+    ml: 'ഇപ്പോൾ തിരക്കാണ്. നിങ്ങളുടെ ടോക്കൺ കുറഞ്ഞിട്ടില്ല. "വീണ്ടും" അമർത്തുക.',
+    ar: 'الخادم مشغول الآن. لم يُخصم من رصيدك. اضغط إعادة المحاولة.',
+  },
+  'Your tokens for this period are used up.': {
+    ml: 'ഈ കാലയളവിലെ ടോക്കൺ തീർന്നു.',
+    ar: 'انتهى رصيدك لهذه الفترة.',
+  },
   'Supabase is not configured yet.': GENERIC_DOWN,
   'Database not configured.': GENERIC_DOWN,
   supabase_not_configured: GENERIC_DOWN,
@@ -33,8 +45,30 @@ const MESSAGES: Record<string, Translation> = {
   'Too many requests. Please slow down.': SLOW_DOWN,
   'Too many requests. Please wait a moment.': SLOW_DOWN,
   'Too many reports. Please try again shortly.': SLOW_DOWN,
+  'Please enter the name of the book.': { ml: 'കിതാബിന്റെ പേര് എഴുതുക.', ar: 'اكتب اسم الكتاب.' },
+  'Could not send the request.': { ml: 'അയയ്ക്കാനായില്ല. പിന്നീട് ശ്രമിക്കുക.', ar: 'تعذّر إرسال الطلب. حاول لاحقًا.' },
   'Rate limit exceeded. Please wait a moment and try again.': SLOW_DOWN,
   'Rate limit exceeded. Please wait a minute before asking another AI question.': SLOW_DOWN,
+  'AI answers are paused for a short while. Please try again later.': {
+    ml: 'AI ഉത്തരം തൽക്കാലം നിർത്തിവെച്ചിരിക്കുന്നു. കുറച്ചു കഴിഞ്ഞ് ശ്രമിക്കുക.',
+    ar: 'إجابات الذكاء الاصطناعي متوقفة مؤقتًا. حاول لاحقًا.',
+  },
+  'AI Search is not open to everyone yet. It is coming soon.': {
+    ml: 'AI തിരയൽ എല്ലാവർക്കും തുറന്നിട്ടില്ല. ഉടൻ വരുന്നു.',
+    ar: 'البحث الذكي غير متاح للجميع بعد. قريبًا إن شاء الله.',
+  },
+  'You have used your AI questions for today. Please ask again tomorrow.': {
+    ml: 'ഇന്നത്തെ AI ചോദ്യങ്ങൾ കഴിഞ്ഞു. നാളെ വീണ്ടും ചോദിക്കാം.',
+    ar: 'انتهت أسئلتك لهذا اليوم. يمكنك السؤال غدًا.',
+  },
+  'The free AI limit has been reached for now. Please try again after a while.': {
+    ml: 'സൗജന്യ AI പരിധി തൽക്കാലം തീർന്നു. കുറച്ചു കഴിഞ്ഞ് ശ്രമിക്കുക.',
+    ar: 'بلغنا حدّ الاستخدام المجاني الآن. حاول بعد قليل.',
+  },
+  'AI servers are temporarily busy. Please tap Retry in a few seconds.': {
+    ml: 'AI സെർവറിൽ തിരക്കാണ്. അൽപം കഴിഞ്ഞ് "വീണ്ടും" അമർത്തുക.',
+    ar: 'خوادم الذكاء الاصطناعي مشغولة. اضغط «إعادة المحاولة» بعد قليل.',
+  },
   'Book not found': { ml: 'കിതാബ് കണ്ടെത്തിയില്ല.', ar: 'لم يُعثر على الكتاب.' },
   'Answer not found.': FEEDBACK_FAILED,
   'Could not save feedback.': FEEDBACK_FAILED,
@@ -81,8 +115,11 @@ const MESSAGES: Record<string, Translation> = {
   // Sign-in, registration and password reset
   missing_credentials: { ml: 'യൂസർ ID (അല്ലെങ്കിൽ ഇമെയിൽ), പാസ്‌വേഡ് എന്നിവ നൽകുക.', ar: 'أدخل المعرّف أو البريد وكلمة المرور.' },
   user_id_lookup_requires_service_key: GENERIC_DOWN,
-  invalid_user_id_or_password: { ml: 'യൂസർ ID അല്ലെങ്കിൽ പാസ്‌വേഡ് തെറ്റാണ്.', ar: 'المعرّف أو كلمة المرور غير صحيحة.' },
   invalid_credentials: { ml: 'ഇമെയിൽ/യൂസർ ID അല്ലെങ്കിൽ പാസ്‌വേഡ് തെറ്റാണ്.', ar: 'البريد/المعرّف أو كلمة المرور غير صحيحة.' },
+  too_many_login_attempts: {
+    ml: 'പലതവണ ശ്രമിച്ചു. 15 മിനിറ്റ് കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കുക, അല്ലെങ്കിൽ Google വഴി ലോഗിൻ ചെയ്യുക.',
+    ar: 'محاولات كثيرة. أعد المحاولة بعد 15 دقيقة، أو ادخل عبر Google.',
+  },
   account_deactivated: {
     ml: 'ഈ അക്കൗണ്ട് അഡ്മിൻ നിർത്തിവെച്ചിരിക്കുന്നു. സഹായത്തിന് ബന്ധപ്പെടുക.',
     ar: 'أوقفت الإدارة هذا الحساب. تواصل مع الدعم.',
@@ -102,7 +139,31 @@ const MESSAGES: Record<string, Translation> = {
     ar: 'أدخل الاسم والبريد وكلمة مرور من 8 أحرف على الأقل.',
   },
   missing_email: { ml: 'ഇമെയിൽ നൽകുക.', ar: 'أدخل بريدك الإلكتروني.' },
+  signups_full: {
+    ml: 'പുതിയ അക്കൗണ്ട് ഉണ്ടാക്കാനായില്ല. ഇപ്പോൾ ആപ്പിൽ ആളുകൾ തികഞ്ഞിരിക്കാം; പിന്നീട് ശ്രമിക്കൂ.',
+    ar: 'تعذّر إنشاء حساب جديد. قد يكون التطبيق ممتلئًا الآن، فحاول لاحقًا.',
+  },
   'Beta invite code is required to register.': { ml: 'ഇൻവൈറ്റ് കോഡ് നൽകുക.', ar: 'أدخل رمز الدعوة.' },
+  'Your saved space is full. Delete old notes or bookmarks to save more.': {
+    ml: 'സേവ് ചെയ്യാനുള്ള സ്ഥലം തീർന്നു. പഴയ കുറിപ്പുകളോ ബുക്ക്മാർക്കുകളോ ഡിലീറ്റ് ചെയ്യുക.',
+    ar: 'امتلأت مساحة الحفظ. احذف بعض الملاحظات أو العلامات القديمة.',
+  },
+  'Payment is not available yet.': {
+    ml: 'പണമടയ്ക്കൽ ഇതുവരെ ലഭ്യമല്ല.',
+    ar: 'الدفع غير متاح بعد.',
+  },
+  'You already have this plan.': {
+    ml: 'ഈ പ്ലാൻ നിങ്ങൾക്ക് ഇപ്പോൾ തന്നെ ഉണ്ട്.',
+    ar: 'لديك هذه الباقة بالفعل.',
+  },
+  'The payment could not be started. Please try again.': {
+    ml: 'പണമടയ്ക്കൽ തുടങ്ങാനായില്ല. വീണ്ടും ശ്രമിക്കുക.',
+    ar: 'تعذّر بدء الدفع. حاول مرة أخرى.',
+  },
+  'Your payment could not be confirmed. If money was taken, please contact us.': {
+    ml: 'പണമടച്ചത് ഉറപ്പാക്കാനായില്ല. പണം പോയിട്ടുണ്ടെങ്കിൽ ഞങ്ങളെ അറിയിക്കുക.',
+    ar: 'تعذّر تأكيد الدفع. إن خُصم المبلغ فتواصل معنا.',
+  },
   'Invalid or expired beta invite code.': {
     ml: 'ഇൻവൈറ്റ് കോഡ് തെറ്റാണ്, അല്ലെങ്കിൽ കാലാവധി കഴിഞ്ഞു.',
     ar: 'رمز الدعوة غير صحيح أو انتهت صلاحيته.',
@@ -112,13 +173,14 @@ const MESSAGES: Record<string, Translation> = {
 /** English wording for the short codes that sign-in redirects put in the URL. */
 const CODES_EN: Record<string, string> = {
   supabase_not_configured: 'The service is not available right now. Please try again later.',
-  missing_credentials: 'Please enter your Funun User ID (or email) and password.',
+  missing_credentials: 'Please enter your Funoon User ID (or email) and password.',
   user_id_lookup_requires_service_key: 'Signing in with a User ID is not available right now. Use your email.',
-  invalid_user_id_or_password: 'That User ID or password is incorrect.',
   invalid_credentials: 'Invalid email/User ID or password.',
+  too_many_login_attempts: 'Too many sign-in attempts. Try again in 15 minutes, or continue with Google.',
   account_deactivated: 'An administrator has deactivated this account. Please contact support.',
   google_oauth_failed: 'Could not start Google sign-in. Please try again.',
   oauth_callback_failed: 'Google sign-in was not completed. Please try again.',
+  signups_full: 'A new account could not be made. The app may be full for now; please try again later.',
   google_session_expired: 'Your Google sign-in session expired. Please try again.',
   verification_email_sent: 'Account created! Check your email to confirm it.',
   invalid_registration_fields: 'Enter your name, email and a password of at least 8 characters.',
@@ -138,13 +200,6 @@ const PATTERNS: Array<[RegExp, (m: RegExpMatchArray) => Translation]> = [
     (m) => ({
       ml: `ഇന്നത്തെ ${m[1]} സൗജന്യ ചോദ്യങ്ങൾ കഴിഞ്ഞു. നാളെ വീണ്ടും ചോദിക്കാം.`,
       ar: `بلغت حدّ اليوم المجاني (${m[1]}). حاول غدًا.`,
-    }),
-  ],
-  [
-    /^Beta tester limit \((\d+)/,
-    (m) => ({
-      ml: `ബീറ്റയിലെ ${m[1]} പേരുടെ പരിധി പൂർത്തിയായി.`,
-      ar: `اكتمل عدد مستخدمي النسخة التجريبية (${m[1]}).`,
     }),
   ],
 ];

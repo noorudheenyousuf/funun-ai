@@ -50,6 +50,8 @@ const AUDIT_TEXT: Record<string, (m: Row, target: string) => { title: string; de
   BOOK_STATUS_DRAFT: (m, t) => (m.count ? { title: `Unpublished ${Number(m.count)} books`, detail: '' } : { title: 'Unpublished a book', detail: `${str(m.name, t)} · ${str(m.from, 'published')} → draft` }),
   BOOK_STATUS_ARCHIVED: (m, t) => ({ title: 'Archived a book', detail: `${str(m.name, t)} · ${str(m.from, '')} → archived` }),
   USER_ACTIVATED: (_m, t) => ({ title: 'Reactivated an account', detail: t }),
+  USER_RESET: (_m, t) => ({ title: 'Reset an account', detail: t }),
+  USER_DELETED: (m, t) => ({ title: 'Deleted an account', detail: [str(m.name, t), str(m.code, '')].filter(Boolean).join(' · ') }),
   USER_DEACTIVATED: (_m, t) => ({ title: 'Suspended an account', detail: t }),
   UPDATE_DISPLAY_SETTINGS: (m) => ({ title: 'Changed a display setting', detail: `${str(m.key, 'setting')} = ${String(m.value)}` }),
   ACCEPT_TEXT_REPORT: (_m, t) => ({ title: 'Accepted a text correction', detail: t }),
@@ -60,19 +62,36 @@ const AUDIT_TEXT: Record<string, (m: Row, target: string) => { title: string; de
   CATEGORY_DELETED: (m) => ({ title: 'Deleted a discipline', detail: `${str(m.name)}${Number(m.moved) ? ` · ${Number(m.moved)} books moved` : ''}` }),
   BOOK_REMOVED_FROM_INDEX: (m, t) => ({ title: 'Removed a book from the search index', detail: str(m.name, t) }),
   DISPLAY_SETTING_CHANGED: (m) => ({
-    title: `${m.value ? 'Turned on' : 'Turned off'} ${m.key === 'show_category_local_names' ? 'local names on discipline cards' : 'English names on book cards'}`,
+    title:
+      m.key === 'card_font'
+        ? `Changed the book card font to ${m.value === 'modern' ? 'IBM Plex Sans Arabic' : 'Amiri'}`
+        : `${m.value ? 'Turned on' : 'Turned off'} ${m.key === 'show_category_local_names' ? 'local names on discipline cards' : 'English names on book cards'}`,
     detail: '',
   }),
   NOTEBOOK_ACCESS_CHANGED: (m) => ({
-    title: `Opened FUNOON NOTEBOOK to ${m.mode === 'everyone' ? 'all readers' : m.mode === 'testers' ? 'chosen readers' : 'admins only'}`,
+    title: `Opened FUNOON NOTEBOOK to ${m.mode === 'everyone' ? 'everyone with AI' : m.mode === 'testers' ? 'chosen readers' : 'admins only'}`,
     detail: '',
   }),
   NOTEBOOK_TESTER_ADDED: (m, t) => ({ title: 'Gave a reader the notebook', detail: str(m.name, t) }),
   NOTEBOOK_TESTER_REMOVED: (m, t) => ({ title: 'Took the notebook from a reader', detail: str(m.name, t) }),
   CATEGORIES_REORDERED: () => ({ title: 'Reordered disciplines', detail: '' }),
   BOOKS_MOVED_CATEGORY: (m) => ({ title: `Moved ${Number(m.count) || 0} book${Number(m.count) === 1 ? '' : 's'}`, detail: `to ${str(m.to, 'another discipline')}` }),
+  BOOK_TOP_RANK_SET: (m, t) => ({
+    title: m.to ? `Put a book at #${Number(m.to)} in its Top 10` : 'Removed a book from its Top 10',
+    detail: str(m.name, t),
+  }),
   CATEGORIES_AUTO_ORGANIZED: (m) => ({ title: 'Auto-organised disciplines', detail: `${Number(m.count) || 0} books updated` }),
   FEEDBACK_REVIEWED: (m) => ({ title: m.all ? 'Marked all poor ratings reviewed' : 'Marked a poor rating reviewed', detail: '' }),
+  BETA_MEMBER_ADDED: (m, t) => ({ title: 'Added someone to Beta 20', detail: str(m.name, t) }),
+  BETA_MEMBER_REMOVED: (_m, t) => ({ title: 'Removed someone from Beta 20', detail: t }),
+  BETA_LIMIT_CHANGED: (m) => ({ title: 'Changed the Beta 20 daily limit', detail: `${Number(m.limit) || 0} questions each` }),
+  ADMIN_AI_MODE_CHANGED: (m) => ({ title: `Switched own AI questions to ${m.paid ? 'Paid' : 'Free'}`, detail: '' }),
+  PLAN_TOKENS_CHANGED: () => ({ title: 'Changed the plan token amounts', detail: '' }),
+  USER_PLAN_CHANGED: (m) => ({ title: m.plan ? 'Gave a reader a paid plan' : 'Removed a reader’s paid plan', detail: m.plan ? `₹${String(m.plan).slice(1)}` : '' }),
+  AI_STOPPED: () => ({ title: 'Stopped AI for all readers', detail: '' }),
+  AI_STARTED: () => ({ title: 'Started AI again for readers', detail: '' }),
+  BOOK_REQUEST_DONE: (m) => ({ title: 'Marked a book request done', detail: str(m.name) }),
+  BOOK_REQUEST_REOPENED: (m) => ({ title: 'Reopened a book request', detail: str(m.name) }),
   FEEDBACK_REOPENED: () => ({ title: 'Reopened a poor rating', detail: '' }),
 };
 

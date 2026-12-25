@@ -1,12 +1,17 @@
 import { getUserStorageLimitBytes } from '@/lib/library/quota';
-import { CheckCircle2, ShieldAlert } from 'lucide-react';
+import Link from 'next/link';
+import { CheckCircle2, ChevronRight, ShieldAlert, Sparkles } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { adminToggleUserStatusAction } from '@/lib/auth/actions';
+import { adminDeleteUserAction, adminToggleUserStatusAction } from '@/lib/auth/actions';
 import { getPerUserStorageMap } from '@/lib/admin/telemetry';
 import { AdminUsersClient, type AdminUserRow } from '@/components/admin/AdminUsersClient';
 import type { ProfileRecord } from '@/types/database';
 import { getFreeDailyAiLimit } from '@/lib/ai/providers';
+import { BETA_SEATS, getBetaLimit } from '@/lib/ai/beta';
+import { createServiceRoleClient } from '@/lib/supabase/admin';
+import { getPlanTokens } from '@/lib/ai/planStore';
+import { PLANS, isPlanId, planExpired, usedThisPeriod, type PlanId } from '@/lib/ai/plans';
 import { Sparkline } from '@/components/admin/charts';
 
 export default async function AdminUsersPage({
@@ -16,16 +21,30 @@ export default async function AdminUsersPage({
 }) {
   const ctx = await getAuthContext();
   const params = await searchParams;
+  const dailyAiLimit = getFreeDailyAiLimit();
+  let betaCount = 0;
   let userRows: AdminUserRow[] = [];
   let creditByUser = new Map<string, { tier: string; used: number; monthly: number }>();
   let monthlyByUser = new Map<string, { total: number; deep: number }>();
+  const planByUser = new Map<string, NonNullable<AdminUserRow['plan']>>();
 
   if (ctx.isConfigured) {
     const supabase = await createServerSupabaseClient();
-    const [{ data: profileData }, { data: rolesData }] = await Promise.all([
+    // All at once: one after another they made this page slow
+    const monthKey = new Date().toISOString().slice(0, 7);
+    const [{ data: profileData }, { data: rolesData }, creditsRes, monthlyRes, plansRes, planAmounts, betaRes, betaLimit] = await Promise.all([
       supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(200),
       supabase.from('user_roles').select('user_id, role'),
+      // Deep-research credits and this month's notebook usage, keyed by user
+      supabase.from('gister_credits').select('user_id, plan_tier, monthly_gister_credits, used_gister_credits'),
+      supabase.from('notebook_monthly_usage').select('user_id, total_count, deep_count').eq('month_key', monthKey),
+      supabase.from('user_plans').select('user_id, plan, source, period_start, used_tokens'),
+      getPlanTokens(),
+      ctx.isAdmin ? createServiceRoleClient()?.from('beta_members').select('user_id') : null,
+      getBetaLimit(),
     ]);
+    const betaIds = new Set((betaRes?.data || []).map((b) => b.user_id as string));
+    betaCount = betaIds.size;
 
     const roleMap = new Map<string, string[]>();
     for (const r of rolesData || []) {
@@ -36,12 +55,6 @@ export default async function AdminUsersPage({
 
     const profiles = (profileData as ProfileRecord[]) ?? [];
 
-    // Deep-research credits and this month's notebook usage, keyed by user
-    const monthKey = new Date().toISOString().slice(0, 7);
-    const [creditsRes, monthlyRes] = await Promise.all([
-      supabase.from('gister_credits').select('user_id, plan_tier, monthly_gister_credits, used_gister_credits'),
-      supabase.from('notebook_monthly_usage').select('user_id, total_count, deep_count').eq('month_key', monthKey),
-    ]);
     creditByUser = new Map(
       (creditsRes.data || []).map((c) => [
         c.user_id as string,
@@ -58,6 +71,18 @@ export default async function AdminUsersPage({
         { total: Number(m.total_count) || 0, deep: Number(m.deep_count) || 0 },
       ])
     );
+    for (const row of plansRes.data || []) {
+      if (!isPlanId(row.plan) || planExpired(row.source as string, row.period_start as string)) continue;
+      const total = planAmounts[row.plan as PlanId];
+      planByUser.set(row.user_id as string, {
+        id: row.plan,
+        rupees: PLANS.find((p) => p.id === row.plan)!.rupees,
+        source: row.source === 'payment' ? 'payment' : 'admin',
+        total,
+        left: Math.max(0, total - usedThisPeriod(row.period_start as string, Number(row.used_tokens))),
+      });
+    }
+
     const recentCountByUser = new Map<string, number>();
     for (const p of profiles) {
       const recents = Array.isArray(p.reading_preferences?.recentBooks)
@@ -75,8 +100,20 @@ export default async function AdminUsersPage({
       ...p,
       roles: roleMap.get(p.id) || ['user'],
       storage: storageMap[p.id],
+      savedBytes: (storageMap[p.id]?.bookmarksBytes ?? 0) + (storageMap[p.id]?.annotationsBytes ?? 0),
+      savedLimitBytes: (roleMap.get(p.id) || []).includes('admin') ? 0 : getUserStorageLimitBytes(planByUser.has(p.id)),
       credits: creditByUser.get(p.id) ?? null,
       notebookMonth: monthlyByUser.get(p.id) ?? null,
+      plan: planByUser.get(p.id) ?? null,
+      isBeta: betaIds.has(p.id),
+      // null: no AI limit (admin); 0: a free user, who has no AI
+      aiLimit: roleMap.get(p.id)?.includes('ADMIN')
+        ? null
+        : planByUser.has(p.id) || p.subscription_tier === 'premium'
+          ? dailyAiLimit
+          : betaIds.has(p.id)
+            ? betaLimit
+            : 0,
     }));
   }
 
@@ -97,10 +134,7 @@ export default async function AdminUsersPage({
     if (day) day.n += 1;
   }
   const activeCount = userRows.filter((u) => u.is_active).length;
-  const premiumCount = userRows.filter((u) => u.subscription_tier === 'premium').length;
-  const maxBeta = Number(process.env.MAX_BETA_USERS) || 20;
-  const storageLimitBytes = getUserStorageLimitBytes();
-  const dailyAiLimit = getFreeDailyAiLimit();
+  const proCount = userRows.filter((u) => u.plan).length;
 
   const signupTotal = signupDays.reduce((sum, d) => sum + d.n, 0);
   const activePct = userRows.length ? (activeCount / userRows.length) * 100 : 0;
@@ -108,17 +142,24 @@ export default async function AdminUsersPage({
   const accountRows = [
     { label: 'Active', n: activeCount },
     { label: 'Suspended', n: userRows.length - activeCount },
-    { label: 'Premium', n: premiumCount },
+    { label: 'Pro', n: proCount },
   ];
 
   return (
-    <div className="max-w-xl lg:max-w-none mx-auto space-y-2.5 lg:space-y-4">
+    <div className="max-w-xl md:max-w-none mx-auto space-y-2.5 lg:space-y-4">
       <h1 className="text-xl lg:text-2xl font-bold text-[#292929]">Users</h1>
 
       {params.message === 'user_status_updated' && (
         <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4" />
           <span>User account status updated and recorded in audit_logs.</span>
+        </div>
+      )}
+
+      {params.message === 'user_deleted' && (
+        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4" />
+          <span>The account was deleted.</span>
         </div>
       )}
 
@@ -174,21 +215,31 @@ export default async function AdminUsersPage({
               ))}
             </ul>
           </div>
-          <p className="mt-auto flex justify-between pt-2 text-[11.5px] text-[#77736a]">
-            <span>Beta seats</span>
-            <b className="text-[#292929] tabular-nums">
-              {userRows.length} / {maxBeta}
-            </b>
-          </p>
         </section>
       </div>
 
+      <Link
+        href="/admin/users/beta"
+        className="flex min-h-14 items-center gap-3 rounded-2xl border border-[#E8E3D6] bg-white px-3.5 py-2.5 transition-colors hover:border-[#bd9d4f]"
+      >
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F7F0DE] text-[#967323]">
+          <Sparkles className="h-5 w-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <b className="block text-[13.5px] text-[#292929]">Beta 20</b>
+          <span className="block text-[11.5px] text-[#77736a]">People with free AI. Add or remove here.</span>
+        </span>
+        <b className="shrink-0 text-[13.5px] tabular-nums text-[#292929]">
+          {betaCount} / {BETA_SEATS}
+        </b>
+        <ChevronRight className="h-4 w-4 shrink-0 text-[#77736a]" />
+      </Link>
+
       <AdminUsersClient
         profiles={userRows}
-        dailyAiLimit={dailyAiLimit}
-        storageLimitBytes={storageLimitBytes}
         currentAdminId={ctx.user?.id}
         toggleUserStatusAction={adminToggleUserStatusAction}
+        deleteUserAction={adminDeleteUserAction}
       />
     </div>
   );

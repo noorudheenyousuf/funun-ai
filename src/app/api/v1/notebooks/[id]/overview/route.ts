@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
 import { notebookClosed } from '@/lib/notebooks/access';
+import { aiPausedResponse } from '@/lib/ai/pause';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { readyUploads, sampleText, sampleUploads } from '@/lib/notebooks/uploadContext';
@@ -45,6 +46,9 @@ export async function POST(request: Request, context: RouteContext) {
 
   const { id } = await context.params;
   const supabase = await createServerSupabaseClient();
+
+  const stopped = await aiPausedResponse(ctx);
+  if (stopped) return stopped;
 
   if (!ctx.isAdmin) {
     const { data: rlOk } = await supabase.rpc('consume_rate_limit', {

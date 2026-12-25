@@ -53,7 +53,7 @@ export function BookStats({ book }: BookStatsProps) {
   if (cells.length === 0) return null;
 
   return (
-    <section aria-label={pick(locale, 'Book statistics', 'കിതാബിന്റെ വിവരങ്ങൾ', 'بيانات الكتاب')} className="w-full px-4 sm:px-6 lg:px-0">
+    <section aria-label={pick(locale, 'Book statistics', 'കിതാബിന്റെ വിവരങ്ങൾ', 'بيانات الكتاب')} className="w-full px-4 sm:px-6 md:px-0">
       <div
         className="max-w-3xl mx-auto grid divide-x rtl:divide-x-reverse divide-border rounded-2xl border border-[#E8D5A5]/70 dark:border-border bg-surface py-3 shadow-xs"
         style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}

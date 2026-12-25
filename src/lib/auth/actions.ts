@@ -1,5 +1,6 @@
 'use server';
 
+import { asMadhhab } from '@/lib/ai/fiqhPlan';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -7,6 +8,8 @@ import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { requireAdminUser, requireAuthenticatedUser } from '@/lib/auth/guards';
+import { writeAdminAudit } from '@/lib/admin/audit';
+import { clearLoginAttempts, consumeLoginAttempt } from '@/lib/auth/loginThrottle';
 
 /**
  * Dynamically resolve the active site origin so OAuth & email callbacks
@@ -36,8 +39,17 @@ async function getRequestOrigin(): Promise<string> {
   return 'http://localhost:3000';
 }
 
+/** The visitor's address as set by Vercel's proxy (not something the visitor can choose there). */
+async function getClientIp(): Promise<string> {
+  const hdrs = await headers();
+  return hdrs.get('x-real-ip') || hdrs.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+}
+
+/** Used for User IDs that don't exist, so they fail exactly like a wrong password. */
+const UNKNOWN_ACCOUNT_EMAIL = 'unknown-user@funun.invalid';
+
 /**
- * Method B1: Sign in using either Funun User ID (e.g., FN-10001) OR Email + Password.
+ * Method B1: Sign in using either Funoon User ID (e.g., FN-10001) OR Email + Password.
  */
 export async function signInWithIdentifierAction(formData: FormData) {
   if (!isSupabaseConfigured()) {
@@ -52,11 +64,12 @@ export async function signInWithIdentifierAction(formData: FormData) {
   }
 
   let resolvedEmail = rawIdentifier;
+  let throttleAccount = rawIdentifier;
+  const adminClient = createServiceRoleClient();
 
-  // If the user entered their internal Funun User ID (e.g. FN-10001) instead of an email
+  // If the user entered their internal Funoon User ID (e.g. FN-10001) instead of an email
   if (!rawIdentifier.includes('@')) {
     const normalizedCode = rawIdentifier.toUpperCase();
-    const adminClient = createServiceRoleClient();
 
     if (!adminClient) {
       redirect('/login?error=user_id_lookup_requires_service_key');
@@ -64,19 +77,23 @@ export async function signInWithIdentifierAction(formData: FormData) {
 
     const { data: matchedProfile, error: lookupError } = await adminClient
       .from('profiles')
-      .select('email, is_active')
-      .ilike('user_code', normalizedCode)
+      .select('email')
+      .eq('user_code', normalizedCode)
       .maybeSingle();
 
-    if (lookupError || !matchedProfile) {
-      redirect('/login?error=invalid_user_id_or_password');
+    if (lookupError) {
+      console.error('[login] User ID lookup failed:', lookupError.message);
     }
 
-    if (!matchedProfile.is_active) {
-      redirect('/login?error=account_deactivated');
-    }
+    // An unknown ID (or a deactivated account, checked after the password) must not look different
+    // here, or the login form would reveal which IDs exist.
+    resolvedEmail = matchedProfile?.email || UNKNOWN_ACCOUNT_EMAIL;
+    throttleAccount = matchedProfile?.email || normalizedCode;
+  }
 
-    resolvedEmail = matchedProfile.email;
+  const clientIp = await getClientIp();
+  if (adminClient && !(await consumeLoginAttempt(adminClient, throttleAccount, clientIp))) {
+    redirect('/login?error=too_many_login_attempts');
   }
 
   const supabase = await createServerSupabaseClient();
@@ -87,6 +104,10 @@ export async function signInWithIdentifierAction(formData: FormData) {
 
   if (signInError || !authData.user) {
     redirect('/login?error=invalid_credentials');
+  }
+
+  if (adminClient) {
+    await clearLoginAttempts(adminClient, throttleAccount, clientIp);
   }
 
   // Verify account active status and role for routing
@@ -113,7 +134,6 @@ export async function registerAccountAction(formData: FormData) {
   }
 
   const fullName = String(formData.get('full_name') || '').trim();
-  const arabicName = String(formData.get('arabic_name') || '').trim();
   const email = String(formData.get('email') || '').trim().toLowerCase();
   const password = String(formData.get('password') || '');
   const inviteCode = String(formData.get('invite_code') || '').trim();
@@ -127,19 +147,6 @@ export async function registerAccountAction(formData: FormData) {
 
   const siteUrl = await getRequestOrigin();
   const supabase = await createServerSupabaseClient();
-
-  const maxBetaUsers = Math.max(0, Number(process.env.MAX_BETA_USERS ?? 20) || 0);
-  if (maxBetaUsers > 0) {
-    const adminClient = createServiceRoleClient();
-    if (adminClient) {
-      const { count } = await adminClient
-        .from('profiles')
-        .select('id', { count: 'exact', head: true });
-      if (typeof count === 'number' && count >= maxBetaUsers) {
-        redirect(`/register?error=${encodeURIComponent(`Beta tester limit (${maxBetaUsers} users) reached.`)}`);
-      }
-    }
-  }
 
   if (inviteRequired) {
     if (!inviteCode) {
@@ -165,7 +172,6 @@ export async function registerAccountAction(formData: FormData) {
       emailRedirectTo: `${siteUrl}/auth/callback`,
       data: {
         full_name: fullName,
-        arabic_name: arabicName,
       },
     },
   });
@@ -249,30 +255,32 @@ export async function requestPasswordResetAction(formData: FormData) {
 /**
  * Update User Profile (Full Name, Arabic Name)
  */
-export async function updateProfileAction(formData: FormData) {
+export async function updateProfileAction(formData: FormData): Promise<{ error?: string }> {
   const ctx = await requireAuthenticatedUser();
   if (!ctx.isConfigured || !ctx.user) {
     redirect('/profile?error=supabase_not_configured');
   }
 
-  const fullName = String(formData.get('full_name') || '').trim();
-  const arabicName = String(formData.get('arabic_name') || '').trim();
+  const fullName = String(formData.get('full_name') || '').trim().slice(0, 80);
+  if (!fullName) return { error: 'missing_name' };
 
   const supabase = await createServerSupabaseClient();
   const { error } = await supabase
     .from('profiles')
     .update({
       full_name: fullName,
-      arabic_name: arabicName,
+      reading_preferences: {
+        ...ctx.profile?.reading_preferences,
+        madhhab: asMadhhab(formData.get('madhhab')) ?? undefined,
+      },
     })
     .eq('id', ctx.user.id);
 
-  if (error) {
-    redirect(`/profile?error=${encodeURIComponent(error.message)}`);
-  }
+  if (error) return { error: error.message };
 
-  revalidatePath('/profile');
-  redirect('/profile?message=profile_updated');
+  // The header shows the name and photo on every page
+  revalidatePath('/', 'layout');
+  return {};
 }
 
 /**
@@ -295,6 +303,7 @@ export async function updateReadingPreferencesAction(formData: FormData) {
     .from('profiles')
     .update({
       reading_preferences: {
+        ...ctx.profile?.reading_preferences,
         fontFamily,
         fontSize,
         lineHeight,
@@ -352,6 +361,42 @@ export async function adminToggleUserStatusAction(formData: FormData) {
 
   revalidatePath('/admin/users');
   redirect('/admin/users?message=user_status_updated');
+}
+
+/**
+ * Admin Action: delete a reader's account and everything in it. They may sign up again, as a new
+ * account. Payment and AI cost records stay, without the person.
+ */
+export async function adminDeleteUserAction(formData: FormData) {
+  const ctx = await requireAdminUser();
+  const db = createServiceRoleClient();
+  if (!ctx.isConfigured || !ctx.user || !db) {
+    redirect('/admin/users?error=supabase_not_configured');
+  }
+
+  const userId = String(formData.get('target_user_id') || '');
+  const [{ data: roles, error: rolesError }, { data: person }] = await Promise.all([
+    db.from('user_roles').select('role').eq('user_id', userId),
+    db.from('profiles').select('full_name, user_code').eq('id', userId).maybeSingle(),
+  ]);
+  if (!userId || userId === ctx.user.id || rolesError || roles?.some((r) => r.role === 'ADMIN')) {
+    redirect('/admin/users?error=admin_accounts_cannot_be_deleted');
+  }
+
+  // Everything that belongs to the account goes with it (ON DELETE CASCADE)
+  const { error } = await db.auth.admin.deleteUser(userId);
+  if (error) redirect(`/admin/users?error=${encodeURIComponent(error.message)}`);
+
+  await writeAdminAudit(db, {
+    actorId: ctx.user.id,
+    action: 'USER_DELETED',
+    table: 'profiles',
+    recordId: userId,
+    metadata: { name: person?.full_name, code: person?.user_code },
+  });
+
+  revalidatePath('/admin/users');
+  redirect('/admin/users?message=user_deleted');
 }
 
 /**

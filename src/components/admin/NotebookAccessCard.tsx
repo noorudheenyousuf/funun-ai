@@ -13,9 +13,9 @@ export interface NotebookReader {
 }
 
 const MODES: Array<{ id: Mode; label: string; hint: string }> = [
-  { id: 'admins', label: 'Admins only', hint: 'Readers do not see the notebook.' },
-  { id: 'testers', label: 'Chosen readers', hint: 'Only the readers ticked below.' },
-  { id: 'everyone', label: 'All readers', hint: 'Every signed-in reader.' },
+  { id: 'admins', label: 'Admins only', hint: 'Admins and the test accounts set in Vercel.' },
+  { id: 'testers', label: 'Chosen readers', hint: 'Only the readers ticked below, if they have AI.' },
+  { id: 'everyone', label: 'Everyone with AI', hint: 'Beta 20 members and people with a plan.' },
 ];
 
 export function NotebookAccessCard({
