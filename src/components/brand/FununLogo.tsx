@@ -2,7 +2,7 @@
 
 import React, { useId } from 'react';
 import { useUI } from '@/components/layout/UIProvider';
-import { SLOGAN, WORDMARK } from '@/components/brand/wordmarkPaths';
+import { ALFUNOON, SLOGAN, WORDMARK } from '@/components/brand/wordmarkPaths';
 
 interface FununLogoProps {
   size?: 'sm' | 'md' | 'lg';
@@ -41,7 +41,7 @@ export function BrandLettering({
 }
 
 /**
- * Funun AI (فنون AI) Original Scholarly Emblem & Wordmark
+ * Funoon AI (فنون AI) Original Scholarly Emblem & Wordmark
  * Light Mode Warm Ivory (#FFFDF7) badge with Sculpted Royal Gold (#C49A3A)
  * geometric Arabic "ف" (Fa) monogram and 4-point AI star.
  */
@@ -60,9 +60,9 @@ export function FununLogo({
   const starGoldId = `funun-star-gold-${uid}`;
 
   const dimensions = {
-    sm: { box: 'w-8 h-8', scale: withSlogan ? 0.245 : 0.3, titleAr: 'text-lg' },
-    md: { box: 'w-9 h-9', scale: 0.32, titleAr: 'text-xl' },
-    lg: { box: 'w-12 h-12', scale: 0.42, titleAr: 'text-3xl' },
+    sm: { box: 'w-8 h-8', scale: withSlogan ? 0.245 : 0.3, arHeight: 34 },
+    md: { box: 'w-9 h-9', scale: 0.32, arHeight: 40 },
+    lg: { box: 'w-12 h-12', scale: 0.42, arHeight: 52 },
   }[size];
 
   return (
@@ -125,21 +125,8 @@ export function FununLogo({
       {!iconOnly && (
         <div className="flex flex-col leading-tight min-w-0">
           {locale === 'ar' ? (
-            <span
-              className={`font-classical font-bold inline-flex items-center gap-1.5 ${
-                onGold ? 'text-[#1A140B]' : 'text-foreground'
-              } ${dimensions.titleAr}`}
-            >
-              فُنُون
-              <span
-                className={`font-sans ${
-                  onGold
-                    ? 'px-1.5 py-0.5 rounded-md bg-[#1F1A11] text-[#F3E2B3] text-[10px] font-extrabold tracking-wide leading-none'
-                    : 'text-sm font-extrabold text-primary-strong'
-                }`}
-              >
-                AI
-              </span>
+            <span className={onGold ? 'text-[#1A140B]' : 'text-foreground dark:text-primary-strong'}>
+              <BrandLettering art={ALFUNOON} scale={dimensions.arHeight / ALFUNOON.height} label="الفنون" />
             </span>
           ) : (
             <span className={`flex flex-col gap-[7px] ${onGold ? 'text-[#1A140B]' : 'text-foreground'}`}>

@@ -40,7 +40,7 @@ export default async function LoginPage({
           className="inline-flex items-center gap-2 text-sm font-semibold text-[#292929] hover:opacity-80 dark:text-[#F5F5F5] transition-opacity"
         >
           <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
-          <span>{pick(locale, 'Back to Funun AI', 'ഹോമിലേക്ക്', 'العودة إلى فنون AI')}</span>
+          <span>{pick(locale, 'Back to Funoon AI', 'ഹോമിലേക്ക്', 'العودة إلى فنون AI')}</span>
         </Link>
         <div className="flex items-center gap-2">
           <LanguageMenu className="border-[#292929]/20 bg-[#FFFDF7]/35 text-[#292929] dark:border-[#383838] dark:bg-[#292929] dark:text-[#F5F5F5]" />
@@ -58,7 +58,7 @@ export default async function LoginPage({
               {pick(locale, 'Sign In', 'ലോഗിൻ', 'تسجيل الدخول')}
             </h1>
             <p className="text-xs text-muted-foreground">
-              {pick(locale, 'Sign in with Google or your Funun User ID', 'Google വഴിയോ Funun യൂസർ ID വഴിയോ ലോഗിൻ ചെയ്യാം', 'ادخل عبر Google أو بمعرّف فنون')}
+              {pick(locale, 'Sign in with Google or your Funoon User ID', 'Google വഴിയോ Funoon യൂസർ ID വഴിയോ ലോഗിൻ ചെയ്യാം', 'ادخل عبر Google أو بمعرّف فنون')}
             </p>
           </div>
 
@@ -115,7 +115,7 @@ export default async function LoginPage({
                 htmlFor="identifier"
                 className="block text-xs font-semibold text-foreground"
               >
-                {pick(locale, 'Funun User ID or Email Address', 'Funun യൂസർ ID അല്ലെങ്കിൽ ഇമെയിൽ', 'معرّف فنون أو البريد الإلكتروني')}
+                {pick(locale, 'Funoon User ID or Email Address', 'Funoon യൂസർ ID അല്ലെങ്കിൽ ഇമെയിൽ', 'معرّف فنون أو البريد الإلكتروني')}
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-muted-foreground absolute start-3 top-3" />
@@ -162,7 +162,7 @@ export default async function LoginPage({
               type="submit"
               className="w-full rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground font-semibold py-2.5 text-sm shadow-sm transition-colors"
             >
-              {pick(locale, 'Sign In to Funun AI', 'ലോഗിൻ ചെയ്യുക', 'دخول')}
+              {pick(locale, 'Sign In to Funoon AI', 'ലോഗിൻ ചെയ്യുക', 'دخول')}
             </button>
           </form>
 

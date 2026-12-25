@@ -313,7 +313,7 @@ export function AdminDashboardShell({
       {/* Desktop Admin Sidebar (Light Mode) */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col fixed inset-y-0 start-0 z-30 border-e border-[#E8E3D6] bg-[#FCFBF7] shrink-0">
         <div className="h-16 px-3 border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 flex items-center justify-between shrink-0">
-          <Link href="/admin" aria-label="Funun AI admin" className="flex items-center">
+          <Link href="/admin" aria-label="Funoon AI admin" className="flex items-center">
             <FununLogo size="sm" onGold />
           </Link>
           <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-[#292929] text-[#FCFBF7]">
@@ -418,7 +418,7 @@ export function AdminDashboardShell({
         <header className="fixed top-0 inset-x-0 lg:start-64 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             {/* Phones have no sidebar, so the logo lives here; on desktop the sidebar carries it */}
-            <Link href="/admin" aria-label="Funun AI admin" className="lg:hidden flex items-center gap-2.5 min-w-0">
+            <Link href="/admin" aria-label="Funoon AI admin" className="lg:hidden flex items-center gap-2.5 min-w-0">
               <FununLogo size="sm" onGold />
               <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#292929] text-[#FCFBF7]">
                 <ShieldCheck className="w-3 h-3 text-[#D6B45F]" />
@@ -434,7 +434,7 @@ export function AdminDashboardShell({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#292929]/20 bg-[#FCFBF7]/45 hover:bg-[#FCFBF7]/75 text-xs font-semibold text-[#292929] transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Back to Funun AI</span>
+              <span className="hidden sm:inline">Back to Funoon AI</span>
               <span className="sm:hidden">App</span>
             </Link>
           </div>

@@ -114,9 +114,9 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab
     title: pick(locale, 'Install the app', 'ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യൂ', 'ثبّت التطبيق'),
     text:
       mode === 'prompt' || !howTo
-        ? pick(locale, 'Put Funun AI on your phone and open it like any other app.', 'Funun AI ഫോണിൽ ചേർക്കൂ, മറ്റ് ആപ്പുകൾ പോലെ തുറക്കാം.', 'أضف Funun AI إلى هاتفك وافتحه كأي تطبيق.')
+        ? pick(locale, 'Put Funoon AI on your phone and open it like any other app.', 'Funoon AI ഫോണിൽ ചേർക്കൂ, മറ്റ് ആപ്പുകൾ പോലെ തുറക്കാം.', 'أضف Funoon AI إلى هاتفك وافتحه كأي تطبيق.')
         : mode === 'ios'
-          ? pick(locale, 'Put Funun AI on your home screen in three taps:', 'മൂന്ന് അമർത്തലിൽ Funun AI ഹോം സ്ക്രീനിൽ ചേർക്കാം:', 'أضف Funun AI إلى الشاشة الرئيسية بثلاث خطوات:')
+          ? pick(locale, 'Put Funoon AI on your home screen in three taps:', 'മൂന്ന് അമർത്തലിൽ Funoon AI ഹോം സ്ക്രീനിൽ ചേർക്കാം:', 'أضف Funoon AI إلى الشاشة الرئيسية بثلاث خطوات:')
           : mode === 'inapp'
             ? pick(locale, 'This window cannot install apps. Copy the link and open it in Chrome or Safari.', 'ഈ വിൻഡോയിൽ ഇൻസ്റ്റാൾ ചെയ്യാനാവില്ല. ലിങ്ക് കോപ്പി ചെയ്ത് Chrome-ലോ Safari-യിലോ തുറക്കൂ.', 'لا يمكن التثبيت من هذه النافذة. انسخ الرابط وافتحه في Chrome أو Safari.')
             : pick(locale, 'Open the browser menu (⋮) and tap “Install app” or “Add to Home screen”.', 'ബ്രൗസർ മെനു (⋮) തുറന്ന് “Install app” അല്ലെങ്കിൽ “Add to Home screen” അമർത്തൂ.', 'افتح قائمة المتصفح (⋮) واختر «Install app» أو «Add to Home screen».'),
@@ -127,8 +127,8 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab
     icon: CheckCircle2,
     title: pick(locale, 'Open it from your phone', 'ഇനി ഫോണിൽനിന്ന് തുറക്കാം', 'افتحه من هاتفك'),
     text: installed
-      ? pick(locale, 'The Funun AI icon is now on your phone. Open the app from there.', 'Funun AI ഐക്കൺ ഫോണിൽ വന്നിട്ടുണ്ട്. ഇനി അവിടെനിന്ന് തുറക്കാം.', 'أيقونة Funun AI الآن على هاتفك. افتح التطبيق منها.')
-      : pick(locale, 'Once added, open Funun AI from its icon. Sign in there once more.', 'ചേർത്ത ശേഷം Funun AI ഐക്കണിൽനിന്ന് തുറക്കൂ. അവിടെ ഒരിക്കൽ കൂടി ലോഗിൻ ചെയ്യണം.', 'بعد الإضافة افتح Funun AI من أيقونته، وسجّل الدخول هناك مرة أخرى.'),
+      ? pick(locale, 'The Funoon AI icon is now on your phone. Open the app from there.', 'Funoon AI ഐക്കൺ ഫോണിൽ വന്നിട്ടുണ്ട്. ഇനി അവിടെനിന്ന് തുറക്കാം.', 'أيقونة Funoon AI الآن على هاتفك. افتح التطبيق منها.')
+      : pick(locale, 'Once added, open Funoon AI from its icon. Sign in there once more.', 'ചേർത്ത ശേഷം Funoon AI ഐക്കണിൽനിന്ന് തുറക്കൂ. അവിടെ ഒരിക്കൽ കൂടി ലോഗിൻ ചെയ്യണം.', 'بعد الإضافة افتح Funoon AI من أيقونته، وسجّل الدخول هناك مرة أخرى.'),
   };
 
   const cards = [

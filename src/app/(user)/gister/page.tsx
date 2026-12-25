@@ -7,7 +7,7 @@ import { NotebookComingSoon } from '@/components/gister/NotebookComingSoon';
 import { canUseNotebook } from '@/lib/notebooks/access';
 
 export const metadata = {
-  title: 'FUNOON NOTEBOOK — Funun AI',
+  title: 'FUNOON NOTEBOOK — Funoon AI',
   description: 'Add books, files, links and recordings, then ask and study from them.',
 };
 

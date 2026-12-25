@@ -983,7 +983,7 @@ export function GisterStudio() {
 
   function handleExportMarkdown() {
     if (!latestAssistantTurn) return;
-    const md = `# Funun AI — Gister Deep Research Dossier\n\n**Question:** ${latestUserTurn?.content || ''}\n\n---\n\n${latestAssistantTurn.content}`;
+    const md = `# Funoon AI — Gister Deep Research Dossier\n\n**Question:** ${latestUserTurn?.content || ''}\n\n---\n\n${latestAssistantTurn.content}`;
     const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

@@ -882,7 +882,7 @@ async function callOpenRouter(params: {
       Authorization: `Bearer ${params.apiKey}`,
       'Content-Type': 'application/json',
       'HTTP-Referer': process.env.NEXT_PUBLIC_SITE_URL || 'https://funun.ai',
-      'X-Title': 'Funun AI Gister Studio',
+      'X-Title': 'Funoon AI Gister Studio',
     },
     body: JSON.stringify({
       model: params.model,

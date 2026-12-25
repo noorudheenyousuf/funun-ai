@@ -2660,7 +2660,7 @@ export async function prepareScholarlyRagPrompt(
   const userPromptWithSources =
     citations.length > 0
       ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${questionProfile}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape}${aiTier().paid ? '' : quoteReminder}`
-      : `<SOURCES>\n(No new matching passages were found in the selected Funun AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}**. If this is a follow-up request analyzing or summarizing the previous conversation turn, answer directly using the verified facts from the previous assistant message. Otherwise, clearly inform the user in ${langLabel} that no matching passages were found in the selected books, and suggest refined Arabic search terms.`;
+      : `<SOURCES>\n(No new matching passages were found in the selected Funoon AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}**. If this is a follow-up request analyzing or summarizing the previous conversation turn, answer directly using the verified facts from the previous assistant message. Otherwise, clearly inform the user in ${langLabel} that no matching passages were found in the selected books, and suggest refined Arabic search terms.`;
 
   const messages: ChatTurn[] = [
     ...recentHistory,

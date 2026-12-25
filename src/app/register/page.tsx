@@ -28,7 +28,7 @@ export default async function RegisterPage({
           className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary"
         >
           <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
-          <span>{pick(locale, 'Back to Funun AI', 'ഹോമിലേക്ക്', 'العودة إلى فنون AI')}</span>
+          <span>{pick(locale, 'Back to Funoon AI', 'ഹോമിലേക്ക്', 'العودة إلى فنون AI')}</span>
         </Link>
         <ThemeAndDirectionControls />
       </header>

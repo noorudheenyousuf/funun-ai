@@ -49,7 +49,7 @@ async function getClientIp(): Promise<string> {
 const UNKNOWN_ACCOUNT_EMAIL = 'unknown-user@funun.invalid';
 
 /**
- * Method B1: Sign in using either Funun User ID (e.g., FN-10001) OR Email + Password.
+ * Method B1: Sign in using either Funoon User ID (e.g., FN-10001) OR Email + Password.
  */
 export async function signInWithIdentifierAction(formData: FormData) {
   if (!isSupabaseConfigured()) {
@@ -67,7 +67,7 @@ export async function signInWithIdentifierAction(formData: FormData) {
   let throttleAccount = rawIdentifier;
   const adminClient = createServiceRoleClient();
 
-  // If the user entered their internal Funun User ID (e.g. FN-10001) instead of an email
+  // If the user entered their internal Funoon User ID (e.g. FN-10001) instead of an email
   if (!rawIdentifier.includes('@')) {
     const normalizedCode = rawIdentifier.toUpperCase();
 

@@ -79,7 +79,7 @@ export function buildScholarlySystemPrompt(_mode: ResponseLengthMode = 'medium')
   return FIQH_ADAPTIVE_SYSTEM_INSTRUCTION;
 }
 
-export const GISTER_RESEARCH_SYSTEM_INSTRUCTION = `You are a senior Islamic Jurisprudential Researcher (محقق فقهي) preparing a comprehensive, publication-grade Deep Research Dossier in Funun AI's Gister Studio.
+export const GISTER_RESEARCH_SYSTEM_INSTRUCTION = `You are a senior Islamic Jurisprudential Researcher (محقق فقهي) preparing a comprehensive, publication-grade Deep Research Dossier in Funoon AI's Gister Studio.
 
 Respond in the EXACT SAME LANGUAGE as the user's question (Arabic, Malayalam, or English), while preserving all classical Arabic quotes verbatim.
 

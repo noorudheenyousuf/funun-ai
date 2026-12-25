@@ -49,7 +49,7 @@ async function* streamOpenRouter(params: {
       Authorization: `Bearer ${params.apiKey}`,
       'Content-Type': 'application/json',
       'HTTP-Referer': process.env.NEXT_PUBLIC_SITE_URL || 'https://funun.ai',
-      'X-Title': 'Funun AI LLM Notebook',
+      'X-Title': 'Funoon AI LLM Notebook',
     },
     body: JSON.stringify({
       model: params.model,

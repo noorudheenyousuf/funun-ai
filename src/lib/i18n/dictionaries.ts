@@ -113,7 +113,7 @@ export const en = {
     title: 'Settings',
     subtitle: 'Customize appearance, interface language, Arabic reading typography, and account details.',
     appearanceTitle: 'Appearance',
-    appearanceDesc: 'Choose how Funun AI looks across light, dark, or your device theme.',
+    appearanceDesc: 'Choose how Funoon AI looks across light, dark, or your device theme.',
     themeLight: 'Light Mode',
     themeDark: 'Dark Mode',
     themeSystem: 'System Theme',
@@ -143,7 +143,7 @@ export const en = {
   },
   profilePage: {
     updatedSuccess: 'Your scholar profile has been updated.',
-    userIdLabel: 'Funun User ID',
+    userIdLabel: 'Funoon User ID',
     fullNameEn: 'Full Name (English)',
     emailLabel: 'Registered Email Address',
     saveProfile: 'Save Profile Changes',
@@ -453,7 +453,7 @@ export const ml: Dictionary = {
   },
   profilePage: {
     updatedSuccess: 'പ്രൊഫൈൽ പുതുക്കി.',
-    userIdLabel: 'Funun യൂസർ ID',
+    userIdLabel: 'Funoon യൂസർ ID',
     fullNameEn: 'മുഴുവൻ പേര് (ഇംഗ്ലീഷിൽ)',
     emailLabel: 'ഇമെയിൽ',
     saveProfile: 'സേവ് ചെയ്യുക',

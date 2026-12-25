@@ -5,7 +5,7 @@ import { ProPlans } from '@/components/billing/ProPlans';
 import { getPlanTokens, getUserPlan } from '@/lib/ai/planStore';
 import { canPay, isTestKey, paymentsReady } from '@/lib/billing/razorpay';
 
-export const metadata = { title: 'Funoon AI Pro — Funun AI' };
+export const metadata = { title: 'Funoon AI Pro — Funoon AI' };
 
 export default async function PremiumPage() {
   const ctx = await requireAuthenticatedUser();

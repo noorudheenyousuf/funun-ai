@@ -49,7 +49,7 @@ export function TopNav({ user, counts }: TopNavProps) {
           {/* Brand Wordmark */}
           <Link href="/" className="flex items-baseline gap-2 select-none">
             <span className="font-serif text-xl sm:text-2xl font-bold tracking-tight text-white">
-              Funun AI
+              Funoon AI
             </span>
             <span className="text-white/40 text-xs">|</span>
             <span dir="rtl" lang="ar" className="font-classical text-xl sm:text-2xl font-bold text-white">

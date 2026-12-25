@@ -26,7 +26,7 @@ const DEFAULT_PREFERENCES = {
 };
 
 /**
- * Fetches the authenticated user's session, internal profile (with Funun User ID FN-XXXXX),
+ * Fetches the authenticated user's session, internal profile (with Funoon User ID FN-XXXXX),
  * and verified database roles from user_roles.
  * Wrapped in React.cache() so layout.tsx and page.tsx share a single request-level fetch.
  */

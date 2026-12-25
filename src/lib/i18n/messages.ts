@@ -173,7 +173,7 @@ const MESSAGES: Record<string, Translation> = {
 /** English wording for the short codes that sign-in redirects put in the URL. */
 const CODES_EN: Record<string, string> = {
   supabase_not_configured: 'The service is not available right now. Please try again later.',
-  missing_credentials: 'Please enter your Funun User ID (or email) and password.',
+  missing_credentials: 'Please enter your Funoon User ID (or email) and password.',
   user_id_lookup_requires_service_key: 'Signing in with a User ID is not available right now. Use your email.',
   invalid_credentials: 'Invalid email/User ID or password.',
   too_many_login_attempts: 'Too many sign-in attempts. Try again in 15 minutes, or continue with Google.',

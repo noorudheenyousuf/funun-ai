@@ -117,7 +117,7 @@ export function AddSourceSheet(props: AddSourceSheetProps) {
     { label: 'Links', hint: 'YouTube, podcast, web page, PDF link', icon: Link2, onClick: () => setView('links') },
     { label: 'Copied text', hint: 'Paste or write a note', icon: ClipboardList, onClick: () => setView('text') },
     { label: 'Record voice', hint: 'A lesson or your own words', icon: Mic, onClick: () => setView('record') },
-    { label: 'Library books', hint: 'Books of the Funun library', icon: BookOpen, onClick: () => setView('library') },
+    { label: 'Library books', hint: 'Books of the Funoon library', icon: BookOpen, onClick: () => setView('library') },
   ];
 
   const title = (

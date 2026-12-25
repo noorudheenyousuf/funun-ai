@@ -334,7 +334,7 @@ export interface AuditLogRecord {
   created_at: string;
 }
 
-// 21. notebooks (Funun AI LLM / Notebook Workspace)
+// 21. notebooks (Funoon AI LLM / Notebook Workspace)
 export type NotebookOutputLanguage = 'ml' | 'ar' | 'en';
 export type NotebookNoteType =
   | 'saved_answer'
