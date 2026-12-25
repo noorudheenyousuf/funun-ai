@@ -169,6 +169,51 @@ export const SHAFII_READING = ['تحفة المحتاج', 'نهاية المحت
 /** Candidate pages looked at per book before one is chosen. */
 export const PAGE_CANDIDATES = 5;
 
+// Endings a short word may take and still be itself («كلبا», «كلبه»); anything longer is another word
+const SHORT_ENDING = '(?:ا|ه|ها|هم|هما|ك|ي|ان|ين|ون|ات|ين)?(?!\\p{L})';
+
+/** One normalized Arabic word as it is met in a text: with «ال», و/ف/ب/ك/ل in front, and its endings. */
+function wordPattern(word: string): string {
+  const bare = word.length >= 5 && word.startsWith('ال') ? word.slice(2) : word;
+  const body = bare
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/ه$/, '[هت]')
+    .replace(/ء$/, '[ءوي]');
+  return `(?<!\\p{L})[وفبكل]{0,2}(?:ال)?${body}${bare.length <= 3 ? SHORT_ENDING : ''}`;
+}
+
+/** How far apart (in characters) the subject and what is done with it may stand to be one statement. */
+const NEAR = 80;
+/** `topicScore` of a page that speaks of the subject and what is done with it in one place. */
+export const TOPIC_TOGETHER = 4;
+
+/**
+ * Scores a page for what the question is about: 0 when the subject (any of its names) is not on it, however
+ * often the other words are; 1 = the subject alone, 2 = also what is done with it, 4 = both together.
+ * The fraction only orders equal pages. Terms and text must be normalized (`normalizeArabicForSearch`).
+ */
+export function topicScorer(subject: string[], action: string[]): (text: string) => number {
+  // A name of several words counts where all of them are on the page: its first word gives the place
+  const names = subject
+    .map((term) => term.split(/\s+/).filter((w) => w.length >= 2).map((w) => new RegExp(wordPattern(w), 'gu')))
+    .filter((words) => words.length > 0);
+  const actions = action
+    .flatMap((term) => term.split(/\s+/))
+    .filter((w) => w.length >= 2)
+    .map((w) => new RegExp(wordPattern(w), 'gu'));
+  const places = (text: string, re: RegExp) => Array.from(text.matchAll(re), (m) => m.index ?? 0);
+  return (text) => {
+    const at = names.flatMap((words) => {
+      const found = words.map((re) => places(text, re));
+      return found.every((f) => f.length > 0) ? found[0] : [];
+    });
+    if (at.length === 0) return 0;
+    const done = actions.flatMap((re) => places(text, re));
+    const together = at.some((a) => done.some((b) => Math.abs(a - b) <= NEAR));
+    return (together ? TOPIC_TOGETHER : done.length > 0 ? 2 : 1) + Math.min(at.length, 9) / 100;
+  };
+}
+
 /**
  * Candidate pages of each group of books: up to 3 the search ranked best among those naming the asked
  * words, then those a direct reading of the book scores highest. A group naming none of them is left out.

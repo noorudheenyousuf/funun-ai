@@ -1,7 +1,7 @@
 import { dropRepeatedRefs } from '../../arabic/quoteMatch.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf, isBareDetailRequest, wantsDetail, focusCandidates, choosePages, namesAuthor } from '../fiqhPlan.ts';
+import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf, isBareDetailRequest, wantsDetail, focusCandidates, choosePages, namesAuthor, topicScorer } from '../fiqhPlan.ts';
 
 test('madhhab is taken only from what the user named', () => {
   assert.deepEqual(detectMadhhabs('വുളൂവിന്റെ ഫർളുകൾ എത്ര?'), []);
@@ -80,4 +80,24 @@ test('the Shafii school is not the author al-Shafii', () => {
   assert.equal(namesAuthor('ما حكمه في مذهب الامام الشافعي', author), false);
   assert.equal(namesAuthor('ماذا قال الامام الشافعي؟', author), true);
   assert.equal(namesAuthor('كتاب الام للشافعي', author), true);
+});
+
+test('a page is scored by the subject of the question, not by its longest word', () => {
+  const score = topicScorer(['كلب', 'كلاب'], ['اقتناء', 'اتخاذ', 'تربيه']);
+  // Dusuqi 1/64: gold and silver vessels
+  assert.equal(score('وحرم اناء نقد واقتناوه وفي حرمه استعمال او اقتناء الاناء'), 0);
+  // Dusuqi 3/11: the ruling, in another word
+  assert.ok(score('لا ككلب صيد وحراسه واولي غيرهما ويجوز اتخاذه لهما') > 4);
+  // Radd al-Muhtar 3/115: a dog, but another question
+  const khalwa = score('والكلب يمنع ان كان عقورا');
+  assert.ok(khalwa >= 1 && khalwa < 2);
+});
+
+test('short words are matched whole, longer ones with their endings', () => {
+  assert.equal(topicScorer(['ربا'], [])('ضربا شديدا واربا بنفسه'), 0);
+  assert.ok(topicScorer(['الربا'], [])('باب الربا') > 0);
+  assert.ok(topicScorer(['هره'], [])('وسور هرته طاهر') > 0);
+  assert.equal(topicScorer(['اناء الذهب'], [])('كسر الاناء'), 0);
+  assert.ok(topicScorer(['اناء الذهب'], [])('يحرم اناء من ذهب') > 0);
+  assert.equal(topicScorer([], ['بيع'])('بيع'), 0);
 });

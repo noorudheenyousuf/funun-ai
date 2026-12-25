@@ -59,6 +59,7 @@ import {
   matnOwner,
   pickByTitle,
   priorityShelf,
+  topicScorer,
   type Madhhab,
   type QuestionType,
 } from '@/lib/ai/fiqhPlan';
@@ -399,6 +400,9 @@ interface ExpandedScholarlyQuery {
   likelyChapters: string[];
   /** Islamic science the question belongs to (category slug family) or null when unsure */
   discipline: string | null;
+  /** What the question is about (one thing, all its Arabic names) and what is done with it; [] = not known */
+  subjectTerms: string[];
+  actionTerms: string[];
 }
 
 const FOLLOW_UP_ESCALATION_RE =
@@ -488,19 +492,24 @@ async function expandScholarlyQuery(
   // Fast path: standalone Arabic questions with a known fiqh chapter need zero extra LLM roundtrip.
   // Otherwise the (fast, lite-model) planner also names the likely chapters so TOC targeting works
   // for ANY topic, not just the few hard-coded ones.
-  if (history.length === 0 && responseLanguage === 'ar' && detectTargetFiqhChapter(trimmed).chapterTerms.length > 0) {
-    return {
-      primaryQuery: fallbackPrimary,
-      synonymTerms: expandArabicFiqhSynonymsInMemory(trimmed),
-      standaloneQuery: trimmed,
-      correctedIntent: null,
-      wasCorrectedOrAmbiguous: false,
-      isFollowUpSameTopic: false,
-      responseLanguage: 'ar',
-      likelyChapters: [],
-      discipline: 'fiqh',
-    };
-  }
+  // A ruling still asks the planner, for its subject only: the pages to read are chosen by it.
+  const known: ExpandedScholarlyQuery | null =
+    history.length === 0 && responseLanguage === 'ar' && detectTargetFiqhChapter(trimmed).chapterTerms.length > 0
+      ? {
+          primaryQuery: fallbackPrimary,
+          synonymTerms: expandArabicFiqhSynonymsInMemory(trimmed),
+          standaloneQuery: trimmed,
+          correctedIntent: null,
+          wasCorrectedOrAmbiguous: false,
+          isFollowUpSameTopic: false,
+          responseLanguage: 'ar',
+          likelyChapters: [],
+          discipline: 'fiqh',
+          subjectTerms: [],
+          actionTerms: [],
+        }
+      : null;
+  if (known && ['list', 'definition'].includes(classifyQuestion(trimmed))) return known;
 
   const recentContextBlock =
     history.length > 0
@@ -522,7 +531,7 @@ async function expandScholarlyQuery(
       provider,
       model: model || getUtilityGeminiModel(),
       temperature: 0,
-      maxTokens: 300,
+      maxTokens: 450,
       // Lite models answer in ~1s; give one retry on the next model, never Groq.
       timeoutMs: 3_000,
       maxModels: 2,
@@ -538,8 +547,13 @@ Return ONLY valid JSON (no markdown fences) with this exact shape:
   "isFollowUpSameTopic": true or false,
   "searchTerms": ["term1", "term2", "term3"],
   "likelyChapters": ["كتاب ..."],
-  "discipline": "fiqh"
+  "discipline": "fiqh",
+  "subject": ["..."],
+  "action": ["..."]
 }
+Rules for subject and action:
+- "subject": the ONE thing the question is about, never what is done with it: its Arabic name, its plural and its other classical names (1 to 4 entries, singular first). If the question is about an act of worship or a contract itself, that act is the subject.
+- "action": what is done with the subject or asked about it, with the other words classical fiqh books use for the same act (0 to 5 entries). Never general words such as حكم or يجوز.
 Rules for discipline: exactly one of fiqh, usul-al-fiqh, hadith, tafsir, aqeedah, arabic-grammar, arabic-literature, tasawwuf, islamic-history, other (use \"other\" when unsure).
 Rules for likelyChapters:
 - 1 to 2 classical chapter headings (كتاب / باب) under which Shafi'i fiqh manuals such as Tuhfat al-Muhtaj discuss this topic (e.g. eating/hunting/slaughter -> "كتاب الأطعمة"; ablution -> "كتاب الطهارة"). Use [] when the question is not a fiqh topic.
@@ -563,7 +577,18 @@ Rules for searchTerms:
         searchTerms?: unknown[];
         likelyChapters?: unknown[];
         discipline?: unknown;
+        subject?: unknown;
+        action?: unknown;
       };
+      const terms = (value: unknown, max: number) =>
+        Array.isArray(value)
+          ? [...new Set(value.map((t) => normalizeArabicForSearch(String(t || '').replace(/[^\p{L}\p{M}\s]/gu, ' '))))]
+              .filter((t) => t.length >= 2 && t.length <= 40 && hasArabicText(t) && !ARABIC_STOPWORDS.has(t))
+              .slice(0, max)
+          : [];
+      const subjectTerms = terms(parsed.subject, 4);
+      const actionTerms = terms(parsed.action, 5).filter((t) => !subjectTerms.includes(t));
+      if (known) return { ...known, subjectTerms, actionTerms };
 
       const rawTerms = Array.isArray(parsed.searchTerms)
         ? parsed.searchTerms
@@ -607,6 +632,8 @@ Rules for searchTerms:
           responseLanguage,
           likelyChapters,
           discipline: normalizeDiscipline(parsed.discipline),
+          subjectTerms,
+          actionTerms,
         };
       }
     }
@@ -614,6 +641,7 @@ Rules for searchTerms:
     // Instant deterministic fallback
   }
 
+  if (known) return known;
   return {
     primaryQuery: fallbackPrimary,
     synonymTerms: [],
@@ -624,6 +652,8 @@ Rules for searchTerms:
     responseLanguage,
     likelyChapters: [],
     discipline: null,
+    subjectTerms: [],
+    actionTerms: [],
   };
 }
 
@@ -2458,8 +2488,11 @@ export async function prepareScholarlyRagPrompt(
     const kept = reranked.slice(0, keep);
     // The re-ranker must not drop a priority book altogether, nor its page that names the subject
     const askedStem = stripArabicPrefix([...promptQueryTokens].sort((a, b) => b.length - a.length)[0] || '');
-    const names = (r: RawHybridRow) =>
-      askedStem.length >= 3 && normalizeArabicForSearch(r.original_text).includes(askedStem);
+    const topic = expanded.subjectTerms.length > 0 ? topicScorer(expanded.subjectTerms, expanded.actionTerms) : null;
+    const names = (r: RawHybridRow) => {
+      const text = normalizeArabicForSearch(r.original_text);
+      return topic ? topic(text) > 0 : askedStem.length >= 3 && text.includes(askedStem);
+    };
     for (const id of priorityBookIds) {
       if (kept.some((r) => r.book_id === id && names(r))) continue;
       const best =
@@ -2494,9 +2527,9 @@ export async function prepareScholarlyRagPrompt(
           .filter((t) => t.length >= 3)
           .sort((a, b) => b.length - a.length)
           .slice(0, 2);
-        const score = (r: RawHybridRow) => {
+        const byWords = (r: RawHybridRow) => {
           const text = normalizeArabicForSearch(r.original_text);
-          // The longest word is usually the subject itself
+          // The planner named no subject: the longest word is usually it
           return stems.reduce((sum, stem, i) => sum + (text.includes(stem) ? 2 - i : 0), 0);
         };
         const ranked = Array.from(new Set([...reranked, ...rawRows]));
@@ -2505,7 +2538,8 @@ export async function prepareScholarlyRagPrompt(
           extra > 0 && madhhabs[0] === 'shafii' ? pickByTitle(catalog.books, 'ترشيح المستفيدين') : undefined;
         const allGroups = tarshih ? [...groups, [tarshih.id]] : groups;
         let hits: RawHybridRow[] = [];
-        if (stems.length > 0) {
+        const topicTokens = [...expanded.subjectTerms, ...expanded.actionTerms].flatMap((t) => t.split(' ')).map(stripArabicPrefix);
+        const gather = async (score: (r: RawHybridRow) => number) => {
           // Besides what the search found, read the volumes it pointed at (Tarshih: all of it)
           const scans = allGroups.flat().map((id) => {
             const whole = id === tarshih?.id;
@@ -2519,10 +2553,14 @@ export async function prepareScholarlyRagPrompt(
             );
           });
           const scanned = (await Promise.all(scans)).flat();
-          const candidates = focusCandidates(ranked, scanned, allGroups, score, extra);
-          if (candidates.length > 0) {
-            hits = await pickRulingPages(question, candidates, promptQueryTokens, options.isAdmin);
-          }
+          return focusCandidates(ranked, scanned, allGroups, score, extra);
+        };
+        let candidates = topic ? await gather((r) => topic(normalizeArabicForSearch(r.original_text))) : [];
+        const byTopic = candidates.length > 0;
+        // No subject, or a wrong one that no book names: go by the words of the search
+        if (!byTopic && stems.length > 0) candidates = await gather(byWords);
+        if (candidates.length > 0) {
+          hits = await pickRulingPages(question, candidates, byTopic ? topicTokens : promptQueryTokens, options.isAdmin);
         }
         if (hits.length > 0) {
           const books = await within(addNeighbourPages(options.supabase, hits), 6_000, hits.map((h) => [h]));
