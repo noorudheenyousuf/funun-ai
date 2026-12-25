@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
+import { notebookClosed } from '@/lib/notebooks/access';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { getCachedLibraryCatalog } from '@/lib/library/catalogCache';
 import { runGisterDeepResearch } from '@/lib/ai/rag';
@@ -21,9 +22,8 @@ export async function GET() {
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
-  if (!ctx.isAdmin) {
-    return NextResponse.json({ error: 'Admin access required during Phase 1 beta.' }, { status: 403 });
-  }
+  const closed = await notebookClosed(ctx);
+  if (closed) return closed;
 
   const supabase = await createServerSupabaseClient();
   const [{ data: creditRow }, catalog] = await Promise.all([

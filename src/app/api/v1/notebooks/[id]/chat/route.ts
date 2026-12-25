@@ -7,6 +7,7 @@ import {
   withUploadedSources,
 } from '@/lib/notebooks/uploadContext';
 import { getAuthContext } from '@/lib/auth/guards';
+import { notebookClosed } from '@/lib/notebooks/access';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { prepareScholarlyRagPrompt } from '@/lib/ai/rag';
 import {
@@ -102,6 +103,8 @@ export async function POST(request: Request, context: RouteContext) {
   if (!ctx.user) {
     return Response.json({ error: 'Authentication required.' }, { status: 401 });
   }
+  const closed = await notebookClosed(ctx);
+  if (closed) return closed;
 
   let body: {
     question?: string;

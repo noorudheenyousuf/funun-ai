@@ -7,7 +7,7 @@ import {
 import { NotebookSheet } from '@/components/gister/NotebookSheet';
 import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
 import { recordingToWav, shrinkPhoto } from '@/lib/notebooks/recording';
-import { FILE_ACCEPT, kindFromFileName, MAX_UPLOAD_BYTES, parseUrlList } from '@/lib/notebooks/sourceTypes';
+import { BETA_LIMITS, FILE_ACCEPT, kindFromFileName, MAX_UPLOAD_BYTES, parseUrlList } from '@/lib/notebooks/sourceTypes';
 
 export type AddSourceView = 'home' | 'links' | 'text' | 'library' | 'record' | 'web';
 
@@ -20,6 +20,8 @@ interface LibraryBook {
 
 interface AddSourceSheetProps {
   initialView: AddSourceView;
+  /** A reader during the beta: PDF, Word and library books only */
+  beta: boolean;
   books: LibraryBook[];
   selectedBookIds: string[];
   maxBooks: number;
@@ -48,7 +50,7 @@ const TITLES: Record<AddSourceView, string> = {
 };
 
 export function AddSourceSheet(props: AddSourceSheetProps) {
-  const { books, onClose, onAddFile, onAddUrl } = props;
+  const { books, beta, onClose, onAddFile, onAddUrl } = props;
   const [view, setView] = useState<AddSourceView>(props.initialView);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -99,6 +101,7 @@ export function AddSourceSheet(props: AddSourceSheetProps) {
         const isImage = photos || kindFromFileName(original.name) === 'image';
         const file = isImage ? await shrinkPhoto(original) : original;
         if (!kindFromFileName(file.name)) throw new Error(`${file.name}: this file type is not supported.`);
+        if (beta && !BETA_LIMITS.kinds.includes(kindFromFileName(file.name)!)) throw new Error('Only PDF and Word (.docx) files can be added during the beta.');
         if (file.size > MAX_UPLOAD_BYTES) throw new Error(`${file.name} is larger than 50 MB.`);
         await onAddFile(file);
       })
@@ -110,14 +113,18 @@ export function AddSourceSheet(props: AddSourceSheetProps) {
     ? books.filter((b) => matchesBookSearchQuery(filter.trim().toLowerCase(), { titleAr: b.title_ar, titleEn: b.title_en, authorAr: b.author_name_ar }))
     : books;
 
-  const options: Array<{ label: string; hint: string; icon: typeof Mic; onClick: () => void }> = [
+  const library = { label: 'Library books', hint: 'Books of the Funun library', icon: BookOpen, onClick: () => setView('library') };
+  const options: Array<{ label: string; hint: string; icon: typeof Mic; onClick: () => void }> = beta ? [
+    library,
+    { label: 'Files', hint: `PDF with real text, or Word (.docx), up to ${BETA_LIMITS.pages} pages`, icon: FolderOpen, onClick: () => filesRef.current?.click() },
+  ] : [
     { label: 'Files', hint: 'PDF, Word, PowerPoint, EPUB, MOBI, TXT, MD, audio', icon: FolderOpen, onClick: () => filesRef.current?.click() },
     { label: 'Photos', hint: 'Pages of a book, notes', icon: ImageIcon, onClick: () => photosRef.current?.click() },
     { label: 'Camera', hint: 'Take a photo of a page', icon: Camera, onClick: () => cameraRef.current?.click() },
     { label: 'Links', hint: 'YouTube, podcast, web page, PDF link', icon: Link2, onClick: () => setView('links') },
     { label: 'Copied text', hint: 'Paste or write a note', icon: ClipboardList, onClick: () => setView('text') },
     { label: 'Record voice', hint: 'A lesson or your own words', icon: Mic, onClick: () => setView('record') },
-    { label: 'Library books', hint: 'Books of the Funun library', icon: BookOpen, onClick: () => setView('library') },
+    library,
   ];
 
   const title = (
@@ -133,7 +140,7 @@ export function AddSourceSheet(props: AddSourceSheetProps) {
 
   return (
     <NotebookSheet title={title} onClose={onClose} tall={view === 'library' || view === 'web'}>
-      <input ref={filesRef} type="file" multiple hidden accept={FILE_ACCEPT} onChange={(e) => { pickFiles(e.target.files); e.target.value = ''; }} />
+      <input ref={filesRef} type="file" multiple hidden accept={beta ? BETA_LIMITS.accept : FILE_ACCEPT} onChange={(e) => { pickFiles(e.target.files); e.target.value = ''; }} />
       <input ref={photosRef} type="file" multiple hidden accept="image/*" onChange={(e) => { pickFiles(e.target.files, true); e.target.value = ''; }} />
       <input ref={cameraRef} type="file" hidden accept="image/*" capture="environment" onChange={(e) => { pickFiles(e.target.files, true); e.target.value = ''; }} />
 
@@ -141,7 +148,7 @@ export function AddSourceSheet(props: AddSourceSheetProps) {
 
       {view === 'home' && (
         <div className="space-y-4">
-          <form
+          {!beta && <form
             className="relative"
             onSubmit={(e) => {
               e.preventDefault();
@@ -158,7 +165,7 @@ export function AddSourceSheet(props: AddSourceSheetProps) {
           >
             <Search className="w-5 h-5 text-primary absolute start-4 top-1/2 -translate-y-1/2" />
             <input type="search" dir="auto" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find sources from the web" enterKeyHint="search" className={`${field} rounded-full ps-12`} />
-          </form>
+          </form>}
           {busy ? (
             <p className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin text-primary" /> Uploading…</p>
           ) : (
@@ -174,7 +181,7 @@ export function AddSourceSheet(props: AddSourceSheetProps) {
               ))}
             </div>
           )}
-          <p className="text-xs text-muted-foreground text-center">Up to 50 MB per file. Only the text is kept; the file is deleted after reading.</p>
+          <p className="text-xs text-muted-foreground text-center">{beta ? `Beta: you can keep ${BETA_LIMITS.filesPerUser} files. Scanned PDFs cannot be read yet.` : 'Up to 50 MB per file.'} Only the text is kept; the file is deleted after reading.</p>
         </div>
       )}
 

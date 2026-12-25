@@ -1,6 +1,7 @@
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { getAuthContext } from '@/lib/auth/guards';
+import { canUseNotebook } from '@/lib/notebooks/access';
 import { GisterStudio } from '@/components/gister/GisterStudio';
 
 export const metadata = {
@@ -10,8 +11,8 @@ export const metadata = {
 
 export default async function GisterPage() {
   const ctx = await getAuthContext();
-  if (!ctx.isAdmin) {
+  if (!(await canUseNotebook(ctx))) {
     redirect('/');
   }
-  return <GisterStudio />;
+  return <GisterStudio isAdmin={ctx.isAdmin} />;
 }

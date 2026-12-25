@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
+import { notebookClosed } from '@/lib/notebooks/access';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { readyUploads, sampleText, sampleUploads } from '@/lib/notebooks/uploadContext';
@@ -32,6 +33,8 @@ export async function POST(request: Request, context: RouteContext) {
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
+  const closed = await notebookClosed(ctx);
+  if (closed) return closed;
 
   let body: { outputLanguage?: 'ml' | 'ar' | 'en' } = {};
   try {
@@ -54,6 +57,17 @@ export async function POST(request: Request, context: RouteContext) {
         { error: 'Rate limit exceeded. Please wait a minute and try again.' },
         { status: 429 }
       );
+    }
+  }
+  // An overview does not use up a monthly question, so it has its own daily limit
+  if (!ctx.isAdmin) {
+    const { data: dayOk } = await supabase.rpc('consume_rate_limit', {
+      p_scope: 'notebook_overview_day',
+      p_limit: 10,
+      p_window_seconds: 86_400,
+    });
+    if (dayOk === false) {
+      return NextResponse.json({ error: 'You can make 10 overviews a day. Please try again tomorrow.' }, { status: 429 });
     }
   }
   const serviceClient = createServiceRoleClient();

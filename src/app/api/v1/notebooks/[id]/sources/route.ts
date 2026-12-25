@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { sourceAccess } from '@/lib/notebooks/access';
+import { countBetaUpload, refundBetaUpload } from '@/lib/notebooks/betaQuota';
 import { SOURCE_BUCKET } from '@/lib/notebooks/process';
 import {
+  BETA_LIMITS,
   fileExtension,
   kindFromFileName,
   kindFromUrl,
@@ -53,6 +55,9 @@ export async function POST(request: Request, context: RouteContext) {
   if (!kind || url.length > 2000) {
     return Response.json({ error: 'This file type or link is not supported.' }, { status: 400 });
   }
+  if (!access.isAdmin && (url || !BETA_LIMITS.kinds.includes(kind))) {
+    return Response.json({ error: 'Only PDF and Word (.docx) files can be added during the beta.' }, { status: 403 });
+  }
   if (!url && !(Number(body.size) > 0 && Number(body.size) <= MAX_UPLOAD_BYTES)) {
     return Response.json({ error: 'The file is empty or larger than 50 MB.' }, { status: 400 });
   }
@@ -87,11 +92,20 @@ export async function POST(request: Request, context: RouteContext) {
     .select(UPLOAD_PUBLIC_COLUMNS)
     .single();
   if (error || !source) return Response.json({ error: error?.message || 'Could not add the source.' }, { status: 500 });
+  if (!access.isAdmin) {
+    const reason = await countBetaUpload(db, sourceId, userId);
+    if (reason) {
+      await db.from('notebook_uploads').delete().eq('id', sourceId);
+      await refundBetaUpload(db, sourceId);
+      return Response.json({ error: reason }, { status: 429 });
+    }
+  }
   if (!storagePath) return Response.json({ source });
 
   const { data: signed, error: signError } = await db.storage.from(SOURCE_BUCKET).createSignedUploadUrl(storagePath);
   if (signError || !signed) {
     await db.from('notebook_uploads').delete().eq('id', sourceId);
+    await refundBetaUpload(db, sourceId);
     return Response.json({ error: 'The upload could not be started. Please try again.' }, { status: 500 });
   }
   return Response.json({ source, upload: { bucket: SOURCE_BUCKET, path: signed.path, token: signed.token } });

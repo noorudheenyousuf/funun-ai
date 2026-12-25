@@ -36,6 +36,7 @@ interface ProfileHubProps {
   error?: string;
   isAuthenticated: boolean;
   isAdmin: boolean;
+  canUseNotebook: boolean;
   userCode: string;
   email: string;
   fullName: string;
@@ -50,6 +51,7 @@ export function ProfileHub({
   error,
   isAuthenticated,
   isAdmin,
+  canUseNotebook,
   userCode,
   email,
   fullName,
@@ -338,9 +340,8 @@ export function ProfileHub({
         </div>
       </section>
 
-      {/* 3b. FUNOON NOTEBOOK & FUNOON AI Pro (Admin-only during development) */}
-      {isAdmin && (
-        <>
+      {/* 3b. FUNOON NOTEBOOK (who sees it: admin Display settings) & FUNOON AI Pro (admin-only for now) */}
+      {canUseNotebook && (
           <section className="pt-1">
             <div className="rounded-2xl border border-border bg-surface overflow-hidden shadow-xs">
               <Link
@@ -355,7 +356,7 @@ export function ProfileHub({
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-foreground">FUNOON NOTEBOOK</p>
                     <p className="text-xs text-muted-foreground truncate">
-                      Study your books, files and links with AI
+                      {pick(locale, 'Study your books and files with AI', 'പുസ്തകങ്ങളും ഫയലുകളും AI സഹായത്തോടെ പഠിക്കാം', 'ادرس كتبك وملفاتك بمساعدة الذكاء الاصطناعي')}
                     </p>
                   </div>
                 </div>
@@ -363,7 +364,8 @@ export function ProfileHub({
               </Link>
             </div>
           </section>
-
+      )}
+      {isAdmin && (
           <section className="pt-1">
             <div className="rounded-2xl border border-border bg-surface overflow-hidden shadow-xs">
               <Link
@@ -386,7 +388,6 @@ export function ProfileHub({
               </Link>
             </div>
           </section>
-        </>
       )}
 
       {/* 5. Sign Out (Bottom of Profile Page) */}

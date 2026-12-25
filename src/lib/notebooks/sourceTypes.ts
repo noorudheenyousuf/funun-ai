@@ -38,6 +38,18 @@ export const UPLOAD_PUBLIC_COLUMNS =
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 export const MAX_SOURCES_PER_NOTEBOOK = 20;
 
+/** What a reader (not an admin) may add during the beta. Everyone shares one free Gemini key. */
+export const BETA_LIMITS = {
+  kinds: ['pdf', 'docx'] as readonly UploadKind[],
+  accept: '.pdf,.docx',
+  filesPerUser: 2,
+  pages: 200,
+  /** About 200 full pages, for Word files and very dense PDFs */
+  chars: 400_000,
+  /** All readers together: ~600 of the ~1,000 free embeddings a day, the rest is for searching */
+  filesPerDay: 2,
+} as const;
+
 const EXTENSION_KIND: Record<string, UploadKind> = {
   pdf: 'pdf',
   md: 'md',

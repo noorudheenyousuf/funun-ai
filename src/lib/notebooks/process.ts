@@ -31,9 +31,11 @@ import {
   transcribeYoutube,
   TransientError,
 } from './geminiMedia';
+import { refundBetaUpload } from './betaQuota';
 import { podcastAudio, youtubeInfo } from './remoteMedia';
 import { safeFetch, SourceFetchError } from './safeFetch';
 import {
+  BETA_LIMITS,
   fileExtension,
   UPLOAD_PUBLIC_COLUMNS,
   youtubeVideoId,
@@ -149,7 +151,18 @@ async function finishText(
   };
 }
 
-async function startPdf(db: SupabaseClient, row: UploadRow, bytes: Uint8Array): Promise<Patch> {
+/** Readers share one free AI key during the beta, so a file that is too long is refused before any AI is used. */
+function checkBetaLength(isAdmin: boolean, sections: string[], pages = 0): void {
+  if (isAdmin) return;
+  if (pages > BETA_LIMITS.pages) {
+    throw new ExtractError(`This PDF has ${pages} pages. The beta limit is ${BETA_LIMITS.pages} pages.`);
+  }
+  if (sections.reduce((n, t) => n + t.length, 0) > BETA_LIMITS.chars) {
+    throw new ExtractError(`This file is too long. The beta limit is about ${BETA_LIMITS.pages} pages of text.`);
+  }
+}
+
+async function startPdf(db: SupabaseClient, row: UploadRow, bytes: Uint8Array, isAdmin: boolean): Promise<Patch> {
   let pages: string[];
   try {
     // A real copy: pdf.js takes the memory over (Buffer.slice would share it)
@@ -161,10 +174,15 @@ async function startPdf(db: SupabaseClient, row: UploadRow, bytes: Uint8Array): 
     }
     throw new ExtractError('This PDF is damaged and cannot be opened.');
   }
+  checkBetaLength(isAdmin, pages, pages.length);
   if (pdfTextIsUsable(pages)) {
     return finishText(db, row, pages.map((text, i) => ({ locator: i + 1, label: `Page ${i + 1}`, text })), {
       unit_count: pages.length,
     });
+  }
+
+  if (!isAdmin) {
+    throw new ExtractError('This PDF is scanned, or its text cannot be read. Only PDFs with real text can be added during the beta.');
   }
 
   // Scanned book: cut it into small files so each step only loads the pages it reads
@@ -309,7 +327,7 @@ async function start(db: SupabaseClient, row: UploadRow, isAdmin: boolean, deadl
   }
 
   let patch: Patch;
-  if (kind === 'pdf') patch = await startPdf(db, row, bytes);
+  if (kind === 'pdf') patch = await startPdf(db, row, bytes, isAdmin);
   else if (kind === 'audio') patch = await startAudio(db, row, bytes, audioMime(name, contentType), isAdmin, deadline);
   else if (kind === 'image') {
     const text = await ocrImage(isAdmin, bytes, IMAGE_MIME[fileExtension(name)] || 'image/jpeg', deadline);
@@ -328,6 +346,7 @@ async function start(db: SupabaseClient, row: UploadRow, isAdmin: boolean, deadl
   } else {
     const file = extractFile(kind as 'md' | 'txt' | 'docx' | 'pptx' | 'epub' | 'mobi', bytes);
     title = file.title || undefined;
+    checkBetaLength(isAdmin, file.sections.map((s) => s.text));
     patch = await finishText(db, row, file.sections);
   }
   if (row.storage_path) await db.storage.from(SOURCE_BUCKET).remove([row.storage_path]);
@@ -489,6 +508,7 @@ export async function processUpload(
     if (err instanceof ExtractError || err instanceof SourceFetchError) {
       patch = { status: 'failed', error: err.message, job: {} };
       await removeSourceFiles(db, folderOf(row));
+      await refundBetaUpload(db, row.id);
     } else {
       console.error('[Notebook sources] step failed:', err instanceof Error ? err.message.slice(0, 300) : err);
       const attempts = (row.job.attempts || 0) + 1;

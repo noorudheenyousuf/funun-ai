@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
+import { notebookClosed } from '@/lib/notebooks/access';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { removeSourceFiles } from '@/lib/notebooks/process';
@@ -17,6 +18,8 @@ export async function GET(_request: Request, context: RouteContext) {
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
+  const closed = await notebookClosed(ctx);
+  if (closed) return closed;
 
   const { id } = await context.params;
   const supabase = await createServerSupabaseClient();
@@ -70,6 +73,8 @@ export async function PATCH(request: Request, context: RouteContext) {
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
+  const closed = await notebookClosed(ctx);
+  if (closed) return closed;
 
   let body: {
     title?: string;
@@ -151,6 +156,8 @@ export async function DELETE(_request: Request, context: RouteContext) {
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
+  const closed = await notebookClosed(ctx);
+  if (closed) return closed;
 
   const { id } = await context.params;
   const supabase = await createServerSupabaseClient();

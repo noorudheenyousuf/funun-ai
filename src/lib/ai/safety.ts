@@ -10,7 +10,7 @@ export type NotebookModelChoice = 'gemini' | 'claude' | 'chatgpt';
 export const NOTEBOOK_LIMITS = {
   FREE_MAX_BOOKS: 5,
   PREMIUM_MAX_BOOKS: 8,
-  FREE_MONTHLY_TOTAL: 8,
+  FREE_MONTHLY_TOTAL: 20, // same number as in consume_notebook_quota (migration 0032)
   PREMIUM_MONTHLY_TOTAL: 40,
   PREMIUM_MONTHLY_DEEP: 20, // Claude / ChatGPT cap for ₹200/month zero-loss guarantee
   MAX_OUTPUT_TOKENS: 3000,
@@ -124,7 +124,7 @@ export async function consumeNotebookQuotaOrThrow(
       );
     }
     throw new SafetyGuardError(
-      `Monthly notebook limit (${result.total_limit ?? (premium ? 40 : 8)}/month) reached.`,
+      `Monthly notebook limit (${result.total_limit ?? (premium ? NOTEBOOK_LIMITS.PREMIUM_MONTHLY_TOTAL : NOTEBOOK_LIMITS.FREE_MONTHLY_TOTAL)}/month) reached.`,
       402,
       'monthly_quota_exceeded'
     );

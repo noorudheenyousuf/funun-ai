@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
+import { notebookClosed } from '@/lib/notebooks/access';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import {
   enforceNotebookBookLimit,
@@ -16,11 +17,13 @@ export async function GET() {
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
+  const closed = await notebookClosed(ctx);
+  if (closed) return closed;
 
   const supabase = await createServerSupabaseClient();
   const isPremium = isUserPremium(ctx);
 
-  const [{ data: notebooks, error: nbErr }, { data: sources }] = await Promise.all([
+  const [{ data: notebooks, error: nbErr }, { data: sources }, { data: usage }] = await Promise.all([
     supabase
       .from('notebooks')
       .select('*')
@@ -31,9 +34,18 @@ export async function GET() {
       .from('notebook_sources')
       .select('notebook_id, book_id')
       .eq('user_id', ctx.user.id),
+    supabase
+      .from('notebook_monthly_usage')
+      .select('total_count')
+      .eq('user_id', ctx.user.id)
+      .eq('month_key', new Date().toISOString().slice(0, 7))
+      .maybeSingle(),
   ]);
 
+  const questionLimit = isPremium ? NOTEBOOK_LIMITS.PREMIUM_MONTHLY_TOTAL : NOTEBOOK_LIMITS.FREE_MONTHLY_TOTAL;
   const limits = {
+    questionLimit,
+    questionsLeft: Math.max(0, questionLimit - (usage?.total_count || 0)),
     isPremium,
     isAdmin: ctx.isAdmin,
     maxBooks: ctx.isAdmin
@@ -78,6 +90,8 @@ export async function POST(request: Request) {
   if (!ctx.user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
+  const closed = await notebookClosed(ctx);
+  if (closed) return closed;
 
   let body: {
     title?: string;
@@ -93,7 +107,7 @@ export async function POST(request: Request) {
   }
 
   const bookIds = Array.from(new Set((body.bookIds || []).filter(Boolean)));
-  if (bookIds.length === 0 && !(body.allowEmpty === true && ctx.isAdmin)) {
+  if (bookIds.length === 0 && !(body.allowEmpty === true)) {
     return NextResponse.json({ error: 'Please select at least 1 book.' }, { status: 400 });
   }
 

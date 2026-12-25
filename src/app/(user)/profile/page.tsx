@@ -1,4 +1,5 @@
 import { getAuthContext } from '@/lib/auth/guards';
+import { canUseNotebook } from '@/lib/notebooks/access';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { ProfileHub } from '@/components/profile/ProfileHub';
 
@@ -48,6 +49,7 @@ export default async function UserProfilePage({
       error={params.error}
       isAuthenticated={Boolean(ctx.user)}
       isAdmin={ctx.isAdmin}
+      canUseNotebook={await canUseNotebook(ctx)}
       userCode={ctx.profile?.user_code || 'FN-10001'}
       email={ctx.profile?.email || 'scholar@funun.ai'}
       fullName={ctx.profile?.full_name || 'Scholar'}

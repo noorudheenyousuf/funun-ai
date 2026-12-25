@@ -63,6 +63,12 @@ const AUDIT_TEXT: Record<string, (m: Row, target: string) => { title: string; de
     title: `${m.value ? 'Turned on' : 'Turned off'} ${m.key === 'show_category_local_names' ? 'local names on discipline cards' : 'English names on book cards'}`,
     detail: '',
   }),
+  NOTEBOOK_ACCESS_CHANGED: (m) => ({
+    title: `Opened FUNOON NOTEBOOK to ${m.mode === 'everyone' ? 'all readers' : m.mode === 'testers' ? 'chosen readers' : 'admins only'}`,
+    detail: '',
+  }),
+  NOTEBOOK_TESTER_ADDED: (m, t) => ({ title: 'Gave a reader the notebook', detail: str(m.name, t) }),
+  NOTEBOOK_TESTER_REMOVED: (m, t) => ({ title: 'Took the notebook from a reader', detail: str(m.name, t) }),
   CATEGORIES_REORDERED: () => ({ title: 'Reordered disciplines', detail: '' }),
   BOOKS_MOVED_CATEGORY: (m) => ({ title: `Moved ${Number(m.count) || 0} book${Number(m.count) === 1 ? '' : 's'}`, detail: `to ${str(m.to, 'another discipline')}` }),
   CATEGORIES_AUTO_ORGANIZED: (m) => ({ title: 'Auto-organised disciplines', detail: `${Number(m.count) || 0} books updated` }),

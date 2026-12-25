@@ -112,13 +112,6 @@ interface GisterTurn {
   citations?: GisterCitation[];
 }
 
-interface GisterCreditsInfo {
-  plan_tier: string;
-  monthly_gister_credits: number;
-  used_gister_credits: number;
-  remaining: number;
-}
-
 interface SavedNotebookItem {
   id: string;
   title: string;
@@ -310,10 +303,9 @@ function DossierMarkdown({ content, onRef }: { content: string; onRef: (ref: num
   return <div className="space-y-1 text-foreground">{blocks}</div>;
 }
 
-export function GisterStudio() {
+export function GisterStudio({ isAdmin }: { isAdmin: boolean }) {
   const [books, setBooks] = useState<CatalogBookOption[]>([]);
-  const [credits, setCredits] = useState<GisterCreditsInfo | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [questions, setQuestions] = useState<{ left: number; limit: number } | null>(null);
 
   const [notebooks, setNotebooks] = useState<SavedNotebookItem[]>([]);
   const [activeNotebookId, setActiveNotebookId] = useState<string | null>(null);
@@ -411,8 +403,6 @@ export function GisterStudio() {
         if (!active) return;
         if (gisterData) {
           if (Array.isArray(gisterData.books)) setBooks(gisterData.books);
-          if (gisterData.credits) setCredits(gisterData.credits);
-          setIsAdmin(Boolean(gisterData.isAdmin));
           if (gisterData.isAdmin && !nbData?.limits?.maxBooks) {
             setMaxBooks(50);
           }
@@ -427,6 +417,9 @@ export function GisterStudio() {
           }
           if (nbData.limits?.maxBooks) setMaxBooks(nbData.limits.maxBooks);
           setIsPremium(Boolean(nbData.limits?.isPremium || nbData.limits?.isAdmin));
+          if (typeof nbData.limits?.questionsLeft === 'number') {
+            setQuestions({ left: nbData.limits.questionsLeft, limit: nbData.limits.questionLimit });
+          }
         }
       })
       .catch(() => {
@@ -844,7 +837,11 @@ export function GisterStudio() {
               delta?: string;
               model?: string;
               error?: string;
+              quota?: { remaining_total?: number; total_limit?: number };
             };
+            if (evt.type === 'meta' && evt.quota?.total_limit) {
+              setQuestions({ left: evt.quota.remaining_total ?? 0, limit: evt.quota.total_limit });
+            }
             if (evt.type === 'meta' && Array.isArray(evt.citations)) {
               turnCitations = evt.citations;
               setCitations(evt.citations);
@@ -936,6 +933,7 @@ export function GisterStudio() {
         const created = parsed.data.note as StudioNoteItem;
         setStudioNotes((prev) => [created, ...prev]);
         setActiveStudioNote(created);
+        setQuestions((q) => q && { ...q, left: Math.max(0, q.left - 1) });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Studio generation failed.');
@@ -1054,17 +1052,17 @@ export function GisterStudio() {
               <span>FUNOON NOTEBOOK</span>
             </h1>
             <p className="text-xs text-muted-foreground">
-              Add books, files, links and recordings, then ask and study from them
+              {isAdmin ? 'Add books, files, links and recordings, then ask and study from them' : 'Add library books and your own files, then ask and study from them'}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          {credits && (
+          {(isAdmin || questions) && (
             <span className="text-xs font-medium px-3 py-1.5 rounded-xl border border-border bg-background text-muted-foreground">
               {isAdmin
                 ? 'Admin • Unlimited'
-                : `Credits: ${credits.remaining}/${credits.monthly_gister_credits} (${credits.plan_tier.toUpperCase()})`}
+                : `${questions?.left} of ${questions?.limit} questions left this month`}
             </span>
           )}
           <Link
@@ -1774,7 +1772,7 @@ export function GisterStudio() {
       {/* Phone: quick ways to add a source */}
       {activeNotebookId && mobileTab === 'sources' && (
         <div className="lg:hidden shrink-0 flex items-center justify-center gap-2.5 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          {(
+          {isAdmin && (
             [
               ['Photos and camera', Camera, 'home'],
               ['Record voice', Mic, 'record'],
@@ -1801,6 +1799,7 @@ export function GisterStudio() {
         <AddSourceSheet
           key={addView}
           initialView={addView}
+          beta={!isAdmin}
           books={books}
           selectedBookIds={activeNotebook?.bookIds || selectedBookIds}
           maxBooks={maxBooks}

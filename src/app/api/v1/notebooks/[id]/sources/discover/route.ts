@@ -13,6 +13,7 @@ export async function POST(request: Request, context: RouteContext) {
   const { id } = await context.params;
   const access = await sourceAccess(id);
   if (!access.ok) return access.response;
+  if (!access.isAdmin) return Response.json({ error: 'Web search is not open yet.' }, { status: 403 });
   const body = (await request.json().catch(() => ({}))) as { query?: string };
   const query = typeof body.query === 'string' ? body.query.trim().slice(0, 300) : '';
   if (query.length < 2) return Response.json({ error: 'Please type what you are looking for.' }, { status: 400 });
