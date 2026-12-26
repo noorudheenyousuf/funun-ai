@@ -22,7 +22,8 @@ import { asMadhhab } from '@/lib/ai/fiqhPlan';
 import { findUnsupportedNames, unsupportedNamesNote } from '@/lib/ai/nameGuard';
 import type { AIProviderKey } from '@/types/database';
 
-export const maxDuration = 60;
+// Only a deep answer that reads and checks for itself takes longer than a minute
+export const maxDuration = 300;
 
 interface ResearchChatBody {
   question?: string;
@@ -129,6 +130,9 @@ export async function POST(request: Request) {
   const provider = normalizeProvider(body.provider);
   const access = await getAiAccess({ id: ctx.user.id, isAdmin: ctx.isAdmin });
   const deep = access.mode !== 'free' && body.deep === true;
+  // It costs three to five times a plain deep answer, so only the admin's Paid mode has it for now
+  const deepReading = deep && access.mode === 'admin';
+  const stopWritingAt = deepReading ? 285_000 : 54_000;
   let tier = tierFor(access, deep);
   // On the billed keys the deep switch picks the model. Otherwise admins answer on the stronger model
   // and readers stay on the fast one, except for their first questions of the day (below).
@@ -445,9 +449,12 @@ export async function POST(request: Request) {
             // already closed
           }
         };
+        let pulse: ReturnType<typeof setInterval> | undefined;
         try {
           // Immediate 0ms first-byte heartbeat so Vercel never aborts pre-stream
-          safeEnqueue(sse('status', { stage: 'searching' }));
+          safeEnqueue(sse('status', { stage: 'searching', conversationId }));
+          // Between two rounds of a deep answer nothing else is sent for up to a minute
+          if (deepReading) pulse = setInterval(() => safeEnqueue(sse('pulse', {})), 15_000);
 
           const ragStream = await runScholarlyRagStream({
             startedAt,
@@ -470,6 +477,7 @@ export async function POST(request: Request) {
             previouslyCitedKeys: Array.from(previouslyCitedKeys),
             isAdmin: ctx.isAdmin,
             preferredMadhhab,
+            deepReading,
           });
 
           const compactCitations = compactCitationsForStorage(ragStream.citations);
@@ -498,8 +506,8 @@ export async function POST(request: Request) {
             if (!writers.includes(part.model)) writers.push(part.model);
             finalProvider = part.provider === 'groq' || part.provider === 'anthropic' ? part.provider : 'gemini';
             safeEnqueue(sse('chunk', { delta: part.delta }));
-            // The function is killed at 60 s: stop at 54 s so what was written is still saved
-            if (Date.now() - startedAt > 54_000) {
+            // Stop before the time limit so that what was written is still saved
+            if (Date.now() - startedAt > stopWritingAt) {
               cutForTime = true;
               break;
             }
@@ -574,6 +582,7 @@ export async function POST(request: Request) {
           safeEnqueue(sse('error', { error: message, conversationId, userMessage: userMsgRow }));
           safeClose();
         } finally {
+          clearInterval(pulse);
           await saveUsage();
           resolveDone();
         }

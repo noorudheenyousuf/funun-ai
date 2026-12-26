@@ -189,9 +189,23 @@ export const PAGE_CANDIDATES = 5;
 // Endings a short word may take and still be itself («كلبا», «كلبه»); anything longer is another word
 const SHORT_ENDING = '(?:ا|ه|ها|هم|هما|ك|ي|ان|ين|ون|ات|ين)?(?!\\p{L})';
 
+/**
+ * A verbal noun and its verb are one word to a reader: «اتخاذ», «اتخذ», «يتخذ»; «اقتناء», «اقتنى», «يقتني».
+ * For a word of that shape, the letters all its forms share (`body`) and the last one, before which an alif may stand.
+ */
+function verbForms(word: string): { body: string; last: string } | null {
+  const defective = word.match(/^ا([^اويء]{3,})(?:اء|ا|ي)$/);
+  if (defective) return { body: defective[1], last: '' };
+  const sound = word.match(/^ا([^اويءه]{2,}?)ا?([^اويءه])$/);
+  return sound ? { body: sound[1], last: sound[2] } : null;
+}
+const VERB_START = '[اينتم]';
+
 /** One normalized Arabic word as it is met in a text: with «ال», و/ف/ب/ك/ل in front, and its endings. */
 function wordPattern(word: string): string {
   const bare = word.length >= 5 && word.startsWith('ال') ? word.slice(2) : word;
+  const verb = verbForms(bare);
+  if (verb) return `(?<!\\p{L})[وفبكل]{0,2}(?:ال)?${VERB_START}${verb.body}${verb.last && `ا?${verb.last}`}`;
   const body = bare
     .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     .replace(/ه$/, '[هت]')
@@ -215,7 +229,12 @@ export function rawTopicTest(subject: string[], action: string[]): (text: string
   const any = (terms: string[]): ((text: string) => boolean) | null => {
     const words = terms.map((t) => t.split(/\s+/).sort((a, b) => b.length - a.length)[0]).filter((w) => w.length >= 2);
     if (words.length === 0) return null;
-    const long = words.filter((w) => w.length > 3).map((w) => letters(w.length >= 5 && w.startsWith('ال') ? w.slice(2) : w));
+    const long = words.filter((w) => w.length > 3).map((w) => {
+      const bare = w.length >= 5 && w.startsWith('ال') ? w.slice(2) : w;
+      const verb = verbForms(bare);
+      if (!verb) return letters(bare);
+      return `[اأإآٱينتم]${mark}${letters(verb.body)}${mark}${verb.last && `(?:ا${mark})?${letters(verb.last)}`}`;
+    });
     // Short words («هر», «هرة») stand inside thousands of others («ظاهره»): only the word by itself counts.
     // What comes before it is looked at afterwards; as part of the pattern it made the reading much slower.
     const short = words
@@ -245,9 +264,17 @@ const RULING_WORD =
   /(?<!\p{L})[وفبكل]{0,2}(?:ال)?(?:يجوز|تجوز|جاز|جواز|جايز|يحرم|تحرم|حرم|حرمه|حرام|محرم|تحريم|يحل|تحل|حل|حلال|يباح|تباح|مباح|اباحه|يكره|تكره|كره|كراهه|مكروه|باس|ينبغي|يجب|تجب|يسن|تسن|يندب|يستحب|يمتنع|يصح|تصح)(?!\p{L})/gu;
 
 /**
+ * Matters in which the subject comes up without being ruled on itself: a bequest of it, what it destroyed,
+ * its theft, an admission of owing it. Such a page often holds the asked words too, so it stands behind one that has them plainly.
+ */
+const SIDE_MATTER = /(?<!\p{L})[وفبكل]{0,2}(?:ال)?(?:وصي[هت]|موصي|اوصي|دي[هت]|ضمان|ضمن|يضمن|ضامن|جناي[هت]|قصاص|سرق[هت]?|سارق|غصب|غاصب|اقرار|المقر|تفسير|فسر|متمول|يتمول)(?:ه|ها)?(?!\p{L})/gu;
+
+/**
  * Scores a page for what the question is about: 0 when the subject (any of its names) is not on it, however
- * often the other words are; 1 = the subject alone, 2 = also what is done with it, 4 to 8 = both in one place:
- * more when they stand side by side («اقتناء الكلب») and when a ruling word («يجوز», «يحرم») goes with them.
+ * often the other words are; 1 = the subject alone, 2 = also what is done with it, 4 to 10 = both in one place:
+ * more when they stand side by side («اقتناء الكلب») and when a ruling word («يجوز», «يحرم») goes with them, most of all right before
+ * what is done («يحرم اقتناء»).
+ * Both met only in talk of another matter (`SIDE_MATTER`, unless it is what is asked) count 2 less.
  * The fraction (how often) only orders equal pages. Terms and text must be normalized.
  */
 export function topicScorer(subject: string[], action: string[]): (text: string) => number {
@@ -259,6 +286,7 @@ export function topicScorer(subject: string[], action: string[]): (text: string)
     .flatMap((term) => term.split(/\s+/))
     .filter((w) => w.length >= 2)
     .map((w) => new RegExp(wordPattern(w), 'gu'));
+  const asked = [...subject, ...action].some((term) => term.search(SIDE_MATTER) >= 0);
   type Place = { from: number; to: number };
   const places = (text: string, re: RegExp): Place[] =>
     Array.from(text.matchAll(re), (m) => ({ from: m.index ?? 0, to: (m.index ?? 0) + m[0].length }));
@@ -272,6 +300,7 @@ export function topicScorer(subject: string[], action: string[]): (text: string)
     const done = actions.flatMap((re) => places(text, re));
     if (done.length === 0) return 1 + Math.min(at.length, 9) / 100;
     const rulings = places(text, RULING_WORD);
+    const aside = asked ? [] : places(text, SIDE_MATTER);
     let best = 0;
     let pairs = 0;
     for (const a of at) {
@@ -281,7 +310,10 @@ export function topicScorer(subject: string[], action: string[]): (text: string)
         pairs++;
         const pair = { from: Math.min(a.from, b.from), to: Math.max(a.to, b.to) };
         const ruled = rulings.some((r) => gap(r, pair) <= NEAR / 2);
-        best = Math.max(best, TOPIC_TOGETHER + (apart <= 8 ? 2 : apart <= 40 ? 1 : 0) + (ruled ? 2 : 0));
+        // «يحرم اقتناء», «ويجوز اتخاذه»: the ruling is given on the very thing asked
+        const direct = rulings.some((r) => r.to <= b.from && b.from - r.to <= 2);
+        const beside = aside.some((r) => gap(r, pair) <= NEAR * 2);
+        best = Math.max(best, TOPIC_TOGETHER + (apart <= 8 ? 2 : apart <= 40 ? 1 : 0) + (ruled ? 2 : 0) + (direct ? 2 : 0) - (beside ? 2 : 0));
       }
     }
     return best > 0 ? best + Math.min(pairs, 9) / 20 : 2 + Math.min(at.length, 9) / 100;
@@ -351,6 +383,19 @@ export function choosePages<T>(candidates: T[][], reply: string): T[][] {
 export function shareAmongMadhhabs<T>(madhhabs: T[][][], perMadhhab: number): T[] {
   const queues = madhhabs.map((books) => firstPagesFirst(books).slice(0, perMadhhab));
   return Array.from({ length: perMadhhab }, (_, i) => queues.flatMap((q) => q.slice(i, i + 1))).flat();
+}
+
+/**
+ * The page the direct reading ranks first in each book, put before the ones the small model chose there when it
+ * states a ruling on the very thing asked: that model sees only excerpts and has passed over such pages.
+ */
+export function withBestPages<T>(chosen: T[][], candidates: T[][], score: (row: T) => number, enough: number): T[][] {
+  const picked = new Set(chosen.flat());
+  const missing = candidates.flatMap((rows) => {
+    const best = [...rows].sort((a, b) => score(b) - score(a))[0];
+    return best !== undefined && score(best) >= enough && !picked.has(best) ? [[best]] : [];
+  });
+  return [...missing, ...chosen];
 }
 
 /** Every group's first page before anyone's second, so a second place is what gets dropped when room runs out. */

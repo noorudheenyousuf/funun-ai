@@ -123,7 +123,7 @@ interface ActiveCitationModalState {
 }
 
 interface LoadingStatus {
-  stage: 'analyzing' | 'retrieving' | 'reading' | 'writing' | 'retrying';
+  stage: 'analyzing' | 'retrieving' | 'reading' | 'writing' | 'checking' | 'retrying';
   sources?: number;
   books?: number;
 }
@@ -341,6 +341,8 @@ function loadingLabel(status: LoadingStatus | null, locale: Locale): string {
   if (status.stage === 'retrieving') return pick(locale, 'Searching the books…', 'കിതാബുകളിൽ തിരയുന്നു…', 'جارٍ البحث في الكتب…');
   if (status.stage === 'retrying')
     return pick(locale, 'The AI is busy, trying again…', 'AI തിരക്കിലാണ്, വീണ്ടും ശ്രമിക്കുന്നു…', 'الخادم مشغول، جارٍ إعادة المحاولة…');
+  if (status.stage === 'checking')
+    return pick(locale, 'Checking the answer against the books…', 'ഉത്തരം കിതാബുമായി ഒത്തുനോക്കുന്നു…', 'جارٍ مراجعة الجواب على الكتب…');
   if (status.stage === 'reading') return pick(locale, 'Reading the passages and comparing each book…', 'ഓരോ കിതാബും വായിച്ച് താരതമ്യം ചെയ്യുന്നു…', 'جارٍ قراءة النصوص وتحليل مواقف الكتب…');
   const sources = status.sources ?? 0;
   const books = status.books ?? 0;
@@ -1012,13 +1014,15 @@ export function ResearchWorkspace({
   // The server keeps writing and saves the answer even if the user left the page or switched app.
   // This picks the saved answer up from the database when the user comes back.
   const lastConvIdRef = useRef<string | null>(null);
+  const lastAskedDeepRef = useRef(false);
   const recoverTokenRef = useRef(0);
-  const recoverPendingAnswer = useCallback(async (convId: string) => {
+  const recoverPendingAnswer = useCallback(async (convId: string, deep = false) => {
     const token = ++recoverTokenRef.current;
     setLoading(true);
     setLoadingStatus({ stage: 'writing', sources: 0, books: 0 });
     setError(null);
-    for (let i = 0; i < 26; i++) {
+    // A deep answer may take a few minutes
+    for (let i = 0; i < (deep ? 95 : 26); i++) {
       if (recoverTokenRef.current !== token) return; // a newer question or recovery took over
       try {
         const res = await fetch(`/api/v1/research/conversations/${encodeURIComponent(convId)}`, {
@@ -1101,6 +1105,8 @@ export function ResearchWorkspace({
             : 'all';
       const controller = new AbortController();
       abortControllerRef.current = controller;
+      const deepAsked = deepFromUrlRef.current ?? deepAnswer;
+      lastAskedDeepRef.current = deepAsked;
 
       try {
         for (let attempt = 1; attempt <= 2; attempt++) {
@@ -1123,7 +1129,7 @@ export function ResearchWorkspace({
             categoryIds: selectedCategoryIds,
             bookIds: effectiveBookIds,
             stream: true,
-            deep: deepFromUrlRef.current ?? deepAnswer,
+            deep: deepAsked,
           }),
         });
 
@@ -1196,7 +1202,9 @@ export function ResearchWorkspace({
               });
             } else if (eventName === 'status') {
               const stage = payload.stage as string;
-              if (stage === 'analyzing' || stage === 'retrieving' || stage === 'reading' || stage === 'writing' || stage === 'retrying') {
+              // Known before the answer starts, so that a long one can be fetched after leaving the app
+              if (typeof payload.conversationId === 'string') lastConvIdRef.current = payload.conversationId;
+              if (stage === 'analyzing' || stage === 'retrieving' || stage === 'reading' || stage === 'writing' || stage === 'checking' || stage === 'retrying') {
                 setLoadingStatus({
                   stage,
                   sources: typeof payload.sources === 'number' ? payload.sources : undefined,
@@ -1269,7 +1277,8 @@ export function ResearchWorkspace({
               }
             }
           }
-          if (!streamDoneReceived && !streamHasText && attempt === 1) {
+          // A deep answer is not asked for twice: the server is still working on the first
+          if (!streamDoneReceived && !streamHasText && attempt === 1 && !deepAsked) {
             setMessages((prev) => prev.filter((m) => m.id !== streamingId));
             continue;
           }
@@ -1277,7 +1286,7 @@ export function ResearchWorkspace({
             const convForRecovery = lastConvIdRef.current;
             if (convForRecovery) {
               // The server is still finishing and saving the answer: fetch it instead of failing
-              setTimeout(() => void recoverPendingAnswer(convForRecovery), 0);
+              setTimeout(() => void recoverPendingAnswer(convForRecovery, deepAsked), 0);
             } else {
               setError('Response was interrupted before completion. Please tap Retry.');
             }
@@ -1330,7 +1339,7 @@ export function ResearchWorkspace({
         const raw = err instanceof Error ? err.message : 'AI request failed.';
         const convForRecovery = lastConvIdRef.current;
         if (convForRecovery && /network error|failed to fetch|load failed|networkerror|terminated|aborted/i.test(raw)) {
-          setTimeout(() => void recoverPendingAnswer(convForRecovery), 0);
+          setTimeout(() => void recoverPendingAnswer(convForRecovery, lastAskedDeepRef.current), 0);
           return;
         }
         setError(
@@ -1402,7 +1411,7 @@ export function ResearchWorkspace({
       const list = messagesRef.current;
       const convId = lastConvIdRef.current;
       if (convId && list.length > 0 && list[list.length - 1].role === 'user') {
-        void recoverPendingAnswer(convId);
+        void recoverPendingAnswer(convId, lastAskedDeepRef.current);
       }
     };
     checkPending();

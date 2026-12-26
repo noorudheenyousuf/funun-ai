@@ -8,8 +8,9 @@ import { categorySlugsForDiscipline } from '@/lib/library/categoryGroups';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { normalizeArabicForSearch } from '@/lib/arabic/normalize';
 import { cleanShamelaPlainText, parseShamelaPage } from '@/lib/arabic/shamelaMarkup';
-import { normalizeWithIndex } from '@/lib/arabic/quoteMatch';
+import { extractQuotesByRef, findFirstQuoteRange, normalizeWithIndex } from '@/lib/arabic/quoteMatch';
 import { embedSearchQuery } from '@/lib/search/embed';
+import { readDeeply } from './deepReading';
 import { aiTier } from './tier';
 import {
   DEFAULT_QDRANT_LIMIT,
@@ -32,6 +33,7 @@ import {
   generateCompletionStream,
   generateDeepResearchSynthesis,
   getFlashGeminiModel,
+  getDeepGeminiModel,
   getUtilityGeminiModel,
   resolveModel,
   streamWithGeminiAndGroqFallback,
@@ -66,6 +68,7 @@ import {
   pickByTitle,
   priorityShelf,
   topicScorer,
+  withBestPages,
   TOPIC_TOGETHER,
   type Madhhab,
   type QuestionType,
@@ -102,8 +105,10 @@ export interface RunScholarlyRagOptions {
   preferredMadhhab?: Madhhab | null;
   /** When the request started (ms); optional extra steps are skipped when time is running out. */
   startedAt?: number;
+  /** The deep answer: the strong model finds the pages itself in several rounds, then checks its draft. */
+  deepReading?: boolean;
   /** Optional progress hook (used by the SSE route to show loading stages). */
-  onStatus?: (stage: 'analyzing' | 'retrieving' | 'reading' | 'writing' | 'retrying', info?: { sources?: number; books?: number }) => void;
+  onStatus?: (stage: 'analyzing' | 'retrieving' | 'reading' | 'writing' | 'checking' | 'retrying', info?: { sources?: number; books?: number }) => void;
 }
 
 export interface RunScholarlyRagResult {
@@ -560,7 +565,7 @@ Return ONLY valid JSON (no markdown fences) with this exact shape:
 }
 Rules for subject and action:
 - "subject": the ONE thing the question is about, never what is done with it: its Arabic name, its plural and its other classical names (1 to 4 entries, singular first). If the question is about an act of worship or a contract itself, that act is the subject.
-- "action": what is done with the subject or asked about it, with the other words classical fiqh books use for the same act and its past-tense verb (0 to 6 single words). Never general words such as حكم or يجوز.
+- "action": what is done with the subject or asked about it, with the other words classical fiqh books use for the same act (for keeping an animal: اقتناء, اتخاذ, إمساك) and its past-tense verb (up to 6 single words, at least 3 when the books have them). Never general words such as حكم or يجوز.
 Rules for discipline: exactly one of fiqh, usul-al-fiqh, hadith, tafsir, aqeedah, arabic-grammar, arabic-literature, tasawwuf, islamic-history, other (use \"other\" when unsure).
 Rules for likelyChapters:
 - 1 to 2 classical chapter headings (كتاب / باب) under which Shafi'i fiqh manuals such as Tuhfat al-Muhtaj discuss this topic (e.g. eating/hunting/slaughter -> "كتاب الأطعمة"; ablution -> "كتاب الطهارة"). Use [] when the question is not a fiqh topic.
@@ -2113,7 +2118,9 @@ async function scanBookPages(
 
 /** Where a page's Hashiyah begins: Shamela marks it with a line or with a heading such as «[حاشية الصاوي]». */
 const HASHIYAH_START = /<hr|\[(?:حاشية|رد المحتار)|(?:^|[\r\n])[ \t]*(?:\u0640{2,}|_{3,}|─{3,})/;
-const mainText = (raw: string) => raw.split(HASHIYAH_START)[0];
+/** Commentaries printed under the text they explain: what stands below the line is the book itself. */
+const SHARH_BELOW = /^(?:مغني المحتاج|فتح المعين)/;
+const mainText = (raw: string, title: string) => (SHARH_BELOW.test(title) ? raw : raw.split(HASHIYAH_START)[0]);
 /** A page's words without its markup, normalized. */
 const pageWords = (raw: string) => normalizeArabicForSearch(raw.replace(/<[^>]+>/g, ' '));
 
@@ -2193,9 +2200,9 @@ async function scanWholeBooks(
 }
 
 /** The part of a page (about `size` characters) where the question's subject is really dealt with. */
-function topicExcerpt(raw: string, size: number, topic: (text: string) => number): string {
+function topicExcerpt(raw: string, title: string, size: number, topic: (text: string) => number): string {
   // The book's own words rather than its Hashiyah, when they join the subject to what is asked
-  const main = mainText(raw);
+  const main = mainText(raw, title);
   const part = topic(pageWords(main)) >= TOPIC_TOGETHER ? main : raw;
   const text = cleanShamelaPlainText(part).replace(/\s+/g, ' ').trim();
   if (text.length <= size) return text;
@@ -2236,7 +2243,7 @@ async function pickRulingPages(
       provider: 'gemini',
       model: getUtilityGeminiModel(),
       systemPrompt:
-        `You choose which pages of classical Arabic books to open for a fiqh question. For each book pick the page that itself states the ruling asked about, not one that only mentions the subject in passing or deals with a related issue. Pick a second page of the same book only when it discusses the question again in another place.${mayRefuse ? ' A ruling stated briefly inside another chapter (such as sale or bequest) still counts. A page that brings the ruling in only as an argument for another question, or gives the ruling of something else compared with it, does not. When no page of a book states the ruling, pick none of its pages.' : ''} Reply with ONLY a JSON array of page numbers, e.g. [2,6,11]${mayRefuse ? ', or [] when no page does' : ''}.`,
+        `You choose which pages of classical Arabic books to open for a fiqh question. For each book pick the page that itself states the ruling asked about, not one that only mentions the subject in passing or deals with a related issue. Pick a second page of the same book only when it discusses the question again in another place.${mayRefuse ? ' A ruling stated briefly inside another chapter (such as sale or bequest) still counts, but a page that deals with a bequest, theft, admission or liability involving the subject comes after one that rules on what is asked for its own sake. A page that brings the ruling in only as an argument for another question, or gives the ruling of something else compared with it, does not. When no page of a book states the ruling, pick none of its pages.' : ''} Reply with ONLY a JSON array of page numbers, e.g. [2,6,11]${mayRefuse ? ', or [] when no page does' : ''}.`,
       messages: [{ role: 'user', content: `Question: ${question}\n\n${books}` }],
       temperature: 0,
       maxTokens: 200,
@@ -2250,6 +2257,170 @@ async function pickRulingPages(
   } catch (err) {
     console.error('[RAG] page choice failed:', err instanceof Error ? err.message : err);
     return choosePages(candidates, '');
+  }
+}
+
+/** The strong model reads one turn within this time (ms); a new turn starts only before `DEEP_READ_UNTIL`. */
+const DEEP_TURN_MS = 45_000;
+const DEEP_READ_UNTIL = 110_000;
+/** No check of the draft starts after this (ms since the request), so that it is finished before the time limit */
+const DEEP_CHECK_UNTIL = 200_000;
+const noHarakat = (text: string) => text.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '');
+
+/** The pages of a deep answer, found by the strong model itself (`deepReading.ts`). Empty = choose the ordinary way. */
+async function deepPages(
+  options: RunScholarlyRagOptions,
+  question: string,
+  shelves: { name: string; ids: string[] }[],
+  start: RawHybridRow[],
+  excerpt: (row: RawHybridRow) => string,
+  elapsed: () => number
+): Promise<RawHybridRow[]> {
+  const { books } = await getCachedLibraryCatalog();
+  const titled = (ids: string[]) =>
+    ids.flatMap((id) => {
+      const title = books.find((b) => b.id === id)?.title_ar;
+      return title ? [{ id, title }] : [];
+    });
+  const routing = await loadDynamicBookRoutingState(options.supabase);
+  const pages = await readDeeply<RawHybridRow>({
+    question,
+    shelves: shelves.map((s) => ({ name: s.name, books: titled(s.ids) })),
+    start,
+    until: Date.now() + DEEP_READ_UNTIL - elapsed(),
+    excerpt: (r) => noHarakat(excerpt(r)),
+    text: (r) => noHarakat(cleanShamelaPlainText(r.original_text)).replace(/[ \t]+/g, ' ').trim().slice(0, 9_000),
+    ask: async (messages, systemPrompt) => {
+      options.onStatus?.('reading');
+      const res = await generateCompletion({
+        provider: 'gemini',
+        model: getDeepGeminiModel(),
+        systemPrompt,
+        messages,
+        temperature: 0,
+        // Its thinking counts too
+        maxTokens: 8192,
+        timeoutMs: DEEP_TURN_MS,
+        isAdmin: options.isAdmin,
+        allowGroqFallback: false,
+        maxModels: 1,
+      });
+      return res.text;
+    },
+    search: async (ids, subject, action) => {
+      const words = (terms: string[]) => terms.map((t) => normalizeArabicForSearch(t)).filter((t) => t.length >= 2);
+      const topic = topicScorer(words(subject), words(action));
+      const known = new WeakMap<RawHybridRow, number>();
+      const score = (r: RawHybridRow) => {
+        const value =
+          known.get(r) ?? topic(pageWords(mainText(r.original_text, r.book_title_ar))) * 2 + topic(pageWords(r.original_text));
+        known.set(r, value);
+        return value;
+      };
+      const found = await scanWholeBooks(
+        options.supabase,
+        titled(ids).map((b) => ({ ...b, found: new Set<number>() })),
+        words(subject),
+        words(action),
+        score,
+        3,
+        Date.now() + 9_000
+      );
+      return found.sort((a, b) => score(b) - score(a)).slice(0, 12);
+    },
+    open: async (row, step) => {
+      const volume = routing.volumesByBook.get(row.book_id)?.find((v) => v.volume_number === (row.volume_number || 1));
+      const payload = volume ? await loadCompressedVolume(volume.storage_path) : null;
+      const page = row.page_number + step;
+      const text = payload?.pages?.[String(page)];
+      if (!text) return step === 0 ? row : null;
+      if (step === 0) return { ...row, original_text: text };
+      return {
+        ...row,
+        text_block_id: `gz-${row.book_slug}-v${row.volume_number || 1}-p${page}`,
+        page_number: page,
+        printed_page_number: null,
+        original_text: text,
+      };
+    },
+  });
+  if (!pages) return [];
+  console.log(`[RAG] deep reading chose ${pages.length} pages after ${elapsed()} ms`);
+  return shareAmongMadhhabs(
+    shelves.map((s) => pages.filter((p) => s.ids.includes(p.book_id)).map((p) => [p])),
+    shelves.length > 1 ? 4 : 10
+  );
+}
+
+/**
+ * A deep answer is written, held against its sources by the same model, and only the checked text is shown.
+ * If the check cannot be made, the draft is shown as it is; if there is no draft, the ordinary way takes over.
+ */
+async function* streamChecked(
+  options: RunScholarlyRagOptions,
+  prepared: PreparedScholarlyRag,
+  ordinary: () => AsyncGenerator<{ delta: string; model: string; provider: string }>
+): AsyncGenerator<{ delta: string; model: string; provider: string }> {
+  const startedAt = options.startedAt ?? Date.now();
+  let draft: string;
+  try {
+    const res = await generateCompletion({
+      provider: 'gemini',
+      model: prepared.targetModel,
+      systemPrompt: prepared.systemPrompt,
+      messages: prepared.messages,
+      temperature: 0,
+      maxTokens: prepared.maxOutputTokens,
+      timeoutMs: 60_000,
+      isAdmin: options.isAdmin,
+      allowGroqFallback: false,
+      maxModels: 1,
+    });
+    draft = res.text;
+  } catch (err) {
+    console.error('[RAG] deep draft failed:', err instanceof Error ? err.message : err);
+    yield* ordinary();
+    return;
+  }
+  const asDraft = { delta: draft, model: prepared.targetModel, provider: 'gemini' };
+  if (Date.now() - startedAt > DEEP_CHECK_UNTIL) {
+    yield asDraft;
+    return;
+  }
+  options.onStatus?.('checking');
+  // Quotes that are not in the source they are credited to, found without AI
+  const wrong = [...extractQuotesByRef(draft)].flatMap(([n, quotes]) => {
+    const source = prepared.citations[n - 1];
+    const text = source ? source.raw_original_text || source.original_arabic_passage : '';
+    return quotes.filter((q) => !findFirstQuoteRange(text, [q])).map((q) => `«${q}» [${n}]`);
+  });
+  let written = false;
+  try {
+    for await (const part of streamWithGeminiAndGroqFallback({
+      systemPrompt: prepared.systemPrompt,
+      geminiMessages: [
+        ...prepared.messages,
+        { role: 'assistant', content: draft },
+        {
+          role: 'user',
+          content: `Check the answer above against <SOURCES>, statement by statement: do the cited words really rule on exactly what was asked, or on another matter (a bequest, sale, theft, liability)? Is each view given to the scholar and the madhhab that hold it, and is a disagreement about the very thing asked? Is a condition or an exception missing? Is «لا ينبغي» or the like kept as it is and not turned into another ruling?${wrong.length > 0 ? ` These quotes were not found in the source they are credited to: ${wrong.slice(0, 12).join(' ; ')}.` : ''}\nThen write the final answer in full: keep what is right as it stands, correct or drop what is not. Same language, same form, same way of citing. Write only the answer itself, with no word about this check or an earlier version.`,
+        },
+      ],
+      groqMessages: prepared.groqMessages,
+      groqSystemPrompt: prepared.groqSystemPrompt,
+      requestedModel: prepared.targetModel,
+      temperature: 0,
+      maxTokens: prepared.maxOutputTokens,
+      isAdmin: options.isAdmin,
+    })) {
+      written = true;
+      yield part;
+    }
+  } catch (err) {
+    // Half a checked answer cannot be mended with the draft
+    if (written) throw err;
+    console.error('[RAG] deep check failed:', err instanceof Error ? err.message : err);
+    yield asDraft;
   }
 }
 
@@ -2666,12 +2837,12 @@ export async function prepareScholarlyRagPrompt(
           const known = new WeakMap<RawHybridRow, number>();
           // The main text naming it counts double: a Hashiyah also mentions it in passing
           const pageScore = (r: RawHybridRow) => {
-            const value = known.get(r) ?? topic(pageWords(mainText(r.original_text))) * 2 + topic(pageWords(r.original_text));
+            const value = known.get(r) ?? topic(pageWords(mainText(r.original_text, r.book_title_ar))) * 2 + topic(pageWords(r.original_text));
             known.set(r, value);
             return value;
           };
           const perBook = several ? 4 : PAGE_CANDIDATES;
-          const excerpt = (r: RawHybridRow) => topicExcerpt(r.original_text, several ? 700 : 900, topic);
+          const excerpt = (r: RawHybridRow) => topicExcerpt(r.original_text, r.book_title_ar, several ? 700 : 900, topic);
           const read = async (ids: string[], ms: number) => {
             const books = [...new Set(ids)].flatMap((id) => {
               const title = catalog.books.find((b) => b.id === id)?.title_ar;
@@ -2684,7 +2855,19 @@ export async function prepareScholarlyRagPrompt(
           const groups = withTarshih(topicGroups);
           const scanned = await read(groups.flat(), Math.min(9_000, Math.max(3_000, 26_000 - elapsed())));
           const candidates = focusCandidates(ranked, scanned, groups, pageScore, extra, 0, perBook);
-          if (candidates.length > 0) {
+          if (options.deepReading) {
+            const shelves =
+              named.length > 0
+                ? [{ name: 'Books the reader chose', ids: named.slice(0, 6) }]
+                : asked.map((m) => ({ name: m, ids: [...new Set([...shelfIds(m, readingTitles(m)), ...shelfIds(m, nextTitles(m))])] }));
+            hits = await deepPages(options, question, shelves, candidates.flat(), excerpt, elapsed).catch((err) => {
+              console.error('[RAG] deep reading failed:', err instanceof Error ? err.message : err);
+              return [];
+            });
+            // Only the first ones bring their neighbours along: it has already looked at those of the others
+            alone = new Set(hits.slice(4));
+          }
+          if (hits.length === 0 && candidates.length > 0) {
             const chosen = await pickRulingPages(question, candidates, excerpt, true, options.isAdmin);
             const silent = (books: string[]) => !chosen.flat().some((r) => books.includes(r.book_id));
 
@@ -2705,6 +2888,10 @@ export async function prepareScholarlyRagPrompt(
               }
             }
 
+            // Full marks for a ruling on the very thing asked, in the book's own words (they count double)
+            const best = withBestPages(chosen, candidates, pageScore, 3 * (TOPIC_TOGETHER + 4));
+            chosen.splice(0, chosen.length, ...best);
+
             // Still nothing: its best page that joins the subject to what is asked is better than silence,
             // but one that only mentions the subject is left out (unless no book has anything else)
             const nothing = chosen.flat().length === 0;
@@ -2721,7 +2908,7 @@ export async function prepareScholarlyRagPrompt(
               const byMadhhab = asked.map((_, i) =>
                 [...booksOf[i], ...(nextOf[i] || [])].map((id) => chosen.flat().filter((r) => r.book_id === id))
               );
-              hits = shareAmongMadhhabs(byMadhhab, 4);
+              hits = shareAmongMadhhabs(byMadhhab, 5);
               // Room for more books: only each madhhab's first page brings its neighbours along
               alone = new Set(hits.slice(byMadhhab.filter((books) => books.flat().length > 0).length));
             } else {
@@ -2896,9 +3083,14 @@ export async function prepareScholarlyRagPrompt(
   // The free models need to be reminded to quote; the paid ones have it in their few rules
   const quoteReminder =
     ' Before each source number put the deciding Arabic words from that source inside «»: one short unbroken quote with no dots, then the number, such as «نص» [1] or «نص» [2][5].';
+  // A good page is not enough: what it says of a bequest or a biting dog was given as the ruling on keeping one
+  const rulingReminder =
+    !isGister && focusHits.size > 0
+      ? " Take the ruling only from words that rule on exactly what is asked, and quote those very words, the ruling word included. What a source says about another matter (a bequest, sale, theft or liability involving the same thing), and a disagreement about that matter, is not the ruling on what is asked. Give each madhhab only what its own books say. If a madhhab's sources do not state the ruling, say so."
+      : '';
   const userPromptWithSources =
     citations.length > 0
-      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${questionProfile}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape}${aiTier().paid ? '' : quoteReminder}`
+      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${questionProfile}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape}${aiTier().paid ? '' : quoteReminder}${rulingReminder}`
       : `<SOURCES>\n(No new matching passages were found in the selected Funoon AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}**. If this is a follow-up request analyzing or summarizing the previous conversation turn, answer directly using the verified facts from the previous assistant message. Otherwise, clearly inform the user in ${langLabel} that no matching passages were found in the selected books, and suggest refined Arabic search terms.`;
 
   const messages: ChatTurn[] = [
@@ -2922,7 +3114,7 @@ export async function prepareScholarlyRagPrompt(
         : rawTierEvidence;
     const tierUserPrompt =
       tierCitations.length > 0
-        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${questionProfile}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape}${quoteReminder}`
+        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${questionProfile}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape}${quoteReminder}${rulingReminder}`
         : userPromptWithSources;
     return [...recentHistory.slice(-maxHistoryTurns), { role: 'user', content: tierUserPrompt }];
   };
@@ -2996,7 +3188,7 @@ export async function runScholarlyRagStream(options: RunScholarlyRagOptions): Pr
   stream: AsyncGenerator<{ delta: string; model: string; provider: string }>;
 }> {
   const prepared = await prepareScholarlyRagPrompt(options);
-  const stream = streamWithGeminiAndGroqFallback({
+  const ordinary = () => streamWithGeminiAndGroqFallback({
     systemPrompt: prepared.systemPrompt,
     geminiMessages: prepared.messages,
     groqMessages: prepared.groqMessages,
@@ -3006,8 +3198,10 @@ export async function runScholarlyRagStream(options: RunScholarlyRagOptions): Pr
     maxTokens: prepared.maxOutputTokens,
     isAdmin: options.isAdmin,
     onRetry: () => options.onStatus?.('retrying'),
-    startedAt: options.startedAt,
+    startedAt: options.deepReading ? undefined : options.startedAt,
   });
+  const stream =
+    options.deepReading && prepared.citations.length > 0 ? streamChecked(options, prepared, ordinary) : ordinary();
 
   return {
     citations: prepared.citations,

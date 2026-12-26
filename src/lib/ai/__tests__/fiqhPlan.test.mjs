@@ -5,6 +5,7 @@ import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShe
   rawTopicTest,
   readingTitles,
   shareAmongMadhhabs,
+  withBestPages,
 } from '../fiqhPlan.ts';
 
 test('madhhab is taken only from what the user named', () => {
@@ -141,4 +142,29 @@ test('after reading the whole books the score alone orders the candidates', () =
   const row = (page_number, value) => ({ book_id: 'a', volume_number: 1, page_number, value });
   const picked = focusCandidates([row(1, 1), row(2, 2)], [row(3, 9), row(4, 8)], [['a']], (r) => r.value, 0, 0, 2);
   assert.deepEqual(picked[0].map((r) => r.page_number), [3, 4]);
+});
+
+test('a verbal noun finds its verb and the other way round', () => {
+  const page = 'واذن في كلب الصيد ويجوز اتخاذه لهما';
+  for (const action of ['اتخذ', 'اتخاذ']) assert.ok(topicScorer(['كلب'], [action])(page) >= 8, action);
+  assert.ok(topicScorer(['كلب'], ['اقتناء'])('ومن اقتني كلبا') >= 4);
+  assert.ok(topicScorer(['كلب'], ['اقتناء'])('ولا يقتني كلبا') >= 4);
+  assert.ok(rawTopicTest(['كلب'], ['اتخذ'])('وَيَجُوزُ اتِّخَاذُ الْكَلْبِ'));
+  assert.ok(!rawTopicTest(['كلب'], ['اتخذ'])('وَأَخَذَ الْكَلْبُ'));
+});
+
+test('a page that rules on the thing itself stands before one on a bequest or a liability', () => {
+  const score = topicScorer(['كلب'], ['اقتناء', 'اتخاذ']);
+  const direct = score('فرع يحرم اقتناء كلب ضار');
+  assert.ok(direct > score('تصح الوصيه بكلب يحل اقتناوه'));
+  assert.ok(direct > score('فان اتخذ الكلب بوجه جايز فلا ضمان عليه'));
+  // Asked about the bequest itself, it is no side matter
+  const bequest = topicScorer(['كلب'], ['وصيه']);
+  assert.ok(bequest('تصح الوصيه بكلب') >= 8);
+});
+
+test('the page ranked first is read even when the small model passed over it', () => {
+  const score = (n) => n;
+  assert.deepEqual(withBestPages([[5], []], [[30, 5], [10, 2]], score, 24), [[30], [5], []]);
+  assert.deepEqual(withBestPages([[30]], [[30, 5]], score, 24), [[30]]);
 });
