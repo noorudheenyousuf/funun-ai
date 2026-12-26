@@ -4,6 +4,7 @@
 import type { AuthenticatedContext } from '@/lib/auth/guards';
 import { isBetaMember } from '@/lib/ai/beta';
 import { getUserPlan } from '@/lib/ai/planStore';
+import { isAiStopped } from '@/lib/ai/userStop';
 import { isUserPremium } from '@/lib/ai/safety';
 
 export type ReaderAccess = 'admin' | 'paid' | 'beta';
@@ -16,6 +17,7 @@ export const BETA_QUOTA_MESSAGE = 'The free AI limit has been reached for now. P
 export async function getReaderAccess(ctx: AuthenticatedContext): Promise<ReaderAccess | null> {
   if (!ctx.user) return null;
   if (ctx.isAdmin) return 'admin';
+  if (await isAiStopped(ctx.user.id)) return null;
   if (isUserPremium(ctx) || (await getUserPlan(ctx.user.id))) return 'paid';
   return (await isBetaMember(ctx.user.id)) ? 'beta' : null;
 }
