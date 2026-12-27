@@ -1,8 +1,24 @@
-// Server-only: what AI Search questions cost, for the admin AI cost page.
+// Server-only: what AI Search questions cost and what readers paid, for the admin AI cost page.
 
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { getAiPause, type AiPause } from '@/lib/ai/pause';
-import { costInr, getModelPrice, PRICES_CHECKED_ON, USD_TO_INR, type ModelPrice, type UsageByModel } from '@/lib/ai/pricing';
+import { getDeepGeminiModel, getPrimaryGeminiModel, getUtilityGeminiModel } from '@/lib/ai/providers';
+import { getPlanTokens, getPriceBook, getQuestionTokens } from '@/lib/ai/planStore';
+import type { PlanTokens, QuestionTokens } from '@/lib/ai/plans';
+import { anthropicKey } from '@/lib/ai/tier';
+import { getClaudeModel } from '@/lib/ai/claude';
+import {
+  costInr,
+  getModelPrice,
+  getRate,
+  listedModels,
+  nextPrice,
+  PRICES_CHECKED_ON,
+  type ModelPrice,
+  type PriceBook,
+  type UsageByModel,
+} from '@/lib/ai/pricing';
 
 export interface CostRow {
   id: string;
@@ -12,39 +28,78 @@ export interface CostRow {
   admin: boolean;
   /** Asked on the billed keys, so this money is really spent */
   paid: boolean;
-  /** Rupees per model */
-  cost: Record<string, number>;
+  /** Answered by the dearer deep model */
+  deep: boolean;
+  /** Rupees at paid prices; real money only when `paid` */
+  cost: number;
+}
+
+/** A real (not test) plan payment */
+export interface Payment {
+  id: string;
+  user: string | null;
+  rupees: number;
+  at: string;
 }
 
 export interface AiCost {
-  /** One entry per question of the last 31 days, newest first */
+  /** One entry per question since the start of last month (at least), newest first */
   rows: CostRow[];
-  /** Names of the people in `rows`, by id */
+  payments: Payment[];
+  /** Names of the people in `rows` and `payments`, by id */
   people: Record<string, string>;
   pause: AiPause;
-  prices: { model: string; price: ModelPrice }[];
   /** Models that were used but have no price, so they are missing from the totals */
   unpriced: string[];
-  usdToInr: number;
   checkedOn: string;
+  settings: PriceSettings;
   state: 'ok' | 'failed' | 'no-table';
+}
+
+export interface PriceSettings {
+  /** Today's price per model, and an already listed later one */
+  models: { model: string; price: ModelPrice; next: ModelPrice | null }[];
+  rate: number;
+  tokens: QuestionTokens;
+  plans: PlanTokens;
+  /** Which model writes a standard paid answer, a deep one, and picks pages */
+  answer: { standard: string; deep: string; utility: string };
+}
+
+function priceSettings(book: PriceBook, tokens: QuestionTokens, plans: PlanTokens): PriceSettings {
+  const now = new Date();
+  const answer = {
+    standard: anthropicKey() ? getClaudeModel() : getPrimaryGeminiModel(),
+    deep: getDeepGeminiModel(),
+    utility: getUtilityGeminiModel(),
+  };
+  const models = [...new Set([...Object.values(answer), ...listedModels(), ...Object.keys(book.prices)])].flatMap((model) => {
+    const price = getModelPrice(model, now, book);
+    // Groq is only used on the free path
+    return price && !model.startsWith('openai/') ? [{ model, price, next: nextPrice(model, now, book) }] : [];
+  });
+  return { models, rate: getRate(now, book), tokens, plans, answer };
 }
 
 const PAGE = 1000;
 const MAX_PAGES = 20;
+/** Covers this month and the whole of the one before */
+const DAYS_BACK = 63;
 
 /** With `after`, only questions saved later than that moment (the live page asks for those). */
 export async function getAiCost(configured: boolean, after?: string): Promise<AiCost> {
   const pausePromise: Promise<AiPause> = configured ? getAiPause() : Promise.resolve({ paused: null, since: null });
   const people: Record<string, string> = {};
   const rows: CostRow[] = [];
-  const used = new Set<string>();
+  const payments: Payment[] = [];
   const unpriced = new Set<string>();
   let state: AiCost['state'] = 'ok';
+  const [book, tokens, plans] = await Promise.all([getPriceBook(), getQuestionTokens(), getPlanTokens()]);
 
   if (configured) {
     const supabase = await createServerSupabaseClient();
-    const since = new Date(Date.now() - 31 * 86_400_000).toISOString();
+    const since = new Date(Date.now() - DAYS_BACK * 86_400_000).toISOString();
+    const deepModel = getDeepGeminiModel();
     // Supabase returns at most 1000 rows per request
     for (let page = 0; page < MAX_PAGES; page++) {
       let query = supabase.from('ai_usage').select('*').gte('created_at', since);
@@ -60,35 +115,50 @@ export async function getAiCost(configured: boolean, after?: string): Promise<Ai
       }
       for (const r of data || []) {
         const at = new Date(r.created_at);
-        const cost: Record<string, number> = {};
-        for (const [model, tokens] of Object.entries((r.usage || {}) as UsageByModel)) {
-          const inr = costInr(model, tokens, at);
+        const usage = (r.usage || {}) as UsageByModel;
+        let cost = 0;
+        for (const [model, used] of Object.entries(usage)) {
+          const inr = costInr(model, used, at, book);
           if (inr === null) unpriced.add(model);
-          else {
-            cost[model] = inr;
-            used.add(model);
-          }
+          else cost += inr;
         }
-        rows.push({ id: r.id, user: r.user_id, at: r.created_at, admin: Boolean(r.is_admin), paid: Boolean(r.paid), cost });
+        rows.push({
+          id: r.id,
+          user: r.user_id,
+          at: r.created_at,
+          admin: Boolean(r.is_admin),
+          paid: Boolean(r.paid),
+          deep: deepModel in usage,
+          cost,
+        });
       }
       if ((data || []).length < PAGE) break;
     }
-    const ids = [...new Set(rows.flatMap((r) => (r.user ? [r.user] : [])))];
+
+    // Payments are readable only with the service role; both callers have checked for an admin
+    const paid = await createServiceRoleClient()
+      ?.from('razorpay_payments')
+      .select('payment_id, user_id, amount_inr, created_at')
+      .eq('test', false)
+      .gte('created_at', since);
+    if (!paid || paid.error) state = state === 'ok' ? 'failed' : state;
+    for (const p of paid?.data || []) payments.push({ id: p.payment_id, user: p.user_id, rupees: Number(p.amount_inr), at: p.created_at });
+
+    const ids = [...new Set([...rows, ...payments].flatMap((r) => (r.user ? [r.user] : [])))];
     if (ids.length > 0) {
       const { data } = await supabase.from('profiles').select('id, full_name, user_code').in('id', ids);
       for (const p of data || []) people[p.id] = [p.full_name || 'Reader', p.user_code].filter(Boolean).join(' · ');
     }
   }
 
-  const now = new Date();
   return {
     rows,
+    payments,
     people,
     pause: await pausePromise,
-    prices: [...used].sort().map((model) => ({ model, price: getModelPrice(model, now)! })),
     unpriced: [...unpriced],
-    usdToInr: USD_TO_INR,
-    checkedOn: PRICES_CHECKED_ON,
+    checkedOn: [PRICES_CHECKED_ON, ...book.rates.map((r) => r.from), ...Object.values(book.prices).flatMap((l) => l.map((p) => p.from!))].sort().pop()!,
+    settings: priceSettings(book, tokens, plans),
     state,
   };
 }

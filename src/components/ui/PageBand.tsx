@@ -6,10 +6,11 @@ export const PAGE_WIDTH = 'max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10';
 /**
  * Gold band that continues the app header's colour. The first element after it
  * takes `relative -mt-7` so that it sits half over the band's edge.
+ * On desktop the band is inset, so it does not run into the white sidebar.
  */
 export function PageBand({ title, subtitle }: { title: string; subtitle: string }) {
   return (
-    <div className="bg-gradient-to-b from-[#C49A3A] to-[#84611B] rounded-b-[30px] text-[#FFFDF7]">
+    <div className="bg-gradient-to-b from-[#C49A3A] to-[#84611B] rounded-b-[30px] lg:mx-6 lg:mt-4 lg:rounded-[28px] text-[#FFFDF7]">
       <div className={`${PAGE_WIDTH} pt-5 pb-[52px]`}>
         <h1 className="text-[32px] sm:text-[36px] font-extrabold tracking-tight leading-tight">{title}</h1>
         <p className="mt-1.5 text-sm leading-normal">{subtitle}</p>

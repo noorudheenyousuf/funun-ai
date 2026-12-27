@@ -188,13 +188,13 @@ export function ProfileHub({
 
   return (
     <div className="w-full pb-24 md:pb-12">
-      <div aria-hidden="true" className="h-24 rounded-b-[30px] bg-gradient-to-b from-[#C49A3A] to-[#84611B]" />
+      <div aria-hidden="true" className="h-24 rounded-b-[30px] lg:hidden bg-gradient-to-b from-[#C49A3A] to-[#84611B]" />
 
-      {/* One column; two on a landscape tablet (1024-1279px) so everything fits with little scrolling */}
-      <div className="mx-auto max-w-xl md:max-xl:max-w-2xl lg:max-xl:max-w-5xl px-4 sm:px-6 space-y-6 lg:max-xl:space-y-0 lg:max-xl:grid lg:max-xl:grid-cols-2 lg:max-xl:gap-6 lg:max-xl:items-start">
-        <div className="space-y-6">
+      {/* One column; two on desktop: card | Notebook over Pro, then Account and settings | Help */}
+      <div className="mx-auto max-w-xl md:max-lg:max-w-2xl lg:max-w-[1440px] px-4 sm:px-6 lg:px-10 lg:pt-6 space-y-6 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
+        <div className="space-y-6 lg:contents">
         {/* 1. Who is signed in */}
-        <section className="relative -mt-9 rounded-[28px] border border-[#e8dfc4] dark:border-border bg-surface px-4 pb-4 text-center shadow-[0_6px_20px_rgba(90,70,20,0.12)] dark:shadow-none">
+        <section className={`relative -mt-9 lg:mt-0 lg:self-stretch lg:flex lg:flex-col lg:justify-center lg:py-6 ${extras.pro || extras.notebook ? '' : 'lg:col-span-2'} rounded-[28px] border border-[#e8dfc4] dark:border-border bg-surface px-4 pb-4 text-center shadow-[0_6px_20px_rgba(90,70,20,0.12)] dark:shadow-none`}>
           {avatarUrl && !avatarFailed ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -202,18 +202,18 @@ export function ProfileHub({
               alt={fullName}
               referrerPolicy="no-referrer"
               onError={() => setAvatarFailed(true)}
-              className="mx-auto -mt-[30px] h-[104px] w-[104px] rounded-full border-[5px] border-surface bg-surface object-cover shadow-[0_0_0_2px_#C49A3A]"
+              className="mx-auto -mt-[30px] lg:mt-4 h-[104px] w-[104px] lg:h-[132px] lg:w-[132px] rounded-full border-[5px] border-surface bg-surface object-cover shadow-[0_0_0_2px_#C49A3A]"
             />
           ) : (
             <div
               aria-hidden="true"
-              className="mx-auto -mt-[30px] grid h-[104px] w-[104px] place-items-center rounded-full border-[5px] border-surface bg-gradient-to-br from-[#C49A3A] to-[#84611B] text-4xl font-bold text-[#FFFDF7] shadow-[0_0_0_2px_#C49A3A]"
+              className="mx-auto -mt-[30px] lg:mt-4 grid h-[104px] w-[104px] lg:h-[132px] lg:w-[132px] place-items-center rounded-full border-[5px] border-surface bg-gradient-to-br from-[#C49A3A] to-[#84611B] text-4xl lg:text-5xl font-bold text-[#FFFDF7] shadow-[0_0_0_2px_#C49A3A]"
             >
               {fullName.charAt(0).toUpperCase()}
             </div>
           )}
 
-          <h1 className="mt-2 break-words text-[22px] font-extrabold leading-snug text-foreground">{fullName}</h1>
+          <h1 className="mt-2 break-words text-[22px] lg:text-[28px] font-extrabold leading-snug text-foreground">{fullName}</h1>
           <p dir="ltr" className="truncate text-[13px] text-muted-foreground">
             {email}
           </p>
@@ -269,13 +269,13 @@ export function ProfileHub({
         </section>
 
         {message === 'profile_updated' && (
-          <div role="status" className="flex items-center gap-2 rounded-2xl border border-primary bg-primary-soft p-3.5 text-xs text-foreground">
+          <div role="status" className="lg:order-first lg:col-span-2 flex items-center gap-2 rounded-2xl border border-primary bg-primary-soft p-3.5 text-xs text-foreground">
             <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
             <span>{dict.profilePage.updatedSuccess}</span>
           </div>
         )}
         {error && (
-          <div role="alert" className="flex items-center gap-2 rounded-2xl border border-red-500/40 bg-red-500/10 p-3.5 text-xs text-red-700 dark:text-red-300">
+          <div role="alert" className="lg:order-first lg:col-span-2 flex items-center gap-2 rounded-2xl border border-red-500/40 bg-red-500/10 p-3.5 text-xs text-red-700 dark:text-red-300">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{translateMessage(error, locale)}</span>
           </div>
@@ -283,7 +283,7 @@ export function ProfileHub({
 
         {/* 2. Notebook and Pro (both still being built) */}
         {(extras.pro || extras.notebook) && (
-        <section dir="ltr" lang="en" className={`grid gap-3 ${extras.pro && extras.notebook ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        <section dir="ltr" lang="en" className={`grid gap-3 lg:!mt-0 lg:grid-cols-1 lg:self-stretch ${extras.pro && extras.notebook ? 'grid-cols-2' : 'grid-cols-1'}`}>
           {extras.notebook && (
             <Link
               href="/gister"
@@ -311,7 +311,8 @@ export function ProfileHub({
 
         </div>
 
-        <div className="space-y-6 lg:max-xl:pt-6">
+        <div className="space-y-6 lg:contents">
+        <div className="space-y-6">
         {/* 3. Account */}
         <section className="space-y-3">
           <SectionTitle>{dict.profilePage.tabAccount}</SectionTitle>
@@ -365,8 +366,10 @@ export function ProfileHub({
           </div>
         </section>
 
+        </div>
+
         {/* 5. Help */}
-        <section className="space-y-3">
+        <section className="space-y-3 lg:!mt-0">
           <SectionTitle>{pick(locale, 'Help & support', 'സഹായം', 'المساعدة والدعم')}</SectionTitle>
           <div className={groupClass}>
             <LinkRow
@@ -401,7 +404,7 @@ export function ProfileHub({
         </section>
 
         {isAuthenticated && (
-          <form action={signOutAction}>
+          <form action={signOutAction} className="lg:col-span-2 lg:!mt-0">
             <button
               type="submit"
               data-haptic="warning"

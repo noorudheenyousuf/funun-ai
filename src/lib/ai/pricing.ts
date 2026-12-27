@@ -36,17 +36,57 @@ const PRICES: Record<string, ModelPrice[]> = {
   'openai/gpt-oss-20b': [{ input: 0.17, cached: 0.085, output: 0.36 }],
 };
 
-/** The price of a model on a day, or null when it is not in the list. */
-export function getModelPrice(model: string, at: Date): ModelPrice | null {
-  const day = at.toISOString().slice(0, 10);
-  return (PRICES[model] || []).filter((p) => !p.from || p.from <= day).pop() ?? null;
+/** Prices and dollar rates the admin has typed in, on top of the list above. Each counts from its day on. */
+export interface PriceBook {
+  rates: { from: string; rate: number }[];
+  prices: Record<string, ModelPrice[]>;
 }
 
+export const NO_CHANGES: PriceBook = { rates: [], prices: {} };
+
+export const isPrice = (n: unknown): n is number => typeof n === 'number' && n >= 0 && n <= 1000;
+export const isRate = (n: unknown): n is number => typeof n === 'number' && n >= 50 && n <= 200;
+export const isDay = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
+
+/** Reads the saved book, dropping anything that is not a sensible entry. */
+export function priceBook(saved: unknown): PriceBook {
+  const given = (saved && typeof saved === 'object' ? saved : {}) as Partial<PriceBook>;
+  const rates = (Array.isArray(given.rates) ? given.rates : []).filter((r) => r && isDay(r.from) && isRate(r.rate));
+  const prices: PriceBook['prices'] = {};
+  for (const [model, list] of Object.entries(given.prices || {})) {
+    if (!Array.isArray(list)) continue;
+    prices[model] = list.filter((p) => p && isDay(p.from) && isPrice(p.input) && isPrice(p.cached) && isPrice(p.output));
+  }
+  return { rates, prices };
+}
+
+const byDay = (a: { from?: string }, b: { from?: string }) => (a.from || '').localeCompare(b.from || '');
+const onDay = <T extends { from?: string }>(list: T[], day: string): T | undefined =>
+  list.filter((p) => !p.from || p.from <= day).sort(byDay).pop();
+
+/** The price of a model on a day, or null when it is not in the list. */
+export function getModelPrice(model: string, at: Date, book: PriceBook = NO_CHANGES): ModelPrice | null {
+  const day = at.toISOString().slice(0, 10);
+  return onDay([...(PRICES[model] || []), ...(book.prices[model] || [])], day) ?? null;
+}
+
+export function getRate(at: Date, book: PriceBook = NO_CHANGES): number {
+  return onDay(book.rates, at.toISOString().slice(0, 10))?.rate ?? USD_TO_INR;
+}
+
+/** The first price already listed for a later day, such as an announced rise. */
+export function nextPrice(model: string, at: Date, book: PriceBook = NO_CHANGES): ModelPrice | null {
+  const day = at.toISOString().slice(0, 10);
+  return [...(PRICES[model] || []), ...(book.prices[model] || [])].filter((p) => p.from && p.from > day).sort(byDay)[0] ?? null;
+}
+
+export const listedModels = () => Object.keys(PRICES);
+
 /** Cost in rupees, or null when the model's price is not known. */
-export function costInr(model: string, use: TokenUsage, at: Date): number | null {
-  const price = getModelPrice(model, at);
+export function costInr(model: string, use: TokenUsage, at: Date, book: PriceBook = NO_CHANGES): number | null {
+  const price = getModelPrice(model, at, book);
   if (!price) return null;
   const cached = Math.min(use.cached, use.input);
   const usd = ((use.input - cached) * price.input + cached * price.cached + use.output * price.output) / 1_000_000;
-  return usd * USD_TO_INR;
+  return usd * getRate(at, book);
 }
