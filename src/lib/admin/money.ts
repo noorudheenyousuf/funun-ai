@@ -36,3 +36,9 @@ export function checkPlan(rupees: number, balance: number, perQuestion: number, 
     needed: Math.ceil(balance / enough / 5000) * 5000,
   };
 }
+
+/** The most a question may cost in AI (before GST) for every plan, used up on such questions, to lose nothing. */
+export function coveredUpTo(plans: { rupees: number; questions: number }[]): number {
+  const each = plans.filter((p) => p.questions > 0).map((p) => netLeft(p.rupees, 0) / (p.questions * (1 + AI_GST)));
+  return each.length ? Math.min(...each) : 0;
+}

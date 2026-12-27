@@ -4,7 +4,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CHART_COLORS } from '@/components/admin/charts';
 import { AiPricesCard } from '@/components/admin/AiPricesCard';
 import { AiStopCard } from '@/components/admin/AiStopCard';
-import { AI_GST, RAZORPAY_FEE, netLeft } from '@/lib/admin/money';
+import { PLANS } from '@/lib/ai/plans';
+import { AI_GST, RAZORPAY_FEE, coveredUpTo, netLeft } from '@/lib/admin/money';
 import type { AiCost } from '@/lib/admin/aiCost';
 
 const card = 'rounded-[20px] border border-[#E8E3D6] bg-white p-4';
@@ -106,7 +107,10 @@ export function AiCostView({ data: initial }: { data: AiCost }) {
       people.set(id, found);
       return found;
     };
-    const average = { standard: { cost: 0, count: 0 }, deep: { cost: 0, count: 0 } };
+    const average = {
+      standard: { cost: 0, count: 0, top: 0, topAdmin: false },
+      deep: { cost: 0, count: 0, top: 0, topAdmin: false },
+    };
     let spent = 0;
     let today = 0;
     let received = 0;
@@ -134,6 +138,10 @@ export function AiCostView({ data: initial }: { data: AiCost }) {
       const kind = r.deep ? average.deep : average.standard;
       kind.cost += r.cost;
       kind.count += 1;
+      if (r.cost > kind.top) {
+        kind.top = r.cost;
+        kind.topAdmin = r.admin;
+      }
     }
     return {
       days,
@@ -251,16 +259,34 @@ export function AiCostView({ data: initial }: { data: AiCost }) {
           <div className="grid grid-cols-2 gap-2.5 lg:gap-3">
             {(
               [
-                ['One standard question', view.average.standard],
-                ['One deep question', view.average.deep],
+                ['One standard question', view.average.standard, data.settings.tokens.standard],
+                ['One deep question', view.average.deep, data.settings.tokens.deep],
               ] as const
-            ).map(([label, a]) => (
-              <section key={label} className={card}>
-                <p className="text-xs text-[#777777]">{label}</p>
-                <p className="text-2xl font-bold tabular-nums text-[#292929]">{a.count ? rupees(a.cost / a.count) : '–'}</p>
-                <p className="text-xs text-[#777777]">Average of {a.count.toLocaleString('en-IN')}</p>
-              </section>
-            ))}
+            ).map(([label, a, tokens]) => {
+              const covered = coveredUpTo(
+                PLANS.map((p) => ({ rupees: p.rupees, questions: Math.floor(data.settings.plans[p.id] / tokens) }))
+              );
+              const average = a.count ? a.cost / a.count : 0;
+              return (
+                <section key={label} className={card}>
+                  <p className="text-xs text-[#777777]">{label}</p>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                    <p className="text-2xl font-bold tabular-nums" style={{ color: average > covered ? RED : '#292929' }}>
+                      {a.count ? rupees(average) : '–'}
+                    </p>
+                    {a.count > 0 && (
+                      // The admin's own research costs more than any plan reader's question can, so it is not an alarm
+                      <p className="text-xs tabular-nums" style={{ color: a.top > covered && !a.topAdmin ? RED : '#777777' }}>
+                        Highest <b>{rupees(a.top)}</b>
+                        {a.topAdmin ? ' (admin)' : ''}
+                      </p>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#777777]">Average of {a.count.toLocaleString('en-IN')}</p>
+                  <p className="mt-1 text-xs text-[#777777]">Covered up to {rupees(covered)}</p>
+                </section>
+              );
+            })}
           </div>
 
           <section className={card}>
