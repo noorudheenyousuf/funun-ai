@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { netLeft } from '@/lib/admin/money';
 import type { PlanCost } from '@/lib/admin/planCosts';
 
 export type PlanCosts = Record<string, PlanCost>;
@@ -63,8 +64,8 @@ export function PlanTotals({ costs, ids }: { costs: PlanCosts | null; ids: strin
   const spent = mine.reduce((n, c) => n + c.spent, 0);
   const tiles = [
     { label: 'Received', value: `₹${received}` },
-    { label: 'Spent', value: rupees(spent) },
-    { label: 'Left', value: rupees(received - spent) },
+    { label: 'AI cost', value: rupees(spent) },
+    { label: 'Left', value: rupees(netLeft(received, spent)) },
   ];
   return (
     <section className="rounded-2xl border border-[#E8E3D6] bg-white p-3.5">
@@ -77,8 +78,8 @@ export function PlanTotals({ costs, ids }: { costs: PlanCosts | null; ids: strin
         ))}
       </dl>
       <p className="mt-2 text-[11px] leading-snug text-[#77736a]">
-        This 30-day period. Received counts real payments only, not test payments or plans you gave. Spent is an estimate of the
-        AI Search cost.
+        This 30-day period. Received counts real payments only, not test payments or plans you gave. Left is after the Razorpay
+        fee, the AI cost (an estimate) and 18% GST on it.
       </p>
     </section>
   );
