@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CHART_COLORS } from '@/components/admin/charts';
+import { AiPricesCard } from '@/components/admin/AiPricesCard';
 import { AiStopCard } from '@/components/admin/AiStopCard';
 import { AI_GST, RAZORPAY_FEE, netLeft } from '@/lib/admin/money';
 import type { AiCost } from '@/lib/admin/aiCost';
@@ -355,10 +356,22 @@ export function AiCostView({ data: initial }: { data: AiCost }) {
         </>
       )}
 
+      {view && (
+        <AiPricesCard
+          settings={data.settings}
+          seen={{
+            standard: view.average.standard.count ? view.average.standard.cost / view.average.standard.count : 0,
+            deep: view.average.deep.count ? view.average.deep.cost / view.average.deep.count : 0,
+          }}
+          // Old rows are worked out again at the new prices
+          onSaved={() => window.location.reload()}
+        />
+      )}
+
       <AiStopCard pause={data.pause} onChange={setPause} />
 
       <p className="text-xs leading-relaxed text-[#777777]">
-        These are the app&apos;s own estimate for AI Search only, at prices entered by hand on {data.checkedOn}. Notebook, book
+        These are the app&apos;s own estimate for AI Search only, at prices last changed on {data.checkedOn}. Notebook, book
         indexing and monthly fees (Vercel, Supabase) are not included. The exact figure is in{' '}
         <a href="https://aistudio.google.com/billing" target="_blank" rel="noreferrer" className="font-semibold text-[#967323] underline">
           Google&apos;s billing page

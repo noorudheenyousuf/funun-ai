@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { costInr, USD_TO_INR } from '../pricing.ts';
+import { costInr, priceBook, USD_TO_INR } from '../pricing.ts';
 import { UsageCollector, collectUsage, fromGemini, fromGroq, startUsageCall } from '../usage.ts';
 
 const day = new Date('2026-12-23T10:00:00Z');
@@ -48,4 +48,14 @@ test('two questions at the same time do not mix', async () => {
     return Object.keys(c.totals());
   };
   assert.deepEqual(await Promise.all([run('x'), run('y')]), [['x'], ['y']]);
+});
+
+test('a price typed in by the admin counts from its day on, older questions keep theirs', () => {
+  const book = priceBook({
+    rates: [{ from: '2026-12-28', rate: 100 }],
+    prices: { 'gemini-3.5-flash-lite': [{ from: '2026-12-28', input: 1, cached: 0.1, output: 5 }, { from: 'soon', input: 9 }] },
+  });
+  const use = { calls: 1, input: 1_000_000, cached: 0, output: 0 };
+  assert.equal(costInr('gemini-3.5-flash-lite', use, new Date('2026-12-27T12:00:00Z'), book), 0.3 * USD_TO_INR);
+  assert.equal(costInr('gemini-3.5-flash-lite', use, new Date('2026-12-29T12:00:00Z'), book), 100);
 });

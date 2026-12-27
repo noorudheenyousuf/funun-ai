@@ -3,8 +3,22 @@
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { getAiPause, type AiPause } from '@/lib/ai/pause';
-import { getDeepGeminiModel } from '@/lib/ai/providers';
-import { costInr, PRICES_CHECKED_ON, type UsageByModel } from '@/lib/ai/pricing';
+import { getDeepGeminiModel, getPrimaryGeminiModel, getUtilityGeminiModel } from '@/lib/ai/providers';
+import { getPlanTokens, getPriceBook, getQuestionTokens } from '@/lib/ai/planStore';
+import type { PlanTokens, QuestionTokens } from '@/lib/ai/plans';
+import { anthropicKey } from '@/lib/ai/tier';
+import { getClaudeModel } from '@/lib/ai/claude';
+import {
+  costInr,
+  getModelPrice,
+  getRate,
+  listedModels,
+  nextPrice,
+  PRICES_CHECKED_ON,
+  type ModelPrice,
+  type PriceBook,
+  type UsageByModel,
+} from '@/lib/ai/pricing';
 
 export interface CostRow {
   id: string;
@@ -38,7 +52,33 @@ export interface AiCost {
   /** Models that were used but have no price, so they are missing from the totals */
   unpriced: string[];
   checkedOn: string;
+  settings: PriceSettings;
   state: 'ok' | 'failed' | 'no-table';
+}
+
+export interface PriceSettings {
+  /** Today's price per model, and an already listed later one */
+  models: { model: string; price: ModelPrice; next: ModelPrice | null }[];
+  rate: number;
+  tokens: QuestionTokens;
+  plans: PlanTokens;
+  /** Which model writes a standard paid answer, a deep one, and picks pages */
+  answer: { standard: string; deep: string; utility: string };
+}
+
+function priceSettings(book: PriceBook, tokens: QuestionTokens, plans: PlanTokens): PriceSettings {
+  const now = new Date();
+  const answer = {
+    standard: anthropicKey() ? getClaudeModel() : getPrimaryGeminiModel(),
+    deep: getDeepGeminiModel(),
+    utility: getUtilityGeminiModel(),
+  };
+  const models = [...new Set([...Object.values(answer), ...listedModels(), ...Object.keys(book.prices)])].flatMap((model) => {
+    const price = getModelPrice(model, now, book);
+    // Groq is only used on the free path
+    return price && !model.startsWith('openai/') ? [{ model, price, next: nextPrice(model, now, book) }] : [];
+  });
+  return { models, rate: getRate(now, book), tokens, plans, answer };
 }
 
 const PAGE = 1000;
@@ -54,6 +94,7 @@ export async function getAiCost(configured: boolean, after?: string): Promise<Ai
   const payments: Payment[] = [];
   const unpriced = new Set<string>();
   let state: AiCost['state'] = 'ok';
+  const [book, tokens, plans] = await Promise.all([getPriceBook(), getQuestionTokens(), getPlanTokens()]);
 
   if (configured) {
     const supabase = await createServerSupabaseClient();
@@ -76,8 +117,8 @@ export async function getAiCost(configured: boolean, after?: string): Promise<Ai
         const at = new Date(r.created_at);
         const usage = (r.usage || {}) as UsageByModel;
         let cost = 0;
-        for (const [model, tokens] of Object.entries(usage)) {
-          const inr = costInr(model, tokens, at);
+        for (const [model, used] of Object.entries(usage)) {
+          const inr = costInr(model, used, at, book);
           if (inr === null) unpriced.add(model);
           else cost += inr;
         }
@@ -116,7 +157,8 @@ export async function getAiCost(configured: boolean, after?: string): Promise<Ai
     people,
     pause: await pausePromise,
     unpriced: [...unpriced],
-    checkedOn: PRICES_CHECKED_ON,
+    checkedOn: [PRICES_CHECKED_ON, ...book.rates.map((r) => r.from), ...Object.values(book.prices).flatMap((l) => l.map((p) => p.from!))].sort().pop()!,
+    settings: priceSettings(book, tokens, plans),
     state,
   };
 }

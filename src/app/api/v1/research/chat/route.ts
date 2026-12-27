@@ -11,8 +11,7 @@ import { aiPausedResponse } from '@/lib/ai/pause';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { UsageCollector, collectUsage, saveAiUsage } from '@/lib/ai/usage';
-import { getAiAccess, refundTokens, spendTokens, tierFor } from '@/lib/ai/planStore';
-import { DEEP_TOKENS, STANDARD_TOKENS } from '@/lib/ai/plans';
+import { getAiAccess, refundTokens, spendTokens, tierFor, getQuestionTokens } from '@/lib/ai/planStore';
 import { withAiTier } from '@/lib/ai/tier';
 import { dropRepeatedRefs, extractQuotesByRef, findFirstQuoteRange } from '@/lib/arabic/quoteMatch';
 import { getDeepGeminiModel, getFreeDailyAiLimit, getFreeDailyDeepLimit, getPrimaryGeminiModel, resolveModel, type ChatTurn } from '@/lib/ai/providers';
@@ -145,7 +144,8 @@ export async function POST(request: Request) {
       : ctx.isAdmin
         ? getDeepGeminiModel()
         : resolveModel(provider, body.model);
-  const cost = access.mode === 'pro' ? (deep ? DEEP_TOKENS : STANDARD_TOKENS) : 0;
+  const questionCost = access.mode === 'pro' ? await getQuestionTokens() : null;
+  const cost = questionCost ? (deep ? questionCost.deep : questionCost.standard) : 0;
   const outOfTokens = () =>
     NextResponse.json(
       {

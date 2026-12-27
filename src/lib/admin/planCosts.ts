@@ -2,8 +2,8 @@
 
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { costInr, type UsageByModel } from '@/lib/ai/pricing';
-import { PERIOD_DAYS, PLANS, STANDARD_TOKENS, isPlanId, planExpired, usedThisPeriod } from '@/lib/ai/plans';
-import { getPlanTokens } from '@/lib/ai/planStore';
+import { PERIOD_DAYS, PLANS, isPlanId, planExpired, usedThisPeriod } from '@/lib/ai/plans';
+import { getPlanTokens, getPriceBook, getQuestionTokens } from '@/lib/ai/planStore';
 
 export interface PlanCost {
   plan: 'p99' | 'p500';
@@ -24,10 +24,12 @@ const PAGE = 1000;
 export async function getPlanCosts(): Promise<Record<string, PlanCost> | null> {
   const db = createServiceRoleClient();
   if (!db) return null;
-  const [plans, amounts, payments] = await Promise.all([
+  const [plans, amounts, payments, question, book] = await Promise.all([
     db.from('user_plans').select('user_id, plan, source, period_start, used_tokens'),
     getPlanTokens(),
     db.from('razorpay_payments').select('user_id, plan, amount_inr, created_at').eq('test', false).order('created_at', { ascending: false }),
+    getQuestionTokens(),
+    getPriceBook(),
   ]);
   if (plans.error || payments.error) return null;
 
@@ -46,7 +48,7 @@ export async function getPlanCosts(): Promise<Record<string, PlanCost> | null> {
       received: paid?.amount_inr ?? 0,
       spent: 0,
       used: Math.min(1, used / total),
-      out: total - used < STANDARD_TOKENS,
+      out: total - used < question.standard,
     };
   }
 
@@ -68,7 +70,7 @@ export async function getPlanCosts(): Promise<Record<string, PlanCost> | null> {
       const at = new Date(row.created_at);
       if (at.getTime() < since[row.user_id]) continue;
       for (const [model, tokens] of Object.entries((row.usage || {}) as UsageByModel)) {
-        out[row.user_id].spent += costInr(model, tokens, at) ?? 0;
+        out[row.user_id].spent += costInr(model, tokens, at, book) ?? 0;
       }
     }
     if ((data || []).length < PAGE) break;
