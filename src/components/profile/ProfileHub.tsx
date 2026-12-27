@@ -188,7 +188,7 @@ export function ProfileHub({
 
   return (
     <div className="w-full pb-24 md:pb-12">
-      <div aria-hidden="true" className="h-24 rounded-b-[30px] lg:mx-6 lg:mt-4 lg:rounded-[28px] bg-gradient-to-b from-[#C49A3A] to-[#84611B]" />
+      <div aria-hidden="true" className="h-24 rounded-b-[30px] lg:hidden bg-gradient-to-b from-[#C49A3A] to-[#84611B]" />
 
       {/* One column; two on desktop: card | Notebook over Pro, then Account and settings | Help */}
       <div className="mx-auto max-w-xl md:max-lg:max-w-2xl lg:max-w-[1440px] px-4 sm:px-6 lg:px-10 lg:pt-6 space-y-6 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
