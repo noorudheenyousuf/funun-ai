@@ -10,6 +10,7 @@ import {
   getCitedRefNumbers,
   splitPassageByQuotes,
 } from '@/lib/arabic/quoteMatch';
+import { latinRefs } from '@/lib/arabic/quoteGuard';
 import {
   History,
   Menu,
@@ -1883,7 +1884,9 @@ export function ResearchWorkspace({
               const isUser = msg.role === 'user';
               const citations = Array.isArray(msg.citations) ? msg.citations : [];
               const isArabicMsg = isPredominantlyArabic(msg.content);
-              const quoteMap = isUser ? null : extractQuotesByRef(msg.content);
+              // Answers saved before the server did this may still have [١١]
+              const content = isUser ? msg.content : latinRefs(msg.content);
+              const quoteMap = isUser ? null : extractQuotesByRef(content);
               const isBackupModel =
                 !isUser && (msg.provider === 'groq' || (!!msg.model && !/^(gemini|claude)/i.test(msg.model)));
               const openCitation = (refNum: number, cit: CitationItem) =>
@@ -1919,13 +1922,13 @@ export function ResearchWorkspace({
                       isArabicMsg ? 'text-right' : 'text-left'
                     }`}
                   >
-                    {renderFormattedParagraphs(msg.content, citations, isArabicMsg, openCitation)}
+                    {renderFormattedParagraphs(content, citations, isArabicMsg, openCitation)}
                   </div>
 
                   {/* Collapsible References: one numbered row per cited book + volume */}
                   {!(loading && msg.id.startsWith('stream-')) && (
                     <ReferencesPanel
-                      refs={getCitedRefNumbers(msg.content, citations.length)}
+                      refs={getCitedRefNumbers(content, citations.length)}
                       citations={citations}
                       locale={locale}
                       onOpen={openCitation}

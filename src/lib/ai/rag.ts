@@ -8,6 +8,7 @@ import { categorySlugsForDiscipline } from '@/lib/library/categoryGroups';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { normalizeArabicForSearch } from '@/lib/arabic/normalize';
 import { cleanShamelaPlainText, parseShamelaPage } from '@/lib/arabic/shamelaMarkup';
+import { createQuoteGuard, latinRefs, type QuoteGuard } from '@/lib/arabic/quoteGuard';
 import { extractQuotesByRef, findFirstQuoteRange, normalizeWithIndex } from '@/lib/arabic/quoteMatch';
 import { embedSearchQuery } from '@/lib/search/embed';
 import { readDeeply } from './deepReading';
@@ -2376,7 +2377,7 @@ async function* streamChecked(
       allowGroqFallback: false,
       maxModels: 1,
     });
-    draft = res.text;
+    draft = latinRefs(res.text);
   } catch (err) {
     console.error('[RAG] deep draft failed:', err instanceof Error ? err.message : err);
     yield* ordinary();
@@ -2600,6 +2601,8 @@ export interface PreparedScholarlyRag {
   maxOutputTokens: number;
   evidenceBlock: string;
   langLabel: string;
+  /** End of the previous and start of the next page, where the prompt had them */
+  contexts?: Map<RagCitation, PageContext>;
 }
 
 export async function prepareScholarlyRagPrompt(
@@ -3137,7 +3140,46 @@ export async function prepareScholarlyRagPrompt(
     maxOutputTokens,
     evidenceBlock,
     langLabel,
+    contexts,
   };
+}
+
+/** Holds each quote of the answer against the pages the prompt had (`quoteGuard.ts`). */
+function guardFor(question: string, prepared: PreparedScholarlyRag): QuoteGuard {
+  const { citations, contexts } = prepared;
+  const textOf = (c: RagCitation) => c.raw_original_text || c.original_arabic_passage;
+  return createQuoteGuard(
+    citations.map((c) => {
+      // A sentence may run on to the next page, which is an excerpt or a source of its own
+      const beside = (step: number) =>
+        citations.find(
+          (o) =>
+            o.book_id === c.book_id &&
+            (o.volume_number || 1) === (c.volume_number || 1) &&
+            o.page_number === c.page_number + step &&
+            (o.layer_label || '') === (c.layer_label || '')
+        );
+      const [prev, next, edges] = [beside(-1), beside(1), contexts?.get(c)];
+      return {
+        book: c.book_id,
+        text: `${edges?.before || (prev ? textOf(prev).slice(-700) : '')} ${textOf(c)} ${edges?.after || (next ? textOf(next).slice(0, 400) : '')}`,
+      };
+    }),
+    [question, ...citations.flatMap((c) => [c.book_title_ar || '', c.author_name_ar || ''])]
+  );
+}
+
+async function* guardQuotes(
+  stream: AsyncGenerator<{ delta: string; model: string; provider: string }>,
+  guard: QuoteGuard
+): AsyncGenerator<{ delta: string; model: string; provider: string }> {
+  let last: { delta: string; model: string; provider: string } | null = null;
+  for await (const part of stream) {
+    last = part;
+    yield { ...part, delta: guard.push(part.delta) };
+  }
+  const rest = guard.flush();
+  if (last && rest) yield { ...last, delta: rest };
 }
 
 export async function runScholarlyRag(
@@ -3172,8 +3214,10 @@ export async function runScholarlyRag(
     completion = await generateCompletion(request);
   }
 
+  const guard = guardFor(options.question, prepared);
+  const answer = guard.push(completion.text) + guard.flush();
   return {
-    answer: completion.text,
+    answer: answer + guard.note(answer),
     citations: prepared.citations,
     searchTermsUsed: prepared.searchTermsUsed,
     provider: completion.provider,
@@ -3186,6 +3230,8 @@ export async function runScholarlyRagStream(options: RunScholarlyRagOptions): Pr
   searchTermsUsed: string;
   targetModel: string;
   stream: AsyncGenerator<{ delta: string; model: string; provider: string }>;
+  /** Once the answer is written: a line to add when a quote was corrected or left out, else '' */
+  quoteNote: (answer: string) => string;
 }> {
   const prepared = await prepareScholarlyRagPrompt(options);
   const ordinary = () => streamWithGeminiAndGroqFallback({
@@ -3202,12 +3248,14 @@ export async function runScholarlyRagStream(options: RunScholarlyRagOptions): Pr
   });
   const stream =
     options.deepReading && prepared.citations.length > 0 ? streamChecked(options, prepared, ordinary) : ordinary();
+  const guard = guardFor(options.question, prepared);
 
   return {
     citations: prepared.citations,
     searchTermsUsed: prepared.searchTermsUsed,
     targetModel: prepared.targetModel,
-    stream,
+    stream: guardQuotes(stream, guard),
+    quoteNote: guard.note,
   };
 }
 
