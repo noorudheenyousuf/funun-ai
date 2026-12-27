@@ -188,11 +188,11 @@ export function ProfileHub({
 
   return (
     <div className="w-full pb-24 md:pb-12">
-      <div aria-hidden="true" className="h-24 rounded-b-[30px] bg-gradient-to-b from-[#C49A3A] to-[#84611B]" />
+      <div aria-hidden="true" className="h-24 rounded-b-[30px] lg:mx-6 lg:mt-4 lg:rounded-[28px] bg-gradient-to-b from-[#C49A3A] to-[#84611B]" />
 
-      {/* One column; two on a landscape tablet (1024-1279px) so everything fits with little scrolling */}
-      <div className="mx-auto max-w-xl md:max-lg:max-w-2xl px-4 sm:px-6 space-y-6">
-        <div className="space-y-6">
+      {/* One column; on desktop the card with Notebook/Pro beside it, then three columns */}
+      <div className="mx-auto max-w-xl md:max-lg:max-w-2xl lg:max-w-6xl px-4 sm:px-6 space-y-6 lg:space-y-0 lg:grid lg:grid-cols-3 lg:gap-6 lg:items-start">
+        <div className="space-y-6 lg:contents">
         {/* 1. Who is signed in */}
         <section className="relative -mt-9 rounded-[28px] border border-[#e8dfc4] dark:border-border bg-surface px-4 pb-4 text-center shadow-[0_6px_20px_rgba(90,70,20,0.12)] dark:shadow-none">
           {avatarUrl && !avatarFailed ? (
@@ -269,13 +269,13 @@ export function ProfileHub({
         </section>
 
         {message === 'profile_updated' && (
-          <div role="status" className="flex items-center gap-2 rounded-2xl border border-primary bg-primary-soft p-3.5 text-xs text-foreground">
+          <div role="status" className="lg:order-first lg:col-span-3 flex items-center gap-2 rounded-2xl border border-primary bg-primary-soft p-3.5 text-xs text-foreground">
             <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
             <span>{dict.profilePage.updatedSuccess}</span>
           </div>
         )}
         {error && (
-          <div role="alert" className="flex items-center gap-2 rounded-2xl border border-red-500/40 bg-red-500/10 p-3.5 text-xs text-red-700 dark:text-red-300">
+          <div role="alert" className="lg:order-first lg:col-span-3 flex items-center gap-2 rounded-2xl border border-red-500/40 bg-red-500/10 p-3.5 text-xs text-red-700 dark:text-red-300">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{translateMessage(error, locale)}</span>
           </div>
@@ -283,7 +283,7 @@ export function ProfileHub({
 
         {/* 2. Notebook and Pro (both still being built) */}
         {(extras.pro || extras.notebook) && (
-        <section dir="ltr" lang="en" className={`grid gap-3 ${extras.pro && extras.notebook ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        <section dir="ltr" lang="en" className={`grid gap-3 lg:col-span-2 lg:self-stretch lg:pt-2 ${extras.pro && extras.notebook ? 'grid-cols-2' : 'grid-cols-1'}`}>
           {extras.notebook && (
             <Link
               href="/gister"
@@ -311,9 +311,9 @@ export function ProfileHub({
 
         </div>
 
-        <div className="space-y-6">
-        {/* 3. Account */}
-        <section className="space-y-3">
+        <div className="space-y-6 lg:contents">
+        {/* 3. Account (beside the card on desktop when there is no Notebook or Pro) */}
+        <section className={`space-y-3 ${extras.pro || extras.notebook ? '' : 'lg:col-span-2'}`}>
           <SectionTitle>{dict.profilePage.tabAccount}</SectionTitle>
           <div className={groupClass}>
             <LinkRow
@@ -366,7 +366,7 @@ export function ProfileHub({
         </section>
 
         {/* 5. Help */}
-        <section className="space-y-3">
+        <section className={`space-y-3 ${extras.pro || extras.notebook ? '' : 'lg:col-span-2'}`}>
           <SectionTitle>{pick(locale, 'Help & support', 'സഹായം', 'المساعدة والدعم')}</SectionTitle>
           <div className={groupClass}>
             <LinkRow
@@ -401,7 +401,7 @@ export function ProfileHub({
         </section>
 
         {isAuthenticated && (
-          <form action={signOutAction}>
+          <form action={signOutAction} className="lg:col-span-3">
             <button
               type="submit"
               data-haptic="warning"
