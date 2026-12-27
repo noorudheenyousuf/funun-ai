@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
       'AI-Powered Islamic Scholarly Research & Classical Arabic Digital Library Platform.',
     start_url: '/',
     display: 'standalone',
-    orientation: 'portrait-primary',
+    orientation: 'any',
     background_color: '#FFFDF7',
     theme_color: '#C49A3A',
     dir: 'auto',

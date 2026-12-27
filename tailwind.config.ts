@@ -72,8 +72,6 @@ const config: Config = {
     // `rdark:` = dark styling driven by the reader's own tone toggle (independent of the app theme).
     plugin(({ addVariant }) => {
       addVariant('rdark', '.reader-is-dark &');
-      // `lg:touch:` = big tablets held sideways (1024px and up, finger as the main pointer).
-      addVariant('touch', '@media (pointer: coarse)');
     }),
   ],
 };

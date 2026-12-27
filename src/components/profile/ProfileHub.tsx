@@ -191,7 +191,7 @@ export function ProfileHub({
       <div aria-hidden="true" className="h-24 rounded-b-[30px] bg-gradient-to-b from-[#C49A3A] to-[#84611B]" />
 
       {/* One column; two on a landscape tablet (1024-1279px) so everything fits with little scrolling */}
-      <div className="mx-auto max-w-xl md:max-xl:max-w-2xl lg:max-xl:max-w-5xl px-4 sm:px-6 space-y-6 lg:max-xl:space-y-0 lg:max-xl:grid lg:max-xl:grid-cols-2 lg:max-xl:gap-6 lg:max-xl:items-start">
+      <div className="mx-auto max-w-xl md:max-lg:max-w-2xl px-4 sm:px-6 space-y-6">
         <div className="space-y-6">
         {/* 1. Who is signed in */}
         <section className="relative -mt-9 rounded-[28px] border border-[#e8dfc4] dark:border-border bg-surface px-4 pb-4 text-center shadow-[0_6px_20px_rgba(90,70,20,0.12)] dark:shadow-none">
@@ -311,7 +311,7 @@ export function ProfileHub({
 
         </div>
 
-        <div className="space-y-6 lg:max-xl:pt-6">
+        <div className="space-y-6">
         {/* 3. Account */}
         <section className="space-y-3">
           <SectionTitle>{dict.profilePage.tabAccount}</SectionTitle>
