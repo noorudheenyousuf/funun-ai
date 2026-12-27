@@ -140,6 +140,7 @@ export function AppShell({
   const isFullBleedLibrary =
     pathname === '/library' || pathname.startsWith('/library/') || pathname === '/workspace' || pathname === '/profile';
   const isFullBleedResearch = pathname === '/research' || pathname.startsWith('/research/');
+  const isNotebook = pathname === '/gister';
 
   // The reader keeps the phone-style bottom bar on tablets, so the text gets the full width
   const showTabletRail = !isReaderPage;
@@ -391,7 +392,7 @@ export function AppShell({
 
         <main
           className={
-            variant === 'home' || isHomePage || isFullBleedLibrary || isFullBleedResearch || isReaderPage
+            variant === 'home' || isHomePage || isFullBleedLibrary || isFullBleedResearch || isNotebook || isReaderPage
               ? 'flex-1 w-full'
               : 'flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8'
           }
