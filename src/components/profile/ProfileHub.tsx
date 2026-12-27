@@ -191,10 +191,10 @@ export function ProfileHub({
       <div aria-hidden="true" className="h-24 rounded-b-[30px] lg:mx-6 lg:mt-4 lg:rounded-[28px] bg-gradient-to-b from-[#C49A3A] to-[#84611B]" />
 
       {/* One column; on desktop the card with Notebook/Pro beside it, then three columns */}
-      <div className="mx-auto max-w-xl md:max-lg:max-w-2xl lg:max-w-6xl px-4 sm:px-6 space-y-6 lg:space-y-0 lg:grid lg:grid-cols-3 lg:gap-6 lg:items-start">
+      <div className="mx-auto max-w-xl md:max-lg:max-w-2xl lg:max-w-6xl px-4 sm:px-6 lg:pt-6 space-y-6 lg:space-y-0 lg:grid lg:grid-cols-3 lg:gap-6 lg:items-start">
         <div className="space-y-6 lg:contents">
         {/* 1. Who is signed in */}
-        <section className="relative -mt-9 rounded-[28px] border border-[#e8dfc4] dark:border-border bg-surface px-4 pb-4 text-center shadow-[0_6px_20px_rgba(90,70,20,0.12)] dark:shadow-none">
+        <section className="relative -mt-9 lg:mt-0 rounded-[28px] border border-[#e8dfc4] dark:border-border bg-surface px-4 pb-4 text-center shadow-[0_6px_20px_rgba(90,70,20,0.12)] dark:shadow-none">
           {avatarUrl && !avatarFailed ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -202,12 +202,12 @@ export function ProfileHub({
               alt={fullName}
               referrerPolicy="no-referrer"
               onError={() => setAvatarFailed(true)}
-              className="mx-auto -mt-[30px] h-[104px] w-[104px] rounded-full border-[5px] border-surface bg-surface object-cover shadow-[0_0_0_2px_#C49A3A]"
+              className="mx-auto -mt-[30px] lg:mt-4 h-[104px] w-[104px] rounded-full border-[5px] border-surface bg-surface object-cover shadow-[0_0_0_2px_#C49A3A]"
             />
           ) : (
             <div
               aria-hidden="true"
-              className="mx-auto -mt-[30px] grid h-[104px] w-[104px] place-items-center rounded-full border-[5px] border-surface bg-gradient-to-br from-[#C49A3A] to-[#84611B] text-4xl font-bold text-[#FFFDF7] shadow-[0_0_0_2px_#C49A3A]"
+              className="mx-auto -mt-[30px] lg:mt-4 grid h-[104px] w-[104px] place-items-center rounded-full border-[5px] border-surface bg-gradient-to-br from-[#C49A3A] to-[#84611B] text-4xl font-bold text-[#FFFDF7] shadow-[0_0_0_2px_#C49A3A]"
             >
               {fullName.charAt(0).toUpperCase()}
             </div>
@@ -283,7 +283,7 @@ export function ProfileHub({
 
         {/* 2. Notebook and Pro (both still being built) */}
         {(extras.pro || extras.notebook) && (
-        <section dir="ltr" lang="en" className={`grid gap-3 lg:col-span-2 lg:self-stretch lg:pt-2 ${extras.pro && extras.notebook ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        <section dir="ltr" lang="en" className={`grid gap-3 lg:col-span-2 lg:self-stretch ${extras.pro && extras.notebook ? 'grid-cols-2' : 'grid-cols-1'}`}>
           {extras.notebook && (
             <Link
               href="/gister"

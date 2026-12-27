@@ -525,6 +525,77 @@ export function WorkspaceHub({
               </section>
   );
 
+  // Desktop: three fit beside the Continue reading card
+  const sideEnd = isDesktop ? 4 : recentBooks.length;
+
+  const renderRecentCard = (item: RecentBookEntry) => {
+              const matched = catalogBySlug.get(item.slug);
+              const cover = coverBySlug[item.slug];
+              const existingFav = favorites.find(
+                (f) => (matched?.id && f.bookId === matched.id) || f.slug === item.slug
+              );
+              const isFav = Boolean(existingFav);
+              return (
+                <LibraryBookCard
+                  key={item.slug}
+                  href={`/read/${item.slug}/${item.page_number || 1}?from=saved`}
+                  titleAr={matched?.title_ar || item.title_ar}
+                  titleEn={matched?.title_en}
+                  authorEn={matched?.authorNameEn}
+                  authorAr={
+                    matched?.authorNameAr ||
+                    item.author_name_ar ||
+                    null
+                  }
+                  coverImageUrl={matched?.cover_image_url || cover?.coverUrl}
+                  disciplineKey={matched?.categorySlug || matched?.madhhab || cover?.disciplineKey}
+                  disciplineLabel={matched?.categoryNameAr}
+                  volumeCount={matched?.total_volumes}
+                  deathYearHijri={matched?.authorDeathHijri}
+                  volumeLabel={item.volume_label}
+                  pageNumber={item.page_number}
+                  isFavorited={isFav}
+                  onToggleFavorite={() => {
+                    if (!isAuthenticated) {
+                      router.push('/login');
+                      return;
+                    }
+                    if (existingFav) {
+                      setFavorites((prev) => prev.filter((f) => f.id !== existingFav.id));
+                      void removeFavoriteBookAction(existingFav.id).then((res) => {
+                        if (!res.ok) {
+                          setFavorites((prev) => [existingFav, ...prev]);
+                        }
+                      });
+                      return;
+                    }
+                    if (!matched?.id) return;
+                    const optimisticFav = {
+                      id: `temp-${matched.id}`,
+                      bookId: matched.id,
+                      slug: item.slug,
+                      titleAr: matched.title_ar || item.title_ar,
+                      authorAr: matched.authorNameAr || item.author_name_ar || '',
+                      createdAt: new Date().toISOString(),
+                    };
+                    setFavorites((prev) => [optimisticFav, ...prev]);
+                    void toggleFavoriteBookAction({
+                      bookId: matched.id,
+                      slug: item.slug,
+                      titleAr: matched.title_ar || item.title_ar,
+                      authorAr: matched.authorNameAr || item.author_name_ar,
+                    }).then((res) => {
+                      if (!res.ok || !res.favorited) {
+                        setFavorites((prev) => prev.filter((f) => f.id !== optimisticFav.id));
+                      } else {
+                        router.refresh();
+                      }
+                    });
+                  }}
+                />
+              );
+  };
+
   const shelfName = pick(locale, 'My Shelf', 'എന്റെ ഷെൽഫ്', 'رفّي');
 
   return (
@@ -611,14 +682,17 @@ export function WorkspaceHub({
 
       {/* TAB: READING (continue card + earlier books, one list) */}
       {tab === 'reading' && (
-        // Desktop: Continue reading on one side, the earlier books down the other
-        <div className={`space-y-6 ${recentBooks.length > 0 ? 'lg:grid lg:grid-cols-2 lg:gap-6 lg:space-y-0 lg:items-start' : ''}`}>
+        // Desktop: three columns. Continue reading takes two, the latest earlier books sit beside it
+        // and the rest run below at the same card size
+        <div className={`space-y-6 ${recentBooks.length > 0 ? 'lg:grid lg:grid-cols-3 lg:gap-x-3 lg:gap-y-3 lg:space-y-0 lg:items-start' : ''}`}>
+          <div className="lg:col-span-2 lg:[&_.max-w-2xl]:max-w-none">
           <ContinueReadingSection
             book={recentBooks[0] ?? null}
             catalogBook={recentBooks[0] && catalogBySlug.get(recentBooks[0].slug)}
             onRemoveBook={handleRemoveRecent}
             onBrowseBooks={() => router.push('/library')}
           />
+          </div>
           {recentBooks.length > 0 && (
             <section className="space-y-3">
               <SectionTitle>{pick(locale, 'Recent', 'ഈയിടെ വായിച്ചവ', 'الأخيرة')}</SectionTitle>
@@ -641,76 +715,15 @@ export function WorkspaceHub({
               </div>
             ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-3">
-            {recentBooks.slice(1).map((item) => {
-              const matched = catalogBySlug.get(item.slug);
-              const cover = coverBySlug[item.slug];
-              const existingFav = favorites.find(
-                (f) => (matched?.id && f.bookId === matched.id) || f.slug === item.slug
-              );
-              const isFav = Boolean(existingFav);
-              return (
-                <LibraryBookCard
-                  key={item.slug}
-                  href={`/read/${item.slug}/${item.page_number || 1}?from=saved`}
-                  titleAr={matched?.title_ar || item.title_ar}
-                  titleEn={matched?.title_en}
-                  authorEn={matched?.authorNameEn}
-                  authorAr={
-                    matched?.authorNameAr ||
-                    item.author_name_ar ||
-                    null
-                  }
-                  coverImageUrl={matched?.cover_image_url || cover?.coverUrl}
-                  disciplineKey={matched?.categorySlug || matched?.madhhab || cover?.disciplineKey}
-                  disciplineLabel={matched?.categoryNameAr}
-                  volumeCount={matched?.total_volumes}
-                  deathYearHijri={matched?.authorDeathHijri}
-                  volumeLabel={item.volume_label}
-                  pageNumber={item.page_number}
-                  isFavorited={isFav}
-                  onToggleFavorite={() => {
-                    if (!isAuthenticated) {
-                      router.push('/login');
-                      return;
-                    }
-                    if (existingFav) {
-                      setFavorites((prev) => prev.filter((f) => f.id !== existingFav.id));
-                      void removeFavoriteBookAction(existingFav.id).then((res) => {
-                        if (!res.ok) {
-                          setFavorites((prev) => [existingFav, ...prev]);
-                        }
-                      });
-                      return;
-                    }
-                    if (!matched?.id) return;
-                    const optimisticFav = {
-                      id: `temp-${matched.id}`,
-                      bookId: matched.id,
-                      slug: item.slug,
-                      titleAr: matched.title_ar || item.title_ar,
-                      authorAr: matched.authorNameAr || item.author_name_ar || '',
-                      createdAt: new Date().toISOString(),
-                    };
-                    setFavorites((prev) => [optimisticFav, ...prev]);
-                    void toggleFavoriteBookAction({
-                      bookId: matched.id,
-                      slug: item.slug,
-                      titleAr: matched.title_ar || item.title_ar,
-                      authorAr: matched.authorNameAr || item.author_name_ar,
-                    }).then((res) => {
-                      if (!res.ok || !res.favorited) {
-                        setFavorites((prev) => prev.filter((f) => f.id !== optimisticFav.id));
-                      } else {
-                        router.refresh();
-                      }
-                    });
-                  }}
-                />
-              );
-            })}
+            {recentBooks.slice(1, sideEnd).map(renderRecentCard)}
             </div>
             )}
             </section>
+          )}
+          {recentBooks.length > sideEnd && (
+            <div className="col-span-full grid grid-cols-3 gap-3">
+              {recentBooks.slice(sideEnd).map(renderRecentCard)}
+            </div>
           )}
         </div>
       )}
