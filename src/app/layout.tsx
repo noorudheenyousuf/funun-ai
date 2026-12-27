@@ -12,6 +12,7 @@ import {
 import './globals.css';
 import { UIProvider } from '@/components/layout/UIProvider';
 import { AppLaunchCover } from '@/components/layout/AppLaunchCover';
+import { PhonePortraitLock } from '@/components/layout/PhonePortraitLock';
 import { getServerI18n } from '@/lib/i18n/server';
 import { getDisplaySettings } from '@/lib/admin/displaySettings';
 
@@ -115,6 +116,7 @@ export default async function RootLayout({
         }`}
       >
         <script dangerouslySetInnerHTML={{ __html: CAPTURE_INSTALL_PROMPT }} />
+        <PhonePortraitLock />
         <UIProvider
           initialLocale={locale}
           showBookEnglishNames={display.showBookEnglishNames}
