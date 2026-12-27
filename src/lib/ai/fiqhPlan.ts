@@ -320,6 +320,113 @@ export function topicScorer(subject: string[], action: string[]): (text: string)
   };
 }
 
+/** Words that forbid or discourage; the other ruling words allow, unless a negation stands before them. */
+const FORBIDS = /^[وفبكل]{0,2}(?:ال)?(?:يحرم|تحرم|حرم|حرمه|حرام|محرم|تحريم|يكره|تكره|كره|كراهه|مكروه|يمتنع)$/;
+const NEGATION_BEFORE = /(?<!\p{L})[وف]?(?:لا|لم|لن|ليس|غير) $/u;
+/** The longest stretch of the book given as one ruling. */
+const RULING_LENGTH = 320;
+
+/**
+ * The sentences of a source that rule on the very thing asked, in the book's words, most direct first and with both
+ * sides when it has them («يحرم …» and «ويجوز …»). For the prompt only: a small model passes over them in a long
+ * page. `normalize` must keep the words apart as they are. The terms must be normalized.
+ */
+export function rulingLines(
+  raw: string,
+  subject: string[],
+  action: string[],
+  normalize: (word: string) => string,
+  max = 3
+): string[] {
+  const words: { from: number; to: number; at: number }[] = [];
+  let text = '';
+  for (const m of raw.matchAll(/[\p{L}\p{M}\u0640]+/gu)) {
+    const w = normalize(m[0]);
+    if (!w) continue;
+    words.push({ from: m.index, to: m.index + m[0].length, at: text.length });
+    text += `${w} `;
+  }
+  const patterns = (terms: string[]) =>
+    terms.flatMap((t) => t.split(/\s+/)).filter((w) => w.length >= 2).map((w) => new RegExp(wordPattern(w) + '\\p{L}*', 'gu'));
+  const places = (re: RegExp) => Array.from(text.matchAll(re), (m) => ({ from: m.index, to: m.index + m[0].length, word: m[0] }));
+  const names = patterns(subject).flatMap(places);
+  const done = patterns(action).flatMap(places);
+  if (names.length === 0 || done.length === 0) return [];
+  const aside = [...subject, ...action].some((t) => t.search(SIDE_MATTER) >= 0) ? [] : places(SIDE_MATTER);
+  const wordAt = (at: number) => {
+    let lo = 0;
+    let hi = words.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (words[mid].at <= at) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+
+  type Found = { from: number; to: number; score: number; forbids: boolean };
+  const found: Found[] = [];
+  /** `since`: where the thing was named, when the ruling only says «it». */
+  const add = (at: number, score: number, forbids: boolean, since = at) => {
+    let first = wordAt(at);
+    const start = wordAt(since);
+    if (since < at && !/[.؟]/.test(raw.slice(words[start].from, words[first].from))) first = start;
+    // «لا», «وإنما», «إلا أنه لا»: the word before belongs to the ruling
+    if (first > 0 && /^[وف]?(?:لا|لم|لن|ليس|غير|انما)$/.test(text.slice(words[first - 1].at, words[first].at - 1))) first--;
+    const from = words[first].from;
+    let last = first;
+    while (last + 1 < words.length && words[last + 1].to - from <= RULING_LENGTH) {
+      if (last - first >= 5 && /[.؟]/.test(raw.slice(words[last].to, words[last + 1].from))) break;
+      last++;
+    }
+    const beside = aside.some((p) => Math.abs(p.from - at) <= NEAR * 2);
+    found.push({ from, to: words[last].to, score: score - (beside ? 3 : 0), forbids });
+  };
+  for (const b of done) {
+    // «اقتناء الكلب», or «اقتناؤه» with the subject named shortly before
+    const named = names.some((a) => a.from >= b.to && a.from - b.to <= NEAR / 2);
+    const pronoun = /(?:ه|ها|هم|هما|هن)$/.test(b.word) && names.some((a) => a.to <= b.from && b.from - a.to <= NEAR * 4);
+    if (!named && !pronoun) continue;
+    const it = named ? undefined : names.filter((a) => a.to <= b.from && b.from - a.to <= NEAR).pop()?.from;
+    if (NEGATION_BEFORE.test(text.slice(0, b.from))) {
+      add(b.from, 3, true, it);
+      continue;
+    }
+    const ruling = places(RULING_WORD)
+      .filter((r) => r.to <= b.from && b.from - r.to <= NEAR / 2)
+      .pop();
+    if (!ruling) {
+      if (named) add(b.from, 1, false);
+      continue;
+    }
+    const negated = NEGATION_BEFORE.test(text.slice(0, ruling.from));
+    add(ruling.from, b.from - ruling.to <= 2 ? 4 : 2, FORBIDS.test(ruling.word) !== negated, Math.min(it ?? ruling.from, ruling.from));
+  }
+  found.sort((x, y) => y.score - x.score || x.from - y.from);
+  const chosen: Found[] = [];
+  const take = (f: Found | undefined) => {
+    if (!f || chosen.includes(f)) return;
+    const near = chosen.find((c) => f.from < c.to && c.from < f.to);
+    if (!near) {
+      if (chosen.length < max) chosen.push(f);
+      return;
+    }
+    // «ويجوز … ولا يجوز …» in one breath is one line
+    const [from, to] = [Math.min(near.from, f.from), Math.max(near.to, f.to)];
+    if (to - from <= RULING_LENGTH * 2) [near.from, near.to] = [from, to];
+  };
+  // Words about another matter are no ruling on this one, and the bare words count only where nothing rules
+  const ruled = found.filter((f) => f.score >= 2);
+  const plain = ruled.length > 0 ? ruled : found.filter((f) => f.score > 0).slice(0, 1);
+  take(plain.find((f) => f.forbids));
+  take(plain.find((f) => !f.forbids));
+  plain.forEach(take);
+  return chosen
+    .filter((f) => !chosen.some((c) => c !== f && c.from <= f.from && f.to <= c.to))
+    .sort((x, y) => x.from - y.from)
+    .map((f) => raw.slice(f.from, f.to).replace(/\s+/g, ' ').trim());
+}
+
 /**
  * Candidate pages of each group of books: up to 3 the search ranked best among those naming the asked
  * words, then those a direct reading of the book scores highest. A group naming none of them is left out.

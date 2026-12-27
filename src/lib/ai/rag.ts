@@ -57,6 +57,7 @@ import {
   firstPagesFirst,
   nextTitles,
   rawTopicTest,
+  rulingLines,
   readingTitles,
   shareAmongMadhhabs,
   focusCandidates,
@@ -3086,14 +3087,40 @@ export async function prepareScholarlyRagPrompt(
   // The free models need to be reminded to quote; the paid ones have it in their few rules
   const quoteReminder =
     ' Before each source number put the deciding Arabic words from that source inside «»: one short unbroken quote with no dots, then the number, such as «نص» [1] or «نص» [2][5].';
+  // The sentences that rule on the very thing, set out before the question: in a long page the small model took one side
+  // («ويجوز …») and passed over the other («يحرم …»)
+  let lineRoom = 9_000;
+  const lines =
+    !isGister && focusHits.size > 0
+      ? citations.flatMap((c, i) => {
+          const text = c.raw_original_text || c.original_arabic_passage;
+          const own = rulingLines(text, expanded.subjectTerms, expanded.actionTerms, normalizeArabicForSearch, c.layer_is_hashiyah ? 1 : 3);
+          return own.map((line) => ({ i, c, line }));
+        })
+      : [];
+  // The books' own words get their place before the commentators'
+  const linesKept = new Set(
+    [...lines.filter((l) => !l.c.layer_is_hashiyah), ...lines.filter((l) => l.c.layer_is_hashiyah)].filter(
+      (l) => (lineRoom -= l.line.length) >= 0
+    )
+  );
+  // Found in a few of the books only, they would draw the eye away from the others
+  const booksOf = (list: RagCitation[]) => new Set(list.map((c) => c.book_id)).size;
+  const rulingBlock =
+    linesKept.size > 0 && booksOf([...linesKept].map((l) => l.c)) * 2 >= booksOf(citations)
+      ? `\n<RULING_LINES>\nSentences of the sources above that rule on what was asked, found by a word search. They point to the place and do not replace the pages: read each in its source, use only those that really answer the question, and look in the sources for what is missing here.\n${lines
+          .filter((l) => linesKept.has(l))
+          .map((l) => `[${l.i + 1}] ${l.c.book_title_ar}: ${l.line}`)
+          .join('\n')}\n</RULING_LINES>`
+      : '';
   // A good page is not enough: what it says of a bequest or a biting dog was given as the ruling on keeping one
   const rulingReminder =
     !isGister && focusHits.size > 0
-      ? " Take the ruling only from words that rule on exactly what is asked, and quote those very words, the ruling word included. What a source says about another matter (a bequest, sale, theft or liability involving the same thing), and a disagreement about that matter, is not the ruling on what is asked. Give each madhhab only what its own books say. If a madhhab's sources do not state the ruling, say so."
+      ? " Take the ruling only from words that rule on exactly what is asked, and quote those very words, the ruling word included. What a source says about another matter (a bequest, sale, theft or liability involving the same thing), and a disagreement about that matter, is not the ruling on what is asked. Give each madhhab only what its own books say. If a madhhab's sources do not state the ruling, say so. Where a madhhab's sources both forbid and allow (a prohibition with its exception, a permission with its condition), give both sides with the words of each: what you call forbidden needs a quote that forbids it, what you call allowed a quote that allows it, and conditions such as «إن لم يكن …» are not left out. Prefer one sentence of a book that holds both sides."
       : '';
   const userPromptWithSources =
     citations.length > 0
-      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${questionProfile}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape}${aiTier().paid ? '' : quoteReminder}${rulingReminder}`
+      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${rulingBlock}${questionProfile}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape}${aiTier().paid ? '' : quoteReminder}${rulingReminder}`
       : `<SOURCES>\n(No new matching passages were found in the selected Funoon AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}**. If this is a follow-up request analyzing or summarizing the previous conversation turn, answer directly using the verified facts from the previous assistant message. Otherwise, clearly inform the user in ${langLabel} that no matching passages were found in the selected books, and suggest refined Arabic search terms.`;
 
   const messages: ChatTurn[] = [

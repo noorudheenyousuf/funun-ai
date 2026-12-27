@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyQuestion, detectMadhhabs, fitToBudget, pickByTitle, priorityShelf, isBareDetailRequest, wantsDetail, focusCandidates, choosePages, namesAuthor, topicScorer, firstPagesFirst, nextTitles,
   rawTopicTest,
+  rulingLines,
   readingTitles,
   shareAmongMadhhabs,
   withBestPages,
@@ -167,4 +168,21 @@ test('the page ranked first is read even when the small model passed over it', (
   const score = (n) => n;
   assert.deepEqual(withBestPages([[5], []], [[30, 5], [10, 2]], score, 24), [[30], [5], []]);
   assert.deepEqual(withBestPages([[30]], [[30, 5]], score, 24), [[30]]);
+});
+
+test('the sentences that rule are found in the book\u2019s words, both sides of them', () => {
+  const plain = (w) => w.replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
+  const lines = (text) => rulingLines(text, ['كلب', 'كلاب'], ['اقتناء', 'اتخاذ'], plain);
+  const filler = 'وتشرب اللحم بلعابه لا أثر له كما نص عليه الأصحاب في كتبهم. '.repeat(12);
+  // Tuhfa: a prohibition with its exception
+  const tuhfa = lines(`${filler}(فرع) يَحْرُمُ اقْتِنَاءُ كَلْبٍ ضَارٍ، وَمَا لَا نَفْعَ فِيهِ مُطْلَقًا، إلَّا إنْ أَرَادَ بِهِ الصَّيْدَ. ${filler}`);
+  assert.deepEqual(tuhfa, ['يَحْرُمُ اقْتِنَاءُ كَلْبٍ ضَارٍ، وَمَا لَا نَفْعَ فِيهِ مُطْلَقًا، إلَّا إنْ أَرَادَ بِهِ الصَّيْدَ']);
+  // Mughni: allowed, then forbidden with a pronoun
+  const mughni = lines(`${filler}ويجوز اقتناء الكلب لمن يصيد به، ولا يجوز اقتناؤه لغير مالك ماشية ليحفظها به. ${filler}`);
+  assert.deepEqual(mughni, ['ويجوز اقتناء الكلب لمن يصيد به، ولا يجوز اقتناؤه لغير مالك ماشية ليحفظها به']);
+  // Dardir: «it» goes with the words that name it
+  assert.deepEqual(lines('شرط له عدم نهي (لا ككلب صيد) وحراسة وأولى غيرهما ويجوز اتخاذه لهما. (وجاز هر وسبع)'), ['لا ككلب صيد) وحراسة وأولى غيرهما ويجوز اتخاذه لهما']);
+  // Another animal, and a page that does not name what is asked
+  assert.deepEqual(lines('ويجوز اقتناء الفهد والفيل'), []);
+  assert.deepEqual(lines(filler), []);
 });
