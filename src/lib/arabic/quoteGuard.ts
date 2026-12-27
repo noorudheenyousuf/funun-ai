@@ -193,7 +193,7 @@ function sentenceStart(source: Prepared, from: number): number {
 
 type Verdict =
   | { kind: 'keep'; source?: number }
-  | { kind: 'book'; text: string; source: number; changed: boolean }
+  | { kind: 'book'; text: string; source: number }
   | { kind: 'unquote' }
   | { kind: 'drop' };
 
@@ -202,12 +202,7 @@ export interface QuoteGuard {
   push(delta: string): string;
   /** The rest, at the end of the answer. */
   flush(): string;
-  /** A line for the end of the answer when a quote was changed or left out, else ''. */
-  note(answer: string): string;
 }
-
-const isMalayalam = (s: string) => /[\u0D00-\u0D7F]/.test(s);
-const isMostlyArabic = (s: string) => (s.match(/[\u0621-\u064A]/g) || []).length > (s.match(/[A-Za-z]/g) || []).length;
 
 /** `names`: book titles, authors and the question; they may stand between «» without being a quote. */
 export function createQuoteGuard(sources: GuardSource[], names: string[] = []): QuoteGuard {
@@ -227,8 +222,6 @@ export function createQuoteGuard(sources: GuardSource[], names: string[] = []): 
   let buffer = '';
   /** What this line already shows, to see a «لا» before a quote and to know that a line begins. */
   let shown = '';
-  let changed = 0;
-  let dropped = 0;
 
   const judge = (quote: string, refs: number[], before: string): Verdict => {
     if (!ARABIC_LETTER.test(quote)) return { kind: 'keep' };
@@ -249,7 +242,7 @@ export function createQuoteGuard(sources: GuardSource[], names: string[] = []): 
       const saysNo = NEGATIONS.has(toWords(before).pop()?.w || '');
       if (parts.length === 1 && !saysNo && places[0].every((at) => isNegated(source(i), at))) {
         const at = places[0][0];
-        return { kind: 'book', text: slice(source(i), at - 1, at + words.length - 1), source: i, changed: true };
+        return { kind: 'book', text: slice(source(i), at - 1, at + words.length - 1), source: i };
       }
       return { kind: 'keep', source: i };
     };
@@ -275,9 +268,7 @@ export function createQuoteGuard(sources: GuardSource[], names: string[] = []): 
         if (!best) continue;
         const { at, i } = best;
         const from = at.firstQuoteWord > 0 ? sentenceStart(source(i), at.from) : at.from;
-        const book = source(i).words.slice(from, at.to + 1);
-        const same = book.length === words.length && book.every((w, k) => w.near === words[k].near);
-        return { kind: 'book', text: slice(source(i), from, at.to), source: i, changed: !same };
+        return { kind: 'book', text: slice(source(i), from, at.to), source: i };
       }
     }
     // Without a number it was no more than the AI's own words between marks
@@ -306,7 +297,6 @@ export function createQuoteGuard(sources: GuardSource[], names: string[] = []): 
       const verdict = judge(m[1], refs, shown + out);
       if (verdict.kind === 'keep' || verdict.kind === 'book') {
         out += verdict.kind === 'book' ? `«${verdict.text}»` : m[0];
-        if (verdict.kind === 'book' && verdict.changed) changed++;
         if (refs.length > 0 && verdict.source !== undefined && !refs.includes(verdict.source)) {
           if (quotes.length === 1) moved = verdict.source;
           else out += ` [${verdict.source + 1}]`;
@@ -314,12 +304,7 @@ export function createQuoteGuard(sources: GuardSource[], names: string[] = []): 
       } else if (verdict.kind === 'unquote') {
         out += m[1];
       } else {
-        dropped++;
-        out += isMalayalam(shown + text)
-          ? '(ഉദ്ധരണി കിതാബിൽ കണ്ടെത്താനാവാത്തതിനാൽ ഒഴിവാക്കി)'
-          : isMostlyArabic(shown + text)
-            ? '(حُذف نقل لم يوجد في الكتاب)'
-            : '(a quote not found in the book was left out)';
+        // Left out without a word
       }
     }
     if (moved !== null) {
@@ -327,7 +312,8 @@ export function createQuoteGuard(sources: GuardSource[], names: string[] = []): 
       let done = false;
       return out + tail.replace(REF_GROUP, (g) => (done ? g : ((done = true), right)));
     }
-    return out + tail;
+    // Nothing between two spaces when the last quote was left out
+    return out + (/\s$/.test(shown + out) ? tail.replace(/^ /, '') : tail);
   };
 
   const show = (text: string): string => {
@@ -374,15 +360,6 @@ export function createQuoteGuard(sources: GuardSource[], names: string[] = []): 
       const piece = buffer;
       buffer = '';
       return piece ? show(settle(piece)) : '';
-    },
-    note(answer) {
-      if (changed + dropped === 0) return '';
-      if (isMalayalam(answer)) {
-        return '\n\n⚠ കിതാബിലെ വാചകവുമായി ഒക്കാത്ത ഉദ്ധരണി തിരുത്തുകയോ ഒഴിവാക്കുകയോ ചെയ്തിട്ടുണ്ട്. ചുറ്റുമുള്ള വിശദീകരണം കിതാബുമായി ഒത്തുനോക്കുക.';
-      }
-      return isMostlyArabic(answer)
-        ? '\n\n⚠ صُحِّح أو حُذف نقل لم يطابق نص الكتاب، فراجع الشرح الذي حوله على الكتاب.'
-        : '\n\n⚠ A quote that did not match the book was corrected or left out. Check the explanation around it against the book.';
     },
   };
 }

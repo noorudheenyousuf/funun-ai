@@ -21,7 +21,7 @@ function run(answer, names = ['تحفة المحتاج في شرح المنها�
     let out = '';
     for (let i = 0; i < answer.length; i += size) out += guard.push(answer.slice(i, i + size));
     out += guard.flush();
-    return { out, note: guard.note(out) };
+    return { out };
   });
   assert.deepEqual(results[1], results[0]);
   assert.deepEqual(results[2], results[0]);
@@ -42,25 +42,24 @@ test('the book’s own words stay as they are', () => {
     'plain text [1] and [2][3], no quote',
     '**الشافعي**: «جَازَ اقْتِنَاؤُهُ» [2]\n\nسطر',
   ]) {
-    assert.deepEqual(run(a), { out: a, note: '' });
+    assert.deepEqual(run(a), { out: a });
   }
 });
 
 test('a ruling turned round is replaced by the book’s sentence', () => {
-  const { out, note } = run('يجوز لحاجة: «ويجوز اقْتِنَاءِ كَلْبٍ إلَّا إنْ أَرَادَ بِهِ الصَّيْدَ حَالًا لِيَصْطَادَ بِهِ إنْ تَأَهَّلَ لَهُ، أَوْ حِفْظَ نَحْوِ زَرْعٍ» [1]، وفي');
+  const { out } = run('يجوز لحاجة: «ويجوز اقْتِنَاءِ كَلْبٍ إلَّا إنْ أَرَادَ بِهِ الصَّيْدَ حَالًا لِيَصْطَادَ بِهِ إنْ تَأَهَّلَ لَهُ، أَوْ حِفْظَ نَحْوِ زَرْعٍ» [1]، وفي');
   assert.match(out, /«يَحْرُمُ اقْتِنَاءُ كَلْبٍ ضَارٍ، .*نَحْوِ زَرْعٍ» \[1\]، وفي$/);
-  assert.match(note, /صُحِّح/);
 });
 
 test('a «لا» cut off before the quote comes back', () => {
   assert.match(run('«يجوز اقتناء الخنزير مطلقا» [3].').out, /^«ولا يجوز اقتناء الخنزير مطلقا» \[3\]\.$/);
   // The AI wrote the «لا» itself, or the words also stand without it
-  assert.equal(run('لا «يجوز اقتناء الخنزير مطلقا» [3].').note, '');
-  assert.equal(run('«يجوز اقتناء» [3].').note, '');
+  assert.equal(run('لا «يجوز اقتناء الخنزير مطلقا» [3].').out, 'لا «يجوز اقتناء الخنزير مطلقا» [3].');
+  assert.equal(run('«يجوز اقتناء» [3].').out, '«يجوز اقتناء» [3].');
 });
 
-test('a small slip is mended without a warning', () => {
-  assert.deepEqual(run('«جاز اقتنائه لصيد وحراسة ماشية» [2].'), { out: '«وَجَازَ اقْتِنَاؤُهُ لِصَيْدٍ وَحِرَاسَةِ مَاشِيَةٍ» [2].', note: '' });
+test('a small slip is mended', () => {
+  assert.deepEqual(run('«جاز اقتنائه لصيد وحراسة ماشية» [2].'), { out: '«وَجَازَ اقْتِنَاؤُهُ لِصَيْدٍ وَحِرَاسَةِ مَاشِيَةٍ» [2].' });
 });
 
 test('a wrong number is put right', () => {
@@ -69,12 +68,11 @@ test('a wrong number is put right', () => {
 });
 
 test('words that stand in no source are not shown as a quote', () => {
-  const { out, note } = run('قال «هذا كلام طويل لا يوجد في شيء من الكتب أبدا» [1].');
-  assert.equal(out, 'قال (حُذف نقل لم يوجد في الكتاب) [1].');
-  assert.notEqual(note, '');
+  const { out } = run('قال «هذا كلام طويل لا يوجد في شيء من الكتب أبدا» [1].');
+  assert.equal(out, 'قال [1].');
   assert.equal(run('وهو «مندوب» [1] عندهم').out, 'وهو مندوب [1] عندهم');
   assert.equal(run('«لم أقف على المسألة في النصوص المسترجعة»').out, 'لم أقف على المسألة في النصوص المسترجعة');
-  assert.match(run('ഇത് «هذا كلام طويل لا يوجد في شيء من الكتب» [1] ആണ്').out, /ഒഴിവാക്കി/);
+  assert.equal(run('حكمه: «هذا كلام طويل لا يوجد في شيء من الكتب» [1] ثم').out, 'حكمه: [1] ثم');
 });
 
 test('an answer that stops inside a quote shows no half mark', () => {

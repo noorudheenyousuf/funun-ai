@@ -3217,7 +3217,7 @@ export async function runScholarlyRag(
   const guard = guardFor(options.question, prepared);
   const answer = guard.push(completion.text) + guard.flush();
   return {
-    answer: answer + guard.note(answer),
+    answer,
     citations: prepared.citations,
     searchTermsUsed: prepared.searchTermsUsed,
     provider: completion.provider,
@@ -3230,8 +3230,6 @@ export async function runScholarlyRagStream(options: RunScholarlyRagOptions): Pr
   searchTermsUsed: string;
   targetModel: string;
   stream: AsyncGenerator<{ delta: string; model: string; provider: string }>;
-  /** Once the answer is written: a line to add when a quote was corrected or left out, else '' */
-  quoteNote: (answer: string) => string;
 }> {
   const prepared = await prepareScholarlyRagPrompt(options);
   const ordinary = () => streamWithGeminiAndGroqFallback({
@@ -3255,7 +3253,6 @@ export async function runScholarlyRagStream(options: RunScholarlyRagOptions): Pr
     searchTermsUsed: prepared.searchTermsUsed,
     targetModel: prepared.targetModel,
     stream: guardQuotes(stream, guard),
-    quoteNote: guard.note,
   };
 }
 

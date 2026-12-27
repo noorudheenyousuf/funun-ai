@@ -530,7 +530,7 @@ export async function POST(request: Request) {
               c.layer_label || '',
             ])
           );
-          const trimmedAnswer = `${strippedAnswer}${ragStream.quoteNote(strippedAnswer)}${unsupportedNamesNote(unsupported)}`;
+          const trimmedAnswer = `${strippedAnswer}${unsupportedNamesNote(unsupported)}`;
           const { data: assistantMsgRow, error: assistantErr } = await supabase
             .from('messages')
             .insert({
