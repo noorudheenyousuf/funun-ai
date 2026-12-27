@@ -55,8 +55,9 @@ import {
   UploadRow,
   type PreviewTarget,
 } from '@/components/gister/SourceViews';
+import { isDefaultTitle } from '@/lib/notebooks/title';
 import { useNotebookSources } from '@/components/gister/useNotebookSources';
-import { NotebookHome, bandChipClass } from '@/components/gister/NotebookHome';
+import { NotebookHome } from '@/components/gister/NotebookHome';
 
 interface CatalogBookOption {
   id: string;
@@ -342,7 +343,8 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
   const [menuSourceId, setMenuSourceId] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [notebookMenu, setNotebookMenu] = useState<'menu' | 'delete' | null>(null);
+  const [notebookMenu, setNotebookMenu] = useState<'menu' | 'rename' | 'delete' | null>(null);
+  const [renameInput, setRenameInput] = useState('');
   const activeIdRef = useRef<string | null>(null);
   const creatingRef = useRef<Promise<string> | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
@@ -624,7 +626,7 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
 
   async function handleShare() {
     const text = [activeNotebook?.overview_summary, latestAssistantTurn?.content].filter(Boolean).join('\n\n');
-    const title = activeNotebook?.title || 'FUNOON NOTEBOOK';
+    const title = displayTitle;
     if (!navigator.share) return copyText(`${title}\n\n${text}`);
     await navigator.share({ title, text: `${title}\n\n${text}` }).catch(() => undefined);
   }
@@ -723,6 +725,30 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
     () => notebooks.find((n) => n.id === activeNotebookId) || null,
     [notebooks, activeNotebookId]
   );
+
+  const firstSourceTitle =
+    books.find((b) => b.id === activeNotebook?.bookIds?.[0])?.title_ar || uploads[0]?.title;
+  const displayTitle =
+    activeNotebook && !isDefaultTitle(activeNotebook.title)
+      ? activeNotebook.title
+      : firstSourceTitle || 'New notebook';
+
+  async function handleRename(e: React.FormEvent) {
+    e.preventDefault();
+    const title = renameInput.trim();
+    if (!activeNotebookId || !title) return;
+    const res = await fetch(`/api/v1/notebooks/${encodeURIComponent(activeNotebookId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title }),
+    });
+    setNotebookMenu(null);
+    if (!res.ok) {
+      setError('The name could not be changed. Please try again.');
+      return;
+    }
+    setNotebooks((prev) => prev.map((n) => (n.id === activeNotebookId ? { ...n, title } : n)));
+  }
 
   const latestAssistantTurn = useMemo(
     () => [...turns].reverse().find((t) => t.role === 'assistant') || null,
@@ -1012,7 +1038,7 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
               <ArrowLeft className="w-5 h-5" />
             </button>
             <h1 dir="auto" className="flex-1 min-w-0 truncate text-lg font-semibold font-arabic">
-              {activeNotebook?.title || 'New notebook'}
+              {displayTitle}
             </h1>
             <button type="button" onClick={() => void handleShare()} aria-label="Share" className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-muted shrink-0">
               <Share2 className="w-5 h-5" />
@@ -1048,26 +1074,19 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
         </div>
       )}
 
-      {/* Desktop header: one slim gold line, so the three columns get the height */}
+      {/* Desktop header: the notebook's name; everything else is in the menu */}
       {activeNotebookId && (
-        <div className="hidden lg:flex shrink-0 items-center gap-3 rounded-[22px] bg-gradient-to-b from-[#C49A3A] to-[#84611B] text-[#FFFDF7] ps-3 pe-4 py-2.5 print:hidden">
-          <button type="button" onClick={handleNewNotebook} aria-label="All notebooks" title="All notebooks" className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[#FFFDF7]/20 shrink-0">
+        <div className="hidden lg:flex shrink-0 items-center gap-3 rounded-2xl border border-primary/30 bg-primary-soft ps-3 pe-3 py-3 shadow-xs print:hidden">
+          <button type="button" onClick={handleNewNotebook} aria-label="All notebooks" title="All notebooks" className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-primary/15 shrink-0">
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-bold uppercase tracking-wider">Funoon Notebook</p>
-            <h1 className="truncate text-lg font-bold leading-snug font-arabic">
-              <bdi>{activeNotebook?.title || 'New notebook'}</bdi>
-            </h1>
-          </div>
-          {usageLabel && <span className={bandChipClass}>{usageLabel}</span>}
-          <Link href="/" className={`${bandChipClass} hover:bg-[#FFFDF7]/30`}>
-            Free Fast Search
-          </Link>
-          <button type="button" onClick={() => void handleShare()} aria-label="Share" title="Share" className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[#FFFDF7]/20 shrink-0">
-            <Share2 className="w-5 h-5" />
-          </button>
-          <button type="button" onClick={() => setNotebookMenu('menu')} aria-label="Notebook options" title="Notebook options" className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[#FFFDF7]/20 shrink-0">
+          <span className="w-11 h-11 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shrink-0">
+            <BookOpen className="w-5 h-5" />
+          </span>
+          <h1 className="min-w-0 flex-1 truncate text-xl font-bold leading-relaxed font-arabic text-foreground">
+            <bdi>{displayTitle}</bdi>
+          </h1>
+          <button type="button" onClick={() => setNotebookMenu('menu')} aria-label="Notebook options" title="Notebook options" className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-primary/15 shrink-0">
             <MoreVertical className="w-5 h-5" />
           </button>
         </div>
@@ -1832,9 +1851,33 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
       )}
 
       {notebookMenu && activeNotebook && (
-        <NotebookSheet title={activeNotebook.title} onClose={() => setNotebookMenu(null)}>
-          {notebookMenu === 'menu' ? (
+        <NotebookSheet title={displayTitle} onClose={() => setNotebookMenu(null)}>
+          {notebookMenu === 'rename' ? (
+            <form onSubmit={handleRename} className="space-y-3">
+              <input
+                type="text"
+                dir="auto"
+                autoFocus
+                required
+                maxLength={120}
+                aria-label="Notebook name"
+                value={renameInput}
+                onChange={(e) => setRenameInput(e.target.value)}
+                className="w-full rounded-xl border border-border bg-background px-3 py-3 text-base text-foreground"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setNotebookMenu(null)} className="rounded-xl border border-border py-3 text-sm font-semibold">Cancel</button>
+                <button type="submit" disabled={!renameInput.trim()} className="rounded-xl bg-primary text-primary-foreground py-3 text-sm font-bold disabled:opacity-50">Save</button>
+              </div>
+            </form>
+          ) : notebookMenu === 'menu' ? (
             <div>
+              <button type="button" className={menuItemClass} onClick={() => { setRenameInput(displayTitle); setNotebookMenu('rename'); }}>
+                <Pencil className="w-5 h-5 text-primary" /> Rename
+              </button>
+              <button type="button" className={menuItemClass} onClick={() => { setNotebookMenu(null); void handleShare(); }}>
+                <Share2 className="w-5 h-5 text-primary" /> Share
+              </button>
               <button
                 type="button"
                 className={menuItemClass}

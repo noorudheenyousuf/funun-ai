@@ -1,3 +1,4 @@
+import { isDefaultTitle } from '@/lib/notebooks/title';
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
 import { notebookClosed } from '@/lib/notebooks/access';
@@ -146,7 +147,6 @@ export async function POST(request: Request, context: RouteContext) {
       summary_ar?: string;
       key_topics?: string[];
     }>;
-    title?: string;
     overview_summary?: string;
     overview_topics?: string[];
     suggested_questions?: string[];
@@ -169,7 +169,6 @@ Return ONLY valid JSON (no markdown fences) with this exact shape:
   "missing_book_summaries": [
     { "book_id": "uuid", "summary_ar": "...", "key_topics": ["...", "..."] }
   ],
-  "title": "Short scholarly notebook title in ${langName} (max 60 chars)",
   "overview_summary": "3-4 sentence overview in ${langName}",
   "overview_topics": ["Topic 1", "Topic 2", "Topic 3", "Topic 4", "Topic 5"],
   "suggested_questions": ["Question 1 in ${langName}", "Question 2 in ${langName}", "Question 3 in ${langName}"]
@@ -184,9 +183,7 @@ Return ONLY valid JSON (no markdown fences) with this exact shape:
     parsed = safeParseJson(completion.text, {});
   } catch {
     // Graceful fallback so Start Notebook always succeeds even if Gemini is temporarily busy
-    const firstTitle = (bookRows || [])[0]?.title_ar || uploads[0]?.title || notebook.title;
     parsed = {
-      title: firstTitle.slice(0, 60),
       overview_summary: [
         ...(bookRows || []).map((b) => `${b.title_ar}${b.subject ? ` (${b.subject})` : ''}`),
         ...uploads.map((u) => u.title),
@@ -224,9 +221,12 @@ Return ONLY valid JSON (no markdown fences) with this exact shape:
   const sourcesHash = [...bookIds].sort().join(',');
 
   // CRITICAL RULE: Never overwrite title or overview_summary if user_edited is true
-  const nextTitle = notebook.user_edited
-    ? notebook.title
-    : (parsed.title || notebook.title).trim().slice(0, 120);
+  // A notebook takes the name of its first book (or file); a name it already has stays
+  const firstTitle = (bookRows || [])[0]?.title_ar || uploads[0]?.title;
+  const nextTitle =
+    !notebook.user_edited && isDefaultTitle(notebook.title) && firstTitle
+      ? firstTitle.trim().slice(0, 120)
+      : notebook.title;
   const nextSummary = notebook.user_edited
     ? notebook.overview_summary
     : (parsed.overview_summary || booksContext).trim();
