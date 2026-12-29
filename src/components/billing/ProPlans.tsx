@@ -7,7 +7,7 @@ import { ArrowLeft, Check, Crown } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { pick } from '@/lib/i18n/locale';
 import { translateMessage } from '@/lib/i18n/messages';
-import { PLANS, approxQuestions, canBuyPlan, formatTokens, type PlanId, type PlanTokens } from '@/lib/ai/plans';
+import { PLANS, approxQuestions, canBuyPlan, formatTokens, type PlanId, type PlanTokens, type QuestionTokens } from '@/lib/ai/plans';
 
 type Tab = 'free' | PlanId;
 
@@ -32,11 +32,13 @@ function loadCheckout(): Promise<Checkout | null> {
 /** Free and the paid plans, one card at a time. "Coming soon" until payment is set up. */
 export function ProPlans({
   tokens,
+  question,
   payable,
   testMode,
   current,
 }: {
   tokens: PlanTokens;
+  question: QuestionTokens;
   payable: boolean;
   testMode: boolean;
   current: { plan: PlanId; left: number } | null;
@@ -148,7 +150,7 @@ export function ProPlans({
               {formatTokens(tokens[plan.id])} {pick(locale, 'tokens', 'ടോക്കൺ', 'رمز')}
             </p>
             <p className="mt-1 text-xs opacity-80">
-              ≈ {approxQuestions(tokens[plan.id])} {pick(locale, 'questions', 'ചോദ്യങ്ങൾ', 'سؤالًا')} · {pick(locale, 'or deep', 'അല്ലെങ്കിൽ ആഴത്തിൽ', 'أو معمّقة')} ≈ {approxQuestions(tokens[plan.id], true)}
+              ≈ {approxQuestions(tokens[plan.id], false, question)} {pick(locale, 'questions', 'ചോദ്യങ്ങൾ', 'سؤالًا')} · {pick(locale, 'or deep', 'അല്ലെങ്കിൽ ആഴത്തിൽ', 'أو معمّقة')} ≈ {approxQuestions(tokens[plan.id], true, question)}
             </p>
           </>
         )}
@@ -161,7 +163,7 @@ export function ProPlans({
           ))}
         </ul>
         {plan &&
-          (payable && canBuyPlan(plan.id, current) ? (
+          (payable && canBuyPlan(plan.id, current, question.standard) ? (
             <button
               type="button"
               disabled={busy}

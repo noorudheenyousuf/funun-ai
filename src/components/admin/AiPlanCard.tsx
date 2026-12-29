@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { PLANS, approxQuestions, formatTokens, type PlanTokens } from '@/lib/ai/plans';
+import { PLANS, approxQuestions, formatTokens, type PlanTokens, type QuestionTokens } from '@/lib/ai/plans';
 
 const card = 'rounded-[20px] border border-[#E8E3D6] bg-white p-4';
 const heading = 'text-[15px] font-bold text-[#292929]';
@@ -10,10 +10,12 @@ const heading = 'text-[15px] font-bold text-[#292929]';
 export function AiPlanCard({
   adminPaid: initialPaid,
   tokens: initialTokens,
+  question,
   keys,
 }: {
   adminPaid: boolean;
   tokens: PlanTokens;
+  question: QuestionTokens;
   keys: { gemini: boolean; claude: boolean };
 }) {
   const [paid, setPaid] = useState(initialPaid);
@@ -91,7 +93,7 @@ export function AiPlanCard({
                 />
                 <span className="w-28 shrink-0 text-end text-xs text-[#777777]">
                   {formatTokens(n)}
-                  <br />≈ {approxQuestions(n)} questions
+                  <br />≈ {approxQuestions(n, false, question)} questions
                 </span>
               </label>
             );

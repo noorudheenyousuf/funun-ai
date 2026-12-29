@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     const tokens = planTokens(body.tokens);
     const given = body.tokens as Record<string, unknown>;
     if (PLANS.some((p) => Number(given[p.id]) !== tokens[p.id])) {
-      return fail('Each plan needs a whole number of at least 35,000 tokens.', 400);
+      return fail('Each plan needs a whole number of at least 85,000 tokens.', 400);
     }
     const { error } = await saveSetting(PLAN_TOKENS_KEY, tokens);
     if (error) return fail(error.message, 500);

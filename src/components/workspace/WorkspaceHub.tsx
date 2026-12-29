@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -42,6 +42,13 @@ import {
 } from '@/components/home/RecentBooksSection';
 import type { BookmarkRecord, PersonalNoteRecord } from '@/types/database';
 import { formatDate, pick } from '@/lib/i18n/locale';
+
+const DESKTOP = '(min-width: 1024px)';
+function subscribeDesktop(onChange: () => void) {
+  const media = window.matchMedia(DESKTOP);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
 
 interface BookmarkWithPage extends BookmarkRecord {
   pages?:
@@ -196,6 +203,9 @@ export function WorkspaceHub({
 
   const [savedFilter, setSavedFilter] = useState<'all' | 'bookmarks' | 'highlights'>('all');
   const [noteQuery, setNoteQuery] = useState('');
+  // Desktop shows bookmarks and highlights side by side, so there is nothing to filter there
+  const isDesktop = useSyncExternalStore(subscribeDesktop, () => window.matchMedia(DESKTOP).matches, () => false);
+  const noteFilter = isDesktop ? 'all' : savedFilter;
 
   const catalogByBookId = useMemo(() => {
     const map = new Map<string, LibraryBookWithMeta>();
@@ -393,7 +403,7 @@ export function WorkspaceHub({
       g.entries.push(entry);
       groups.set(key, g);
     };
-    if (savedFilter !== 'highlights') {
+    if (noteFilter !== 'highlights') {
       for (const b of bookmarks) {
         const book = catalogByBookId.get(b.book_id);
         add(
@@ -404,7 +414,7 @@ export function WorkspaceHub({
         );
       }
     }
-    if (savedFilter !== 'bookmarks') {
+    if (noteFilter !== 'bookmarks') {
       for (const a of annotations) {
         const book = a.slug ? catalogBySlug.get(a.slug) : undefined;
         add(
@@ -418,277 +428,9 @@ export function WorkspaceHub({
     const list = Array.from(groups.values());
     for (const g of list) g.entries.sort((x, y) => y.sortAt - x.sortAt);
     return list.sort((x, y) => y.entries[0].sortAt - x.entries[0].sortAt);
-  }, [bookmarks, annotations, savedFilter, noteQuery, catalogByBookId, catalogBySlug, locale]);
+  }, [bookmarks, annotations, noteFilter, noteQuery, catalogByBookId, catalogBySlug, locale]);
 
-  const shelfName = pick(locale, 'My Shelf', 'എന്റെ ഷെൽഫ്', 'رفّي');
-
-  return (
-    <div className="w-full pb-24 md:pb-12">
-      <PageBand
-        title={shelfName}
-        subtitle={pick(locale, 'Pick up your reading, favorite books, bookmarks and highlights.', 'വായന, ഇഷ്ടപ്പെട്ട കിതാബുകൾ, ബുക്ക്മാർക്കുകൾ, ഹൈലൈറ്റുകൾ.', 'تابع قراءتك، وكتبك المفضلة، وإشاراتك وتظليلاتك.')}
-      />
-
-      <div className={`${PAGE_WIDTH} space-y-6`}>
-
-      {/* 3 TABS: Reading | Favorites | Notes */}
-      <div
-        role="tablist"
-        aria-label={shelfName}
-        className="relative -mt-7 grid grid-cols-3 gap-1.5 p-1.5 rounded-[22px] border border-[#e8dfc4] dark:border-border bg-surface shadow-[0_6px_20px_rgba(90,70,20,0.12)]"
-      >
-        {(
-          [
-            {
-              id: 'reading' as const,
-              label: pick(locale, 'Reading', 'വായന', 'القراءة'),
-              count: recentBooks.length,
-              icon: Clock,
-            },
-            {
-              id: 'favorites' as const,
-              label: pick(locale, 'Favorites', 'ഇഷ്ടപ്പെട്ടവ', 'المفضلة'),
-              count: favorites.length,
-              icon: Heart,
-            },
-            {
-              id: 'notes' as const,
-              label: pick(locale, 'Notes', 'കുറിപ്പുകൾ', 'الملاحظات'),
-              count: bookmarks.length + annotations.length,
-              icon: Bookmark,
-            },
-          ] as const
-        ).map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setWorkspaceTab(item.id)}
-              className={`px-1 py-2.5 rounded-[17px] text-center transition-colors ${
-                active
-                  ? 'bg-gradient-to-br from-[#B58B2E] to-[#84611B] text-white'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <span
-                className={`flex items-center justify-center gap-1.5 text-[22px] font-extrabold leading-tight tabular-nums ${
-                  active ? 'text-white' : 'text-[#84611B] dark:text-primary-strong'
-                }`}
-              >
-                <Icon aria-hidden="true" className="w-[18px] h-[18px] shrink-0" />
-                {item.count.toLocaleString('en')}
-              </span>
-              <span className="block text-[13px] sm:text-sm font-semibold leading-snug whitespace-nowrap">
-                {item.label}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {!isAuthenticated && (
-        <div className="rounded-2xl border border-[#E8D5A5] dark:border-primary/40 bg-[#FAF3E0]/70 dark:bg-primary-soft/60 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <span className="text-foreground font-medium">
-            {pick(locale, 'Sign in to sync your saved items privately across devices.', 'സേവ് ചെയ്തവ എല്ലാ ഫോണിലും കിട്ടാൻ ലോഗിൻ ചെയ്യുക.', 'سجّل الدخول لمزامنة محفوظاتك عبر أجهزتك.')}
-          </span>
-          <Link
-            href="/login"
-            className="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground font-semibold"
-          >
-            {dict.nav.signIn}
-          </Link>
-        </div>
-      )}
-
-      {/* TAB: READING (continue card + earlier books, one list) */}
-      {tab === 'reading' && (
-        <div className="space-y-6">
-          <ContinueReadingSection
-            book={recentBooks[0] ?? null}
-            catalogBook={recentBooks[0] && catalogBySlug.get(recentBooks[0].slug)}
-            onRemoveBook={handleRemoveRecent}
-            onBrowseBooks={() => router.push('/library')}
-          />
-          {recentBooks.length > 0 && (
-            <section className="space-y-3">
-              <SectionTitle>{pick(locale, 'Recent', 'ഈയിടെ വായിച്ചവ', 'الأخيرة')}</SectionTitle>
-            {recentBooks.length === 1 ? (
-              <div className="flex items-center gap-4 rounded-3xl border border-[#e8dfc4] dark:border-border bg-surface p-5">
-                <EmptyIcon>
-                  <Clock className="w-6 h-6" />
-                </EmptyIcon>
-                <div className="min-w-0">
-                  <p className="text-base font-bold text-foreground">
-                    {pick(locale, 'No other books yet', 'വേറെ കിതാബുകളില്ല', 'لا توجد كتب أخرى بعد')}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    {pick(locale, 'Other books you open will appear here.', 'നിങ്ങൾ തുറക്കുന്ന മറ്റു കിതാബുകൾ ഇവിടെ കാണാം.', 'ستظهر هنا الكتب الأخرى التي تفتحها.')}
-                  </p>
-                  <Link href="/library" className="inline-flex items-center min-h-[44px] -mb-3 text-sm font-semibold text-primary-strong">
-                    {pick(locale, 'Browse Library', 'ലൈബ്രറി നോക്കൂ', 'تصفح المكتبة')}
-                  </Link>
-                </div>
-              </div>
-            ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            {recentBooks.slice(1).map((item) => {
-              const matched = catalogBySlug.get(item.slug);
-              const cover = coverBySlug[item.slug];
-              const existingFav = favorites.find(
-                (f) => (matched?.id && f.bookId === matched.id) || f.slug === item.slug
-              );
-              const isFav = Boolean(existingFav);
-              return (
-                <LibraryBookCard
-                  key={item.slug}
-                  href={`/read/${item.slug}/${item.page_number || 1}?from=saved`}
-                  titleAr={matched?.title_ar || item.title_ar}
-                  titleEn={matched?.title_en}
-                  authorEn={matched?.authorNameEn}
-                  authorAr={
-                    matched?.authorNameAr ||
-                    item.author_name_ar ||
-                    null
-                  }
-                  coverImageUrl={matched?.cover_image_url || cover?.coverUrl}
-                  disciplineKey={matched?.categorySlug || matched?.madhhab || cover?.disciplineKey}
-                  disciplineLabel={matched?.categoryNameAr}
-                  volumeCount={matched?.total_volumes}
-                  deathYearHijri={matched?.authorDeathHijri}
-                  volumeLabel={item.volume_label}
-                  pageNumber={item.page_number}
-                  isFavorited={isFav}
-                  onToggleFavorite={() => {
-                    if (!isAuthenticated) {
-                      router.push('/login');
-                      return;
-                    }
-                    if (existingFav) {
-                      setFavorites((prev) => prev.filter((f) => f.id !== existingFav.id));
-                      void removeFavoriteBookAction(existingFav.id).then((res) => {
-                        if (!res.ok) {
-                          setFavorites((prev) => [existingFav, ...prev]);
-                        }
-                      });
-                      return;
-                    }
-                    if (!matched?.id) return;
-                    const optimisticFav = {
-                      id: `temp-${matched.id}`,
-                      bookId: matched.id,
-                      slug: item.slug,
-                      titleAr: matched.title_ar || item.title_ar,
-                      authorAr: matched.authorNameAr || item.author_name_ar || '',
-                      createdAt: new Date().toISOString(),
-                    };
-                    setFavorites((prev) => [optimisticFav, ...prev]);
-                    void toggleFavoriteBookAction({
-                      bookId: matched.id,
-                      slug: item.slug,
-                      titleAr: matched.title_ar || item.title_ar,
-                      authorAr: matched.authorNameAr || item.author_name_ar,
-                    }).then((res) => {
-                      if (!res.ok || !res.favorited) {
-                        setFavorites((prev) => prev.filter((f) => f.id !== optimisticFav.id));
-                      } else {
-                        router.refresh();
-                      }
-                    });
-                  }}
-                />
-              );
-            })}
-            </div>
-            )}
-            </section>
-          )}
-        </div>
-      )}
-
-      {/* TAB: NOTES (bookmarks + highlights, grouped by book) */}
-      {tab === 'notes' && (
-        <div className="space-y-4 pb-20">
-          <SectionTitle>{pick(locale, 'Notes', 'കുറിപ്പുകൾ', 'الملاحظات')}</SectionTitle>
-          <div className="fixed inset-x-0 bottom-[calc(78px+env(safe-area-inset-bottom))] md:bottom-6 md:start-[88px] lg:start-0 z-30 flex justify-center pointer-events-none">
-            <div className="pointer-events-auto inline-flex items-center gap-0.5 sm:gap-1 p-1 rounded-full border border-[#E8D5A5] dark:border-border bg-surface shadow-lg text-xs font-semibold">
-              {(
-                [
-                  { id: 'all' as const, label: pick(locale, 'All', 'എല്ലാം', 'الكل'), count: bookmarks.length + annotations.length },
-                  { id: 'bookmarks' as const, label: pick(locale, 'Bookmarks', 'ബുക്ക്മാർക്ക്', 'الإشارات'), count: bookmarks.length },
-                  { id: 'highlights' as const, label: pick(locale, 'Highlights', 'ഹൈലൈറ്റ്', 'التظليلات'), count: annotations.length },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setSavedFilter(opt.id)}
-                  className={`px-2.5 sm:px-3.5 py-2 rounded-full whitespace-nowrap transition-colors inline-flex items-center gap-1 sm:gap-1.5 ${
-                    savedFilter === opt.id
-                      ? 'bg-primary text-primary-foreground'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  <span>{opt.label}</span>
-                  <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded-full ${
-                      savedFilter === opt.id ? 'bg-white/20 text-white' : 'bg-primary/15 text-primary-strong'
-                    }`}
-                  >
-                    {opt.count}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 rounded-[20px] border border-[#ece7da] dark:border-border bg-surface px-[18px] h-14 focus-within:border-primary transition-colors">
-            <Search className="w-5 h-5 text-muted-foreground shrink-0" />
-            <input
-              type="search"
-              value={noteQuery}
-              onChange={(e) => setNoteQuery(e.target.value)}
-              placeholder={pick(locale, 'Search bookmarks and highlights', 'ബുക്ക്മാർക്കും ഹൈലൈറ്റും തിരയൂ', 'ابحث في الإشارات والتظليلات')}
-              aria-label={pick(locale, 'Search notes', 'കുറിപ്പുകൾ തിരയുക', 'بحث في الملاحظات')}
-              className="flex-1 min-w-0 bg-transparent text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
-            />
-            {noteQuery && (
-              <button
-                type="button"
-                onClick={() => setNoteQuery('')}
-                aria-label={pick(locale, 'Clear', 'മായ്ക്കുക', 'مسح')}
-                className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-
-          {noteGroups.length === 0 ? (
-            noteQuery ? (
-              <EmptyCard
-                icon={<Search className="w-7 h-7" />}
-                title={pick(locale, 'No matches', 'ഒന്നും കണ്ടെത്തിയില്ല', 'لا توجد نتائج')}
-                description={pick(locale, 'Try different words.', 'മറ്റു വാക്കുകൾ നോക്കൂ.', 'جرّب كلمات أخرى.')}
-              />
-            ) : savedFilter === 'highlights' ? (
-              <EmptyCard
-                icon={<Highlighter className="w-7 h-7" />}
-                title={pick(locale, 'No highlights yet', 'ഹൈലൈറ്റുകളൊന്നും ഇല്ല', 'لا توجد تظليلات بعد')}
-                description={pick(locale, 'Text you highlight while reading will show up here.', 'വായിക്കുമ്പോൾ ഹൈലൈറ്റ് ചെയ്യുന്ന വാചകങ്ങൾ ഇവിടെ കാണാം.', 'ستظهر هنا النصوص التي تظللها أثناء القراءة.')}
-              />
-            ) : (
-              <EmptyCard
-                icon={<Bookmark className="w-7 h-7" />}
-                title={dict.bookmarksPage.emptyTitle}
-                description={dict.bookmarksPage.emptyDesc}
-              />
-            )
-          ) : (
-            noteGroups.map((group) => (
+  const renderNoteGroup = (group: (typeof noteGroups)[number]) => (
               <section key={group.key} className="space-y-2">
                 <h3
                   dir="rtl"
@@ -781,7 +523,321 @@ export function WorkspaceHub({
                   );
                 })}
               </section>
-            ))
+  );
+
+  // Desktop: three fit beside the Continue reading card
+  const sideEnd = isDesktop ? 4 : recentBooks.length;
+
+  const renderRecentCard = (item: RecentBookEntry) => {
+              const matched = catalogBySlug.get(item.slug);
+              const cover = coverBySlug[item.slug];
+              const existingFav = favorites.find(
+                (f) => (matched?.id && f.bookId === matched.id) || f.slug === item.slug
+              );
+              const isFav = Boolean(existingFav);
+              return (
+                <LibraryBookCard
+                  key={item.slug}
+                  href={`/read/${item.slug}/${item.page_number || 1}?from=saved`}
+                  titleAr={matched?.title_ar || item.title_ar}
+                  titleEn={matched?.title_en}
+                  authorEn={matched?.authorNameEn}
+                  authorAr={
+                    matched?.authorNameAr ||
+                    item.author_name_ar ||
+                    null
+                  }
+                  coverImageUrl={matched?.cover_image_url || cover?.coverUrl}
+                  disciplineKey={matched?.categorySlug || matched?.madhhab || cover?.disciplineKey}
+                  disciplineLabel={matched?.categoryNameAr}
+                  volumeCount={matched?.total_volumes}
+                  deathYearHijri={matched?.authorDeathHijri}
+                  volumeLabel={item.volume_label}
+                  pageNumber={item.page_number}
+                  isFavorited={isFav}
+                  onToggleFavorite={() => {
+                    if (!isAuthenticated) {
+                      router.push('/login');
+                      return;
+                    }
+                    if (existingFav) {
+                      setFavorites((prev) => prev.filter((f) => f.id !== existingFav.id));
+                      void removeFavoriteBookAction(existingFav.id).then((res) => {
+                        if (!res.ok) {
+                          setFavorites((prev) => [existingFav, ...prev]);
+                        }
+                      });
+                      return;
+                    }
+                    if (!matched?.id) return;
+                    const optimisticFav = {
+                      id: `temp-${matched.id}`,
+                      bookId: matched.id,
+                      slug: item.slug,
+                      titleAr: matched.title_ar || item.title_ar,
+                      authorAr: matched.authorNameAr || item.author_name_ar || '',
+                      createdAt: new Date().toISOString(),
+                    };
+                    setFavorites((prev) => [optimisticFav, ...prev]);
+                    void toggleFavoriteBookAction({
+                      bookId: matched.id,
+                      slug: item.slug,
+                      titleAr: matched.title_ar || item.title_ar,
+                      authorAr: matched.authorNameAr || item.author_name_ar,
+                    }).then((res) => {
+                      if (!res.ok || !res.favorited) {
+                        setFavorites((prev) => prev.filter((f) => f.id !== optimisticFav.id));
+                      } else {
+                        router.refresh();
+                      }
+                    });
+                  }}
+                />
+              );
+  };
+
+  const shelfName = pick(locale, 'My Shelf', 'എന്റെ ഷെൽഫ്', 'رفّي');
+
+  return (
+    <div className="w-full pb-24 md:pb-12">
+      <PageBand
+        title={shelfName}
+        subtitle={pick(locale, 'Pick up your reading, favorite books, bookmarks and highlights.', 'വായന, ഇഷ്ടപ്പെട്ട കിതാബുകൾ, ബുക്ക്മാർക്കുകൾ, ഹൈലൈറ്റുകൾ.', 'تابع قراءتك، وكتبك المفضلة، وإشاراتك وتظليلاتك.')}
+      />
+
+      <div className={`${PAGE_WIDTH} space-y-6`}>
+
+      {/* 3 TABS: Reading | Favorites | Notes */}
+      <div
+        role="tablist"
+        aria-label={shelfName}
+        className="relative -mt-7 grid grid-cols-3 gap-1.5 p-1.5 rounded-[22px] border border-[#e8dfc4] dark:border-border bg-surface shadow-[0_6px_20px_rgba(90,70,20,0.12)]"
+      >
+        {(
+          [
+            {
+              id: 'reading' as const,
+              label: pick(locale, 'Reading', 'വായന', 'القراءة'),
+              count: recentBooks.length,
+              icon: Clock,
+            },
+            {
+              id: 'favorites' as const,
+              label: pick(locale, 'Favorites', 'ഇഷ്ടപ്പെട്ടവ', 'المفضلة'),
+              count: favorites.length,
+              icon: Heart,
+            },
+            {
+              id: 'notes' as const,
+              label: pick(locale, 'Notes', 'കുറിപ്പുകൾ', 'الملاحظات'),
+              count: bookmarks.length + annotations.length,
+              icon: Bookmark,
+            },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setWorkspaceTab(item.id)}
+              className={`px-1 py-2.5 rounded-[17px] text-center transition-colors ${
+                active
+                  ? 'bg-gradient-to-br from-[#B58B2E] to-[#84611B] text-white'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <span
+                className={`flex items-center justify-center gap-1.5 text-[22px] font-extrabold leading-tight tabular-nums ${
+                  active ? 'text-white' : 'text-[#84611B] dark:text-primary-strong'
+                }`}
+              >
+                <Icon aria-hidden="true" className="w-[18px] h-[18px] shrink-0" />
+                {item.count.toLocaleString('en')}
+              </span>
+              <span className="block text-[13px] sm:text-sm font-semibold leading-snug whitespace-nowrap">
+                {item.label}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {!isAuthenticated && (
+        <div className="rounded-2xl border border-[#E8D5A5] dark:border-primary/40 bg-[#FAF3E0]/70 dark:bg-primary-soft/60 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <span className="text-foreground font-medium">
+            {pick(locale, 'Sign in to sync your saved items privately across devices.', 'സേവ് ചെയ്തവ എല്ലാ ഫോണിലും കിട്ടാൻ ലോഗിൻ ചെയ്യുക.', 'سجّل الدخول لمزامنة محفوظاتك عبر أجهزتك.')}
+          </span>
+          <Link
+            href="/login"
+            className="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground font-semibold"
+          >
+            {dict.nav.signIn}
+          </Link>
+        </div>
+      )}
+
+      {/* TAB: READING (continue card + earlier books, one list) */}
+      {tab === 'reading' && (
+        // Desktop: three columns. Continue reading takes two, the latest earlier books sit beside it
+        // and the rest run below at the same card size
+        <div className={`space-y-6 ${recentBooks.length > 0 ? 'lg:grid lg:grid-cols-3 lg:gap-x-3 lg:gap-y-3 lg:space-y-0 lg:items-start' : ''}`}>
+          <div className="lg:col-span-2 lg:[&_.max-w-2xl]:max-w-none">
+          <ContinueReadingSection
+            book={recentBooks[0] ?? null}
+            catalogBook={recentBooks[0] && catalogBySlug.get(recentBooks[0].slug)}
+            onRemoveBook={handleRemoveRecent}
+            onBrowseBooks={() => router.push('/library')}
+          />
+          </div>
+          {recentBooks.length > 0 && (
+            <section className="space-y-3">
+              <SectionTitle>{pick(locale, 'Recent', 'ഈയിടെ വായിച്ചവ', 'الأخيرة')}</SectionTitle>
+            {recentBooks.length === 1 ? (
+              <div className="flex items-center gap-4 rounded-3xl border border-[#e8dfc4] dark:border-border bg-surface p-5">
+                <EmptyIcon>
+                  <Clock className="w-6 h-6" />
+                </EmptyIcon>
+                <div className="min-w-0">
+                  <p className="text-base font-bold text-foreground">
+                    {pick(locale, 'No other books yet', 'വേറെ കിതാബുകളില്ല', 'لا توجد كتب أخرى بعد')}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {pick(locale, 'Other books you open will appear here.', 'നിങ്ങൾ തുറക്കുന്ന മറ്റു കിതാബുകൾ ഇവിടെ കാണാം.', 'ستظهر هنا الكتب الأخرى التي تفتحها.')}
+                  </p>
+                  <Link href="/library" className="inline-flex items-center min-h-[44px] -mb-3 text-sm font-semibold text-primary-strong">
+                    {pick(locale, 'Browse Library', 'ലൈബ്രറി നോക്കൂ', 'تصفح المكتبة')}
+                  </Link>
+                </div>
+              </div>
+            ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-3">
+            {recentBooks.slice(1, sideEnd).map(renderRecentCard)}
+            </div>
+            )}
+            </section>
+          )}
+          {recentBooks.length > sideEnd && (
+            <div className="col-span-full grid grid-cols-3 gap-3">
+              {recentBooks.slice(sideEnd).map(renderRecentCard)}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB: NOTES (bookmarks + highlights, grouped by book) */}
+      {tab === 'notes' && (
+        <div className="space-y-4 pb-20 lg:pb-0">
+          <SectionTitle>{pick(locale, 'Notes', 'കുറിപ്പുകൾ', 'الملاحظات')}</SectionTitle>
+          <div className="fixed inset-x-0 bottom-[calc(78px+env(safe-area-inset-bottom))] md:bottom-6 md:start-[88px] lg:start-0 z-30 flex lg:hidden justify-center pointer-events-none">
+            <div className="pointer-events-auto inline-flex items-center gap-0.5 sm:gap-1 p-1 rounded-full border border-[#E8D5A5] dark:border-border bg-surface shadow-lg text-xs font-semibold">
+              {(
+                [
+                  { id: 'all' as const, label: pick(locale, 'All', 'എല്ലാം', 'الكل'), count: bookmarks.length + annotations.length },
+                  { id: 'bookmarks' as const, label: pick(locale, 'Bookmarks', 'ബുക്ക്മാർക്ക്', 'الإشارات'), count: bookmarks.length },
+                  { id: 'highlights' as const, label: pick(locale, 'Highlights', 'ഹൈലൈറ്റ്', 'التظليلات'), count: annotations.length },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setSavedFilter(opt.id)}
+                  className={`px-2.5 sm:px-3.5 py-2 rounded-full whitespace-nowrap transition-colors inline-flex items-center gap-1 sm:gap-1.5 ${
+                    savedFilter === opt.id
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <span>{opt.label}</span>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                      savedFilter === opt.id ? 'bg-white/20 text-white' : 'bg-primary/15 text-primary-strong'
+                    }`}
+                  >
+                    {opt.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 rounded-[20px] border border-[#ece7da] dark:border-border bg-surface px-[18px] h-14 focus-within:border-primary transition-colors">
+            <Search className="w-5 h-5 text-muted-foreground shrink-0" />
+            <input
+              type="search"
+              value={noteQuery}
+              onChange={(e) => setNoteQuery(e.target.value)}
+              placeholder={pick(locale, 'Search bookmarks and highlights', 'ബുക്ക്മാർക്കും ഹൈലൈറ്റും തിരയൂ', 'ابحث في الإشارات والتظليلات')}
+              aria-label={pick(locale, 'Search notes', 'കുറിപ്പുകൾ തിരയുക', 'بحث في الملاحظات')}
+              className="flex-1 min-w-0 bg-transparent text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
+            />
+            {noteQuery && (
+              <button
+                type="button"
+                onClick={() => setNoteQuery('')}
+                aria-label={pick(locale, 'Clear', 'മായ്ക്കുക', 'مسح')}
+                className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {noteGroups.length === 0 && !isDesktop ? (
+            noteQuery ? (
+              <EmptyCard
+                icon={<Search className="w-7 h-7" />}
+                title={pick(locale, 'No matches', 'ഒന്നും കണ്ടെത്തിയില്ല', 'لا توجد نتائج')}
+                description={pick(locale, 'Try different words.', 'മറ്റു വാക്കുകൾ നോക്കൂ.', 'جرّب كلمات أخرى.')}
+              />
+            ) : noteFilter === 'highlights' ? (
+              <EmptyCard
+                icon={<Highlighter className="w-7 h-7" />}
+                title={pick(locale, 'No highlights yet', 'ഹൈലൈറ്റുകളൊന്നും ഇല്ല', 'لا توجد تظليلات بعد')}
+                description={pick(locale, 'Text you highlight while reading will show up here.', 'വായിക്കുമ്പോൾ ഹൈലൈറ്റ് ചെയ്യുന്ന വാചകങ്ങൾ ഇവിടെ കാണാം.', 'ستظهر هنا النصوص التي تظللها أثناء القراءة.')}
+              />
+            ) : (
+              <EmptyCard
+                icon={<Bookmark className="w-7 h-7" />}
+                title={dict.bookmarksPage.emptyTitle}
+                description={dict.bookmarksPage.emptyDesc}
+              />
+            )
+          ) : (
+            isDesktop ? (
+              <div className="grid grid-cols-2 gap-6 items-start">
+                {(['bookmark', 'highlight'] as const).map((kind) => {
+                  const groups = noteGroups
+                    .map((g) => ({ ...g, entries: g.entries.filter((e) => e.kind === kind) }))
+                    .filter((g) => g.entries.length > 0);
+                  return (
+                    <div key={kind} className="min-w-0 space-y-4">
+                      <SectionTitle>
+                        {kind === 'bookmark'
+                          ? pick(locale, 'Bookmarks', 'ബുക്ക്മാർക്ക്', 'الإشارات')
+                          : pick(locale, 'Highlights', 'ഹൈലൈറ്റ്', 'التظليلات')}
+                      </SectionTitle>
+                      {groups.length > 0 ? (
+                        groups.map(renderNoteGroup)
+                      ) : (
+                        <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+                          {noteQuery
+                            ? pick(locale, 'No matches', 'ഒന്നും കണ്ടെത്തിയില്ല', 'لا توجد نتائج')
+                            : kind === 'bookmark'
+                              ? dict.bookmarksPage.emptyTitle
+                              : pick(locale, 'No highlights yet', 'ഹൈലൈറ്റുകളൊന്നും ഇല്ല', 'لا توجد تظليلات بعد')}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              noteGroups.map(renderNoteGroup)
+            )
           )}
         </div>
       )}

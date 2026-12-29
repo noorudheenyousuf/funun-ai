@@ -17,7 +17,6 @@ import {
   Download,
   ExternalLink,
   FileText,
-  FolderOpen,
   GitFork,
   HelpCircle,
   Layers,
@@ -56,7 +55,9 @@ import {
   UploadRow,
   type PreviewTarget,
 } from '@/components/gister/SourceViews';
+import { isDefaultTitle } from '@/lib/notebooks/title';
 import { useNotebookSources } from '@/components/gister/useNotebookSources';
+import { NotebookHome } from '@/components/gister/NotebookHome';
 
 interface CatalogBookOption {
   id: string;
@@ -308,6 +309,7 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
   const [questions, setQuestions] = useState<{ left: number; limit: number } | null>(null);
 
   const [notebooks, setNotebooks] = useState<SavedNotebookItem[]>([]);
+  const [listLoaded, setListLoaded] = useState(false);
   const [activeNotebookId, setActiveNotebookId] = useState<string | null>(null);
   const [maxBooks, setMaxBooks] = useState(5);
   const [isPremium, setIsPremium] = useState(false);
@@ -341,7 +343,8 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
   const [menuSourceId, setMenuSourceId] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [notebookMenu, setNotebookMenu] = useState<'menu' | 'delete' | null>(null);
+  const [notebookMenu, setNotebookMenu] = useState<'menu' | 'rename' | 'delete' | null>(null);
+  const [renameInput, setRenameInput] = useState('');
   const activeIdRef = useRef<string | null>(null);
   const creatingRef = useRef<Promise<string> | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
@@ -424,6 +427,9 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
       })
       .catch(() => {
         // Ignore initial load error
+      })
+      .finally(() => {
+        if (active) setListLoaded(true);
       });
     return () => {
       active = false;
@@ -620,7 +626,7 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
 
   async function handleShare() {
     const text = [activeNotebook?.overview_summary, latestAssistantTurn?.content].filter(Boolean).join('\n\n');
-    const title = activeNotebook?.title || 'FUNOON NOTEBOOK';
+    const title = displayTitle;
     if (!navigator.share) return copyText(`${title}\n\n${text}`);
     await navigator.share({ title, text: `${title}\n\n${text}` }).catch(() => undefined);
   }
@@ -644,67 +650,40 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
   }, [savedNotice]);
 
   async function handleStartNotebook() {
-    if (selectedBookIds.length === 0 && !(activeNotebookId && uploads.length > 0)) {
+    if (!activeNotebookId) return;
+    if (selectedBookIds.length === 0 && uploads.length === 0) {
       setError('Please select at least 1 book before pressing Start.');
       return;
     }
     setError(null);
     setStartingNotebook(true);
     try {
-      const firstBook = books.find((b) => b.id === selectedBookIds[0]);
-      const defaultTitle = firstBook
-        ? `${firstBook.title_ar.slice(0, 40)}${selectedBookIds.length > 1 ? ` (+${selectedBookIds.length - 1})` : ''}`
-        : 'Research Notebook';
+      const existingNb = notebooks.find((n) => n.id === activeNotebookId);
+      const prevHash = [...(existingNb?.bookIds || [])].sort().join(',');
+      const nextHash = [...selectedBookIds].sort().join(',');
 
-      if (activeNotebookId) {
-        const existingNb = notebooks.find((n) => n.id === activeNotebookId);
-        const prevHash = [...(existingNb?.bookIds || [])].sort().join(',');
-        const nextHash = [...selectedBookIds].sort().join(',');
-
-        const res = await fetch(`/api/v1/notebooks/${encodeURIComponent(activeNotebookId)}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ bookIds: selectedBookIds }),
-        });
-        const parsed = await readJsonSafe(res);
-        if (!parsed.ok) {
-          throw new Error(
-            (typeof parsed.data.error === 'string' && parsed.data.error) ||
-              parsed.rawText.slice(0, 180) ||
-              'Could not update notebook sources.'
-          );
-        }
-        setNotebooks((prev) =>
-          prev.map((n) => (n.id === activeNotebookId ? { ...n, bookIds: selectedBookIds } : n))
+      const res = await fetch(`/api/v1/notebooks/${encodeURIComponent(activeNotebookId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bookIds: selectedBookIds }),
+      });
+      const parsed = await readJsonSafe(res);
+      if (!parsed.ok) {
+        throw new Error(
+          (typeof parsed.data.error === 'string' && parsed.data.error) ||
+            parsed.rawText.slice(0, 180) ||
+            'Could not update notebook sources.'
         );
-        setMobileTab('dossier');
+      }
+      setNotebooks((prev) =>
+        prev.map((n) => (n.id === activeNotebookId ? { ...n, bookIds: selectedBookIds } : n))
+      );
+      setMobileTab('dossier');
 
-        if (!existingNb?.overview_summary) {
-          await generateNotebookOverview(activeNotebookId);
-        } else if (prevHash !== nextHash) {
-          setSourcesChangedPrompt(true);
-        }
-      } else {
-        const res = await fetch('/api/v1/notebooks', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title: defaultTitle, bookIds: selectedBookIds }),
-        });
-        const parsed = await readJsonSafe(res);
-        if (!parsed.ok) {
-          throw new Error(
-            (typeof parsed.data.error === 'string' && parsed.data.error) ||
-              parsed.rawText.slice(0, 180) ||
-              'Could not create notebook.'
-          );
-        }
-        if (parsed.data.notebook) {
-          const created = parsed.data.notebook as SavedNotebookItem;
-          showNotebook(created.id);
-          setNotebooks((prev) => [created, ...prev]);
-          setMobileTab('dossier');
-          await generateNotebookOverview(created.id);
-        }
+      if (!existingNb?.overview_summary) {
+        await generateNotebookOverview(activeNotebookId);
+      } else if (prevHash !== nextHash) {
+        setSourcesChangedPrompt(true);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to start notebook.');
@@ -746,6 +725,30 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
     () => notebooks.find((n) => n.id === activeNotebookId) || null,
     [notebooks, activeNotebookId]
   );
+
+  const firstSourceTitle =
+    books.find((b) => b.id === activeNotebook?.bookIds?.[0])?.title_ar || uploads[0]?.title;
+  const displayTitle =
+    activeNotebook && !isDefaultTitle(activeNotebook.title)
+      ? activeNotebook.title
+      : firstSourceTitle || 'New notebook';
+
+  async function handleRename(e: React.FormEvent) {
+    e.preventDefault();
+    const title = renameInput.trim();
+    if (!activeNotebookId || !title) return;
+    const res = await fetch(`/api/v1/notebooks/${encodeURIComponent(activeNotebookId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title }),
+    });
+    setNotebookMenu(null);
+    if (!res.ok) {
+      setError('The name could not be changed. Please try again.');
+      return;
+    }
+    setNotebooks((prev) => prev.map((n) => (n.id === activeNotebookId ? { ...n, title } : n)));
+  }
 
   const latestAssistantTurn = useMemo(
     () => [...turns].reverse().find((t) => t.role === 'assistant') || null,
@@ -991,24 +994,51 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
     URL.revokeObjectURL(url);
   }
 
+  const usageLabel = isAdmin
+    ? 'Admin • Unlimited'
+    : questions
+      ? `${questions.left} of ${questions.limit} questions left this month`
+      : null;
+  const subtitle = allSources
+    ? 'Add books, files, links and recordings, then ask and study from them'
+    : 'Add library books and your own files, then ask and study from them';
+
   return (
     <div
       className={
         activeNotebookId
-          ? 'fixed inset-0 z-[1100] bg-background flex flex-col pt-[env(safe-area-inset-top)] xl:pt-0 xl:static xl:z-auto xl:bg-transparent xl:block xl:max-w-[1440px] xl:mx-auto xl:space-y-4 print:static print:block'
-          : 'max-w-[1440px] mx-auto xl:px-6 xl:py-6 space-y-4'
+          ? 'fixed inset-0 z-[1100] bg-background flex flex-col pt-[env(safe-area-inset-top)] lg:pt-4 lg:static lg:z-auto lg:bg-transparent lg:h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:w-full lg:max-w-[1600px] lg:mx-auto lg:px-6 lg:pb-4 lg:gap-4 print:static print:block print:h-auto'
+          : undefined
       }
     >
+      {!activeNotebookId && (
+        <NotebookHome
+          notebooks={notebooks}
+          loading={!listLoaded}
+          subtitle={subtitle}
+          usageLabel={usageLabel}
+          error={error}
+          onOpen={(id) => {
+            const nb = notebooks.find((n) => n.id === id);
+            if (nb) void handleSelectNotebook(nb);
+          }}
+          onNew={() => {
+            handleNewNotebook();
+            setAddView('home');
+          }}
+        />
+      )}
+
       {/* Phone and tablet: the open notebook fills the screen with its own bar and tabs.
           On tablets the chat is always open and the tabs switch the panel beside it. */}
       {activeNotebookId && (
-        <div className="xl:hidden shrink-0 px-3 pt-2 pb-2 space-y-2 md:space-y-0 md:flex md:items-center md:gap-4 md:border-b md:border-border print:hidden">
+        <div className="lg:hidden shrink-0 px-3 pt-2 pb-2 space-y-2 md:space-y-0 md:flex md:items-center md:gap-4 md:border-b md:border-border print:hidden">
           <div className="flex items-center gap-1 md:flex-1 md:min-w-0">
             <button type="button" onClick={handleNewNotebook} aria-label="Back to notebooks" className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-muted shrink-0">
               <ArrowLeft className="w-5 h-5" />
             </button>
             <h1 dir="auto" className="flex-1 min-w-0 truncate text-lg font-semibold font-arabic">
-              {activeNotebook?.title || 'New notebook'}
+              {displayTitle}
             </h1>
             <button type="button" onClick={() => void handleShare()} aria-label="Share" className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-muted shrink-0">
               <Share2 className="w-5 h-5" />
@@ -1044,108 +1074,43 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
         </div>
       )}
 
-      {/* Header */}
-      <div className={`rounded-2xl border border-border bg-surface p-4 sm:p-5 flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden ${activeNotebookId ? 'hidden xl:flex' : 'flex'}`}>
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
-            <Sparkles className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-lg sm:text-xl font-bold text-foreground flex items-center gap-2">
-              <span>FUNOON NOTEBOOK</span>
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              {allSources ? 'Add books, files, links and recordings, then ask and study from them' : 'Add library books and your own files, then ask and study from them'}
-            </p>
-          </div>
+      {/* Desktop header: the notebook's name; everything else is in the menu */}
+      {activeNotebookId && (
+        <div className="hidden lg:flex shrink-0 items-center gap-3 rounded-2xl border border-primary/30 bg-primary-soft ps-3 pe-3 py-3 shadow-xs print:hidden">
+          <button type="button" onClick={handleNewNotebook} aria-label="All notebooks" title="All notebooks" className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-primary/15 shrink-0">
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <span className="w-11 h-11 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shrink-0">
+            <BookOpen className="w-5 h-5" />
+          </span>
+          <h1 className="min-w-0 flex-1 truncate text-xl font-bold leading-relaxed font-arabic text-foreground">
+            <bdi>{displayTitle}</bdi>
+          </h1>
+          <button type="button" onClick={() => setNotebookMenu('menu')} aria-label="Notebook options" title="Notebook options" className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-primary/15 shrink-0">
+            <MoreVertical className="w-5 h-5" />
+          </button>
         </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          {(isAdmin || questions) && (
-            <span className="text-xs font-medium px-3 py-1.5 rounded-xl border border-border bg-background text-muted-foreground">
-              {isAdmin
-                ? 'Admin • Unlimited'
-                : `${questions?.left} of ${questions?.limit} questions left this month`}
-            </span>
-          )}
-          <Link
-            href="/"
-            className="text-xs font-semibold px-3 py-1.5 rounded-xl border border-border bg-background hover:bg-muted text-foreground transition-colors"
-          >
-            Free Fast Search
-          </Link>
-        </div>
-      </div>
+      )}
 
       {/* 3-Panel NotebookLM-Inspired Split Pane */}
-      <div className={`xl:grid xl:grid-cols-12 xl:gap-4 xl:items-start ${activeNotebookId ? 'flex-1 min-h-0 flex flex-col md:max-xl:flex-row print:block' : ''}`}>
+      {activeNotebookId && (
+      <div className="flex-1 min-h-0 flex flex-col md:max-lg:flex-row lg:grid lg:grid-cols-[250px_minmax(0,1fr)_260px] xl:grid-cols-[320px_minmax(0,1fr)_340px] lg:grid-rows-[minmax(0,1fr)] lg:gap-4 print:block">
         {/* LEFT PANEL: Saved Notebooks, Book Checkboxes & Start */}
         <aside
-          className={`xl:col-span-3 xl:rounded-2xl xl:border border-border xl:bg-surface xl:p-4 space-y-4 xl:sticky xl:top-20 xl:max-h-[80vh] overflow-y-auto print:hidden ${
-            activeNotebookId ? 'flex-1 min-h-0 px-4 pb-4 md:max-xl:flex-none md:max-xl:w-[19rem] md:max-xl:border-e' : ''
-          } ${
-            mobileTab === 'sources' ? 'block' : mobileTab === 'dossier' && activeNotebookId ? 'hidden md:block' : 'hidden xl:block'
+          className={`flex-1 min-h-0 overflow-y-auto px-4 pb-4 md:max-lg:flex-none md:max-lg:w-[19rem] md:max-lg:border-e lg:rounded-2xl lg:border border-border lg:bg-surface lg:p-4 space-y-4 print:hidden ${
+            mobileTab === 'sources' ? 'block' : mobileTab === 'dossier' ? 'hidden md:block' : 'hidden lg:block'
           }`}
         >
-          {/* Saved Notebooks + New Notebook */}
-          <div className={`space-y-2 ${activeNotebookId ? 'hidden xl:block' : ''}`}>
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <FolderOpen className="w-3.5 h-3.5 text-primary" />
-                Notebooks ({notebooks.length})
-              </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  handleNewNotebook();
-                  setAddView('home');
-                }}
-                className="inline-flex items-center gap-1 px-3.5 py-2.5 xl:px-2.5 xl:py-1 rounded-lg bg-primary/15 hover:bg-primary/25 text-primary-strong text-[11px] font-semibold transition-colors"
-              >
-                <Plus className="w-3 h-3" />
-                <span>New notebook</span>
-              </button>
-            </div>
-
-            {notebooks.length > 0 && (
-              <div className="xl:max-h-32 overflow-y-auto space-y-2 xl:space-y-1 xl:pe-1">
-                {notebooks.map((nb) => {
-                  const isActive = nb.id === activeNotebookId;
-                  return (
-                    <button
-                      key={nb.id}
-                      type="button"
-                      onClick={() => void handleSelectNotebook(nb)}
-                      className={`w-full text-start px-4 py-4 xl:px-2.5 xl:py-2 rounded-xl border text-sm xl:text-xs flex items-center justify-between gap-2 transition-colors ${
-                        isActive
-                          ? 'border-primary bg-primary/12 text-foreground font-semibold'
-                          : 'border-border/70 bg-background/60 hover:border-primary/50 text-muted-foreground'
-                      }`}
-                    >
-                      <span dir="auto" className="truncate font-arabic">
-                        {nb.title}
-                      </span>
-                      <span className="text-[10px] shrink-0 opacity-75">
-                        {nb.bookIds?.length ? `${nb.bookIds.length} ${nb.bookIds.length === 1 ? 'book' : 'books'}` : ''}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
           {/* Every source of the open notebook: added files and links, then library books */}
-          {activeNotebookId && (
-            <div className="space-y-1 xl:border-t xl:border-border xl:pt-3">
-              <div className="flex items-center justify-between gap-2 py-2 xl:py-0">
-                <h2 className="text-base xl:text-xs font-semibold xl:font-bold xl:uppercase xl:tracking-wider xl:text-muted-foreground">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2 py-2 lg:py-0">
+                <h2 className="text-base lg:text-xs font-semibold lg:font-bold lg:uppercase lg:tracking-wider lg:text-muted-foreground">
                   Sources ({uploads.length + (activeNotebook?.bookIds?.length || 0)})
                 </h2>
                 <button
                   type="button"
                   onClick={() => setAddView('home')}
-                  className="hidden md:inline-flex items-center gap-1 px-3.5 py-2.5 xl:px-2.5 xl:py-1 rounded-lg bg-primary text-primary-foreground text-xs xl:text-[11px] font-semibold"
+                  className="hidden md:inline-flex items-center gap-1 px-3.5 py-2.5 lg:px-2.5 lg:py-1 rounded-lg bg-primary text-primary-foreground text-xs lg:text-[11px] font-semibold"
                 >
                   <Plus className="w-3 h-3" />
                   <span>Add source</span>
@@ -1157,7 +1122,7 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
                 </p>
               )}
               {error && mobileTab === 'sources' && (
-                <p role="alert" className="xl:hidden rounded-xl bg-red-500/10 px-3 py-2.5 text-xs text-red-700 dark:text-red-300">{error}</p>
+                <p role="alert" className="lg:hidden rounded-xl bg-red-500/10 px-3 py-2.5 text-xs text-red-700 dark:text-red-300">{error}</p>
               )}
               {uploads.map((u) => (
                 <UploadRow
@@ -1176,25 +1141,24 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
                   <Link
                     key={bookId}
                     href={`/library/books/${book.slug}`}
-                    className="flex items-center gap-3 px-2 py-3 xl:py-2 rounded-xl hover:bg-muted"
+                    className="flex items-center gap-3 px-2 py-3 lg:py-2 rounded-xl hover:bg-muted"
                   >
                     <SourceIcon kind="book" />
-                    <span dir="rtl" className="min-w-0 flex-1 truncate text-start text-[15px] xl:text-xs font-arabic">
+                    <span dir="rtl" className="min-w-0 flex-1 truncate text-start text-[15px] lg:text-xs font-arabic">
                       {book.title_ar}
                     </span>
                   </Link>
                 );
               })}
               {uploads.length === 0 && !activeNotebook?.bookIds?.length && (
-                <p className="py-10 xl:py-3 text-center text-sm xl:text-xs text-muted-foreground">
+                <p className="py-10 lg:py-3 text-center text-sm lg:text-xs text-muted-foreground">
                   Add a PDF, photo, link, recording or library book to begin.
                 </p>
               )}
             </div>
-          )}
 
           {/* Book Sources Picker (phones use the Library view of the Add source sheet) */}
-          <div className="hidden xl:block border-t border-border pt-3 space-y-2">
+          <div className="hidden lg:block border-t border-border pt-3 space-y-2">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-primary" />
@@ -1264,7 +1228,7 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
 
             <button
               type="button"
-              disabled={startingNotebook || (selectedBookIds.length === 0 && !(activeNotebookId && uploads.length > 0))}
+              disabled={startingNotebook || (selectedBookIds.length === 0 && uploads.length === 0)}
               onClick={() => void handleStartNotebook()}
               className="w-full rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-primary-foreground py-2.5 px-3 text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition-colors"
             >
@@ -1273,11 +1237,11 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
               ) : (
                 <Play className="w-3.5 h-3.5" />
               )}
-              <span>{activeNotebookId ? 'Update Sources & Start' : 'Start Notebook'}</span>
+              <span>Update Sources &amp; Start</span>
             </button>
           </div>
 
-          <div className="hidden xl:block border-t border-border pt-3 space-y-2">
+          <div className="hidden lg:block border-t border-border pt-3 space-y-2">
             <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5 text-primary" />
               Loaded Sources ({citations.length})
@@ -1313,8 +1277,8 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
 
         {/* CENTER PANEL: Deep Research Dossier Thread */}
         <section
-          className={`xl:col-span-6 xl:rounded-2xl xl:border border-border xl:bg-surface flex-col flex-1 min-h-0 xl:min-h-[70vh] print:flex ${
-            !activeNotebookId ? 'hidden xl:flex' : mobileTab === 'dossier' ? 'flex' : 'hidden md:flex'
+          className={`lg:rounded-2xl lg:border border-border lg:bg-surface flex-col flex-1 min-h-0 print:flex ${
+            mobileTab === 'dossier' ? 'flex' : 'hidden md:flex'
           }`}
         >
           <div ref={threadRef} className="flex-1 min-h-0 p-4 sm:p-6 overflow-y-auto space-y-5">
@@ -1499,7 +1463,7 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
                           <button
                             type="button"
                             onClick={() => void copyText(turn.content)}
-                            className="inline-flex items-center gap-1 px-2 py-1.5 xl:py-0.5 rounded-md border border-border hover:border-primary/60 text-foreground font-semibold transition-colors"
+                            className="inline-flex items-center gap-1 px-2 py-1.5 lg:py-0.5 rounded-md border border-border hover:border-primary/60 text-foreground font-semibold transition-colors"
                           >
                             <Copy className="w-3 h-3 text-primary" />
                             <span>Copy</span>
@@ -1509,7 +1473,7 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
                           <button
                             type="button"
                             onClick={() => void handleSaveAnswerToNotebookNotes(turn)}
-                            className="inline-flex items-center gap-1 px-2 py-1.5 xl:py-0.5 rounded-md border border-border hover:border-primary/60 text-foreground font-semibold transition-colors"
+                            className="inline-flex items-center gap-1 px-2 py-1.5 lg:py-0.5 rounded-md border border-border hover:border-primary/60 text-foreground font-semibold transition-colors"
                           >
                             <Save className="w-3 h-3 text-primary" />
                             <span>Save to notes</span>
@@ -1531,7 +1495,7 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
                             type="button"
                             key={`${cit.text_block_id}-${ci}`}
                             onClick={() => openCitation(cit)}
-                            className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1.5 xl:py-1 rounded-lg border border-primary/25 bg-primary/8 hover:bg-primary/15 text-primary-strong font-medium transition-colors"
+                            className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1.5 lg:py-1 rounded-lg border border-primary/25 bg-primary/8 hover:bg-primary/15 text-primary-strong font-medium transition-colors"
                           >
                             {cit.ref !== undefined && <strong>{cit.ref}</strong>}
                             <span dir="auto" className="font-arabic truncate max-w-[140px]">
@@ -1563,9 +1527,9 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
             )}
           </div>
 
-          <div className="shrink-0 xl:border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 xl:bg-surface/95 rounded-b-2xl space-y-2.5 print:hidden">
+          <div className="shrink-0 lg:border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 lg:bg-surface/95 rounded-b-2xl space-y-2.5 print:hidden">
             {/* Quick Action Buttons + Model Picker + Output Language */}
-            <div className="hidden xl:flex items-center justify-between gap-2 flex-wrap">
+            <div className="hidden lg:flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-1.5 flex-wrap">
                 {QUICK_PROMPTS.map((q) => (
                   <button
@@ -1617,9 +1581,9 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
               </div>
             </div>
 
-            <p className="xl:hidden text-center text-[11px] text-muted-foreground">Answers can be wrong. Check the source.</p>
-            <form onSubmit={handleSubmit} className="flex items-end gap-1 xl:gap-2 rounded-[1.75rem] xl:rounded-none bg-muted xl:bg-transparent p-1.5 xl:p-0">
-              <button type="button" onClick={() => setOptionsOpen(true)} aria-label="Answer options" className="xl:hidden w-11 h-11 rounded-full flex items-center justify-center text-muted-foreground shrink-0">
+            <p className="lg:hidden text-center text-[11px] text-muted-foreground">Answers can be wrong. Check the source.</p>
+            <form onSubmit={handleSubmit} className="flex items-end gap-1 lg:gap-2 rounded-[1.75rem] lg:rounded-none bg-muted lg:bg-transparent p-1.5 lg:p-0">
+              <button type="button" onClick={() => setOptionsOpen(true)} aria-label="Answer options" className="lg:hidden w-11 h-11 rounded-full flex items-center justify-center text-muted-foreground shrink-0">
                 <SlidersHorizontal className="w-5 h-5" />
               </button>
               <textarea
@@ -1632,7 +1596,7 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
                     ? 'Ask about your sources'
                     : 'Add a source first'
                 }
-                className="flex-1 min-w-0 resize-none max-h-40 [field-sizing:content] xl:rounded-xl xl:border border-border bg-transparent xl:bg-background px-1 xl:px-3.5 py-2.5 text-base xl:text-sm text-foreground focus:outline-none xl:focus:ring-2 focus:ring-primary/40"
+                className="flex-1 min-w-0 resize-none max-h-40 [field-sizing:content] lg:rounded-xl lg:border border-border bg-transparent lg:bg-background px-1 lg:px-3.5 py-2.5 text-base lg:text-sm text-foreground focus:outline-none lg:focus:ring-2 focus:ring-primary/40"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
@@ -1644,10 +1608,10 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
                 type="submit"
                 disabled={loading || question.trim().length < 2 || !activeNotebookId}
                 aria-label="Ask"
-                className="w-11 h-11 xl:w-auto xl:h-10 xl:px-4 rounded-full xl:rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-primary-foreground text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
+                className="w-11 h-11 lg:w-auto lg:h-10 lg:px-4 rounded-full lg:rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-primary-foreground text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
               >
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                <span className="hidden xl:inline">Ask</span>
+                <span className="hidden lg:inline">Ask</span>
               </button>
             </form>
           </div>
@@ -1655,8 +1619,8 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
 
         {/* RIGHT PANEL: NotebookLM-style 9-Tile Studio + Saved Notes & Export */}
         <aside
-          className={`xl:col-span-3 xl:rounded-2xl xl:border border-border xl:bg-surface px-4 pb-6 pt-2 xl:p-4 space-y-4 xl:sticky xl:top-20 xl:max-h-[82vh] flex-1 min-h-0 overflow-y-auto md:max-xl:flex-none md:max-xl:w-[19rem] md:max-xl:border-e md:max-xl:-order-1 print:hidden ${
-            activeNotebookId && mobileTab === 'actions' ? 'block' : 'hidden xl:block'
+          className={`lg:rounded-2xl lg:border border-border lg:bg-surface px-4 pb-6 pt-2 lg:p-4 space-y-4 flex-1 min-h-0 overflow-y-auto md:max-lg:flex-none md:max-lg:w-[19rem] md:max-lg:border-e md:max-lg:-order-1 print:hidden ${
+            mobileTab === 'actions' ? 'block' : 'hidden lg:block'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
@@ -1690,14 +1654,14 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
                   type="button"
                   disabled={!activeNotebookId || Boolean(generatingTool)}
                   onClick={() => void handleRunStudioTool(item.id)}
-                  className="rounded-3xl xl:rounded-xl xl:border border-border bg-muted xl:bg-background hover:border-primary/60 hover:bg-primary/5 disabled:opacity-45 px-4 py-5 xl:px-2.5 xl:py-2.5 text-start flex items-center gap-3 xl:gap-2 transition-colors"
+                  className="rounded-3xl lg:rounded-xl lg:border border-border bg-muted lg:bg-background hover:border-primary/60 hover:bg-primary/5 disabled:opacity-45 px-4 py-5 lg:px-2.5 lg:py-2.5 text-start flex items-center gap-3 lg:gap-2 transition-colors"
                 >
                   {busy ? (
                     <Loader2 className="w-4 h-4 animate-spin text-primary shrink-0" />
                   ) : (
-                    <Icon className={`w-5 h-5 xl:w-4 xl:h-4 shrink-0 ${item.color}`} />
+                    <Icon className={`w-5 h-5 lg:w-4 lg:h-4 shrink-0 ${item.color}`} />
                   )}
-                  <span className="text-sm xl:text-[11px] font-medium xl:font-semibold text-foreground leading-tight min-w-0">
+                  <span className="text-sm lg:text-[11px] font-medium lg:font-semibold text-foreground leading-tight min-w-0">
                     {item.label}
                   </span>
                 </button>
@@ -1715,7 +1679,7 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
                 Click any Studio tool above or &quot;Save to notes&quot; on an answer to store outputs here.
               </p>
             ) : (
-              <div className="xl:max-h-48 overflow-y-auto space-y-1.5 xl:pe-1">
+              <div className="lg:max-h-48 overflow-y-auto space-y-1.5 lg:pe-1">
                 {studioNotes.map((n) => (
                   <div
                     key={n.id}
@@ -1773,6 +1737,7 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
 
         </aside>
       </div>
+      )}
 
       {/* Phone: quick ways to add a source */}
       {activeNotebookId && mobileTab === 'sources' && (
@@ -1795,7 +1760,7 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
       )}
 
       {savedNotice && (
-        <div role="status" className="fixed bottom-28 xl:bottom-8 inset-x-0 z-[1300] flex justify-center pointer-events-none print:hidden">
+        <div role="status" className="fixed bottom-28 lg:bottom-8 inset-x-0 z-[1300] flex justify-center pointer-events-none print:hidden">
           <span className="rounded-full bg-foreground text-background px-4 py-2 text-xs font-semibold shadow-lg">{savedNotice}</span>
         </div>
       )}
@@ -1886,9 +1851,33 @@ export function GisterStudio({ isAdmin, allSources }: { isAdmin: boolean; allSou
       )}
 
       {notebookMenu && activeNotebook && (
-        <NotebookSheet title={activeNotebook.title} onClose={() => setNotebookMenu(null)}>
-          {notebookMenu === 'menu' ? (
+        <NotebookSheet title={displayTitle} onClose={() => setNotebookMenu(null)}>
+          {notebookMenu === 'rename' ? (
+            <form onSubmit={handleRename} className="space-y-3">
+              <input
+                type="text"
+                dir="auto"
+                autoFocus
+                required
+                maxLength={120}
+                aria-label="Notebook name"
+                value={renameInput}
+                onChange={(e) => setRenameInput(e.target.value)}
+                className="w-full rounded-xl border border-border bg-background px-3 py-3 text-base text-foreground"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setNotebookMenu(null)} className="rounded-xl border border-border py-3 text-sm font-semibold">Cancel</button>
+                <button type="submit" disabled={!renameInput.trim()} className="rounded-xl bg-primary text-primary-foreground py-3 text-sm font-bold disabled:opacity-50">Save</button>
+              </div>
+            </form>
+          ) : notebookMenu === 'menu' ? (
             <div>
+              <button type="button" className={menuItemClass} onClick={() => { setRenameInput(displayTitle); setNotebookMenu('rename'); }}>
+                <Pencil className="w-5 h-5 text-primary" /> Rename
+              </button>
+              <button type="button" className={menuItemClass} onClick={() => { setNotebookMenu(null); void handleShare(); }}>
+                <Share2 className="w-5 h-5 text-primary" /> Share
+              </button>
               <button
                 type="button"
                 className={menuItemClass}

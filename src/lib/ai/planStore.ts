@@ -2,11 +2,14 @@
 // Anything that cannot be read counts as "no plan", so a fault never spends money.
 
 import { createServiceRoleClient } from '@/lib/supabase/admin';
-import { isPlanId, planExpired, planTokens, usedThisPeriod, type PlanId, type PlanTokens } from './plans';
+import { isPlanId, planExpired, planTokens, questionTokens, usedThisPeriod, type PlanId, type PlanTokens, type QuestionTokens } from './plans';
+import { priceBook, type PriceBook } from './pricing';
 import { anthropicKey, paidGeminiKey, type AiTier } from './tier';
 
 export const PLAN_TOKENS_KEY = 'ai_plan_tokens_v2';
 export const ADMIN_PAID_KEY = 'admin_ai_paid';
+export const QUESTION_TOKENS_KEY = 'ai_question_tokens';
+export const AI_PRICES_KEY = 'ai_prices';
 
 export interface UserPlan {
   plan: PlanId;
@@ -23,6 +26,14 @@ async function setting(key: string): Promise<unknown> {
 
 export async function getPlanTokens(): Promise<PlanTokens> {
   return planTokens(await setting(PLAN_TOKENS_KEY));
+}
+
+export async function getQuestionTokens(): Promise<QuestionTokens> {
+  return questionTokens(await setting(QUESTION_TOKENS_KEY));
+}
+
+export async function getPriceBook(): Promise<PriceBook> {
+  return priceBook(await setting(AI_PRICES_KEY));
 }
 
 export async function getAdminPaidMode(): Promise<boolean> {

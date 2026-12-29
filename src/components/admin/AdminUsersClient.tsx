@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, Sparkles, Trash2 } from 'lucide-react';
 import { AdminSheet } from '@/components/admin/AdminSheet';
+import { PlanSpend, PlanTotals, usePlanCosts, type PlanCosts } from '@/components/admin/PlanCosts';
 import { PLANS, formatTokens, type PlanId } from '@/lib/ai/plans';
 import type { ProfileRecord } from '@/types/database';
 import type { UserStorageBreakdown } from '@/lib/admin/telemetry';
@@ -20,6 +21,8 @@ export interface AdminUserRow extends ProfileRecord {
   /** This month's notebook usage */
   notebookMonth: { total: number; deep: number } | null;
   isBeta: boolean;
+  /** An admin stopped this reader's AI */
+  aiStopped: boolean;
   /** Questions a day: null = no limit (admin), 0 = a free user, who has no AI */
   aiLimit: number | null;
   /** Paid plan; null = none */
@@ -31,6 +34,8 @@ interface AdminUsersClientProps {
   currentAdminId?: string;
   toggleUserStatusAction: (formData: FormData) => Promise<void>;
   deleteUserAction: (formData: FormData) => Promise<void>;
+  /** On a plan's page: show the money totals for it */
+  moneyFor?: 'p99' | 'p500';
 }
 
 interface Bucket {
@@ -259,6 +264,47 @@ function PlanBox({ user }: { user: AdminUserRow }) {
   );
 }
 
+function AiStopButton({ user }: { user: AdminUserRow }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const toggle = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/v1/admin/ai-block', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.id, stopped: !user.aiStopped }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'Could not save.');
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => void toggle()}
+        className={`w-full rounded-xl border p-3 text-sm font-bold disabled:opacity-60 ${
+          user.aiStopped ? 'border-[#123d2c] bg-[#123d2c] text-white' : 'border-orange-200 bg-orange-50 text-orange-800'
+        }`}
+      >
+        {user.aiStopped ? 'Start AI again' : 'Stop AI (reading stays)'}
+      </button>
+      {error && <p role="alert" className="mt-2 font-semibold text-red-700">{error}</p>}
+    </div>
+  );
+}
+
 const Dot = ({ color }: { color: string }) => (
   <span aria-hidden className="inline-block w-[9px] h-[9px] shrink-0 rounded-full" style={{ background: color }} />
 );
@@ -292,7 +338,9 @@ function UsersTable({
   reversed,
   onSort,
   onOpen,
+  costs,
 }: {
+  costs: PlanCosts | null;
   users: AdminUserRow[];
   sortBy: SortKey;
   reversed: boolean;
@@ -357,6 +405,7 @@ function UsersTable({
                       <span className="block truncate text-[11px]" title={p.email}>
                         <span className="font-mono font-bold text-[#8a6a1f]">{p.user_code}</span> {p.email}
                       </span>
+                      <PlanSpend cost={costs?.[p.id]} />
                     </span>
                   </button>
                 </td>
@@ -398,7 +447,9 @@ export function AdminUsersClient({
   currentAdminId,
   toggleUserStatusAction,
   deleteUserAction,
+  moneyFor,
 }: AdminUsersClientProps) {
+  const costs = usePlanCosts(Boolean(moneyFor) || profiles.some((p) => p.plan));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
@@ -430,6 +481,8 @@ export function AdminUsersClient({
 
   return (
     <>
+      {moneyFor && <PlanTotals costs={costs} ids={profiles.map((p) => p.id)} />}
+
       <div className="space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:gap-3">
       <div className="lg:flex-1 flex items-center gap-1.5 rounded-full border border-[#E8E3D6] bg-white py-1 pe-1 ps-3.5 shadow-[0_4px_14px_#5a47100f] focus-within:border-[#bd9d4f]">
         <Search aria-hidden className="w-[18px] h-[18px] shrink-0 text-[#77736a]" />
@@ -471,6 +524,7 @@ export function AdminUsersClient({
       {filtered.length > 0 && (
         <UsersTable
           users={filtered}
+          costs={costs}
          
           sortBy={sortBy}
           reversed={reversed}
@@ -515,6 +569,7 @@ export function AdminUsersClient({
           </div>
 
           <UsageMeters user={p} />
+          <PlanSpend cost={costs?.[p.id]} />
 
           <div className="mt-3.5 flex flex-wrap justify-between gap-1.5 border-t border-[#E8E3D6] pt-3 text-[12.5px] text-[#77736a]">
             <span suppressHydrationWarning>{ago(p.storage.lastActiveAt)}</span>
@@ -589,10 +644,14 @@ export function AdminUsersClient({
             </section>
 
             {!selected.roles.includes('admin') && <PlanBox key={selected.id} user={selected} />}
+            {!selected.roles.some((r) => r.toUpperCase() === 'ADMIN') && (selected.plan || selected.isBeta || selected.aiStopped) && (
+              <AiStopButton key={`ai-${selected.id}`} user={selected} />
+            )}
 
             <section className="rounded-[20px] border border-[#E8E3D6] bg-white p-3.5">
               <h3 className="text-sm font-bold text-[#292929]">Usage</h3>
               <UsageMeters user={selected} />
+              <PlanSpend cost={costs?.[selected.id]} />
               <p className="mt-3">AI answers in the last 7 days: {selected.storage.aiAnswers7d}</p>
               {selected.notebookMonth && (
                 <p>

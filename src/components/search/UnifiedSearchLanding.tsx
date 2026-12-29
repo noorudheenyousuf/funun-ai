@@ -925,7 +925,7 @@ interface DisciplineOption {
         )}
 
         {/* Thumb-Friendly Bottom-Anchored (Mobile) / Centered (Desktop) Search Controls */}
-        <div className="w-full space-y-4">
+        <div className={`w-full space-y-4 ${showingResults ? '' : 'lg:relative lg:top-[8vh]'}`}>
           {/* Segmented Mode Switch: AI Search vs Text Search (hidden while viewing Text Search results) */}
           {!showingResults && (
             <div className="flex justify-center">
