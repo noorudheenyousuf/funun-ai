@@ -1694,6 +1694,7 @@ export function TurathiReader({
 
   // Coalesce standalone heading/title-only Shamela pages (e.g., Sahih al-Bukhari chapter/bab pages)
   // directly onto the top of the immediately following content page so there is no blank page or forced break.
+  const firstBookPage = Math.min(...volumes.map((v) => v.start_page || 1));
   const pagesToRender = useMemo(() => {
     const isHeadingOnlyEntry = (blocksList: ReaderBlock[]): boolean => {
       if (blocksList.length === 0) return false;
@@ -1799,8 +1800,7 @@ export function TurathiReader({
     if (pageMode === 'single' && result.length > 0) {
       const firstPage = result[0].coveredPageNumbers[0];
       const lastPage = result[result.length - 1].coveredPageNumbers.slice(-1)[0];
-      const minPage = Math.min(...volumes.map((v) => v.start_page || 1));
-      const holdFirst = firstPage > minPage && !groups[0].includes(anchor);
+      const holdFirst = firstPage > firstBookPage && !groups[0].includes(anchor);
       const holdLast = !horizEndReached && lastPage < maxBookPage && !groups[groups.length - 1].includes(anchor);
       groups = groups.slice(holdFirst ? 1 : 0, holdLast ? -1 : undefined);
     }
@@ -1815,15 +1815,17 @@ export function TurathiReader({
         layeredItems: members.flatMap((m) => m.layeredItems),
       };
     });
-  }, [rawSourcePages, buildLayeredItems, pageMode, page.page_number, horizEndReached, maxBookPage, volumes]);
+  }, [rawSourcePages, buildLayeredItems, pageMode, page.page_number, horizEndReached, maxBookPage, firstBookPage]);
 
+  // A string, so the effect below runs only when the records on screen really change
+  const onScreenKey =
+    pagesToRender.find((e) => e.coveredPageNumbers.includes(activeHorizPageNum))?.coveredPageNumbers.join() ?? '';
   useEffect(() => {
     const updateHighlights = (next: PhraseHighlight[]) =>
       setPhraseHighlights((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     if (userId) {
       const activePageNum = pageMode === 'single' ? activeHorizPageNum : page.page_number;
-      const onScreen =
-        pagesToRender.find((e) => e.coveredPageNumbers.includes(activePageNum))?.coveredPageNumbers ?? [activePageNum];
+      const onScreen = onScreenKey ? onScreenKey.split(',').map(Number) : [activePageNum];
       updateHighlights(
         allBookAnnotations
           .filter(
@@ -1844,7 +1846,7 @@ export function TurathiReader({
     } catch {
       updateHighlights([]);
     }
-  }, [activeHorizPageNum, allBookAnnotations, page.page_number, pageMode, pagesToRender, phraseHighlightsKey, userId]);
+  }, [activeHorizPageNum, allBookAnnotations, page.page_number, pageMode, onScreenKey, phraseHighlightsKey, userId]);
 
   // ---- Report a text error (selection popover) ----------------------------
   const openTextReport = (text: string, pageNum: number | null) => {
