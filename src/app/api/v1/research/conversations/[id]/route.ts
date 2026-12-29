@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
+import { getPriceBook } from '@/lib/ai/planStore';
+import { answerCost, type AnswerCost, type UsageByModel } from '@/lib/ai/pricing';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
 interface RouteContext {
@@ -48,9 +50,23 @@ export async function GET(_request: Request, context: RouteContext) {
     return NextResponse.json({ error: msgErr.message }, { status: 500 });
   }
 
+  // The admin sees what each answer cost: a usage row has the same id as its answer
+  const costs = new Map<string, AnswerCost>();
+  const answerIds = (messages || []).filter((m) => m.role === 'assistant').map((m) => m.id);
+  if (ctx.isAdmin && answerIds.length > 0) {
+    const [used, book] = await Promise.all([
+      supabase.from('ai_usage').select('*').in('id', answerIds),
+      getPriceBook(),
+    ]);
+    for (const r of used.data || []) {
+      const cost = answerCost((r.usage || {}) as UsageByModel, Boolean(r.paid), new Date(r.created_at), book);
+      if (cost) costs.set(r.id, cost);
+    }
+  }
+
   return NextResponse.json({
     conversation,
-    messages: messages || [],
+    messages: (messages || []).map((m) => (costs.has(m.id) ? { ...m, cost: costs.get(m.id) } : m)),
   });
 }
 

@@ -90,3 +90,19 @@ export function costInr(model: string, use: TokenUsage, at: Date, book: PriceBoo
   const usd = ((use.input - cached) * price.input + cached * price.cached + use.output * price.output) / 1_000_000;
   return usd * getRate(at, book);
 }
+
+/** What one answer cost, per model (dearest first). `paid` false = the free keys, so nothing was charged. */
+export interface AnswerCost {
+  paid: boolean;
+  total: number;
+  /** `rupees` is null when the model has no price in the list */
+  models: { model: string; rupees: number | null }[];
+}
+
+export function answerCost(usage: UsageByModel, paid: boolean, at: Date, book: PriceBook = NO_CHANGES): AnswerCost | null {
+  const models = Object.entries(usage)
+    .map(([model, used]) => ({ model, rupees: costInr(model, used, at, book) }))
+    .sort((a, b) => (b.rupees ?? 0) - (a.rupees ?? 0));
+  if (models.length === 0) return null;
+  return { paid, total: models.reduce((sum, m) => sum + (m.rupees ?? 0), 0), models };
+}

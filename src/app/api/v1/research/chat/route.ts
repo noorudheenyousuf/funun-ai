@@ -11,7 +11,8 @@ import { aiPausedResponse } from '@/lib/ai/pause';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { UsageCollector, collectUsage, saveAiUsage } from '@/lib/ai/usage';
-import { getAiAccess, refundTokens, spendTokens, tierFor, getQuestionTokens } from '@/lib/ai/planStore';
+import { getAiAccess, getPriceBook, refundTokens, spendTokens, tierFor, getQuestionTokens } from '@/lib/ai/planStore';
+import { answerCost } from '@/lib/ai/pricing';
 import { withAiTier } from '@/lib/ai/tier';
 import { dropRepeatedRefs, extractQuotesByRef, findFirstQuoteRange } from '@/lib/arabic/quoteMatch';
 import { getDeepGeminiModel, getFreeDailyAiLimit, getFreeDailyDeepLimit, getPrimaryGeminiModel, resolveModel, type ChatTurn } from '@/lib/ai/providers';
@@ -396,8 +397,19 @@ export async function POST(request: Request) {
 
   // Tokens of every AI call below, for the admin AI cost page
   const usage = new UsageCollector();
+  let savedAnswerId: string | null = null;
   const saveUsage = () =>
-    saveAiUsage(createServiceRoleClient(), { userId: ctx.user!.id, isAdmin: ctx.isAdmin, paid: tier.paid }, usage);
+    saveAiUsage(
+      createServiceRoleClient(),
+      { userId: ctx.user!.id, isAdmin: ctx.isAdmin, paid: tier.paid, messageId: savedAnswerId },
+      usage
+    );
+  /** Only the admin is told what the answer cost. */
+  const costForAdmin = async () => {
+    if (!ctx.isAdmin) return {};
+    const spent = answerCost(usage.totals(), tier.paid, new Date(), await getPriceBook());
+    return spent ? { cost: spent } : {};
+  };
 
   const preferredMadhhab = asMadhhab(ctx.profile?.reading_preferences?.madhhab);
   /** No answer was written: the tokens or the beta question go back, and readers get a short sentence. */
@@ -552,6 +564,7 @@ export async function POST(request: Request) {
             safeClose();
             return;
           }
+          savedAnswerId = assistantMsgRow.id;
           await countFreeDeep(writers);
 
           await supabase
@@ -569,7 +582,7 @@ export async function POST(request: Request) {
 
           safeEnqueue(
             sse('done', {
-              assistantMessage: assistantMsgRow,
+              assistantMessage: { ...assistantMsgRow, ...(await costForAdmin()) },
               provider: finalProvider,
               model: finalModel,
               ...(tokensLeft !== null ? { tokensLeft } : {}),
@@ -639,6 +652,7 @@ export async function POST(request: Request) {
       );
     }
 
+    savedAnswerId = assistantMsgRow.id;
     await countFreeDeep([rag.model]);
 
     // Touch conversation metadata
@@ -658,7 +672,7 @@ export async function POST(request: Request) {
       conversationId,
       title: conversationTitle,
       userMessage: userMsgRow,
-      assistantMessage: assistantMsgRow,
+      assistantMessage: { ...assistantMsgRow, ...(await costForAdmin()) },
       citations: compactCitations,
       searchTermsUsed: rag.searchTermsUsed,
       provider: rag.provider,
