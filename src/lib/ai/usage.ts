@@ -78,13 +78,15 @@ export function fromGroq(u: GroqUsage): Tokens {
 /** Saves one question's usage (service role). Never throws: an answer must not fail because of this. */
 export async function saveAiUsage(
   db: SupabaseClient | null,
-  who: { userId: string; isAdmin: boolean; paid?: boolean },
+  /** `messageId`: the saved answer; the row takes the same id, so the admin can see what that answer cost */
+  who: { userId: string; isAdmin: boolean; paid?: boolean; messageId?: string | null },
   collector: UsageCollector
 ): Promise<void> {
   const usage = collector.totals();
   if (!db || Object.keys(usage).length === 0) return;
   try {
     const { error } = await db.from('ai_usage').insert({
+      ...(who.messageId ? { id: who.messageId } : {}),
       user_id: who.userId,
       is_admin: who.isAdmin,
       usage,

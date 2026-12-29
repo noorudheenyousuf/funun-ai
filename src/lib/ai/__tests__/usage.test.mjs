@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { costInr, priceBook, USD_TO_INR } from '../pricing.ts';
+import { answerCost, costInr, priceBook, USD_TO_INR } from '../pricing.ts';
 import { UsageCollector, collectUsage, fromGemini, fromGroq, startUsageCall } from '../usage.ts';
 
 const day = new Date('2026-12-23T10:00:00Z');
@@ -58,4 +58,13 @@ test('a price typed in by the admin counts from its day on, older questions keep
   const use = { calls: 1, input: 1_000_000, cached: 0, output: 0 };
   assert.equal(costInr('gemini-3.5-flash-lite', use, new Date('2026-12-27T12:00:00Z'), book), 0.3 * USD_TO_INR);
   assert.equal(costInr('gemini-3.5-flash-lite', use, new Date('2026-12-29T12:00:00Z'), book), 100);
+});
+
+test('the cost of one answer adds up its models, dearest first, and says when one has no price', () => {
+  const million = { calls: 1, input: 1_000_000, cached: 0, output: 0 };
+  const cost = answerCost({ 'gemini-3.1-flash-lite': million, 'new-model': million, 'gemini-3.8-flash': million }, true, day);
+  assert.deepEqual(cost.models.map((m) => m.model), ['gemini-3.8-flash', 'gemini-3.1-flash-lite', 'new-model']);
+  assert.equal(cost.models[2].rupees, null);
+  assert.ok(Math.abs(cost.total - (0.75 + 0.25) * USD_TO_INR) < 1e-9);
+  assert.equal(answerCost({}, true, day), null);
 });

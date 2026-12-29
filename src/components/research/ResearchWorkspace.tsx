@@ -57,6 +57,7 @@ import {
   type FeedbackReason,
 } from '@/components/research/AnswerFeedbackModal';
 import type { AIProviderKey, ConversationRecord, ScholarlyCitation } from '@/types/database';
+import type { AnswerCost } from '@/lib/ai/pricing';
 import { pick, type Locale } from '@/lib/i18n/locale';
 import { AiClosedNotice } from '@/components/research/AiAccessNotice';
 import { translateMessage } from '@/lib/i18n/messages';
@@ -106,6 +107,8 @@ interface ChatMessageItem {
   citations: CitationItem[];
   created_at: string;
   searchTermsUsed?: string;
+  /** Sent to admins only */
+  cost?: AnswerCost;
 }
 
 interface ResearchWorkspaceProps {
@@ -218,12 +221,15 @@ function findMatchingCitation(
   return bestMatch ? { refNumber: bestMatch.refNumber, citation: bestMatch.citation } : null;
 }
 
+const rupees = (n: number) => `₹${n.toFixed(2)}`;
+
 function ReferencesPanel({
   refs,
   citations,
   locale,
   onOpen,
   modelLabel,
+  cost,
   showAllRead,
 }: {
   refs: number[];
@@ -232,6 +238,8 @@ function ReferencesPanel({
   onOpen: (refNumber: number, citation: CitationItem) => void;
   /** Admin only: which AI wrote this answer. */
   modelLabel?: string;
+  /** Admin only: what this answer cost. */
+  cost?: AnswerCost;
   /** Admin only: also list every page the AI was given, cited or not. */
   showAllRead?: boolean;
 }) {
@@ -290,8 +298,35 @@ function ReferencesPanel({
           })}
           {modelLabel && (
             <li dir="ltr" className="px-4 py-2.5 text-[11px] text-[#737373] bg-[#FAF3E0]/50">
-              {pick(locale, 'AI model: ', 'AI മോഡൽ: ', 'النموذج: ')}
-              <span className="font-semibold text-[#84611B]">{modelLabel}</span>
+              <div className="flex items-start justify-between gap-3">
+                <span className="min-w-0 break-words">
+                  {pick(locale, 'AI model: ', 'AI മോഡൽ: ', 'النموذج: ')}
+                  <span className="font-semibold text-[#84611B]">{modelLabel}</span>
+                </span>
+                {cost && (
+                  <span className="shrink-0 text-end font-semibold text-[#84611B]">
+                    {cost.paid ? rupees(cost.total) : pick(locale, 'Free', 'സൗജന്യം', 'مجاني')}
+                    {!cost.paid && (
+                      <span className="block font-normal text-[#737373]">
+                        {pick(locale, 'if paid: ', 'പെയ്ഡ് ആണെങ്കിൽ: ', 'لو كان مدفوعًا: ')}
+                        {rupees(cost.total)}
+                      </span>
+                    )}
+                  </span>
+                )}
+              </div>
+              {cost && (cost.models.length > 1 || cost.models[0].rupees === null) && (
+                <ul className="mt-1.5 space-y-0.5 border-t border-[#E8DFC8]/70 pt-1.5">
+                  {cost.models.map((m) => (
+                    <li key={m.model} className="flex justify-between gap-3">
+                      <span className="min-w-0 break-words">{m.model}</span>
+                      <span className="shrink-0">
+                        {m.rupees === null ? pick(locale, 'no price', 'വില ചേർത്തിട്ടില്ല', 'بلا سعر') : rupees(m.rupees)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           )}
           {showAllRead && citations.length > 0 && (
@@ -1933,6 +1968,7 @@ export function ResearchWorkspace({
                       locale={locale}
                       onOpen={openCitation}
                       showAllRead={isAdmin}
+                      cost={isAdmin ? msg.cost : undefined}
                       modelLabel={
                         isAdmin && msg.model
                           ? `${msg.model}${isBackupModel ? ' (Groq backup)' : ''}`
