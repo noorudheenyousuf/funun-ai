@@ -1303,11 +1303,28 @@ function renderReaderHighlightedText(
     };
 
     const result: CoalescedPageEntry[] = [];
-    let pendingHeadings: Array<{ page: ReaderPageData; blocks: ReaderBlock[] }> = [];
+    let pendingHeadings: typeof printedPages = [];
 
-    for (let i = 0; i < rawSourcePages.length; i++) {
-      const curr = rawSourcePages[i];
-      const next = rawSourcePages[i + 1];
+    // Shamela splits one printed page into several records (one per bab or hadith): show them as one page
+    const printedPages: Array<{ page: ReaderPageData; blocks: ReaderBlock[]; covered: number[] }> = [];
+    for (const item of rawSourcePages) {
+      const last = printedPages[printedPages.length - 1];
+      if (
+        last &&
+        item.page.printed_page_number !== null &&
+        last.page.printed_page_number === item.page.printed_page_number &&
+        last.page.volume_number === item.page.volume_number
+      ) {
+        last.blocks = [...last.blocks, ...item.blocks];
+        last.covered.push(item.page.page_number);
+      } else {
+        printedPages.push({ page: item.page, blocks: item.blocks, covered: [item.page.page_number] });
+      }
+    }
+
+    for (let i = 0; i < printedPages.length; i++) {
+      const curr = printedPages[i];
+      const next = printedPages[i + 1];
 
       if (
         next &&
@@ -1323,10 +1340,7 @@ function renderReaderHighlightedText(
           ...pendingHeadings.flatMap((h) => h.blocks),
           ...curr.blocks,
         ];
-        const covered = [
-          ...pendingHeadings.map((h) => h.page.page_number),
-          curr.page.page_number,
-        ];
+        const covered = [...pendingHeadings.flatMap((h) => h.covered), ...curr.covered];
         pendingHeadings = [];
         result.push({
           page: curr.page,
@@ -1338,7 +1352,7 @@ function renderReaderHighlightedText(
         result.push({
           page: curr.page,
           blocks: curr.blocks,
-          coveredPageNumbers: [curr.page.page_number],
+          coveredPageNumbers: curr.covered,
           layeredItems: buildLayeredItems(curr.blocks),
         });
       }
@@ -1349,7 +1363,7 @@ function renderReaderHighlightedText(
       result.push({
         page: trailing.page,
         blocks: trailing.blocks,
-        coveredPageNumbers: [trailing.page.page_number],
+        coveredPageNumbers: trailing.covered,
         layeredItems: buildLayeredItems(trailing.blocks),
       });
     }
