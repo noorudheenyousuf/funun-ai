@@ -40,6 +40,7 @@ import {
   type ParsedBookLayer,
 } from '@/lib/arabic/shamelaMarkup';
 import { BOOKS_WITH_PRINTED_LINES, joinPrintedLines } from '@/lib/arabic/printedLines';
+import { countLetters, groupScreens, startsKitab } from '@/lib/arabic/screenGroups';
 import {
   saveBookmarkAction,
   saveAnnotationAction,
@@ -977,11 +978,11 @@ export function TurathiReader({
     const pagesAhead = currentIdx >= 0 ? horizontalPages.length - 1 - currentIdx : 0;
     const pagesBehind = currentIdx >= 0 ? currentIdx : 0;
 
-    if (pagesAhead < 5) {
-      void fetchHorizontalBatch(lastNum + 1, 6);
+    if (pagesAhead < 12) {
+      void fetchHorizontalBatch(lastNum + 1, 10);
     }
-    if (pagesBehind < 2 && firstNum > 1) {
-      const prevStart = Math.max(1, firstNum - 3);
+    if (pagesBehind < 10 && firstNum > 1) {
+      const prevStart = Math.max(1, firstNum - 10);
       void fetchHorizontalBatch(prevStart, firstNum - prevStart);
     }
   }, [pageMode, activeHorizPageNum, horizontalPages, fetchHorizontalBatch, horizRetryTick]);
@@ -1289,32 +1290,6 @@ export function TurathiReader({
     };
   }, [book.id, userId]);
 
-  useEffect(() => {
-    const updateHighlights = (next: PhraseHighlight[]) =>
-      setPhraseHighlights((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
-    if (userId) {
-      const activePageNum = pageMode === 'single' ? activeHorizPageNum : page.page_number;
-      updateHighlights(
-        allBookAnnotations
-          .filter(
-            (it) =>
-              it.pageNumber === null ||
-              it.pageNumber === activePageNum ||
-              it.pageNumber === page.page_number ||
-              pageMode === 'scrollable'
-          )
-          .map((it) => ({ id: it.id, text: it.text, hex: it.hex }))
-      );
-      return;
-    }
-    try {
-      const raw = localStorage.getItem(phraseHighlightsKey);
-      if (raw) updateHighlights(JSON.parse(raw));
-      else updateHighlights([]);
-    } catch {
-      updateHighlights([]);
-    }
-  }, [activeHorizPageNum, allBookAnnotations, page.page_number, pageMode, phraseHighlightsKey, userId]);
 
   // Temporary red-text discovery marker + smooth scroll when jumping from Text Search
   useEffect(() => {
@@ -1806,8 +1781,70 @@ export function TurathiReader({
       });
     }
 
-    return result;
-  }, [rawSourcePages, buildLayeredItems, pageMode, page.page_number, horizEndReached, maxBookPage]);
+
+    // Fill each screen with whole records
+    const units = result.map((entry) => ({
+      volume: entry.page.volume_number,
+      letters: entry.blocks.reduce((sum, b) => sum + countLetters(b.original_text), 0),
+      joinable: !entry.layeredItems.some((it) => it.layer.isHashiyah),
+      startsKitab: entry.layeredItems.some((it) =>
+        it.layer.segments.some((seg) => seg.type === 'title' && startsKitab(seg.text))
+      ),
+    }));
+    const anchor = Math.max(0, result.findIndex((e) => e.coveredPageNumbers.includes(page.page_number)));
+    let groups = groupScreens(units, anchor);
+
+    // In flip mode a screen at the edge of the loaded window may still grow; hold it back until
+    // the records beside it arrive, so text never moves under the reader
+    if (pageMode === 'single' && result.length > 0) {
+      const firstPage = result[0].coveredPageNumbers[0];
+      const lastPage = result[result.length - 1].coveredPageNumbers.slice(-1)[0];
+      const minPage = Math.min(...volumes.map((v) => v.start_page || 1));
+      const holdFirst = firstPage > minPage && !groups[0].includes(anchor);
+      const holdLast = !horizEndReached && lastPage < maxBookPage && !groups[groups.length - 1].includes(anchor);
+      groups = groups.slice(holdFirst ? 1 : 0, holdLast ? -1 : undefined);
+    }
+
+    return groups.map((group) => {
+      if (group.length === 1) return result[group[0]];
+      const members = group.map((i) => result[i]);
+      return {
+        page: members[0].page,
+        blocks: members.flatMap((m) => m.blocks),
+        coveredPageNumbers: members.flatMap((m) => m.coveredPageNumbers),
+        layeredItems: members.flatMap((m) => m.layeredItems),
+      };
+    });
+  }, [rawSourcePages, buildLayeredItems, pageMode, page.page_number, horizEndReached, maxBookPage, volumes]);
+
+  useEffect(() => {
+    const updateHighlights = (next: PhraseHighlight[]) =>
+      setPhraseHighlights((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    if (userId) {
+      const activePageNum = pageMode === 'single' ? activeHorizPageNum : page.page_number;
+      const onScreen =
+        pagesToRender.find((e) => e.coveredPageNumbers.includes(activePageNum))?.coveredPageNumbers ?? [activePageNum];
+      updateHighlights(
+        allBookAnnotations
+          .filter(
+            (it) =>
+              it.pageNumber === null ||
+              onScreen.includes(it.pageNumber) ||
+              it.pageNumber === page.page_number ||
+              pageMode === 'scrollable'
+          )
+          .map((it) => ({ id: it.id, text: it.text, hex: it.hex }))
+      );
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(phraseHighlightsKey);
+      if (raw) updateHighlights(JSON.parse(raw));
+      else updateHighlights([]);
+    } catch {
+      updateHighlights([]);
+    }
+  }, [activeHorizPageNum, allBookAnnotations, page.page_number, pageMode, pagesToRender, phraseHighlightsKey, userId]);
 
   // ---- Report a text error (selection popover) ----------------------------
   const openTextReport = (text: string, pageNum: number | null) => {
