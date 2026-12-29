@@ -39,6 +39,7 @@ import {
   cleanShamelaPlainText,
   type ParsedBookLayer,
 } from '@/lib/arabic/shamelaMarkup';
+import { BOOKS_WITH_PRINTED_LINES, joinPrintedLines } from '@/lib/arabic/printedLines';
 import {
   saveBookmarkAction,
   saveAnnotationAction,
@@ -1698,6 +1699,9 @@ export function TurathiReader({
           });
         } else {
           for (const layer of parsedLayers) {
+            if (BOOKS_WITH_PRINTED_LINES.has(book.slug)) {
+              layer.segments = layer.segments.map((seg) => ({ ...seg, text: joinPrintedLines(seg.text) }));
+            }
             items.push({
               block,
               layer,
@@ -1708,7 +1712,7 @@ export function TurathiReader({
       }
       return items;
     },
-    [book.shorts, mainBookLabel]
+    [book.shorts, book.slug, mainBookLabel]
   );
 
   const rawSourcePages = pageMode === 'scrollable' ? loadedPages : horizontalPages;
