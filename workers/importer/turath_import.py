@@ -6,6 +6,7 @@ The book ids are the same as Shamela's, so the slug is shamela-<id> as with add_
   python workers/importer/turath_import.py 23193            import (Hugging Face + Supabase)
   python workers/importer/turath_import.py 23193 --dry-run  download and build the files only
 
+Each book goes to the category and madhhab turath.io lists it under (--category overrides).
 Nothing goes to Qdrant. To index later: python workers/importer/add_book.py 23193
 The whole book is one file on files.turath.io, so a book costs only three requests (asking page
 by page gets blocked with 429). Downloads are cached in workers/importer/turath_cache/.
@@ -27,6 +28,7 @@ from bulk_shamela_to_hf import (
     upsert_author_and_link,
     upsert_book_metadata_only,
 )
+from category_map import map_shamela_category
 
 HERE = Path(__file__).resolve().parent
 API = "https://api.turath.io"
@@ -78,6 +80,13 @@ def download(book_id: int):
     return title, author, book["indexes"].get("headings") or [], pages
 
 
+def category_of(catalog: dict, book_id: int) -> tuple[str, str]:
+    """(category slug, madhhab) from turath.io's book list, whose category names are Shamela's."""
+    book = catalog["books"].get(str(book_id)) or {}
+    name = (catalog["cats"].get(str(book.get("cat_id"))) or {}).get("name")
+    return map_shamela_category(name)
+
+
 def build_volumes(slug: str, pages: list, staging: Path) -> list[dict]:
     volumes: dict[str, dict[str, str]] = {}
     for number, (label, text) in enumerate(pages, start=1):
@@ -120,29 +129,29 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description="Import Shamela books from turath.io")
     ap.add_argument("ids", type=int, nargs="+", help="Shamela book ids")
-    ap.add_argument("--category", default="gharib-maajim", help="category slug (default gharib-maajim)")
+    ap.add_argument("--category", help="category slug for all the ids (default: turath.io's own)")
     ap.add_argument("--dry-run", action="store_true", help="build the files only, change nothing online")
     args = ap.parse_args()
 
     env = load_env_local(HERE.parents[1])
     sb_url, sb_key = env.get("NEXT_PUBLIC_SUPABASE_URL", ""), env.get("SUPABASE_SERVICE_ROLE_KEY", "")
     hf_repo, hf_token = env.get("HF_DATASET_REPO", ""), env.get("HF_TOKEN", "")
-    category_id = None
+    category_ids = {}
     if not args.dry_run:
         if not (sb_url and sb_key and hf_repo and hf_token):
             sys.exit("ERROR: Supabase keys, HF_DATASET_REPO and HF_TOKEN are needed in .env.local")
-        rows = sb_request(sb_url, sb_key, f"categories?select=id&slug=eq.{args.category}")
-        if not rows:
+        category_ids = {c["slug"]: c["id"] for c in sb_request(sb_url, sb_key, "categories?select=id,slug")}
+        if args.category and args.category not in category_ids:
             sys.exit(f"ERROR: no category '{args.category}'")
-        category_id = rows[0]["id"]
+    catalog = get_json("https://files.turath.io/data-v3.json")
 
-    for book_id in args.ids:
+    def import_book(book_id: int):
         slug = f"shamela-{book_id}"
         if not args.dry_run:
             existing = sb_request(sb_url, sb_key, f"books?select=id,volumes(storage_path)&slug=eq.{slug}")
             if existing and any(v.get("storage_path") for v in existing[0].get("volumes") or []):
                 print(f"{slug} is already in the library - skipped.")
-                continue
+                return
 
         title, author, headings, pages = download(book_id)
         # One folder per book, so only this book is uploaded.
@@ -150,14 +159,18 @@ def main():
         volumes = build_volumes(slug, pages, staging)
         size = sum(v["compressed_bytes"] for v in volumes) / 1024
         print(f"[Files] {slug}: {len(volumes)} volume(s), {size:.0f} KB in {staging}")
+        category, madhhab = category_of(catalog, book_id)
+        category = args.category or category
+        print(f"[Category] {category} ({madhhab})")
         if args.dry_run:
-            continue
+            return
 
         # Files first: the book must not show up in the library before its text is there.
         if not upload_staging_to_hf(staging, hf_repo, hf_token):
-            sys.exit(1)
-        book_uuid = upsert_book_metadata_only(sb_url, sb_key, book_id, title, category_id, "General", volumes)
-        upsert_author_and_link(sb_url, sb_key, book_uuid, book_id, author, None, "General", {})
+            raise RuntimeError("Hugging Face upload is not available")
+        category_id = category_ids.get(category) or category_ids.get("needs-review")
+        book_uuid = upsert_book_metadata_only(sb_url, sb_key, book_id, title, category_id, madhhab, volumes)
+        upsert_author_and_link(sb_url, sb_key, book_uuid, book_id, author, None, madhhab, {})
         edition = sb_request(sb_url, sb_key, f"book_editions?select=id&book_id=eq.{book_uuid}&limit=1")[0]["id"]
         if not sb_request(sb_url, sb_key, f"book_sections?select=id&edition_id=eq.{edition}&limit=1"):
             rows = [
@@ -175,6 +188,17 @@ def main():
             for start in range(0, len(rows), 100):
                 sb_request(sb_url, sb_key, "book_sections", method="POST", payload=rows[start : start + 100])
         print(f"[Done] {title} ({slug}) is in the library.")
+
+    failed = []
+    for book_id in args.ids:
+        try:
+            import_book(book_id)
+        except Exception as error:
+            failed.append(book_id)
+            print(f"[FAILED] {book_id}: {error}")
+    if failed:
+        sys.exit("Not imported - run again with: " + " ".join(map(str, failed)))
+    print(f"All {len(args.ids)} books are done.")
 
 
 if __name__ == "__main__":
