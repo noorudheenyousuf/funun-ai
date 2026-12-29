@@ -7,7 +7,8 @@ The book ids are the same as Shamela's, so the slug is shamela-<id> as with add_
   python workers/importer/turath_import.py 23193 --dry-run  download and build the files only
 
 Nothing goes to Qdrant. To index later: python workers/importer/add_book.py 23193
-Downloaded pages are cached in workers/importer/turath_cache/api-<id>/, so a stopped run goes on.
+The whole book is one file on files.turath.io, so a book costs only three requests (asking page
+by page gets blocked with 429). Downloads are cached in workers/importer/turath_cache/.
 """
 
 import argparse
@@ -29,49 +30,24 @@ from bulk_shamela_to_hf import (
 
 HERE = Path(__file__).resolve().parent
 API = "https://api.turath.io"
-
-
-# turath.io answers 429 when asked too fast: one request at a time, with a gap that grows after a 429.
-gap = 0.4
+FILES = "https://files.turath.io/books-v3"
 
 
 def get_json(url: str) -> dict:
-    global gap
-    failures = limited = 0
-    while True:
-        time.sleep(gap)
+    for attempt in range(1, 7):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "book-importer/1.0"})
-            with urllib.request.urlopen(req, timeout=60) as res:
+            with urllib.request.urlopen(req, timeout=300) as res:
                 return json.loads(res.read().decode("utf-8"))
-        except urllib.error.HTTPError as error:
-            if error.code == 429 and limited < 20:
-                limited += 1
-                gap = min(gap * 1.5, 3.0)
-                after = error.headers.get("Retry-After", "")
-                wait = int(after) if after.isdigit() else min(60 * limited, 600)
-                print(f"  turath.io asks to slow down - waiting {wait} s...")
-                time.sleep(wait)
-                continue
-            failures += 1
-            if failures >= 5:
+        except Exception as error:
+            if attempt == 6:
                 raise
-        except Exception:
-            failures += 1
-            if failures >= 5:
-                raise
-        time.sleep(3 * failures)
-
-
-def fetch_page(book_id: int, page: int, cache: Path) -> dict:
-    file = cache / f"{page}.json"
-    if file.exists():
-        return json.loads(file.read_text(encoding="utf-8"))
-    data = get_json(f"{API}/page?book_id={book_id}&pg={page}&ver=3")
-    if "text" not in data:
-        raise RuntimeError(f"turath.io has no text for page {page}")
-    file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    return data
+            # 429 = asked too often; wait minutes, not seconds.
+            limited = isinstance(error, urllib.error.HTTPError) and error.code == 429
+            wait = (120 if limited else 5) * attempt
+            print(f"  turath.io did not answer ({error}) - trying again in {wait} s...")
+            time.sleep(wait)
+    return {}
 
 
 def download(book_id: int):
@@ -81,19 +57,24 @@ def download(book_id: int):
         raise RuntimeError(f"turath.io has no book {book_id}")
     title = book["meta"]["name"]
     total = len(book["indexes"]["page_map"])
-    cache = HERE / "turath_cache" / f"api-{book_id}"
-    cache.mkdir(parents=True, exist_ok=True)
-    print(f"[turath] {title}: {total} pages")
+    first = get_json(f"{API}/page?book_id={book_id}&pg=1&ver=3")
+    author = str(json.loads(first.get("meta") or "{}").get("author_name") or "").strip()
 
-    pages, author = [], ""
-    for number in range(1, total + 1):
-        data = fetch_page(book_id, number, cache)
-        meta = json.loads(data.get("meta") or "{}")
-        author = author or str(meta.get("author_name") or "").strip()
-        # Shamela's local text uses \r between lines; keep imported books alike.
-        pages.append((str(meta.get("vol") or "1"), data["text"].replace("\n", "\r")))
-        if len(pages) % 250 == 0 or len(pages) == total:
-            print(f"  {len(pages)}/{total} pages")
+    cache = HERE / "turath_cache" / f"book-{book_id}.json"
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    if cache.exists():
+        data = json.loads(cache.read_text(encoding="utf-8"))
+    else:
+        print(f"[turath] {title}: downloading {total} pages in one file...")
+        data = get_json(f"{FILES}/{book_id}.json")
+        cache.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    if len(data.get("pages") or []) != total:
+        cache.unlink()
+        raise RuntimeError(f"the file of book {book_id} does not have {total} pages")
+
+    # Shamela's local text uses \r between lines; keep imported books alike.
+    pages = [(str(p.get("vol") or "1"), str(p.get("text") or "").replace("\n", "\r")) for p in data["pages"]]
+    print(f"[turath] {title}: {total} pages")
     return title, author, book["indexes"].get("headings") or [], pages
 
 
