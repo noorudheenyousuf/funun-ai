@@ -15,8 +15,8 @@ import gzip
 import json
 import sys
 import time
+import urllib.error
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from bulk_shamela_to_hf import (
@@ -31,17 +31,36 @@ HERE = Path(__file__).resolve().parent
 API = "https://api.turath.io"
 
 
+# turath.io answers 429 when asked too fast: one request at a time, with a gap that grows after a 429.
+gap = 0.4
+
+
 def get_json(url: str) -> dict:
-    for attempt in range(5):
+    global gap
+    failures = limited = 0
+    while True:
+        time.sleep(gap)
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "book-importer/1.0"})
             with urllib.request.urlopen(req, timeout=60) as res:
                 return json.loads(res.read().decode("utf-8"))
-        except Exception:
-            if attempt == 4:
+        except urllib.error.HTTPError as error:
+            if error.code == 429 and limited < 20:
+                limited += 1
+                gap = min(gap * 1.5, 3.0)
+                after = error.headers.get("Retry-After", "")
+                wait = int(after) if after.isdigit() else min(60 * limited, 600)
+                print(f"  turath.io asks to slow down - waiting {wait} s...")
+                time.sleep(wait)
+                continue
+            failures += 1
+            if failures >= 5:
                 raise
-            time.sleep(3 * (attempt + 1))
-    return {}
+        except Exception:
+            failures += 1
+            if failures >= 5:
+                raise
+        time.sleep(3 * failures)
 
 
 def fetch_page(book_id: int, page: int, cache: Path) -> dict:
@@ -67,14 +86,14 @@ def download(book_id: int):
     print(f"[turath] {title}: {total} pages")
 
     pages, author = [], ""
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        for data in pool.map(lambda p: fetch_page(book_id, p, cache), range(1, total + 1)):
-            meta = json.loads(data.get("meta") or "{}")
-            author = author or str(meta.get("author_name") or "").strip()
-            # Shamela's local text uses \r between lines; keep imported books alike.
-            pages.append((str(meta.get("vol") or "1"), data["text"].replace("\n", "\r")))
-            if len(pages) % 250 == 0 or len(pages) == total:
-                print(f"  {len(pages)}/{total} pages")
+    for number in range(1, total + 1):
+        data = fetch_page(book_id, number, cache)
+        meta = json.loads(data.get("meta") or "{}")
+        author = author or str(meta.get("author_name") or "").strip()
+        # Shamela's local text uses \r between lines; keep imported books alike.
+        pages.append((str(meta.get("vol") or "1"), data["text"].replace("\n", "\r")))
+        if len(pages) % 250 == 0 or len(pages) == total:
+            print(f"  {len(pages)}/{total} pages")
     return title, author, book["indexes"].get("headings") or [], pages
 
 
