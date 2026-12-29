@@ -195,7 +195,8 @@ export async function GET(
     { pages, hasMore },
     {
       headers: {
-        'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600',
+        // Signed-in readers only, so never a shared (CDN) cache
+        'Cache-Control': 'private, max-age=300, stale-while-revalidate=3600',
       },
     }
   );

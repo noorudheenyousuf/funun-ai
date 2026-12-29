@@ -664,6 +664,10 @@ export function TurathiReader({
     initialExtraPages.length > 0 ? initialExtraPages.length >= 2 : Boolean(nextPageNumber)
   );
   const [loadingMoreScroll, setLoadingMoreScroll] = useState(false);
+  // After a failed load the automatic loading pauses; the button keeps working
+  const scrollFailuresRef = useRef(0);
+  const scrollBlockedRef = useRef(false);
+  const [scrollRetryTick, setScrollRetryTick] = useState(0);
   const scrollSentinelRef = useRef<HTMLDivElement | null>(null);
 
   // Horizontal RTL Swipe Mode state (caches prev 2 + next 6 pages for zero-lag flipping)
@@ -869,6 +873,8 @@ export function TurathiReader({
     setActiveHorizPageNum(page.page_number);
     horizFetchingRef.current.clear();
     horizFailuresRef.current.clear();
+    scrollFailuresRef.current = 0;
+    scrollBlockedRef.current = false;
     keepViewRef.current = null;
     horizUrlPageRef.current = page.page_number;
     setHorizEndReached(false);
@@ -983,7 +989,10 @@ export function TurathiReader({
   useEffect(() => {
     const retry = () => {
       horizFailuresRef.current.clear();
+      scrollFailuresRef.current = 0;
+      scrollBlockedRef.current = false;
       setHorizRetryTick((t) => t + 1);
+      setScrollRetryTick((t) => t + 1);
     };
     window.addEventListener('online', retry);
     return () => window.removeEventListener('online', retry);
@@ -1012,6 +1021,9 @@ export function TurathiReader({
       const slides = Array.from(container.querySelectorAll<HTMLElement>('[data-page-num]'));
       const from = slides.findIndex((el) => Number(el.dataset.pageNum) === activeHorizPageNumRef.current);
       const isFar = from >= 0 && Math.abs(slides.indexOf(slide) - from) > NEAR_SLIDES;
+      // Count as moving from this moment: pages that arrive during the animation would otherwise be
+      // added under it and make it land several pages away (seen in a right-to-left carousel)
+      if (!instant && !isFar) container.dispatchEvent(new Event('scroll'));
       slide.scrollIntoView({
         behavior: instant || isFar ? 'auto' : 'smooth',
         inline: 'start',
@@ -1097,27 +1109,83 @@ export function TurathiReader({
     };
   }, [book.slug, page.page_number]);
 
-  // Record recent book visit (localStorage + cross-device Supabase profile)
+  // Record recent book visit (localStorage + cross-device Supabase profile).
+  // In flip mode this follows the page swiped to, not only the page that was opened.
+  const readingPageNum = pageMode === 'single' ? activeHorizPageNum : page.page_number;
+  const readingPage =
+    horizontalPages.find((p) => p.page.page_number === readingPageNum)?.page ?? page;
+  const readingVolLabel = readingPage.volume_label || String(readingPage.volume_number);
+  const unsentRecentRef = useRef<string | null>(null);
+
+  const sendRecentBook = useCallback(() => {
+    const body = unsentRecentRef.current;
+    if (!body) return;
+    unsentRecentRef.current = null;
+    // keepalive: still delivered when the reader is being closed
+    void fetch('/api/v1/auth/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      keepalive: true,
+    }).catch(() => {});
+  }, []);
+
   useEffect(() => {
     const entry = {
       slug: book.slug,
       title_ar: book.title_ar,
       author_name_ar: book.author_name_ar,
-      volume_label: volDisplay,
-      page_number: page.page_number,
+      volume_label: readingVolLabel,
+      page_number: readingPageNum,
     };
     // total_pages stays on this device only; the profile API does not need it
     recordRecentBook({ ...entry, total_pages: maxBookPage });
 
     if (!userId) return;
-    void fetch('/api/v1/auth/profile', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        recentBook: { ...entry, openedAt: Date.now() },
-      }),
-    }).catch(() => {});
-  }, [book.slug, book.title_ar, book.author_name_ar, volDisplay, page.page_number, userId, maxBookPage]);
+    unsentRecentRef.current = JSON.stringify({ recentBook: { ...entry, openedAt: Date.now() } });
+    // wait until the reader rests on a page, so quick flipping sends one request
+    const timer = window.setTimeout(sendRecentBook, 2000);
+    return () => window.clearTimeout(timer);
+  }, [book.slug, book.title_ar, book.author_name_ar, readingVolLabel, readingPageNum, userId, maxBookPage, sendRecentBook]);
+
+  // Leaving before the wait is over must not lose the last page
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') sendRecentBook();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', sendRecentBook);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', sendRecentBook);
+      sendRecentBook();
+    };
+  }, [book.slug, sendRecentBook]);
+
+  // Near the end of a volume, ask for the first page of the next one so the server has that file ready
+  const furthestPageNum =
+    pageMode === 'single'
+      ? activeHorizPageNum
+      : loadedPages[loadedPages.length - 1]?.page.page_number ?? page.page_number;
+  const preparedVolumesRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const current = volumes.find((v) => furthestPageNum >= v.start_page && furthestPageNum <= v.end_page);
+    if (!current || current.end_page - furthestPageNum > 10) return;
+    const start = current.end_page + 1;
+    const next = volumes.find((v) => start >= v.start_page && start <= v.end_page);
+    if (!next || preparedVolumesRef.current.has(next.id)) return;
+    preparedVolumesRef.current.add(next.id);
+    const forget = () => preparedVolumesRef.current.delete(next.id);
+    void fetch(
+      `/api/v1/books/${encodeURIComponent(book.slug)}/pages?editionId=${encodeURIComponent(
+        book.edition_id
+      )}&start=${start}&limit=1`
+    )
+      .then((res) => {
+        if (!res.ok) forget();
+      })
+      .catch(forget);
+  }, [furthestPageNum, volumes, book.slug, book.edition_id]);
 
   const loadMorePages = useCallback(async () => {
     if (loadingMoreScroll || !hasMoreScroll) return;
@@ -1125,6 +1193,16 @@ export function TurathiReader({
     if (!lastLoaded) return;
 
     setLoadingMoreScroll(true);
+    // up to 3 timed retries; after that the button or coming back online tries again
+    const retryLater = () => {
+      scrollBlockedRef.current = true;
+      const failures = ++scrollFailuresRef.current;
+      if (failures > 3) return;
+      window.setTimeout(() => {
+        scrollBlockedRef.current = false;
+        setScrollRetryTick((t) => t + 1);
+      }, failures * 2000);
+    };
     try {
       const nextStart = lastLoaded.page.page_number + 1;
       const res = await fetch(
@@ -1133,10 +1211,12 @@ export function TurathiReader({
         )}&start=${nextStart}&limit=8`
       );
       if (!res.ok) {
-        setHasMoreScroll(false);
+        retryLater();
         return;
       }
       const data = await res.json();
+      scrollFailuresRef.current = 0;
+      scrollBlockedRef.current = false;
       const incoming = Array.isArray(data.pages) ? data.pages : [];
       if (incoming.length > 0) {
         setLoadedPages((prev) => {
@@ -1150,7 +1230,7 @@ export function TurathiReader({
       }
       setHasMoreScroll(Boolean(data.hasMore));
     } catch {
-      setHasMoreScroll(false);
+      retryLater();
     } finally {
       setLoadingMoreScroll(false);
     }
@@ -1164,7 +1244,7 @@ export function TurathiReader({
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0]?.isIntersecting) {
+        if (entries[0]?.isIntersecting && !scrollBlockedRef.current) {
           void loadMorePages();
         }
       },
@@ -1172,7 +1252,7 @@ export function TurathiReader({
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [pageMode, hasMoreScroll, loadMorePages]);
+  }, [pageMode, hasMoreScroll, loadMorePages, scrollRetryTick]);
 
   // Proactively preload first next batch in Scrollable mode so initial scrolling & heading coalescing never lag
   const prefetchedFirstBatchRef = useRef<string>('');
