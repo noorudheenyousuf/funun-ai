@@ -153,128 +153,6 @@ interface TurathiReaderProps {
   };
 }
 
-// One shared array: a new `[]` on every render would re-run the page-sync effect forever.
-const NO_EXTRA_PAGES: NonNullable<TurathiReaderProps['initialExtraPages']> = [];
-
-export function TurathiReader({
-  book,
-  page,
-  blocks,
-  initialExtraPages = NO_EXTRA_PAGES,
-  volumes,
-  sections,
-  prevPageNumber,
-  nextPageNumber,
-  userId,
-  initialPrefs,
-}: TurathiReaderProps) {
-  const router = useRouter();
-  const { dict, locale, sidebarExpanded, theme: appTheme } = useUI();
-  const { setTabRoute } = useTabState();
-
-  // Core Reader State
-  // Default = horizontal flip; the reader's own choice is restored from localStorage below
-  const [pageMode, setPageMode] = useState<PageDisplayMode>('single');
-  const [layerFilter, setLayerFilter] = useState<string>('all');
-  const [showHarakat, setShowHarakat] = useState<boolean>(true);
-  // 3 reading fonts only. Default = Scheherazade New with "heavier text" on (the bolder Nuqayah/Turath
-  // look). Readers can change both; the choice is always saved (localStorage) and restored.
-  const [fontFamily, setFontFamily] = useState<'naskh' | 'amiri' | 'scheherazade'>('scheherazade');
-  const [heavierText, setHeavierText] = useState(true);
-  const minFontSize = 12;
-  const maxFontSize = 36;
-  const defaultFontSize = 17;
-  const [customFontSize, setCustomFontSize] = useState<number | null>(null);
-  const activeFontSize = Math.min(
-    maxFontSize,
-    Math.max(minFontSize, customFontSize ?? defaultFontSize)
-  );
-  const defaultLineHeight = 2.1;
-  const [customLineHeight, setCustomLineHeight] = useState<number | null>(null);
-  const activeLineHeight = customLineHeight ?? defaultLineHeight;
-  // Reader look = style (digital | book) x tone (light | dark | auto = follow the app theme)
-  const [readerStyle, setReaderStyle] = useState<ReaderStyle>('digital');
-  const [readerTone, setReaderTone] = useState<'auto' | 'light' | 'dark'>('auto');
-  const [appIsDark, setAppIsDark] = useState(false);
-  // Starts hidden so the text begins at the very top; a tap on the text toggles the bars; scrolling (scrollable mode) or a left/right page swipe (flip mode) only tucks them away, never brings them back
-  const [chromeHidden, setChromeHidden] = useState(true);
-  const [goToPageInput, setGoToPageInput] = useState<string>(String(page.page_number));
-  const [goToPageError, setGoToPageError] = useState<string | null>(null);
-  const prefsHydratedRef = useRef(false);
-
-  const maxBookPage = Math.max(
-    page.page_number,
-    ...volumes.map((v) => v.end_page || 0),
-    ...sections.map((s) => s.start_page_number || 0),
-    1
-  );
-
-  // Drawers & Modals
-  const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
-  const [rightIndexOpen, setRightIndexOpen] = useState(false);
-  const [subHeaderOpen, setSubHeaderOpen] = useState(false);
-  const [selectedIndexVol, setSelectedIndexVol] = useState<number>(page.volume_number);
-  const [activeModal, setActiveModal] = useState<
-    'none' | 'search' | 'ai' | 'note' | 'about_book' | 'about_author'
-  >('none');
-
-  // Action feedback
-  const searchParams = useSearchParams();
-  const isFromSaved = searchParams.get('from') === 'saved';
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [bookmarked, setBookmarked] = useState(false);
-  const [isFavorited, setIsFavorited] = useState(false);
-  const shouldScrollIndexOnceRef = useRef(Boolean(searchParams.get('q')));
-
-  // Selection highlights & jump highlight state
-  const [phraseHighlights, setPhraseHighlights] = useState<PhraseHighlight[]>([]);
-  const [selectionPopover, setSelectionPopover] = useState<{
-    text: string;
-    top: number;
-    left: number;
-    pageNum: number | null;
-  } | null>(null);
-  // "Report text error": draft being edited in the modal + mobile tap-a-line chip
-  const [reportDraft, setReportDraft] = useState<{
-    text: string;
-    pageNum: number | null;
-  } | null>(null);
-  const [reportSubmitting, setReportSubmitting] = useState(false);
-  const [jumpHighlightQuery, setJumpHighlightQuery] = useState<string>(
-    () => searchParams.get('q') || ''
-  );
-  const jumpHighlightMode: 'keyword' | 'phrase' =
-    searchParams.get('m') === 'phrase' ? 'phrase' : 'keyword';
-  const [annotateToast, setAnnotateToast] = useState<string | null>(null);
-
-  // In-book Search state
-  const [bookQuery, setBookQuery] = useState('');
-  const [bookSearchLoading, setBookSearchLoading] = useState(false);
-  const [bookHits, setBookHits] = useState<InBookHit[]>([]);
-  const [bookSearchDone, setBookSearchDone] = useState(false);
-
-  // AI Search state (scoped to this book)
-  const [aiQuery, setAiQuery] = useState('');
-
-  // Scrollable Mode lazy-loaded pages (pre-hydrated with initialExtraPages from SSR)
-  const [loadedPages, setLoadedPages] = useState<
-    Array<{ page: ReaderPageData; blocks: ReaderBlock[] }>
-  >(() => [{ page, blocks }, ...initialExtraPages]);
-  const [hasMoreScroll, setHasMoreScroll] = useState(
-    initialExtraPages.length > 0 ? initialExtraPages.length >= 2 : Boolean(nextPageNumber)
-  );
-  const [loadingMoreScroll, setLoadingMoreScroll] = useState(false);
-  const scrollSentinelRef = useRef<HTMLDivElement | null>(null);
-
-  // Horizontal RTL Swipe Mode state (caches prev 2 + next 6 pages for zero-lag flipping)
-  const [horizontalPages, setHorizontalPages] = useState<
-    Array<{ page: ReaderPageData; blocks: ReaderBlock[] }>
-  >(() => [{ page, blocks }, ...initialExtraPages]);
-  const [activeHorizPageNum, setActiveHorizPageNum] = useState<number>(page.page_number);
-  const horizontalCarouselRef = useRef<HTMLDivElement | null>(null);
-  const horizFetchingRef = useRef<Set<string>>(new Set());
-  const horizScrollRafRef = useRef<number | null>(null);
-
 const SELECTION_COLORS = [
   { id: 'yellow', label: { en: 'Yellow', ml: 'മഞ്ഞ', ar: 'أصفر' }, hex: '#FDE047' },
   { id: 'red', label: { en: 'Red', ml: 'ചുവപ്പ്', ar: 'أحمر' }, hex: '#FDA4AF' },
@@ -406,6 +284,410 @@ function renderReaderHighlightedText(
     )
   );
 }
+
+type LayeredBlockItem = {
+  block: ReaderBlock;
+  layer: ParsedBookLayer;
+  itemKey: string;
+};
+
+type CoalescedPageEntry = {
+  page: ReaderPageData;
+  blocks: ReaderBlock[];
+  coveredPageNumbers: number[];
+  layeredItems: LayeredBlockItem[];
+};
+
+// Flip mode: how many pages on each side of the current one have their text drawn
+const NEAR_SLIDES = 2;
+
+interface ReaderSlideProps {
+  entry: CoalescedPageEntry;
+  isFirst: boolean;
+  isLast: boolean;
+  isNear: boolean;
+  pageMode: PageDisplayMode;
+  readerStyle: ReaderStyle;
+  showHarakat: boolean;
+  activeLayerFilter: string;
+  phraseHighlights: PhraseHighlight[];
+  jumpHighlightQuery: string;
+  jumpHighlightMode: 'keyword' | 'phrase';
+  locale: Parameters<typeof pick>[0];
+  emptyText: string;
+}
+
+function sameSlide(a: ReaderSlideProps, b: ReaderSlideProps): boolean {
+  return (Object.keys(b) as Array<keyof ReaderSlideProps>).every((key) => {
+    if (key !== 'entry') return a[key] === b[key];
+    // Entries are rebuilt whenever more pages load; the same page with the same text need not redraw
+    return (
+      a.entry.page === b.entry.page &&
+      a.entry.blocks.length === b.entry.blocks.length &&
+      a.entry.blocks.every((block, i) => block === b.entry.blocks[i]) &&
+      a.entry.coveredPageNumbers.join() === b.entry.coveredPageNumbers.join()
+    );
+  });
+}
+
+const ReaderSlide = React.memo(function ReaderSlide({
+  entry,
+  isFirst,
+  isLast,
+  isNear,
+  pageMode,
+  readerStyle,
+  showHarakat,
+  activeLayerFilter,
+  phraseHighlights,
+  jumpHighlightQuery,
+  jumpHighlightMode,
+  locale,
+  emptyText,
+}: ReaderSlideProps) {
+  const entryItems = entry.layeredItems;
+  const matnItems = entryItems.filter(
+    (item) =>
+      !item.layer.isHashiyah &&
+      (activeLayerFilter === 'all' || activeLayerFilter === 'matn')
+  );
+  const hashiyahItems = entryItems.filter(
+    (item) =>
+      item.layer.isHashiyah &&
+      (activeLayerFilter === 'all' || activeLayerFilter === item.layer.key)
+  );
+  const hashiyahKeys = Array.from(new Set(hashiyahItems.map((h) => h.layer.key)));
+  const entryPageNum =
+    entry.page.printed_page_number ?? entry.page.page_number;
+  const entryVolDisplay =
+    entry.page.volume_label || String(entry.page.volume_number);
+
+  return (
+    <div
+      data-page-num={entry.page.page_number}
+      data-covered-pages={entry.coveredPageNumbers.join(',')}
+      className={
+        pageMode === 'single'
+          ? 'w-full shrink-0 snap-start snap-always overflow-y-auto h-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-2 sm:px-4 pt-2 pb-4'
+          : '[content-visibility:auto] [contain-intrinsic-size:auto_160px]'
+      }
+    >
+      {pageMode === 'scrollable' && !isFirst && (
+        /* Design #1 + Clean White Gap Band Between Pages */
+        <div
+          dir="rtl"
+          className="my-10 -mx-2 sm:-mx-4 py-3.5 px-4 bg-white/90 rdark:bg-[#222222]/90 border-y border-[#E8D5A5]/50 rdark:border-border flex items-center gap-3 select-none"
+          aria-label={pick(locale, `Page ${entryPageNum}`, `പേജ് ${entryPageNum}`, `صفحة ${entryPageNum}`)}
+        >
+          <span className="h-px flex-1 bg-[#C49A3A]/40" />
+          <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border border-[#C49A3A]/45 bg-[#FBF6EA] rdark:bg-[#2A2316] text-[11px] font-arabic font-bold text-primary-strong shadow-2xs shrink-0">
+            <span>
+              ج <bdi>{entryVolDisplay}</bdi>
+            </span>
+            <span className="opacity-50">•</span>
+            <span>
+              صفحة <bdi>{entryPageNum}</bdi>
+            </span>
+          </span>
+          <span className="h-px flex-1 bg-[#C49A3A]/40" />
+        </div>
+      )}
+
+      {!isNear ? null : entry.blocks.length === 0 ? (
+        <p className="text-center text-sm font-sans text-muted-foreground py-12">
+          {emptyText}
+        </p>
+      ) : (
+        <div className="space-y-4">
+          {/* LAYER 1: Main Text (المتن) — Clean Unified Page Card (No Top Pill) */}
+          {matnItems.length > 0 && (
+            <section className="space-y-[0.6em]">
+              {matnItems.map(({ block, layer, itemKey }) => {
+                return (
+                  <div
+                    key={itemKey}
+                    className="group relative rounded-xl px-1 py-0.5"
+                  >
+                    <div className="space-y-[0.6em]">
+                      {layer.segments.map((seg, sIdx) => {
+                        const displayText = prepareArabicReaderText(
+                          seg.text,
+                          showHarakat
+                        );
+                        return seg.type === 'title' ? (
+                          <div
+                            key={sIdx}
+                            className="flex items-center justify-center my-3"
+                          >
+                            <h3 className="font-bold text-primary-strong text-center px-2 leading-snug max-w-[85%]">
+                              {renderReaderHighlightedText(
+                                displayText,
+                                phraseHighlights,
+                                jumpHighlightQuery,
+                                jumpHighlightMode
+                              )}
+                            </h3>
+                          </div>
+                        ) : (
+                          <p
+                            key={sIdx}
+                            className="text-justify whitespace-pre-line"
+                          >
+                            {renderReaderHighlightedText(
+                              displayText,
+                              phraseHighlights,
+                              jumpHighlightQuery,
+                              jumpHighlightMode
+                            )}
+                          </p>
+                        );
+                      })}
+                    </div>
+
+                  </div>
+                );
+              })}
+            </section>
+          )}
+
+          {/* LAYERS 2 & 3+: Unified Nihayah-Style Commentaries (الحواشي) — No Side Color, Centered Gold Title */}
+          {hashiyahItems.length > 0 && (
+            <section
+              className={matnItems.length > 0 ? 'pt-3 space-y-[0.6em]' : 'space-y-[0.6em]'}
+            >
+              {hashiyahItems.map(({ block, layer, itemKey }, hIdx) => {
+                const prevLayerKey =
+                  hIdx > 0 ? hashiyahItems[hIdx - 1].layer.key : null;
+                const showLayerHeading =
+                  hIdx === 0 || prevLayerKey !== layer.key;
+                const cleanHeading = layer.labelAr.replace(/^\[|\]$/g, '').trim();
+                // Many books open the Hashiyah text with its own bracketed name, e.g. "[مغني المحتاج]".
+                // That name becomes the label of the single separator instead of a second heading.
+                const leadSeg = layer.segments[0];
+                const leadIsName =
+                  showLayerHeading &&
+                  !layer.hasExplicitLabel &&
+                  leadSeg?.type === 'title' &&
+                  /^\[[^\]]{2,70}\]$/.test(leadSeg.text.trim());
+                const segmentsToRender = leadIsName
+                  ? layer.segments.slice(1)
+                  : layer.segments;
+
+                return (
+                  <div
+                    key={itemKey}
+                    className="group relative rounded-xl px-1 py-0.5"
+                  >
+                    {showLayerHeading && (
+                      <LayerSeparator
+                        readerStyle={readerStyle}
+                        label={
+                          layer.hasExplicitLabel
+                            ? cleanHeading
+                            : leadIsName
+                              ? leadSeg.text.replace(/^\[|\]$/g, '').trim()
+                              : hashiyahKeys.length > 1
+                                ? `الحاشية ${hashiyahKeys.indexOf(layer.key) + 1}`
+                                : 'الحاشية'
+                        }
+                      />
+                    )}
+
+                    <div className="space-y-[0.6em]">
+                      {segmentsToRender.map((seg, sIdx) => {
+                        const displayText = prepareArabicReaderText(
+                          seg.text,
+                          showHarakat
+                        );
+                        return seg.type === 'title' ? (
+                          <div
+                            key={sIdx}
+                            className="flex items-center justify-center my-3"
+                          >
+                            <h4 className="font-bold text-primary-strong text-center px-2 leading-snug max-w-[85%]">
+                              {renderReaderHighlightedText(
+                                displayText,
+                                phraseHighlights,
+                                jumpHighlightQuery,
+                                jumpHighlightMode
+                              )}
+                            </h4>
+                          </div>
+                        ) : (
+                          <p
+                            key={sIdx}
+                            className="text-justify whitespace-pre-line"
+                          >
+                            {renderReaderHighlightedText(
+                              displayText,
+                              phraseHighlights,
+                              jumpHighlightQuery,
+                              jumpHighlightMode
+                            )}
+                          </p>
+                        );
+                      })}
+                    </div>
+
+                  </div>
+                );
+              })}
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* Modern Centered Pill Page Footer for Single/Last Page */}
+      {pageMode === 'scrollable' && isLast && (
+        <div
+          dir="rtl"
+          className="mt-7 flex items-center gap-3 select-none"
+        >
+          <span className="h-px flex-1 bg-[#C49A3A]/30" />
+          <span className="px-3 py-0.5 rounded-full border border-[#C49A3A]/35 bg-[#FBF6EA] rdark:bg-[#2A2316] text-[11px] font-arabic font-semibold text-primary-strong">
+            نهاية صفحة <bdi>{entryPageNum}</bdi>
+          </span>
+          <span className="h-px flex-1 bg-[#C49A3A]/30" />
+        </div>
+      )}
+    </div>
+  );
+}, sameSlide);
+
+// One shared array: a new `[]` on every render would re-run the page-sync effect forever.
+const NO_EXTRA_PAGES: NonNullable<TurathiReaderProps['initialExtraPages']> = [];
+
+export function TurathiReader({
+  book,
+  page,
+  blocks,
+  initialExtraPages = NO_EXTRA_PAGES,
+  volumes,
+  sections,
+  prevPageNumber,
+  nextPageNumber,
+  userId,
+  initialPrefs,
+}: TurathiReaderProps) {
+  const router = useRouter();
+  const { dict, locale, sidebarExpanded, theme: appTheme } = useUI();
+  const { setTabRoute } = useTabState();
+
+  // Core Reader State
+  // Default = horizontal flip; the reader's own choice is restored from localStorage below
+  const [pageMode, setPageMode] = useState<PageDisplayMode>('single');
+  const [layerFilter, setLayerFilter] = useState<string>('all');
+  const [showHarakat, setShowHarakat] = useState<boolean>(true);
+  // 3 reading fonts only. Default = Scheherazade New with "heavier text" on (the bolder Nuqayah/Turath
+  // look). Readers can change both; the choice is always saved (localStorage) and restored.
+  const [fontFamily, setFontFamily] = useState<'naskh' | 'amiri' | 'scheherazade'>('scheherazade');
+  const [heavierText, setHeavierText] = useState(true);
+  const minFontSize = 12;
+  const maxFontSize = 36;
+  const defaultFontSize = 17;
+  const [customFontSize, setCustomFontSize] = useState<number | null>(null);
+  const activeFontSize = Math.min(
+    maxFontSize,
+    Math.max(minFontSize, customFontSize ?? defaultFontSize)
+  );
+  const defaultLineHeight = 2.1;
+  const [customLineHeight, setCustomLineHeight] = useState<number | null>(null);
+  const activeLineHeight = customLineHeight ?? defaultLineHeight;
+  // Reader look = style (digital | book) x tone (light | dark | auto = follow the app theme)
+  const [readerStyle, setReaderStyle] = useState<ReaderStyle>('digital');
+  const [readerTone, setReaderTone] = useState<'auto' | 'light' | 'dark'>('auto');
+  const [appIsDark, setAppIsDark] = useState(false);
+  // Starts hidden so the text begins at the very top; a tap on the text toggles the bars; scrolling (scrollable mode) or a left/right page swipe (flip mode) only tucks them away, never brings them back
+  const [chromeHidden, setChromeHidden] = useState(true);
+  const [goToPageInput, setGoToPageInput] = useState<string>(String(page.page_number));
+  const [goToPageError, setGoToPageError] = useState<string | null>(null);
+  const prefsHydratedRef = useRef(false);
+
+  const maxBookPage = Math.max(
+    page.page_number,
+    ...volumes.map((v) => v.end_page || 0),
+    ...sections.map((s) => s.start_page_number || 0),
+    1
+  );
+
+  // Drawers & Modals
+  const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
+  const [rightIndexOpen, setRightIndexOpen] = useState(false);
+  const [subHeaderOpen, setSubHeaderOpen] = useState(false);
+  const [selectedIndexVol, setSelectedIndexVol] = useState<number>(page.volume_number);
+  const [activeModal, setActiveModal] = useState<
+    'none' | 'search' | 'ai' | 'note' | 'about_book' | 'about_author'
+  >('none');
+
+  // Action feedback
+  const searchParams = useSearchParams();
+  const isFromSaved = searchParams.get('from') === 'saved';
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [bookmarked, setBookmarked] = useState(false);
+  const [isFavorited, setIsFavorited] = useState(false);
+  const shouldScrollIndexOnceRef = useRef(Boolean(searchParams.get('q')));
+
+  // Selection highlights & jump highlight state
+  const [phraseHighlights, setPhraseHighlights] = useState<PhraseHighlight[]>([]);
+  const [selectionPopover, setSelectionPopover] = useState<{
+    text: string;
+    top: number;
+    left: number;
+    pageNum: number | null;
+  } | null>(null);
+  // "Report text error": draft being edited in the modal + mobile tap-a-line chip
+  const [reportDraft, setReportDraft] = useState<{
+    text: string;
+    pageNum: number | null;
+  } | null>(null);
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [jumpHighlightQuery, setJumpHighlightQuery] = useState<string>(
+    () => searchParams.get('q') || ''
+  );
+  const jumpHighlightMode: 'keyword' | 'phrase' =
+    searchParams.get('m') === 'phrase' ? 'phrase' : 'keyword';
+  const [annotateToast, setAnnotateToast] = useState<string | null>(null);
+
+  // In-book Search state
+  const [bookQuery, setBookQuery] = useState('');
+  const [bookSearchLoading, setBookSearchLoading] = useState(false);
+  const [bookHits, setBookHits] = useState<InBookHit[]>([]);
+  const [bookSearchDone, setBookSearchDone] = useState(false);
+
+  // AI Search state (scoped to this book)
+  const [aiQuery, setAiQuery] = useState('');
+
+  // Scrollable Mode lazy-loaded pages (pre-hydrated with initialExtraPages from SSR)
+  const [loadedPages, setLoadedPages] = useState<
+    Array<{ page: ReaderPageData; blocks: ReaderBlock[] }>
+  >(() => [{ page, blocks }, ...initialExtraPages]);
+  const [hasMoreScroll, setHasMoreScroll] = useState(
+    initialExtraPages.length > 0 ? initialExtraPages.length >= 2 : Boolean(nextPageNumber)
+  );
+  const [loadingMoreScroll, setLoadingMoreScroll] = useState(false);
+  // After a failed load the automatic loading pauses; the button keeps working
+  const scrollFailuresRef = useRef(0);
+  const scrollBlockedRef = useRef(false);
+  const [scrollRetryTick, setScrollRetryTick] = useState(0);
+  const scrollSentinelRef = useRef<HTMLDivElement | null>(null);
+
+  // Horizontal RTL Swipe Mode state (caches prev 2 + next 6 pages for zero-lag flipping)
+  const [horizontalPages, setHorizontalPages] = useState<
+    Array<{ page: ReaderPageData; blocks: ReaderBlock[] }>
+  >(() => [{ page, blocks }, ...initialExtraPages]);
+  const [activeHorizPageNum, setActiveHorizPageNum] = useState<number>(page.page_number);
+  const horizontalCarouselRef = useRef<HTMLDivElement | null>(null);
+  const horizFetchingRef = useRef<Set<string>>(new Set());
+  const horizScrollRafRef = useRef<number | null>(null);
+  const horizSettleTimerRef = useRef<number | null>(null);
+  const horizScrollingRef = useRef(false);
+  const horizIdleWaitersRef = useRef<Array<() => void>>([]);
+  const horizUrlPageRef = useRef(page.page_number);
+  const horizFailuresRef = useRef<Map<string, number>>(new Map());
+  const [horizRetryTick, setHorizRetryTick] = useState(0);
+  const [horizEndReached, setHorizEndReached] = useState(false);
+  // Where the page on screen sat just before the loaded pages changed
+  const keepViewRef = useRef<{ pageNum: number; offset: number } | null>(null);
 
   const volDisplay = page.volume_label || String(page.volume_number);
   const pageDisplay = page.printed_page_number ?? page.page_number;
@@ -591,30 +873,81 @@ function renderReaderHighlightedText(
     setHorizontalPages(initialList);
     setActiveHorizPageNum(page.page_number);
     horizFetchingRef.current.clear();
+    horizFailuresRef.current.clear();
+    scrollFailuresRef.current = 0;
+    scrollBlockedRef.current = false;
+    keepViewRef.current = null;
+    horizUrlPageRef.current = page.page_number;
+    setHorizEndReached(false);
     setHasMoreScroll(
       initialExtraPages.length > 0 ? initialExtraPages.length >= 2 : Boolean(nextPageNumber)
     );
     setSelectedIndexVol(page.volume_number);
   }, [page, blocks, initialExtraPages, nextPageNumber]);
 
+  const rememberView = useCallback(() => {
+    const container = horizontalCarouselRef.current;
+    if (!container) return;
+    const box = container.getBoundingClientRect();
+    let best: { pageNum: number; offset: number } | null = null;
+    for (const el of container.querySelectorAll<HTMLElement>('[data-page-num]')) {
+      const offset = el.getBoundingClientRect().left - box.left;
+      if (!best || Math.abs(offset) < Math.abs(best.offset)) {
+        best = { pageNum: Number(el.dataset.pageNum), offset };
+      }
+    }
+    keepViewRef.current = best;
+  }, []);
+
+  // Pages added before the current one push it sideways; put it back before the browser paints
+  useLayoutEffect(() => {
+    const kept = keepViewRef.current;
+    const container = horizontalCarouselRef.current;
+    keepViewRef.current = null;
+    if (!kept || !container) return;
+    const el = container.querySelector<HTMLElement>(`[data-page-num="${kept.pageNum}"]`);
+    if (!el) return;
+    const moved = el.getBoundingClientRect().left - container.getBoundingClientRect().left - kept.offset;
+    if (Math.abs(moved) > 1) container.scrollLeft += moved;
+  }, [horizontalPages]);
+
   const fetchHorizontalBatch = useCallback(
     async (startPage: number, limit: number) => {
       const key = `${startPage}:${limit}`;
       if (startPage < 1 || horizFetchingRef.current.has(key)) return;
       horizFetchingRef.current.add(key);
+      // A failed batch is forgotten so it can be asked for again: up to 3 timed retries, and any later swipe also retries
+      const retryLater = () => {
+        horizFetchingRef.current.delete(key);
+        const failures = (horizFailuresRef.current.get(key) ?? 0) + 1;
+        horizFailuresRef.current.set(key, failures);
+        if (failures <= 3) window.setTimeout(() => setHorizRetryTick((t) => t + 1), failures * 2000);
+      };
       try {
         const res = await fetch(
           `/api/v1/books/${encodeURIComponent(book.slug)}/pages?editionId=${encodeURIComponent(
             book.edition_id
           )}&start=${startPage}&limit=${limit}`
         );
-        if (!res.ok) return;
+        if (!res.ok) {
+          retryLater();
+          return;
+        }
         const data = await res.json();
+        horizFailuresRef.current.delete(key);
         const incoming = Array.isArray(data.pages)
           ? (data.pages as Array<{ page: ReaderPageData; blocks: ReaderBlock[] }>)
           : [];
-        if (incoming.length === 0) return;
+        if (incoming.length === 0) {
+          if (startPage > page.page_number) setHorizEndReached(true);
+          return;
+        }
 
+        // Never change the list under a moving finger
+        if (horizScrollingRef.current) {
+          await new Promise<void>((resolve) => horizIdleWaitersRef.current.push(resolve));
+        }
+        rememberView();
         setHorizontalPages((prev) => {
           const map = new Map<number, { page: ReaderPageData; blocks: ReaderBlock[] }>();
           for (const item of prev) map.set(item.page.page_number, item);
@@ -624,10 +957,10 @@ function renderReaderHighlightedText(
           );
         });
       } catch {
-        // Silent background prefetch
+        retryLater();
       }
     },
-    [book.slug, book.edition_id]
+    [book.slug, book.edition_id, page.page_number, rememberView]
   );
 
   // Preload 6 pages ahead and 2 pages behind in Horizontal RTL Swipe mode
@@ -651,8 +984,22 @@ function renderReaderHighlightedText(
       const prevStart = Math.max(1, firstNum - 3);
       void fetchHorizontalBatch(prevStart, firstNum - prevStart);
     }
-  }, [pageMode, activeHorizPageNum, horizontalPages, fetchHorizontalBatch]);
+  }, [pageMode, activeHorizPageNum, horizontalPages, fetchHorizontalBatch, horizRetryTick]);
 
+  // Coming back online retries at once
+  useEffect(() => {
+    const retry = () => {
+      horizFailuresRef.current.clear();
+      scrollFailuresRef.current = 0;
+      scrollBlockedRef.current = false;
+      setHorizRetryTick((t) => t + 1);
+      setScrollRetryTick((t) => t + 1);
+    };
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, []);
+
+  const activeHorizPageNumRef = useRef<number>(page.page_number);
   const scrollToHorizSlide = useCallback(
     (targetPageNum: number, instant = false) => {
       const container = horizontalCarouselRef.current;
@@ -672,8 +1019,14 @@ function renderReaderHighlightedText(
           ) ?? null;
       }
       if (!slide) return;
+      const slides = Array.from(container.querySelectorAll<HTMLElement>('[data-page-num]'));
+      const from = slides.findIndex((el) => Number(el.dataset.pageNum) === activeHorizPageNumRef.current);
+      const isFar = from >= 0 && Math.abs(slides.indexOf(slide) - from) > NEAR_SLIDES;
+      // Count as moving from this moment: pages that arrive during the animation would otherwise be
+      // added under it and make it land several pages away (seen in a right-to-left carousel)
+      if (!instant && !isFar) container.dispatchEvent(new Event('scroll'));
       slide.scrollIntoView({
-        behavior: instant ? 'auto' : 'smooth',
+        behavior: instant || isFar ? 'auto' : 'smooth',
         inline: 'start',
         block: 'nearest',
       });
@@ -683,7 +1036,6 @@ function renderReaderHighlightedText(
     []
   );
 
-  const activeHorizPageNumRef = useRef<number>(page.page_number);
   useEffect(() => {
     activeHorizPageNumRef.current = activeHorizPageNum;
   }, [activeHorizPageNum]);
@@ -698,61 +1050,143 @@ function renderReaderHighlightedText(
     }
   }, [pageMode, page.page_number, scrollToHorizSlide]);
 
-  const handleHorizontalScroll = useCallback(() => {
-    if (horizScrollRafRef.current !== null) return;
-    horizScrollRafRef.current = window.requestAnimationFrame(() => {
-      horizScrollRafRef.current = null;
-      const container = horizontalCarouselRef.current;
-      if (!container) return;
-      const slides = Array.from(
-        container.querySelectorAll<HTMLElement>('[data-page-num]')
-      );
-      if (slides.length === 0) return;
-      const containerRect = container.getBoundingClientRect();
-      const centerX = containerRect.left + containerRect.width / 2;
+  // The page nearest the middle of the carousel
+  const pageInView = useCallback((): number | null => {
+    const container = horizontalCarouselRef.current;
+    if (!container) return null;
+    const containerRect = container.getBoundingClientRect();
+    const centerX = containerRect.left + containerRect.width / 2;
 
-      let closestNum = activeHorizPageNum;
-      let closestDist = Infinity;
-      for (const el of slides) {
-        const rect = el.getBoundingClientRect();
-        const dist = Math.abs(rect.left + rect.width / 2 - centerX);
-        if (dist < closestDist) {
-          closestDist = dist;
-          const num = Number(el.dataset.pageNum);
-          if (Number.isFinite(num)) closestNum = num;
-        }
+    let closestNum: number | null = null;
+    let closestDist = Infinity;
+    for (const el of container.querySelectorAll<HTMLElement>('[data-page-num]')) {
+      const rect = el.getBoundingClientRect();
+      const dist = Math.abs(rect.left + rect.width / 2 - centerX);
+      const num = Number(el.dataset.pageNum);
+      if (dist < closestDist && Number.isFinite(num)) {
+        closestDist = dist;
+        closestNum = num;
       }
+    }
+    return closestNum;
+  }, []);
 
-      if (closestNum !== activeHorizPageNum) {
-        setActiveHorizPageNum(closestNum);
-        const nextReadUrl = `/read/${book.slug}/${closestNum}${isFromSaved ? '?from=saved' : ''}`;
+  // Runs once the carousel has stopped moving: the URL, the tab memory and newly loaded pages wait for this
+  const settleHorizontalScroll = useCallback(() => {
+    horizScrollingRef.current = false;
+    horizSettleTimerRef.current = null;
+    const pageNum = pageInView();
+    if (pageNum !== null) {
+      setActiveHorizPageNum(pageNum);
+      if (pageNum !== horizUrlPageRef.current) {
+        horizUrlPageRef.current = pageNum;
+        const nextReadUrl = `/read/${book.slug}/${pageNum}${isFromSaved ? '?from=saved' : ''}`;
         window.history.replaceState(null, '', nextReadUrl);
         setTabRoute(isFromSaved ? 'workspace' : 'library', nextReadUrl);
       }
-    });
-  }, [activeHorizPageNum, book.slug, isFromSaved, setTabRoute]);
+    }
+    horizIdleWaitersRef.current.splice(0).forEach((resolve) => resolve());
+  }, [book.slug, isFromSaved, setTabRoute, pageInView]);
 
-  // Record recent book visit (localStorage + cross-device Supabase profile)
+  const handleHorizontalScroll = useCallback(() => {
+    horizScrollingRef.current = true;
+    if (horizSettleTimerRef.current !== null) window.clearTimeout(horizSettleTimerRef.current);
+    horizSettleTimerRef.current = window.setTimeout(settleHorizontalScroll, 120);
+    // The drawn pages follow the finger, so quick swipes in a row never reach an empty page
+    if (horizScrollRafRef.current !== null) return;
+    horizScrollRafRef.current = window.requestAnimationFrame(() => {
+      horizScrollRafRef.current = null;
+      const pageNum = pageInView();
+      if (pageNum !== null) setActiveHorizPageNum(pageNum);
+    });
+  }, [settleHorizontalScroll, pageInView]);
+
+  // A pending settle must not rewrite the URL after the reader has moved to another page or closed
+  useEffect(() => {
+    return () => {
+      if (horizSettleTimerRef.current !== null) window.clearTimeout(horizSettleTimerRef.current);
+      horizSettleTimerRef.current = null;
+      horizScrollingRef.current = false;
+    };
+  }, [book.slug, page.page_number]);
+
+  // Record recent book visit (localStorage + cross-device Supabase profile).
+  // In flip mode this follows the page swiped to, not only the page that was opened.
+  const readingPageNum = pageMode === 'single' ? activeHorizPageNum : page.page_number;
+  const readingPage =
+    horizontalPages.find((p) => p.page.page_number === readingPageNum)?.page ?? page;
+  const readingVolLabel = readingPage.volume_label || String(readingPage.volume_number);
+  const unsentRecentRef = useRef<string | null>(null);
+
+  const sendRecentBook = useCallback(() => {
+    const body = unsentRecentRef.current;
+    if (!body) return;
+    unsentRecentRef.current = null;
+    // keepalive: still delivered when the reader is being closed
+    void fetch('/api/v1/auth/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      keepalive: true,
+    }).catch(() => {});
+  }, []);
+
   useEffect(() => {
     const entry = {
       slug: book.slug,
       title_ar: book.title_ar,
       author_name_ar: book.author_name_ar,
-      volume_label: volDisplay,
-      page_number: page.page_number,
+      volume_label: readingVolLabel,
+      page_number: readingPageNum,
     };
     // total_pages stays on this device only; the profile API does not need it
     recordRecentBook({ ...entry, total_pages: maxBookPage });
 
     if (!userId) return;
-    void fetch('/api/v1/auth/profile', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        recentBook: { ...entry, openedAt: Date.now() },
-      }),
-    }).catch(() => {});
-  }, [book.slug, book.title_ar, book.author_name_ar, volDisplay, page.page_number, userId, maxBookPage]);
+    unsentRecentRef.current = JSON.stringify({ recentBook: { ...entry, openedAt: Date.now() } });
+    // wait until the reader rests on a page, so quick flipping sends one request
+    const timer = window.setTimeout(sendRecentBook, 2000);
+    return () => window.clearTimeout(timer);
+  }, [book.slug, book.title_ar, book.author_name_ar, readingVolLabel, readingPageNum, userId, maxBookPage, sendRecentBook]);
+
+  // Leaving before the wait is over must not lose the last page
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') sendRecentBook();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', sendRecentBook);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', sendRecentBook);
+      sendRecentBook();
+    };
+  }, [book.slug, sendRecentBook]);
+
+  // Near the end of a volume, ask for the first page of the next one so the server has that file ready
+  const furthestPageNum =
+    pageMode === 'single'
+      ? activeHorizPageNum
+      : loadedPages[loadedPages.length - 1]?.page.page_number ?? page.page_number;
+  const preparedVolumesRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const current = volumes.find((v) => furthestPageNum >= v.start_page && furthestPageNum <= v.end_page);
+    if (!current || current.end_page - furthestPageNum > 10) return;
+    const start = current.end_page + 1;
+    const next = volumes.find((v) => start >= v.start_page && start <= v.end_page);
+    if (!next || preparedVolumesRef.current.has(next.id)) return;
+    preparedVolumesRef.current.add(next.id);
+    const forget = () => preparedVolumesRef.current.delete(next.id);
+    void fetch(
+      `/api/v1/books/${encodeURIComponent(book.slug)}/pages?editionId=${encodeURIComponent(
+        book.edition_id
+      )}&start=${start}&limit=1`
+    )
+      .then((res) => {
+        if (!res.ok) forget();
+      })
+      .catch(forget);
+  }, [furthestPageNum, volumes, book.slug, book.edition_id]);
 
   const loadMorePages = useCallback(async () => {
     if (loadingMoreScroll || !hasMoreScroll) return;
@@ -760,6 +1194,16 @@ function renderReaderHighlightedText(
     if (!lastLoaded) return;
 
     setLoadingMoreScroll(true);
+    // up to 3 timed retries; after that the button or coming back online tries again
+    const retryLater = () => {
+      scrollBlockedRef.current = true;
+      const failures = ++scrollFailuresRef.current;
+      if (failures > 3) return;
+      window.setTimeout(() => {
+        scrollBlockedRef.current = false;
+        setScrollRetryTick((t) => t + 1);
+      }, failures * 2000);
+    };
     try {
       const nextStart = lastLoaded.page.page_number + 1;
       const res = await fetch(
@@ -768,10 +1212,12 @@ function renderReaderHighlightedText(
         )}&start=${nextStart}&limit=8`
       );
       if (!res.ok) {
-        setHasMoreScroll(false);
+        retryLater();
         return;
       }
       const data = await res.json();
+      scrollFailuresRef.current = 0;
+      scrollBlockedRef.current = false;
       const incoming = Array.isArray(data.pages) ? data.pages : [];
       if (incoming.length > 0) {
         setLoadedPages((prev) => {
@@ -785,7 +1231,7 @@ function renderReaderHighlightedText(
       }
       setHasMoreScroll(Boolean(data.hasMore));
     } catch {
-      setHasMoreScroll(false);
+      retryLater();
     } finally {
       setLoadingMoreScroll(false);
     }
@@ -799,7 +1245,7 @@ function renderReaderHighlightedText(
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0]?.isIntersecting) {
+        if (entries[0]?.isIntersecting && !scrollBlockedRef.current) {
           void loadMorePages();
         }
       },
@@ -807,7 +1253,7 @@ function renderReaderHighlightedText(
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [pageMode, hasMoreScroll, loadMorePages]);
+  }, [pageMode, hasMoreScroll, loadMorePages, scrollRetryTick]);
 
   // Proactively preload first next batch in Scrollable mode so initial scrolling & heading coalescing never lag
   const prefetchedFirstBatchRef = useRef<string>('');
@@ -844,9 +1290,11 @@ function renderReaderHighlightedText(
   }, [book.id, userId]);
 
   useEffect(() => {
+    const updateHighlights = (next: PhraseHighlight[]) =>
+      setPhraseHighlights((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     if (userId) {
       const activePageNum = pageMode === 'single' ? activeHorizPageNum : page.page_number;
-      setPhraseHighlights(
+      updateHighlights(
         allBookAnnotations
           .filter(
             (it) =>
@@ -861,10 +1309,10 @@ function renderReaderHighlightedText(
     }
     try {
       const raw = localStorage.getItem(phraseHighlightsKey);
-      if (raw) setPhraseHighlights(JSON.parse(raw));
-      else setPhraseHighlights([]);
+      if (raw) updateHighlights(JSON.parse(raw));
+      else updateHighlights([]);
     } catch {
-      setPhraseHighlights([]);
+      updateHighlights([]);
     }
   }, [activeHorizPageNum, allBookAnnotations, page.page_number, pageMode, phraseHighlightsKey, userId]);
 
@@ -1112,7 +1560,7 @@ function renderReaderHighlightedText(
     }
     setGoToPageError(null);
     setLeftDrawerOpen(false);
-    if (pageMode === 'single' && horizontalPages.some((p) => p.page.page_number === target)) {
+    if (pageMode === 'single' && pagesToRender.some((p) => p.coveredPageNumbers.includes(target))) {
       scrollToHorizSlide(target);
       return;
     }
@@ -1231,11 +1679,6 @@ function renderReaderHighlightedText(
     : rawMeta.split(' - ')[0].trim();
   const mainBookLabel = `المتن: ${shortMainTitle}`;
 
-  type LayeredBlockItem = {
-    block: ReaderBlock;
-    layer: ParsedBookLayer;
-    itemKey: string;
-  };
 
   const buildLayeredItems = useCallback(
     (pageBlocks: ReaderBlock[]) => {
@@ -1299,13 +1742,6 @@ function renderReaderHighlightedText(
       return titleCount > 0 && bodyTextChars <= 45;
     };
 
-    type CoalescedPageEntry = {
-      page: ReaderPageData;
-      blocks: ReaderBlock[];
-      coveredPageNumbers: number[];
-      layeredItems: LayeredBlockItem[];
-    };
-
     const result: CoalescedPageEntry[] = [];
     let pendingHeadings: Array<{ page: ReaderPageData; blocks: ReaderBlock[] }> = [];
 
@@ -1313,9 +1749,13 @@ function renderReaderHighlightedText(
       const curr = rawSourcePages[i];
       const next = rawSourcePages[i + 1];
 
+      // Flip mode: the opened page is already on screen, so an earlier heading that loads later
+      // stays on its own slide instead of being pushed in above the text being read
+      const nextIsOpenedPage = pageMode === 'single' && next?.page.page_number === page.page_number;
       if (
-        next &&
-        next.page.volume_number === curr.page.volume_number &&
+        (next || pageMode === 'single') &&
+        !nextIsOpenedPage &&
+        (!next || next.page.volume_number === curr.page.volume_number) &&
         isHeadingOnlyEntry(curr.blocks)
       ) {
         pendingHeadings.push(curr);
@@ -1349,7 +1789,15 @@ function renderReaderHighlightedText(
     }
 
     // Flush any trailing heading-only page at the end of the currently loaded window
-    for (const trailing of pendingHeadings) {
+    // In flip mode a heading whose text is still loading waits for it, so no slide disappears under the reader
+    const waitForText =
+      pageMode === 'single' &&
+      !horizEndReached &&
+      result.length > 0 &&
+      pendingHeadings.every((h) => h.page.page_number !== page.page_number) &&
+      pendingHeadings.some((h) => h.page.page_number < maxBookPage);
+
+    for (const trailing of waitForText ? [] : pendingHeadings) {
       result.push({
         page: trailing.page,
         blocks: trailing.blocks,
@@ -1359,7 +1807,7 @@ function renderReaderHighlightedText(
     }
 
     return result;
-  }, [rawSourcePages, buildLayeredItems]);
+  }, [rawSourcePages, buildLayeredItems, pageMode, page.page_number, horizEndReached, maxBookPage]);
 
   // ---- Report a text error (selection popover) ----------------------------
   const openTextReport = (text: string, pageNum: number | null) => {
@@ -1694,220 +2142,32 @@ function renderReaderHighlightedText(
                   : 'reader-arabic-text bg-transparent py-3 sm:py-5'
               }
             >
-              {pagesToRender.map((entry, pageIdx) => {
-                const isActiveSlide =
-                  pageMode !== 'single' || entry.coveredPageNumbers.includes(activeHorizPageNum);
-                const entryItems = entry.layeredItems;
-                const matnItems = entryItems.filter(
-                  (item) =>
-                    !item.layer.isHashiyah &&
-                    (activeLayerFilter === 'all' || activeLayerFilter === 'matn')
+              {(() => {
+                const activeIdx = pagesToRender.findIndex((p) =>
+                  p.coveredPageNumbers.includes(activeHorizPageNum)
                 );
-                const hashiyahItems = entryItems.filter(
-                  (item) =>
-                    item.layer.isHashiyah &&
-                    (activeLayerFilter === 'all' || activeLayerFilter === item.layer.key)
-                );
-                const hashiyahKeys = Array.from(new Set(hashiyahItems.map((h) => h.layer.key)));
-                const entryPageNum =
-                  entry.page.printed_page_number ?? entry.page.page_number;
-                const entryVolDisplay =
-                  entry.page.volume_label || String(entry.page.volume_number);
-
-                return (
-                  <div
+                return pagesToRender.map((entry, pageIdx) => (
+                  <ReaderSlide
                     key={entry.page.id}
-                    data-page-num={entry.page.page_number}
-                    data-covered-pages={entry.coveredPageNumbers.join(',')}
-                    className={
-                      pageMode === 'single'
-                        ? `w-full shrink-0 snap-start snap-always overflow-y-auto h-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-2 sm:px-4 pt-2 pb-4 transition-[opacity,transform] duration-300 ease-out ${
-                            isActiveSlide ? 'opacity-100 scale-100' : 'opacity-75 scale-[0.985]'
-                          }`
-                        : '[content-visibility:auto] [contain-intrinsic-size:auto_160px]'
+                    entry={entry}
+                    isFirst={pageIdx === 0}
+                    isLast={pageIdx === pagesToRender.length - 1}
+                    // Flip mode draws the text of the nearby pages only; the others are empty placeholders
+                    isNear={
+                      pageMode !== 'single' || activeIdx < 0 || Math.abs(pageIdx - activeIdx) <= NEAR_SLIDES
                     }
-                  >
-                    {pageMode === 'scrollable' && pageIdx > 0 && (
-                      /* Design #1 + Clean White Gap Band Between Pages */
-                      <div
-                        dir="rtl"
-                        className="my-10 -mx-2 sm:-mx-4 py-3.5 px-4 bg-white/90 rdark:bg-[#222222]/90 border-y border-[#E8D5A5]/50 rdark:border-border flex items-center gap-3 select-none"
-                        aria-label={pick(locale, `Page ${entryPageNum}`, `പേജ് ${entryPageNum}`, `صفحة ${entryPageNum}`)}
-                      >
-                        <span className="h-px flex-1 bg-[#C49A3A]/40" />
-                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border border-[#C49A3A]/45 bg-[#FBF6EA] rdark:bg-[#2A2316] text-[11px] font-arabic font-bold text-primary-strong shadow-2xs shrink-0">
-                          <span>
-                            ج <bdi>{entryVolDisplay}</bdi>
-                          </span>
-                          <span className="opacity-50">•</span>
-                          <span>
-                            صفحة <bdi>{entryPageNum}</bdi>
-                          </span>
-                        </span>
-                        <span className="h-px flex-1 bg-[#C49A3A]/40" />
-                      </div>
-                    )}
-
-                    {entry.blocks.length === 0 ? (
-                      <p className="text-center text-sm font-sans text-muted-foreground py-12">
-                        {dict.reader.emptyPage}
-                      </p>
-                    ) : (
-                      <div className="space-y-4">
-                        {/* LAYER 1: Main Text (المتن) — Clean Unified Page Card (No Top Pill) */}
-                        {matnItems.length > 0 && (
-                          <section className="space-y-[0.6em]">
-                            {matnItems.map(({ block, layer, itemKey }) => {
-                              return (
-                                <div
-                                  key={itemKey}
-                                  className="group relative rounded-xl px-1 py-0.5"
-                                >
-                                  <div className="space-y-[0.6em]">
-                                    {layer.segments.map((seg, sIdx) => {
-                                      const displayText = prepareArabicReaderText(
-                                        seg.text,
-                                        showHarakat
-                                      );
-                                      return seg.type === 'title' ? (
-                                        <div
-                                          key={sIdx}
-                                          className="flex items-center justify-center my-3"
-                                        >
-                                          <h3 className="font-bold text-primary-strong text-center px-2 leading-snug max-w-[85%]">
-                                            {renderReaderHighlightedText(
-                                              displayText,
-                                              phraseHighlights,
-                                              jumpHighlightQuery,
-                                              jumpHighlightMode
-                                            )}
-                                          </h3>
-                                        </div>
-                                      ) : (
-                                        <p
-                                          key={sIdx}
-                                          className="text-justify whitespace-pre-line"
-                                        >
-                                          {renderReaderHighlightedText(
-                                            displayText,
-                                            phraseHighlights,
-                                            jumpHighlightQuery,
-                                            jumpHighlightMode
-                                          )}
-                                        </p>
-                                      );
-                                    })}
-                                  </div>
-
-                                </div>
-                              );
-                            })}
-                          </section>
-                        )}
-
-                        {/* LAYERS 2 & 3+: Unified Nihayah-Style Commentaries (الحواشي) — No Side Color, Centered Gold Title */}
-                        {hashiyahItems.length > 0 && (
-                          <section
-                            className={matnItems.length > 0 ? 'pt-3 space-y-[0.6em]' : 'space-y-[0.6em]'}
-                          >
-                            {hashiyahItems.map(({ block, layer, itemKey }, hIdx) => {
-                              const prevLayerKey =
-                                hIdx > 0 ? hashiyahItems[hIdx - 1].layer.key : null;
-                              const showLayerHeading =
-                                hIdx === 0 || prevLayerKey !== layer.key;
-                              const cleanHeading = layer.labelAr.replace(/^\[|\]$/g, '').trim();
-                              // Many books open the Hashiyah text with its own bracketed name, e.g. "[مغني المحتاج]".
-                              // That name becomes the label of the single separator instead of a second heading.
-                              const leadSeg = layer.segments[0];
-                              const leadIsName =
-                                showLayerHeading &&
-                                !layer.hasExplicitLabel &&
-                                leadSeg?.type === 'title' &&
-                                /^\[[^\]]{2,70}\]$/.test(leadSeg.text.trim());
-                              const segmentsToRender = leadIsName
-                                ? layer.segments.slice(1)
-                                : layer.segments;
-
-                              return (
-                                <div
-                                  key={itemKey}
-                                  className="group relative rounded-xl px-1 py-0.5"
-                                >
-                                  {showLayerHeading && (
-                                    <LayerSeparator
-                                      readerStyle={readerStyle}
-                                      label={
-                                        layer.hasExplicitLabel
-                                          ? cleanHeading
-                                          : leadIsName
-                                            ? leadSeg.text.replace(/^\[|\]$/g, '').trim()
-                                            : hashiyahKeys.length > 1
-                                              ? `الحاشية ${hashiyahKeys.indexOf(layer.key) + 1}`
-                                              : 'الحاشية'
-                                      }
-                                    />
-                                  )}
-
-                                  <div className="space-y-[0.6em]">
-                                    {segmentsToRender.map((seg, sIdx) => {
-                                      const displayText = prepareArabicReaderText(
-                                        seg.text,
-                                        showHarakat
-                                      );
-                                      return seg.type === 'title' ? (
-                                        <div
-                                          key={sIdx}
-                                          className="flex items-center justify-center my-3"
-                                        >
-                                          <h4 className="font-bold text-primary-strong text-center px-2 leading-snug max-w-[85%]">
-                                            {renderReaderHighlightedText(
-                                              displayText,
-                                              phraseHighlights,
-                                              jumpHighlightQuery,
-                                              jumpHighlightMode
-                                            )}
-                                          </h4>
-                                        </div>
-                                      ) : (
-                                        <p
-                                          key={sIdx}
-                                          className="text-justify whitespace-pre-line"
-                                        >
-                                          {renderReaderHighlightedText(
-                                            displayText,
-                                            phraseHighlights,
-                                            jumpHighlightQuery,
-                                            jumpHighlightMode
-                                          )}
-                                        </p>
-                                      );
-                                    })}
-                                  </div>
-
-                                </div>
-                              );
-                            })}
-                          </section>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Modern Centered Pill Page Footer for Single/Last Page */}
-                    {pageMode === 'scrollable' && pageIdx === pagesToRender.length - 1 && (
-                      <div
-                        dir="rtl"
-                        className="mt-7 flex items-center gap-3 select-none"
-                      >
-                        <span className="h-px flex-1 bg-[#C49A3A]/30" />
-                        <span className="px-3 py-0.5 rounded-full border border-[#C49A3A]/35 bg-[#FBF6EA] rdark:bg-[#2A2316] text-[11px] font-arabic font-semibold text-primary-strong">
-                          نهاية صفحة <bdi>{entryPageNum}</bdi>
-                        </span>
-                        <span className="h-px flex-1 bg-[#C49A3A]/30" />
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                    pageMode={pageMode}
+                    readerStyle={readerStyle}
+                    showHarakat={showHarakat}
+                    activeLayerFilter={activeLayerFilter}
+                    phraseHighlights={phraseHighlights}
+                    jumpHighlightQuery={jumpHighlightQuery}
+                    jumpHighlightMode={jumpHighlightMode}
+                    locale={locale}
+                    emptyText={dict.reader.emptyPage}
+                  />
+                ));
+              })()}
             </article>
 
             {/* Bottom Page Navigation */}
