@@ -139,16 +139,21 @@ def main() -> None:
     from_list = not raw_inputs
 
     ids: list[int] = []
+    others: list[str] = []  # listed books with no Shamela id (already in the library)
     for raw in raw_inputs:
+        name = raw.strip().lower()
+        if name in listed and not name.startswith("shamela-"):
+            others.append(name)
+            continue
         bid = parse_book_id(raw)
         if bid is None:
             print(f"[Skip] Could not find a book id in: {raw}")
         elif bid not in ids:
             ids.append(bid)
-    if not ids and not (from_list and listed):
+    if not ids and not others and not (from_list and listed):
         print("Nothing to do.")
         return
-    if args.paid and len(ids) != 1:
+    if args.paid and len(ids) + len(others) != 1:
         print("--paid works for one book at a time.")
         return
 
@@ -160,7 +165,7 @@ def main() -> None:
         print("ERROR: NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY missing in .env.local")
         sys.exit(1)
 
-    slugs = listed if from_list else [f"shamela-{i}" for i in ids]
+    slugs = listed if from_list else [f"shamela-{i}" for i in ids] + others
 
     if args.status:
         for slug in slugs:
@@ -182,7 +187,7 @@ def main() -> None:
             if rc != 0:
                 print(f"[Import] FAILED for {slug} (exit code {rc}). Not indexing it.")
                 ids = [i for i in ids if i != bid]
-        slugs = [f"shamela-{i}" for i in ids]
+        slugs = [f"shamela-{i}" for i in ids] + others
 
     # 2) INDEX only the volumes that are still waiting (shared daily budget for all books)
     if not args.no_index and slugs:

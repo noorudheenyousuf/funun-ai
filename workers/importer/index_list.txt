@@ -20,3 +20,13 @@
 # Hanbali
 10 | shamela-622            | كشاف القناع
 11 | shamela-147658         | الروض المربع
+
+# Added later: more major books of the four madhhabs
+12 | shamela-2186           | المجموع شرح المهذب
+13 | shamela-499            | روضة الطالبين
+14 | shamela-963            | إعانة الطالبين
+15 | shamela-8183           | بدائع الصنائع
+16 | shamela-21744          | فتح القدير
+17 | shamela-569            | مواهب الجليل
+18 | shamela-8463           | المغني
+19 | shamela-21693          | شرح منتهى الإرادات
