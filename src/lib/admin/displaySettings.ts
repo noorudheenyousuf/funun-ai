@@ -13,6 +13,9 @@ export const CARD_FONT_KEY = 'card_font';
 /** Off by default: only admins and test accounts see the Pro and Notebook entries. */
 export const SHOW_PRO_AND_NOTEBOOK_KEY = 'show_pro_and_notebook';
 
+/** Stops new plan purchases; plans already bought run to their end. */
+export const PRO_SALES_PAUSED_KEY = 'pro_sales_paused';
+
 /** Cover colours by category slug, chosen on the Disciplines page. */
 export const DISCIPLINE_COLOURS_KEY = 'discipline_colours';
 
@@ -27,6 +30,7 @@ export interface DisplaySettings {
   /** Typeface of the Arabic text on book cards. */
   cardFont: CardFont;
   showProAndNotebook: boolean;
+  proSalesPaused: boolean;
   disciplineColours: DisciplineColours;
   tableMissing: boolean;
 }
@@ -36,6 +40,7 @@ const DEFAULTS: DisplaySettings = {
   showCategoryLocalNames: true,
   cardFont: 'classic',
   showProAndNotebook: false,
+  proSalesPaused: false,
   disciplineColours: {},
   tableMissing: false,
 };
@@ -47,7 +52,7 @@ export async function getDisplaySettings(): Promise<DisplaySettings> {
     const { data, error } = await supabase
       .from('app_settings')
       .select('key, value')
-      .in('key', [SHOW_BOOK_ENGLISH_NAMES_KEY, SHOW_CATEGORY_LOCAL_NAMES_KEY, CARD_FONT_KEY, SHOW_PRO_AND_NOTEBOOK_KEY, DISCIPLINE_COLOURS_KEY]);
+      .in('key', [SHOW_BOOK_ENGLISH_NAMES_KEY, SHOW_CATEGORY_LOCAL_NAMES_KEY, CARD_FONT_KEY, SHOW_PRO_AND_NOTEBOOK_KEY, PRO_SALES_PAUSED_KEY, DISCIPLINE_COLOURS_KEY]);
     if (error) return { ...DEFAULTS, tableMissing: true };
     const on = (key: string) => {
       const row = (data ?? []).find((r) => r.key === key);
@@ -58,6 +63,7 @@ export async function getDisplaySettings(): Promise<DisplaySettings> {
       showCategoryLocalNames: on(SHOW_CATEGORY_LOCAL_NAMES_KEY),
       cardFont: (data ?? []).find((r) => r.key === CARD_FONT_KEY)?.value === 'modern' ? 'modern' : 'classic',
       showProAndNotebook: (data ?? []).find((r) => r.key === SHOW_PRO_AND_NOTEBOOK_KEY)?.value === true,
+      proSalesPaused: (data ?? []).find((r) => r.key === PRO_SALES_PAUSED_KEY)?.value === true,
       disciplineColours: parseDisciplineColours((data ?? []).find((r) => r.key === DISCIPLINE_COLOURS_KEY)?.value),
       tableMissing: false,
     };

@@ -34,12 +34,15 @@ export function ProPlans({
   tokens,
   question,
   payable,
+  paused,
   testMode,
   current,
 }: {
   tokens: PlanTokens;
   question: QuestionTokens;
   payable: boolean;
+  /** The admin has stopped new sales for now */
+  paused: boolean;
   testMode: boolean;
   current: { plan: PlanId; left: number } | null;
 }) {
@@ -162,8 +165,22 @@ export function ProPlans({
             </li>
           ))}
         </ul>
-        {plan &&
-          (payable && canBuyPlan(plan.id, current, question.standard) ? (
+        {plan && paused && current?.plan !== plan.id ? (
+          <div role="status" className="mt-5 rounded-3xl bg-[#F3DC9A] px-4 py-3 text-[#112D21]">
+            <p className="text-sm font-bold">
+              {pick(locale, 'Something better is on the way ✨', 'കൂടുതൽ മികച്ചത് വരുന്നു ✨', 'القادم أفضل ✨')}
+            </p>
+            <p className="mt-1 text-xs">
+              {pick(
+                locale,
+                'We are improving Funoon AI Pro. New plans will open again soon, in shā’ Allāh.',
+                'Funoon AI Pro ഞങ്ങൾ കൂടുതൽ മെച്ചപ്പെടുത്തുകയാണ്. പുതിയ പ്ലാനുകൾ ഉടൻ തുറക്കും, ഇൻ ശാ അല്ലാഹ്.',
+                'نعمل على تحسين Funoon AI Pro، وستُفتح الباقات الجديدة قريبًا إن شاء الله.'
+              )}
+            </p>
+          </div>
+        ) : plan ? (
+          payable && !paused && canBuyPlan(plan.id, current, question.standard) ? (
             <button
               type="button"
               disabled={busy}
@@ -180,7 +197,8 @@ export function ProPlans({
                   ? pick(locale, 'You have a bigger plan', 'നിങ്ങൾക്ക് വലിയ പ്ലാൻ ഉണ്ട്', 'لديك باقة أكبر')
                   : pick(locale, 'Coming soon', 'ഉടൻ വരുന്നു', 'قريبًا')}
             </p>
-          ))}
+          )
+        ) : null}
       </section>
 
       {done && (

@@ -6,6 +6,7 @@ import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { writeAdminAudit } from '@/lib/admin/audit';
 import {
   CARD_FONT_KEY,
+  PRO_SALES_PAUSED_KEY,
   SHOW_BOOK_ENGLISH_NAMES_KEY,
   SHOW_CATEGORY_LOCAL_NAMES_KEY,
   SHOW_PRO_AND_NOTEBOOK_KEY,
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Administrator access required.' }, { status: 403 });
   }
 
-  let body: { showBookEnglishNames?: boolean; showCategoryLocalNames?: boolean; showProAndNotebook?: boolean; cardFont?: string };
+  let body: { showBookEnglishNames?: boolean; showCategoryLocalNames?: boolean; showProAndNotebook?: boolean; proSalesPaused?: boolean; cardFont?: string };
   try {
     body = await request.json();
   } catch {
@@ -36,6 +37,9 @@ export async function POST(request: Request) {
   }
   if (typeof body.showProAndNotebook === 'boolean') {
     changes.push({ key: SHOW_PRO_AND_NOTEBOOK_KEY, value: body.showProAndNotebook });
+  }
+  if (typeof body.proSalesPaused === 'boolean') {
+    changes.push({ key: PRO_SALES_PAUSED_KEY, value: body.proSalesPaused });
   }
   if (body.cardFont === 'classic' || body.cardFont === 'modern') {
     changes.push({ key: CARD_FONT_KEY, value: body.cardFont });

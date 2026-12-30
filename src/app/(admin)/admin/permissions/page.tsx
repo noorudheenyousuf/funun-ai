@@ -43,6 +43,7 @@ export default async function AdminPermissionsPage() {
         initialCategoryLocal={s.showCategoryLocalNames}
         initialCardFont={s.cardFont}
         initialProAndNotebook={s.showProAndNotebook}
+        initialSalesPaused={s.proSalesPaused}
         tableMissing={s.tableMissing}
       />
       <NotebookAccessCard
