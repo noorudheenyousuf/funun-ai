@@ -285,7 +285,11 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
                       <span className="px-2.5 py-0.5 rounded-full bg-neutral-100 text-neutral-600">Unknown</span>
                     ) : b.vectors > 0 ? (
                       <>
-                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Indexed</span>
+                        {progress !== null && progress < 100 ? (
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800">Partly indexed</span>
+                        ) : (
+                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Indexed</span>
+                        )}
                         {partly && (
                           <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800">
                             {b.volumesIndexed}/{b.volumes} volumes

@@ -1,0 +1,22 @@
+# The ONLY books that may be indexed, in the order they are indexed: the books the AI
+# reads a ruling from in each madhhab (READING in src/lib/ai/fiqhPlan.ts).
+# One book per line: number | slug | name.  Nothing else is indexed until it is added here.
+
+# Shafi'i
+1  | shamela-9059           | تحفة المحتاج
+2  | shamela-3565           | نهاية المحتاج
+3  | shamela-11444          | مغني المحتاج
+4  | shamela-11327          | فتح المعين
+5  | tarsheeh-al-mustafidin | ترشيح المستفيدين
+
+# Hanafi
+6  | shamela-21613          | رد المحتار
+7  | shamela-11820          | الهداية
+
+# Maliki
+8  | shamela-21604          | الشرح الكبير مع حاشية الدسوقي
+9  | shamela-21607          | حاشية الصاوي على الشرح الصغير
+
+# Hanbali
+10 | shamela-622            | كشاف القناع
+11 | shamela-147658         | الروض المربع

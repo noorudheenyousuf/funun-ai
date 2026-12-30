@@ -29,7 +29,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from index_qdrant_vectors import http_json, load_env_local, sb_headers  # noqa: E402
+from index_qdrant_vectors import http_json, load_env_local, load_index_list, sb_headers  # noqa: E402
 
 
 def parse_book_id(raw: str) -> int | None:
@@ -83,8 +83,7 @@ def qdrant_count(env: dict, book_id: str, volume: int | None = None) -> int | No
         return None
 
 
-def print_status(env: dict, sb_url: str, sb_key: str, book_id_int: int) -> tuple[int, int]:
-    slug = f"shamela-{book_id_int}"
+def print_status(env: dict, sb_url: str, sb_key: str, slug: str) -> tuple[int, int]:
     book = get_book(sb_url, sb_key, slug)
     if not book:
         print(f"\n[{slug}] not imported yet.")
@@ -127,12 +126,17 @@ def main() -> None:
 
     raw_inputs = list(args.books)
     if not raw_inputs:
-        print("Paste a book link / Shamela id (one per line, empty line to start):")
+        print("Press Enter to continue the books of index_list.txt, or paste a book link / Shamela id\n"
+              "(one per line, empty line to start):")
         while True:
             line = input("> ").strip()
             if not line:
                 break
             raw_inputs.append(line)
+
+    # Nothing pasted: the listed books, in their order (all are already in the library)
+    listed = load_index_list()
+    from_list = not raw_inputs
 
     ids: list[int] = []
     for raw in raw_inputs:
@@ -141,7 +145,7 @@ def main() -> None:
             print(f"[Skip] Could not find a book id in: {raw}")
         elif bid not in ids:
             ids.append(bid)
-    if not ids:
+    if not ids and not (from_list and listed):
         print("Nothing to do.")
         return
     if args.paid and len(ids) != 1:
@@ -156,13 +160,15 @@ def main() -> None:
         print("ERROR: NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY missing in .env.local")
         sys.exit(1)
 
+    slugs = listed if from_list else [f"shamela-{i}" for i in ids]
+
     if args.status:
-        for bid in ids:
-            print_status(env, sb_url, sb_key, bid)
+        for slug in slugs:
+            print_status(env, sb_url, sb_key, slug)
         return
 
     # 1) IMPORT whatever is missing
-    if not args.no_import:
+    if not args.no_import and not from_list:
         for bid in ids:
             slug = f"shamela-{bid}"
             book = get_book(sb_url, sb_key, slug)
@@ -176,11 +182,12 @@ def main() -> None:
             if rc != 0:
                 print(f"[Import] FAILED for {slug} (exit code {rc}). Not indexing it.")
                 ids = [i for i in ids if i != bid]
+        slugs = [f"shamela-{i}" for i in ids]
 
     # 2) INDEX only the volumes that are still waiting (shared daily budget for all books)
-    if not args.no_index and ids:
+    if not args.no_index and slugs:
         cmd = [sys.executable, "-I", str(HERE / "index_qdrant_vectors.py"), "--book",
-               *[f"shamela-{i}" for i in ids], "--resume"]
+               *slugs, "--resume"]
         if args.paid:
             cmd.append("--paid")  # no daily budget: the whole book, after a "yes"
             print("\n[Index] Embedding the waiting volumes on the PAID key...")
@@ -191,8 +198,8 @@ def main() -> None:
 
     # 3) REPORT
     print("\n================ PROGRESS ================")
-    for bid in ids:
-        print_status(env, sb_url, sb_key, bid)
+    for slug in slugs:
+        print_status(env, sb_url, sb_key, slug)
 
 
 if __name__ == "__main__":

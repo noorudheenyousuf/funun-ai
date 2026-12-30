@@ -508,6 +508,23 @@ def upload_staging_to_hf(staging_dir: Path, repo_id: str, hf_token: str):
     return True
 
 
+def library_shamela_ids(sb_url: str, sb_key: str) -> set[int]:
+    """Shamela ids of the books that already have volumes in the library."""
+    ids: set[int] = set()
+    offset = 0
+    while True:
+        rows = sb_request(
+            sb_url, sb_key,
+            f"books?select=slug,book_editions!inner(volumes!inner(id))&slug=like.shamela-*&order=slug.asc&limit=1000&offset={offset}",
+        )
+        if rows is None:
+            sys.exit("ERROR: could not read the books already in the library; nothing was imported.")
+        ids.update(int(r["slug"][8:]) for r in rows if r["slug"][8:].isdigit())
+        if len(rows) < 1000:
+            return ids
+        offset += 1000
+
+
 def main():
     parser = argparse.ArgumentParser(description="Bulk Shamela 5 -> HuggingFace Free Storage Uploader")
     parser.add_argument("--book-ids", type=int, nargs="*", default=None, help="Specific Shamela book IDs")
@@ -591,8 +608,12 @@ def main():
         # Automatically discover all books actually downloaded on disk in database/book/*/*.db
         local_dbs = sorted((shamela_root / "database" / "book").glob("*/*.db"))
         local_ids = [int(p.stem) for p in local_dbs if p.stem.isdigit()]
+        # Only books that are not in the library yet; --limit counts new books
+        have = library_shamela_ids(sb_url, sb_key)
+        local_ids = [i for i in local_ids if i not in have]
         if not args.all:
             local_ids = local_ids[: int(args.limit)]
+        print(f"{len(local_ids)} new book(s) to import ({len(have)} already in the library).")
         rows = load_book_meta_rows(local_ids) if local_ids else []
     conn.close()
 

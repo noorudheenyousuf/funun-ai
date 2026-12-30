@@ -673,6 +673,33 @@ def make_point_uuid(slug: str, vol_num: int, page_num: int, chunk_idx: int) -> s
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"funun:{slug}:v{vol_num}:p{page_num}:c{chunk_idx}"))
 
 
+INDEX_LIST_PATH = Path(__file__).resolve().parent / "index_list.txt"
+
+
+def load_index_list(path: Path = INDEX_LIST_PATH) -> list[str]:
+    """Slugs from index_list.txt, ordered by their number. A missing or empty list allows nothing."""
+    if not path.exists():
+        return []
+    rows = []
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        parts = [p.strip() for p in line.split("|")]
+        if len(parts) >= 2 and parts[0].isdigit() and parts[1]:
+            rows.append((int(parts[0]), parts[1].lower()))
+    return [slug for _, slug in sorted(rows)]
+
+
+def only_listed(books: list[dict]) -> list[dict]:
+    """The books that index_list.txt allows, in its order. Every way of indexing goes through this."""
+    order = {slug: i for i, slug in enumerate(load_index_list())}
+    for book in books:
+        if str(book.get("slug", "")).lower() not in order:
+            print(f"[Not in index_list.txt] skipped: {book.get('slug')} ({book.get('title_ar')})")
+    return sorted(
+        (b for b in books if str(b.get("slug", "")).lower() in order),
+        key=lambda b: order[str(b.get("slug", "")).lower()],
+    )
+
+
 def run_indexing(
     *,
     repo_root: Path,
@@ -695,6 +722,10 @@ def run_indexing(
     tpm_limit: int = 25000,
     record_counts: bool = False,
 ):
+    # Counting chunks embeds nothing, so it may look at any book
+    if not record_counts:
+        books = only_listed(books)
+
     done_volumes: set[str] = set()
     dry_totals = {"chunks": 0, "tokens": 0, "bytes": 0}
     window: list[tuple[float, int]] = []  # (timestamp, tokens) for the TPM throttle
