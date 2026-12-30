@@ -41,6 +41,7 @@ import {
 } from '@/lib/arabic/shamelaMarkup';
 import { BOOKS_WITH_PRINTED_LINES, joinPrintedLines } from '@/lib/arabic/printedLines';
 import { countLetters, groupScreens, startsKitab } from '@/lib/arabic/screenGroups';
+import { MATN_SHARH_BOOKS, splitMatnSharh } from '@/lib/arabic/matnSharh';
 import {
   saveBookmarkAction,
   saveAnnotationAction,
@@ -316,6 +317,8 @@ interface ReaderSlideProps {
   jumpHighlightMode: 'keyword' | 'phrase';
   locale: Parameters<typeof pick>[0];
   emptyText: string;
+  /** The book marks matn and commentary with «ص» / «ش» (lib/arabic/matnSharh.ts) */
+  matnSharh: boolean;
 }
 
 function sameSlide(a: ReaderSlideProps, b: ReaderSlideProps): boolean {
@@ -345,6 +348,7 @@ const ReaderSlide = React.memo(function ReaderSlide({
   jumpHighlightMode,
   locale,
   emptyText,
+  matnSharh,
 }: ReaderSlideProps) {
   const entryItems = entry.layeredItems;
   const matnItems = entryItems.filter(
@@ -358,6 +362,12 @@ const ReaderSlide = React.memo(function ReaderSlide({
       (activeLayerFilter === 'all' || activeLayerFilter === item.layer.key)
   );
   const hashiyahKeys = Array.from(new Set(hashiyahItems.map((h) => h.layer.key)));
+  // Read over the whole slide, so a matn carries on across joined records
+  const textSegments = matnSharh
+    ? matnItems.flatMap((item) => item.layer.segments.filter((seg) => seg.type === 'text'))
+    : [];
+  const split = matnSharh ? splitMatnSharh(textSegments.map((seg) => seg.text)) : null;
+  const matnParts = new Map(split?.map((parts, i) => [textSegments[i], parts]));
   const entryPageNum =
     entry.page.printed_page_number ?? entry.page.page_number;
   const entryVolDisplay =
@@ -411,6 +421,26 @@ const ReaderSlide = React.memo(function ReaderSlide({
                   >
                     <div className="space-y-[0.6em]">
                       {layer.segments.map((seg, sIdx) => {
+                        const parts = matnParts.get(seg);
+                        if (parts) {
+                          return parts.map((part, pIdx) => (
+                            <p
+                              key={`${sIdx}-${pIdx}`}
+                              className={
+                                part.isMatn
+                                  ? 'reader-matn font-bold text-primary-strong text-justify whitespace-pre-line'
+                                  : 'text-justify whitespace-pre-line'
+                              }
+                            >
+                              {renderReaderHighlightedText(
+                                prepareArabicReaderText(part.text, showHarakat),
+                                phraseHighlights,
+                                jumpHighlightQuery,
+                                jumpHighlightMode
+                              )}
+                            </p>
+                          ));
+                        }
                         const displayText = prepareArabicReaderText(
                           seg.text,
                           showHarakat
@@ -2204,6 +2234,7 @@ export function TurathiReader({
                     jumpHighlightMode={jumpHighlightMode}
                     locale={locale}
                     emptyText={dict.reader.emptyPage}
+                    matnSharh={MATN_SHARH_BOOKS.has(book.slug)}
                   />
                 ));
               })()}

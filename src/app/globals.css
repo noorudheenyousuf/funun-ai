@@ -103,6 +103,14 @@
   overflow-wrap: normal;
 }
 
+/* Matn in a book with its commentary: brackets are decoration, so selecting and copying skip them */
+.reader-matn::before {
+  content: '( ';
+}
+.reader-matn::after {
+  content: ' )';
+}
+
 .reader-theme-light {
   background-color: #FFFFFF;
   color: #1A1A1A;
