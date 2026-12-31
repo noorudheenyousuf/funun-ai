@@ -106,6 +106,25 @@ def print_status(env: dict, sb_url: str, sb_key: str, slug: str) -> tuple[int, i
     return done, len(vols)
 
 
+def print_list_status(sb_url: str, sb_key: str, slugs: list[str]) -> None:
+    """One line per listed book: how many of its volumes are indexed."""
+    complete = 0
+    for n, slug in enumerate(slugs, start=1):
+        book = get_book(sb_url, sb_key, slug)
+        if not book:
+            print(f"  {n:>2}. not in the library   {slug}")
+            continue
+        vols = [v for v in get_volumes(sb_url, sb_key, book["id"]) if v.get("storage_path")]
+        done = sum(1 for v in vols if v.get("is_indexed_in_qdrant"))
+        full = bool(vols) and done == len(vols)
+        complete += full
+        mark = "COMPLETE" if full else "started " if done else "waiting "
+        print(f"  {n:>2}. {mark}  {done:>3} / {len(vols):<3} volumes   {book['title_ar']}")
+    print(f"\n{complete} of {len(slugs)} books complete.")
+    if complete < len(slugs):
+        print("Run this again tomorrow to continue.")
+
+
 def main() -> None:
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -122,10 +141,12 @@ def main() -> None:
     ap.add_argument("--status", action="store_true", help="only show progress, change nothing")
     ap.add_argument("--paid", action="store_true",
                     help="index ONE book on the billed key (GEMINI_PAID_API_KEY); asks before spending")
+    ap.add_argument("--list", action="store_true",
+                    help="continue the books of index_list.txt without asking (2_Index_Books.bat)")
     args = ap.parse_args()
 
     raw_inputs = list(args.books)
-    if not raw_inputs:
+    if not raw_inputs and not args.list:
         print("Press Enter to continue the books of index_list.txt, or paste a book link / Shamela id\n"
               "(one per line, empty line to start):")
         while True:
@@ -167,6 +188,9 @@ def main() -> None:
 
     slugs = listed if from_list else [f"shamela-{i}" for i in ids] + others
 
+    if args.status and from_list:
+        print_list_status(sb_url, sb_key, slugs)
+        return
     if args.status:
         for slug in slugs:
             print_status(env, sb_url, sb_key, slug)
@@ -203,6 +227,9 @@ def main() -> None:
 
     # 3) REPORT
     print("\n================ PROGRESS ================")
+    if from_list:
+        print_list_status(sb_url, sb_key, slugs)
+        return
     for slug in slugs:
         print_status(env, sb_url, sb_key, slug)
 
