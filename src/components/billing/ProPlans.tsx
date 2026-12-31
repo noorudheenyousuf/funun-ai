@@ -7,6 +7,7 @@ import { ArrowLeft, Check, Crown } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { pick } from '@/lib/i18n/locale';
 import { translateMessage } from '@/lib/i18n/messages';
+import { POLICY_TITLES } from '@/lib/legal/policies';
 import { PLANS, approxQuestions, canBuyPlan, formatTokens, type PlanId, type PlanTokens, type QuestionTokens } from '@/lib/ai/plans';
 
 type Tab = 'free' | PlanId;
@@ -209,6 +210,14 @@ export function ProPlans({
       {error && (
         <p role="alert" className="text-center text-sm text-red-600">
           {translateMessage(error, locale)}
+        </p>
+      )}
+      {plan && payable && !paused && (
+        <p className="text-center text-xs text-muted-foreground">
+          {pick(locale, 'By paying you accept the ', 'പണം അടയ്ക്കുന്നതോടെ നിങ്ങൾ അംഗീകരിക്കുന്നത്: ', 'بالدفع فإنك توافق على: ')}
+          <Link href="/policies/terms" className="underline">{POLICY_TITLES.terms[locale]}</Link>
+          {pick(locale, ' and ', ', ', '، ')}
+          <Link href="/policies/refunds" className="underline">{POLICY_TITLES.refunds[locale]}</Link>
         </p>
       )}
       {plan && testMode && (
