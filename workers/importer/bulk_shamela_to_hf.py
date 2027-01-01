@@ -9,7 +9,7 @@ Hosts up to 20,000+ classical Arabic books at ₹0 cost:
 Usage:
   python workers/importer/bulk_shamela_to_hf.py --limit 20 --resume
   python workers/importer/bulk_shamela_to_hf.py --book-ids 100 200 300 --resume
-  python workers/importer/bulk_shamela_to_hf.py --all --resume
+  python workers/importer/bulk_shamela_to_hf.py --all      (this is what 1_Import_Books.bat runs)
 """
 
 import argparse
@@ -104,7 +104,9 @@ def start_lucene_reader(shamela_root: Path):
     import jpype
 
     jre_root = shamela_root / "app" / "win" / "64" / "jre"
-    jvm_candidates = sorted(jre_root.glob("*/bin/server/jvm.dll"), reverse=True)
+    jvm_candidates = sorted(jre_root.glob("*/bin/server/jvm.dll"), reverse=True) or sorted(
+        (shamela_root / "app").rglob("jvm.dll"), reverse=True
+    )
     if not jvm_candidates:
         raise RuntimeError(f"Could not find bundled jvm.dll under {jre_root}")
 
@@ -547,7 +549,7 @@ def main():
     repo_root = Path(__file__).resolve().parents[2]
     env = load_env_local(repo_root)
 
-    shamela_root = Path(env.get("SHAMELA_ROOT", r"D:\shamela5"))
+    shamela_root = Path(env.get("SHAMELA_ROOT", r"D:\shamela"))
     sb_url = env.get("NEXT_PUBLIC_SUPABASE_URL", "").strip()
     sb_key = env.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
     hf_repo = env.get("HF_DATASET_REPO", "").strip()
@@ -560,6 +562,7 @@ def main():
     master_db = shamela_root / "database" / "master.db"
     if not master_db.exists():
         print(f"ERROR: Shamela master.db not found at {master_db}")
+        print("Is Shamela in another folder? Put SHAMELA_ROOT=<that folder> in .env.local")
         sys.exit(1)
 
     # Fetch all 10 Funun AI disciplines from Supabase
@@ -671,8 +674,11 @@ def main():
     staging_dir = repo_root / "workers" / "importer" / "hf_staging"
     staging_dir.mkdir(parents=True, exist_ok=True)
 
-    fetch_page_body, fetch_title_body = start_lucene_reader(shamela_root)
+    if rows:
+        fetch_page_body, fetch_title_body = start_lucene_reader(shamela_root)
     processed = 0
+    added: list[str] = []
+    no_text: list[str] = []
 
     for bid, title_ar, cat_name, auth_id, auth_name, death_hijri in rows:
         if bid in done_ids:
@@ -680,6 +686,7 @@ def main():
         slug = f"shamela-{bid}"
         vols = extract_book_volumes_to_gzip(shamela_root, bid, slug, fetch_page_body, staging_dir)
         if not vols:
+            no_text.append(f"{slug}  {title_ar}")
             continue
 
         cat_uuid, madhhab = map_shamela_category_and_madhhab(
@@ -698,6 +705,7 @@ def main():
             )
         done_ids.add(bid)
         processed += 1
+        added.append(f"{slug}  {title_ar}")
         total_kb = sum(v["compressed_bytes"] for v in vols) / 1024.0
         print(
             f"  [{processed}] {slug} ({len(vols)} vols, {total_kb:.1f} KB) | {cat_name} | {auth_name}"
@@ -709,13 +717,31 @@ def main():
     checkpoint_path.write_text(json.dumps(sorted(done_ids)), encoding="utf-8")
     print(f"\nStaged {processed} books cleanly in {staging_dir}")
 
+    uploaded = False
     if not args.stage_only and hf_repo and hf_token:
-        upload_staging_to_hf(staging_dir, hf_repo, hf_token)
+        # Also with no new book: this finishes an upload that was cut off last time
+        try:
+            uploaded = upload_staging_to_hf(staging_dir, hf_repo, hf_token)
+        except Exception as e:
+            print(f"[HuggingFace] Upload failed: {type(e).__name__}: {str(e)[:300]}")
     elif not args.stage_only:
         print(
             "\nAdd HF_DATASET_REPO (e.g. your-username/funun-library) and HF_TOKEN to .env.local "
             "to upload automatically to HuggingFace!"
         )
+
+    print("\n================ RESULT ================")
+    for line in added:
+        print(f"  NEW      {line}")
+    for line in no_text:
+        print(f"  NO TEXT  {line}   (download this book again in Shamela)")
+    print(f"\nNew books added: {len(added)}")
+    if args.stage_only:
+        return
+    if not uploaded:
+        print("NOT FINISHED: the book files did not reach HuggingFace. Run this again.")
+        sys.exit(1)
+    print("DONE.")
 
 
 if __name__ == "__main__":

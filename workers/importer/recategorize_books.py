@@ -51,7 +51,7 @@ def main():
     g.add_argument("--dry-run", action="store_true")
     g.add_argument("--apply", action="store_true")
     ap.add_argument("--include-locked", action="store_true", help="also re-categorise admin-locked books")
-    ap.add_argument("--master-db", default="D:/shamela5/database/master.db")
+    ap.add_argument("--master-db", default="D:/shamela/database/master.db")
     ap.add_argument("--report", default="recategorize_report.csv")
     args = ap.parse_args()
 

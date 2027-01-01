@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Copy,
   Crown,
+  FileText,
   Flag,
   Languages,
   LogOut,
@@ -401,6 +402,14 @@ export function ProfileHub({
               }
               onClick={() => void handleShare()}
             />
+            <Link href="/policies/contact" className={rowClass}>
+              <RowIcon icon={FileText} />
+              <RowText
+                title={pick(locale, 'Contact and policies', 'ബന്ധപ്പെടുക, നിബന്ധനകൾ', 'الاتصال والسياسات')}
+                sub={pick(locale, 'Terms, privacy and refunds', 'നിബന്ധന, സ്വകാര്യത, റീഫണ്ട്', 'الشروط والخصوصية والاسترداد')}
+              />
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+            </Link>
           </div>
         </section>
 

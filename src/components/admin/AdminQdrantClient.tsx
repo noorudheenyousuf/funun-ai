@@ -243,7 +243,7 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
         <AdminEmptyState
           icon={Search}
           title="No books match"
-          description={tab === 'in' && !done ? 'Nothing is indexed yet. Use add_book.bat to index a book.' : 'Try a different word or tab.'}
+          description={tab === 'in' && !done ? 'Nothing is indexed yet. Run 2_Index_Books.bat to index the listed books.' : 'Try a different word or tab.'}
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">

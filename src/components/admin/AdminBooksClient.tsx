@@ -313,7 +313,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
       <AdminEmptyState
         icon={BookOpen}
         title="No books yet"
-        description="Add books with the Shamela importer (add_book.bat). Imported books start as drafts until you publish them."
+        description="Add books with the Shamela importer (1_Import_Books.bat). Imported books are published at once."
       />
     );
   }

@@ -1,3 +1,4 @@
+import { POLICY_TITLES } from '@/lib/legal/policies';
 import Link from 'next/link';
 import { User, Mail, KeyRound, ShieldAlert, ArrowLeft, BadgeCheck } from 'lucide-react';
 import { FununLogo } from '@/components/brand/FununLogo';
@@ -153,6 +154,11 @@ export default async function RegisterPage({
             <Link href="/login" className="font-semibold text-primary hover:underline">
               {pick(locale, 'Sign In', 'ലോഗിൻ', 'تسجيل الدخول')}
             </Link>
+          </p>
+          <p className="text-center text-xs text-muted-foreground">
+            <Link href="/policies/terms" className="underline">{POLICY_TITLES.terms[locale]}</Link>
+            {' · '}
+            <Link href="/policies/privacy" className="underline">{POLICY_TITLES.privacy[locale]}</Link>
           </p>
         </div>
       </main>
