@@ -372,6 +372,9 @@ function UnifiedSearchInner({
 
   // Search Scope Bottom-Sheet state (Books, Authors, Categories)
   const [scopeSheetOpen, setScopeSheetOpen] = useState(false);
+  // A phone gets the shorter hint in the question box
+  const [isPhone, setIsPhone] = useState(false);
+  useEffect(() => setIsPhone(window.matchMedia('(max-width: 699px)').matches), []);
   // Text Search filter modal
   const [showFilters, setShowFilters] = useState(false);
   const [recentsModalOpen, setRecentsModalOpen] = useState(false);
@@ -885,10 +888,10 @@ interface DisciplineOption {
 
   return (
     <section
-      className={`w-full bg-gold-hero px-4 sm:px-6 lg:px-8 flex flex-col ${
+      className={`w-full bg-gold-hero px-4 sm:px-6 lg:px-8 flex flex-col ${showingResults ? '' : 'relative isolate v2:!bg-none v2:!text-foreground'} ${
         showingResults
           ? 'min-h-[calc(100dvh-7.5rem)] md:min-h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:min-h-[calc(100dvh-4rem)] justify-start pt-6 pb-10'
-          : 'h-[calc(100dvh-3.5rem-3.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-4rem-3.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] md:h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-4rem)] overflow-hidden overscroll-none justify-between md:justify-center pt-8 pb-5 md:py-12'
+          : 'h-[calc(100dvh-3.5rem-3.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-4rem-3.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] md:h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-4rem)] max-md:h-[calc(100dvh-4.5rem-6rem-env(safe-area-inset-top))] max-md:!pt-0 max-md:!pb-0 max-md:[overflow:clip] max-md:[overflow-clip-margin:24px] overflow-hidden overscroll-none justify-between md:justify-center pt-8 pb-5 md:py-12'
       }`}
     >
       <div
@@ -901,22 +904,32 @@ interface DisciplineOption {
       >
         {/* Top / Upper-Middle Scholarly Heading (AI Search pre-search) or spacer for bottom-anchored Text Search */}
         {!showingResults && (
-          <div className="text-center space-y-2.5 my-auto md:my-0">
+          <div className="text-center space-y-2.5 my-auto md:my-0 m-hero">
+            <div
+              aria-hidden="true"
+              lang="ar"
+              dir="rtl"
+              className="m-calli hidden v2:block text-[var(--head-ink)] [@media(max-height:620px)]:!hidden"
+            >
+              الفُنُون
+            </div>
             {mode === 'ai' ? (
               <>
-                <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5]">
-                  {pick(locale, 'Explore Islamic Knowledge', 'ഇസ്‌ലാമിക വിജ്ഞാനം തേടാം', 'استكشف المعرفة الإسلامية')}
+                <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5] v2:!text-[var(--head-ink)]">
+                  <span className="v2:hidden">{pick(locale, 'Explore Islamic Knowledge', 'ഇസ്‌ലാമിക വിജ്ഞാനം തേടാം', 'استكشف المعرفة الإسلامية')}</span>
+                  <span className="hidden v2:inline">{pick(locale, 'Explore Islamic knowledge', 'ഇസ്‌ലാമിക വിജ്ഞാനം തേടാം', 'استكشف المعرفة الإسلامية')}</span>
                 </h1>
-                <p className="text-sm sm:text-base text-[#292929]/85 dark:text-[#A3A3A3] max-w-xl mx-auto">
-                  {pick(locale, 'Discover classical Islamic knowledge through intelligent search.', 'ചോദ്യം ചോദിക്കൂ, കിതാബുകളിൽനിന്ന് ഉത്തരം കണ്ടെത്തൂ.', 'اسأل، واحصل على الجواب من أمهات الكتب.')}
+                <p className="text-sm sm:text-base text-[#292929]/85 dark:text-[#A3A3A3] max-w-xl mx-auto v2:!text-[var(--head-ink)]">
+                  <span className="v2:hidden">{pick(locale, 'Discover classical Islamic knowledge through intelligent search.', 'ചോദ്യം ചോദിക്കൂ, കിതാബുകളിൽനിന്ന് ഉത്തരം കണ്ടെത്തൂ.', 'اسأل، واحصل على الجواب من أمهات الكتب.')}</span>
+                  <span className="hidden v2:inline">{pick(locale, 'Search the classical kitabs in Arabic, Malayalam or English.', 'അറബിയിലോ മലയാളത്തിലോ ഇംഗ്ലീഷിലോ കിതാബുകളിൽ തിരയൂ.', 'ابحث في كتب التراث بالعربية أو المليبارية أو الإنجليزية.')}</span>
                 </p>
               </>
             ) : (
               <>
-                <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5]">
+                <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5] v2:!text-[var(--head-ink)]">
                   {pick(locale, 'Go Straight to the Source', 'നേരെ മൂലഗ്രന്ഥത്തിലേക്ക്', 'انتقل مباشرةً إلى المصدر')}
                 </h1>
-                <p className="text-sm sm:text-base text-[#292929]/85 dark:text-[#A3A3A3] max-w-xl mx-auto">
+                <p className="text-sm sm:text-base text-[#292929]/85 dark:text-[#A3A3A3] max-w-xl mx-auto v2:!text-[var(--head-ink)]">
                   {pick(locale, 'Exact matches across every book, with the page, the volume, and the author.', 'എല്ലാ കിതാബുകളിലും തിരയാം; വാല്യവും പേജും മുസന്നിഫും സഹിതം.', 'مطابقات دقيقة في كل الكتب، مع رقم الصفحة والجزء واسم المؤلف.')}
                 </p>
               </>
@@ -925,14 +938,15 @@ interface DisciplineOption {
         )}
 
         {/* Thumb-Friendly Bottom-Anchored (Mobile) / Centered (Desktop) Search Controls */}
-        <div className={`w-full space-y-4 ${showingResults ? '' : 'lg:relative lg:top-[8vh]'}`}>
+        <div className={`w-full space-y-4 ${showingResults ? '' : 'search-controls relative lg:top-[8vh]'}`}>
+          <div className={showingResults ? 'space-y-4' : 'folio space-y-4 v2:space-y-0 m-search-card'}>
           {/* Segmented Mode Switch: AI Search vs Text Search (hidden while viewing Text Search results) */}
           {!showingResults && (
             <div className="flex justify-center">
             <div
               role="tablist"
               aria-label={pick(locale, 'Search Modes', 'തിരയുന്ന രീതി', 'نوع البحث')}
-              className="inline-grid grid-cols-2 rounded-2xl border border-[#A77D24]/30 dark:border-border bg-[#FFFDF7]/90 dark:bg-surface p-1.5 shadow-sm w-full max-w-xs"
+              className="m-seg inline-grid grid-cols-2 rounded-2xl border border-[#A77D24]/30 dark:border-border bg-[#FFFDF7]/90 dark:bg-surface p-1.5 shadow-sm w-full max-w-xs v2:max-w-none v2:border-0 v2:shadow-none v2:rounded-xl v2:p-1 v2:bg-primary-soft"
             >
               <button
                 type="button"
@@ -1011,12 +1025,14 @@ interface DisciplineOption {
                     }
                   }}
                   placeholder={
-                    pick(locale, 'Ask a scholarly question in Arabic, Malayalam, or English...', 'മലയാളത്തിലോ അറബിയിലോ ഇംഗ്ലീഷിലോ ചോദിക്കൂ...', 'اطرح سؤالك العلمي...')
+                    isPhone
+                      ? pick(locale, 'Ask a scholarly question…', 'ചോദ്യം ചോദിക്കൂ...', 'اطرح سؤالك العلمي...')
+                      : pick(locale, 'Ask a scholarly question in Arabic, Malayalam, or English...', 'മലയാളത്തിലോ അറബിയിലോ ഇംഗ്ലീഷിലോ ചോദിക്കൂ...', 'اطرح سؤالك العلمي...')
                   }
                   className="w-full resize-none bg-transparent text-sm sm:text-base text-foreground placeholder:text-muted-foreground focus:outline-none leading-relaxed font-arabic"
                 />
 
-                <div className="flex items-center justify-between gap-1.5 flex-nowrap pt-3 border-t border-border">
+                <div className="m-tools flex items-center justify-between gap-1.5 flex-nowrap pt-3 border-t border-border">
                   {/* Left: Compact Recent Chats Icon */}
                   <div className="flex items-center gap-1.5">
                     <button
@@ -1305,6 +1321,7 @@ interface DisciplineOption {
               )}
             </div>
           )}
+        </div>
         </div>
       </div>
 

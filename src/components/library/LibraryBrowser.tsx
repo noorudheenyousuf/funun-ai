@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState, useTransition } from 'reac
 import {
   BookOpen,
   Search,
-  SlidersHorizontal,
+  SlidersHorizontal, ListFilter,
   X,
   Scale,
   BookMarked,
@@ -329,7 +329,7 @@ export function LibraryBrowser({
       <PageBand title={t.title} subtitle={t.subtitle} />
 
       <div className={`${PAGE_WIDTH} space-y-6`}>
-        <div className="relative -mt-7 flex items-center gap-2.5">
+        <div className="folio m-find relative -mt-7 flex items-center gap-2.5">
           <div className="flex-1 min-w-0 flex items-center gap-3 rounded-[18px] border border-[#e8dfc4] dark:border-border bg-white dark:bg-surface px-4 h-[54px] sm:h-[58px] shadow-[0_6px_20px_rgba(90,70,20,0.12)] focus-within:border-[#bd9638] focus-within:ring-2 focus-within:ring-[#bd9638]/15 transition-all">
             <Search className="w-5 h-5 text-[#bd9638] shrink-0" />
             <input
@@ -361,7 +361,8 @@ export function LibraryBrowser({
             aria-label={t.filterAria}
             className="relative w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-[18px] border border-[#e8dfc4] dark:border-border bg-white dark:bg-surface hover:border-[#bd9638] flex items-center justify-center text-[#947326] dark:text-primary-strong shrink-0 transition-colors shadow-[0_6px_20px_rgba(90,70,20,0.12)]"
           >
-            <SlidersHorizontal className="w-5 h-5" />
+            <SlidersHorizontal className="w-5 h-5 v2:hidden" />
+            <ListFilter className="hidden w-5 h-5 v2:block" />
             {activeFilterCount > 0 && (
               <span className="absolute -top-1 -end-1 w-5 h-5 rounded-full bg-[#bd9638] text-white text-[10px] font-bold flex items-center justify-center">
                 {activeFilterCount}
@@ -383,7 +384,7 @@ export function LibraryBrowser({
         <div
           role="tablist"
           aria-label={t.browseBy}
-          className="grid grid-cols-2 gap-1.5 p-1.5 rounded-[22px] border border-[#e8dfc4] dark:border-border bg-surface"
+          className="m-tabs grid grid-cols-2 gap-1.5 p-1.5 rounded-[22px] border border-[#e8dfc4] dark:border-border bg-surface"
         >
           {(
             [
@@ -516,7 +517,7 @@ export function LibraryBrowser({
                       setFilters((f) => ({ ...f, categorySlug: cat.slug }));
                       setActiveTab('books');
                     }}
-                    className="rounded-[20px] border border-[#e8dfc4] dark:border-border bg-gradient-to-br from-white via-white to-[#fbf7eb] dark:from-surface dark:to-surface hover:-translate-y-0.5 hover:border-[#c7a34c] hover:shadow-md p-3.5 sm:p-4 min-h-[108px] flex flex-col items-start justify-between gap-1.5 text-right transition-all"
+                    className="m-disc rounded-[20px] border border-[#e8dfc4] dark:border-border bg-gradient-to-br from-white via-white to-[#fbf7eb] dark:from-surface dark:to-surface hover:-translate-y-0.5 hover:border-[#c7a34c] hover:shadow-md p-3.5 sm:p-4 min-h-[108px] flex flex-col items-start justify-between gap-1.5 text-right transition-all"
                   >
                     <span className="w-[34px] h-[34px] rounded-[11px] bg-[#f5efde] dark:bg-[#2E2616] text-[#947326] dark:text-primary flex items-center justify-center shrink-0">
                       <DiscIcon className="w-[18px] h-[18px]" strokeWidth={1.8} />
@@ -525,7 +526,7 @@ export function LibraryBrowser({
                       <h3
                         dir="rtl"
                         lang="ar"
-                        className="w-full text-right font-arabic text-[18px] sm:text-[19px] font-bold text-[#292824] dark:text-foreground leading-snug line-clamp-2"
+                        className="w-full text-right font-arabic text-[18px] sm:text-[19px] v2:font-card font-bold text-[#292824] dark:text-foreground leading-snug line-clamp-2"
                       >
                         {cat.name_ar}
                       </h3>

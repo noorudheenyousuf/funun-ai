@@ -145,6 +145,11 @@ export function AppShell({
   // The reader keeps the phone-style bottom bar on tablets, so the text gets the full width
   const showTabletRail = !isReaderPage;
 
+  // The four main pages (and the library's own) wear the phone design (.ui-v2)
+  const appPage = pathname === '/' || pathname.startsWith('/library') || pathname === '/workspace' || pathname === '/profile';
+  // A book's page has a bar of its own at the bottom, so the navigation under it stays flat
+  const floatingNav = appPage && !pathname.startsWith('/library/books/');
+
   const handleNavClick = (e: React.MouseEvent, key: MainTabKey, active: boolean) => {
     if (active && key === 'search') {
       e.preventDefault();
@@ -161,7 +166,7 @@ export function AppShell({
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-background text-foreground">
+    <div className={`min-h-screen flex flex-col bg-background text-foreground ${appPage ? 'ui-v2' : ''}`}>
       {/* Tablet rail (700-1023px, a tablet held upright): touch screens have no hover, so every icon carries its label */}
       {showTabletRail && (
         <aside
@@ -318,18 +323,30 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div
-        className={`app-chrome-pad flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))] pb-[60px] lg:pb-0 ${showTabletRail ? 'md:ps-[88px] md:pb-0' : ''} ${
+        className={`app-chrome-pad m-header-pad flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))] ${floatingNav ? 'max-md:pb-24 pb-[60px]' : 'pb-[60px]'} lg:pb-0 ${showTabletRail ? 'md:ps-[88px] md:pb-0' : ''} ${
           sidebarExpanded ? 'lg:ps-56' : 'lg:ps-[72px]'
         }`}
       >
         {/* Permanently Fixed Gold Theme Header (Full-width edge-to-edge, locked at top: 0) */}
         <header
-          className="app-chrome-top fixed top-0 inset-x-0 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30"
+          className="app-chrome-top m-header fixed top-0 inset-x-0 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 v2:bg-[var(--head)] v2:text-[var(--head-ink)] v2:border-b-0"
         >
-          <div className="h-14 sm:h-16 w-full px-4 sm:px-6 lg:px-6 flex items-center justify-between gap-3">
+          <div className="m-header-in h-14 sm:h-16 w-full px-4 sm:px-6 lg:px-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
               <Link href="/" className="shrink-0 flex items-center">
-                <FununLogo size="sm" onGold />
+                <FununLogo size="sm" onGold className={appPage ? 'max-md:!hidden' : ''} />
+                {appPage && (
+                  <span className="flex items-center gap-2.5 md:hidden">
+                    <span
+                      aria-hidden="true"
+                      lang="ar"
+                      className="grid h-10 w-10 place-items-center rounded-xl bg-[#FFFAF0] pb-1.5 text-[25px] font-bold leading-none text-[#8C6D20] [font-family:var(--font-ruqaa)]"
+                    >
+                      ف
+                    </span>
+                    <span className="text-[19px] font-semibold">{pick(locale, 'Funoon', 'Funoon', 'فنون')}</span>
+                  </span>
+                )}
               </Link>
             </div>
 
@@ -338,18 +355,21 @@ export function AppShell({
                 type="button"
                 onClick={toggleTheme}
                 aria-label={dict.nav.toggleTheme}
-                className="w-9 h-9 rounded-xl border border-[#292929]/20 bg-[#FFFDF7]/35 hover:bg-[#FFFDF7]/60 flex items-center justify-center text-[#292929] transition-colors"
+                className="w-9 h-9 rounded-xl border border-[#292929]/20 bg-[#FFFDF7]/35 hover:bg-[#FFFDF7]/60 flex items-center justify-center text-[#292929] transition-colors v2:w-10 v2:h-10 v2:rounded-full v2:bg-transparent v2:text-[var(--head-ink)] v2:border-current/30"
               >
-                <Sun className="w-4 h-4 text-[#292929]" />
+                <Sun className="w-4 h-4" />
               </button>
 
+              {pathname === '/profile' && (
+                <style>{`@media (max-width: 699px) { .m-account { display: none } }`}</style>
+              )}
               {effectiveUser.isAuthenticated ? (
                 <Link
                   href="/profile"
                   prefetch={true}
                   aria-label={effectiveUser.fullName || dict.nav.profile}
                   title={effectiveUser.fullName || dict.nav.profile}
-                  className="w-9 h-9 rounded-xl overflow-hidden ring-1 ring-[#292929]/20 flex items-center justify-center shrink-0 hover:opacity-90 transition-opacity"
+                  className="m-account w-9 h-9 rounded-xl v2:w-10 v2:h-10 v2:rounded-full overflow-hidden ring-1 ring-[#292929]/20 flex items-center justify-center shrink-0 hover:opacity-90 transition-opacity"
                 >
                   {effectiveUser.avatarUrl && !avatarFailed ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -369,10 +389,11 @@ export function AppShell({
               ) : (
                 <Link
                   href="/login"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#292929] hover:bg-[#171717] text-[#FFFDF7] text-xs font-semibold transition-colors"
+                  className="m-account inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl v2:w-10 v2:h-10 v2:justify-center v2:rounded-full v2:!bg-transparent v2:!text-[var(--head-ink)] v2:p-0 v2:border v2:border-current/30 bg-[#292929] hover:bg-[#171717] text-[#FFFDF7] text-xs font-semibold transition-colors"
                 >
-                  <LogIn className="w-3.5 h-3.5 text-[#E8D5A5]" />
-                  <span>{dict.nav.signIn}</span>
+                  <LogIn className={`w-3.5 h-3.5 text-[#E8D5A5] ${appPage ? 'max-md:hidden' : ''}`} />
+                  <span className={appPage ? 'max-md:sr-only' : ''}>{dict.nav.signIn}</span>
+                  {appPage && <User aria-hidden="true" className="w-[18px] h-[18px] md:hidden" />}
                 </Link>
               )}
             </div>
@@ -402,7 +423,7 @@ export function AppShell({
       </div>
 
       {/* Mobile 4-Item Fixed Bottom Navigation */}
-      <MobileBottomNav hideOnTablet={showTabletRail} />
+      <MobileBottomNav hideOnTablet={showTabletRail} floating={floatingNav} />
     </div>
   );
 }

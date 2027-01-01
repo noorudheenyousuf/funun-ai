@@ -4,12 +4,13 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, BookOpen, Crown, Languages, Layers, PauseCircle, Type, type LucideIcon } from 'lucide-react';
 
-type CardFont = 'classic' | 'modern';
+type CardFont = 'classic' | 'modern' | 'ruqaa';
 type Key = 'showBookEnglishNames' | 'showCategoryLocalNames' | 'showProAndNotebook' | 'proSalesPaused';
 
 const CARD_FONTS: Array<{ id: CardFont; name: string; note: string; family: string }> = [
   { id: 'classic', name: 'Amiri', note: 'Classic, like a printed book', family: 'var(--font-amiri)' },
   { id: 'modern', name: 'IBM Plex Sans Arabic', note: 'Modern, the earlier card font', family: 'var(--font-ibm-arabic)' },
+  { id: 'ruqaa', name: 'Aref Ruqaa', note: 'Handwritten Ruqah style', family: 'var(--font-ruqaa)' },
 ];
 
 function Row({

@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   if (typeof body.proSalesPaused === 'boolean') {
     changes.push({ key: PRO_SALES_PAUSED_KEY, value: body.proSalesPaused });
   }
-  if (body.cardFont === 'classic' || body.cardFont === 'modern') {
+  if (body.cardFont === 'classic' || body.cardFont === 'modern' || body.cardFont === 'ruqaa') {
     changes.push({ key: CARD_FONT_KEY, value: body.cardFont });
   }
   if (changes.length === 0) {

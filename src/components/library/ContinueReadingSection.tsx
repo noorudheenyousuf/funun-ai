@@ -104,22 +104,22 @@ export function ContinueReadingSection({
       {heading}
       <div
         dir="ltr"
-        className="relative max-w-2xl rounded-[30px] border border-[#E3C473]/35 bg-[radial-gradient(circle_at_15%_0,#3B7D63,transparent_55%),linear-gradient(155deg,#1F4D3A,#0D241A)] p-4 text-[#F8F0D4] shadow-[0_18px_36px_rgba(13,36,26,0.3)] dark:shadow-none"
+        className="m-now relative max-w-2xl rounded-[30px] border border-[#E3C473]/35 bg-[radial-gradient(circle_at_15%_0,#3B7D63,transparent_55%),linear-gradient(155deg,#1F4D3A,#0D241A)] p-4 text-[#F8F0D4] shadow-[0_18px_36px_rgba(13,36,26,0.3)] dark:shadow-none"
       >
-        <div className="flex gap-4">
+        <div className="m-now-top flex gap-4">
           {catalogBook?.cover_image_url ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={catalogBook.cover_image_url}
               alt=""
-              className="h-[146px] w-[100px] shrink-0 -rotate-[4deg] rounded-[5px_12px_12px_5px] object-cover shadow-[8px_10px_18px_rgba(0,0,0,0.4)]"
+              className="m-now-cover h-[146px] w-[100px] shrink-0 -rotate-[4deg] rounded-[5px_12px_12px_5px] object-cover shadow-[8px_10px_18px_rgba(0,0,0,0.4)]"
             />
           ) : (
             <div
               aria-hidden="true"
               dir="rtl"
               lang="ar"
-              className="flex h-[146px] w-[100px] shrink-0 -rotate-[4deg] flex-col items-center justify-center gap-1 overflow-hidden rounded-[5px_12px_12px_5px] bg-[linear-gradient(90deg,#7A5C1C_0_9px,#E3C473_9px_11px,#B89443_11px,#D9B866)] pl-3.5 pr-1.5 text-center font-card text-[#1D2E22] shadow-[8px_10px_18px_rgba(0,0,0,0.4)]"
+              className="m-now-cover flex h-[146px] w-[100px] shrink-0 -rotate-[4deg] flex-col items-center justify-center gap-1 overflow-hidden rounded-[5px_12px_12px_5px] bg-[linear-gradient(90deg,#7A5C1C_0_9px,#E3C473_9px_11px,#B89443_11px,#D9B866)] pl-3.5 pr-1.5 text-center font-card text-[#1D2E22] shadow-[8px_10px_18px_rgba(0,0,0,0.4)]"
             >
               <span className="font-arabic text-base leading-none">۞</span>
               <span className="line-clamp-3 text-[17px] font-bold leading-[1.5]">{shortTitle(title)}</span>
@@ -128,7 +128,7 @@ export function ContinueReadingSection({
           )}
 
           <div className="flex min-w-0 flex-1 flex-col">
-            <div dir={locale === 'ar' ? 'rtl' : 'ltr'} className="flex items-center justify-between gap-2 text-xs">
+            <div dir={locale === 'ar' ? 'rtl' : 'ltr'} className="m-now-when flex items-center justify-between gap-2 text-xs">
               <span className="flex min-w-0 items-center gap-2 text-[#F8F0D4]/85">
                 <span aria-hidden="true" className="h-[7px] w-[7px] shrink-0 rounded-full bg-[#6EE7A8] ring-4 ring-[#6EE7A8]/20" />
                 <span className="truncate">{formatRelativeTime(book.openedAt, locale)}</span>
@@ -169,7 +169,7 @@ export function ContinueReadingSection({
                 )}
               </div>
             </div>
-            <div dir="rtl" lang="ar" className="mt-1.5 text-right font-card">
+            <div dir="rtl" lang="ar" className="m-now-title mt-1.5 text-right font-card">
               <h3 className="line-clamp-3 text-[19px] font-bold leading-[1.7]">{title}</h3>
               {author && <p className="truncate text-[15px] leading-[1.7] text-[#F8F0D4]/75">{author}</p>}
             </div>
@@ -202,7 +202,7 @@ export function ContinueReadingSection({
           href={href}
           onPointerEnter={(e) => e.pointerType === 'mouse' && warmBookFromHref(href)}
           onPointerDown={() => warmBookFromHref(href)}
-          className="flex min-h-[50px] items-center justify-center gap-2.5 rounded-[18px] bg-gradient-to-br from-[#F0D68C] to-[#C7A14A] text-[15px] font-extrabold text-[#22190A]"
+          className="m-now-go flex min-h-[50px] items-center justify-center gap-2.5 rounded-[18px] bg-gradient-to-br from-[#F0D68C] to-[#C7A14A] text-[15px] font-extrabold text-[#22190A]"
         >
           <Play className="h-4 w-4 fill-current rtl:rotate-180" />
           <span>{pick(locale, 'Resume reading', 'വായന തുടരുക', 'متابعة القراءة')}</span>

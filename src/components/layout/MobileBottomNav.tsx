@@ -8,7 +8,8 @@ import { useUI } from '@/components/layout/UIProvider';
 import { useTabState, type MainTabKey } from '@/components/layout/TabStateProvider';
 import { pick } from '@/lib/i18n/locale';
 
-export function MobileBottomNav({ hideOnTablet = false }: { hideOnTablet?: boolean }) {
+/** `floating`: a rounded bar above the page's edge; the reader and pages with their own bottom bar keep the flat one. */
+export function MobileBottomNav({ hideOnTablet = false, floating = false }: { hideOnTablet?: boolean; floating?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const { dict, locale } = useUI();
@@ -70,9 +71,13 @@ export function MobileBottomNav({ hideOnTablet = false }: { hideOnTablet?: boole
   return (
     <nav
       aria-label={pick(locale, 'Bottom Navigation', 'താഴത്തെ മെനു', 'القائمة السفلية')}
-      className={`app-chrome-bottom ${hideOnTablet ? 'md:hidden' : 'lg:hidden'} fixed bottom-0 inset-x-0 z-40 bg-[#FFFFFF] dark:bg-[#222222] border-t border-[#E6E4DE] dark:border-[#383838] safe-area-bottom`}
+      className={`app-chrome-bottom ${hideOnTablet ? 'md:hidden' : 'lg:hidden'} fixed z-40 ${
+        floating
+          ? 'm-nav inset-x-3.5 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] mx-auto max-w-md rounded-3xl border border-border bg-surface shadow-[0_12px_30px_-14px_rgba(0,0,0,0.35)]'
+          : 'bottom-0 inset-x-0 bg-[#FFFFFF] dark:bg-[#222222] border-t border-[#E6E4DE] dark:border-[#383838] safe-area-bottom'
+      }`}
     >
-      <div className="grid grid-cols-4 h-[66px] max-w-lg mx-auto px-2">
+      <div className={`grid grid-cols-4 h-[66px] max-w-lg mx-auto ${floating ? 'gap-1 p-1.5' : 'px-2'}`}>
         {items.map((item) => {
           const Icon = item.icon;
           const active = pendingHref ? pendingHref === item.key : item.match(pathname);
@@ -98,13 +103,15 @@ export function MobileBottomNav({ hideOnTablet = false }: { hideOnTablet?: boole
                 setPendingHref(item.key);
               }}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center gap-1 rounded-xl transition-colors min-h-[48px] ${
+              className={`relative flex flex-col items-center justify-center gap-1 transition-colors min-h-[48px] ${
+                floating ? 'rounded-[18px]' : 'rounded-xl'
+              } ${
                 active
-                  ? 'text-primary-strong font-semibold'
+                  ? `text-primary-strong font-semibold ${floating ? 'bg-primary-soft' : ''}`
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              {active && (
+              {active && !floating && (
                 <span
                   aria-hidden="true"
                   className="absolute top-0 inset-x-5 h-[2.5px] rounded-full bg-primary"

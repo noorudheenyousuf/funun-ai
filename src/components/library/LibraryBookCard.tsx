@@ -56,23 +56,23 @@ export function LibraryBookCard({
     <article
       dir="rtl"
       style={{ borderRightColor: colour }}
-      className="relative flex items-center gap-3.5 rounded-[18px] border border-r-[5px] border-[#e8dfc4] dark:border-border bg-surface p-3.5 shadow-[0_6px_20px_rgba(90,70,20,0.08)] dark:shadow-none transition-transform hover:-translate-y-0.5"
+      className="relative flex items-center gap-3.5 rounded-[18px] border border-r-[5px] border-[#e8dfc4] dark:border-border bg-surface p-3.5 shadow-[0_6px_20px_rgba(90,70,20,0.08)] dark:shadow-none transition-transform hover:-translate-y-0.5 v2:gap-3 v2:p-3 v2:border-border"
     >
       {coverImageUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={coverImageUrl} alt="" className="w-[52px] h-[72px] shrink-0 rounded-[10px] object-cover" />
+        <img src={coverImageUrl} alt="" className="w-[52px] h-[72px] v2:w-[50px] v2:h-[68px] shrink-0 rounded-[10px] object-cover" />
       ) : (
         <div
           aria-hidden="true"
           style={{ backgroundColor: colour }}
-          className="w-[52px] h-[72px] shrink-0 rounded-[10px] flex items-center justify-center font-card text-[26px] font-bold text-white"
+          className="w-[52px] h-[72px] v2:w-[50px] v2:h-[68px] shrink-0 rounded-[10px] flex items-center justify-center font-card text-[26px] font-bold text-white"
         >
           {firstArabicLetter(titleAr)}
         </div>
       )}
 
       <div className="flex-1 min-w-0">
-        <h3 lang="ar" className="font-card text-lg font-bold leading-[1.7] text-foreground">
+        <h3 lang="ar" className="font-card text-lg font-bold leading-[1.7] text-foreground v2:text-[17px] v2:leading-[1.6]">
           {/* The link covers the whole card; the heart sits above it. */}
           <Link
             href={href}
@@ -89,7 +89,7 @@ export function LibraryBookCard({
           </p>
         )}
         {authorAr && (
-          <p lang="ar" className="font-card text-[15px] leading-[1.7] text-muted-foreground truncate">
+          <p lang="ar" className="font-card text-[15px] leading-[1.7] text-muted-foreground truncate v2:text-sm v2:leading-[1.6]">
             {authorAr}
             {deathYearHijri ? (
               <>

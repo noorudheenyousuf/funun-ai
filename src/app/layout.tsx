@@ -8,6 +8,8 @@ import {
   IBM_Plex_Sans_Arabic,
   Playfair_Display,
   Noto_Sans_Malayalam,
+  Aref_Ruqaa,
+  Readex_Pro,
 } from 'next/font/google';
 import './globals.css';
 import { UIProvider } from '@/components/layout/UIProvider';
@@ -66,6 +68,22 @@ const malayalam = Noto_Sans_Malayalam({
   preload: false,
 });
 
+// The 'ruqaa' book card font and the wordmark lettering
+const ruqaa = Aref_Ruqaa({
+  subsets: ['arabic'],
+  weight: ['400', '700'],
+  variable: '--font-ruqaa',
+  display: 'swap',
+  preload: false,
+});
+
+// Interface font of the app pages (the reader keeps its own)
+const readex = Readex_Pro({
+  subsets: ['latin', 'arabic'],
+  variable: '--font-readex',
+  display: 'swap',
+});
+
 export const viewport: Viewport = {
   themeColor: '#C49A3A',
   width: 'device-width',
@@ -108,7 +126,7 @@ export default async function RootLayout({
       dir={dir}
       data-card-font={display.cardFont}
       suppressHydrationWarning
-      className={`${inter.variable} ${ibmArabic.variable} ${amiri.variable} ${scheherazade.variable} ${notoNaskh.variable} ${playfair.variable} ${malayalam.variable}`}
+      className={`${inter.variable} ${ibmArabic.variable} ${amiri.variable} ${scheherazade.variable} ${notoNaskh.variable} ${playfair.variable} ${malayalam.variable} ${ruqaa.variable} ${readex.variable}`}
     >
       <body
         className={`min-h-screen bg-background text-foreground antialiased ${

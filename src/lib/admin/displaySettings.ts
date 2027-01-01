@@ -20,7 +20,11 @@ export const PRO_SALES_PAUSED_KEY = 'pro_sales_paused';
 export const DISCIPLINE_COLOURS_KEY = 'discipline_colours';
 
 /** classic = Amiri (printed look), modern = IBM Plex Sans Arabic. */
-export type CardFont = 'classic' | 'modern';
+export type CardFont = 'classic' | 'modern' | 'ruqaa';
+
+function toCardFont(value: unknown): CardFont {
+  return value === 'modern' || value === 'ruqaa' ? value : 'classic';
+}
 
 export interface DisplaySettings {
   /** English title and author under the Arabic ones on book cards. */
@@ -61,7 +65,7 @@ export async function getDisplaySettings(): Promise<DisplaySettings> {
     return {
       showBookEnglishNames: on(SHOW_BOOK_ENGLISH_NAMES_KEY),
       showCategoryLocalNames: on(SHOW_CATEGORY_LOCAL_NAMES_KEY),
-      cardFont: (data ?? []).find((r) => r.key === CARD_FONT_KEY)?.value === 'modern' ? 'modern' : 'classic',
+      cardFont: toCardFont((data ?? []).find((r) => r.key === CARD_FONT_KEY)?.value),
       showProAndNotebook: (data ?? []).find((r) => r.key === SHOW_PRO_AND_NOTEBOOK_KEY)?.value === true,
       proSalesPaused: (data ?? []).find((r) => r.key === PRO_SALES_PAUSED_KEY)?.value === true,
       disciplineColours: parseDisciplineColours((data ?? []).find((r) => r.key === DISCIPLINE_COLOURS_KEY)?.value),

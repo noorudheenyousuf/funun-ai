@@ -180,7 +180,7 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
   return (
     <div className="w-full min-h-screen bg-background pb-28 space-y-5">
       {/* Top Bar */}
-      <div className="sticky top-14 sm:top-16 z-20 bg-[#FBF4E2]/95 dark:bg-[#2C2314]/95 backdrop-blur-md border-b border-[#E8D5A5]/60 dark:border-border/60 px-4 sm:px-6 lg:px-10">
+      <div className="m-under-header sticky top-14 sm:top-16 z-20 bg-[#FBF4E2]/95 dark:bg-[#2C2314]/95 backdrop-blur-md border-b border-[#E8D5A5]/60 dark:border-border/60 px-4 sm:px-6 lg:px-10">
         <div className="max-w-[1440px] mx-auto h-12 flex items-center justify-between gap-2">
           <Link
             href="/library?view=books"

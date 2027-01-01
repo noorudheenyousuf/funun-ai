@@ -611,7 +611,7 @@ export function WorkspaceHub({
       <div
         role="tablist"
         aria-label={shelfName}
-        className="relative -mt-7 grid grid-cols-3 gap-1.5 p-1.5 rounded-[22px] border border-[#e8dfc4] dark:border-border bg-surface shadow-[0_6px_20px_rgba(90,70,20,0.12)]"
+        className="folio m-tabs3 relative -mt-7 grid grid-cols-3 gap-1.5 p-1.5 rounded-[22px] border border-[#e8dfc4] dark:border-border bg-surface shadow-[0_6px_20px_rgba(90,70,20,0.12)]"
       >
         {(
           [
@@ -667,7 +667,7 @@ export function WorkspaceHub({
       </div>
 
       {!isAuthenticated && (
-        <div className="rounded-2xl border border-[#E8D5A5] dark:border-primary/40 bg-[#FAF3E0]/70 dark:bg-primary-soft/60 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="rounded-2xl border border-[#E8D5A5] dark:border-primary/40 bg-[#FAF3E0]/70 dark:bg-primary-soft p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
           <span className="text-foreground font-medium">
             {pick(locale, 'Sign in to sync your saved items privately across devices.', 'സേവ് ചെയ്തവ എല്ലാ ഫോണിലും കിട്ടാൻ ലോഗിൻ ചെയ്യുക.', 'سجّل الدخول لمزامنة محفوظاتك عبر أجهزتك.')}
           </span>

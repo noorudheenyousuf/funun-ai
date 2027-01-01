@@ -26,12 +26,12 @@ export function ContinueReadingCard({ book }: { book: RecentBookEntry }) {
       dir="ltr"
       onPointerEnter={(e) => e.pointerType === 'mouse' && warmBookFromHref(href)}
       onPointerDown={() => warmBookFromHref(href)}
-      className="group flex max-w-2xl rounded-3xl border border-[#e8dfc4] dark:border-border bg-surface shadow-[0_6px_20px_rgba(90,70,20,0.08)] dark:shadow-none"
+      className="m-ticket group flex max-w-2xl rounded-3xl border border-[#e8dfc4] dark:border-border bg-surface shadow-[0_6px_20px_rgba(90,70,20,0.08)] dark:shadow-none"
     >
       <div
         dir="rtl"
         lang="ar"
-        className="relative w-24 shrink-0 flex flex-col items-center justify-center rounded-l-[23px] border-r-[3px] border-dashed border-background bg-gradient-to-br from-[#C49A3A] to-[#84611B] px-1.5 font-card text-[#FFFDF7]"
+        className="m-ticket-stub relative w-24 shrink-0 flex flex-col items-center justify-center rounded-l-[23px] border-r-[3px] border-dashed border-background bg-gradient-to-br from-[#C49A3A] to-[#84611B] px-1.5 font-card text-[#FFFDF7]"
       >
         {/* Ticket notches, in the page colour */}
         <span aria-hidden="true" className="absolute -right-[11px] -top-2.5 w-5 h-5 rounded-full bg-background" />
@@ -79,7 +79,7 @@ export function ContinueReadingCard({ book }: { book: RecentBookEntry }) {
         <span
           dir={locale === 'ar' ? 'rtl' : 'ltr'}
           lang={locale}
-          className="mt-3 block rounded-full bg-[#1F4D3A] py-1.5 text-center text-[15px] font-bold leading-[1.8] text-[#F6EECF] transition-colors group-hover:bg-[#286349]">
+          className="m-ticket-go mt-3 block rounded-full bg-[#1F4D3A] py-1.5 text-center text-[15px] font-bold leading-[1.8] text-[#F6EECF] transition-colors group-hover:bg-[#286349]">
           {pick(locale, 'Resume reading →', 'വായന തുടരുക →', 'متابعة القراءة ←')}
         </span>
       </div>

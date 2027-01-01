@@ -67,7 +67,7 @@ const AUDIT_TEXT: Record<string, (m: Row, target: string) => { title: string; de
   DISPLAY_SETTING_CHANGED: (m) => ({
     title:
       m.key === 'card_font'
-        ? `Changed the book card font to ${m.value === 'modern' ? 'IBM Plex Sans Arabic' : 'Amiri'}`
+        ? `Changed the book card font to ${m.value === 'modern' ? 'IBM Plex Sans Arabic' : m.value === 'ruqaa' ? 'Aref Ruqaa' : 'Amiri'}`
         : `${m.value ? 'Turned on' : 'Turned off'} ${m.key === 'show_category_local_names' ? 'local names on discipline cards' : 'English names on book cards'}`,
     detail: '',
   }),

@@ -72,6 +72,8 @@ const config: Config = {
     // `rdark:` = dark styling driven by the reader's own tone toggle (independent of the app theme).
     plugin(({ addVariant }) => {
       addVariant('rdark', '.reader-is-dark &');
+      // `v2:` = the app pages' phone look (.ui-v2 in globals.css, same width)
+      addVariant('v2', '@media (max-width: 699px) { .ui-v2 & }');
     }),
   ],
 };

@@ -53,12 +53,12 @@ interface ProfileHubProps {
 const SHOW_LIMIT_AT = 2;
 
 const groupClass =
-  'overflow-hidden rounded-[22px] border border-[#e8dfc4] dark:border-border bg-surface divide-y divide-[#e8dfc4] dark:divide-border';
+  'm-list overflow-hidden rounded-[22px] border border-[#e8dfc4] dark:border-border bg-surface divide-y divide-[#e8dfc4] dark:divide-border';
 const rowClass = 'flex w-full items-center gap-3 px-3.5 py-3 text-start';
 
 function RowIcon({ icon: Icon }: { icon: React.ComponentType<{ className?: string }> }) {
   return (
-    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[13px] bg-[#F5EEDB] dark:bg-[#2E2616] text-[#84611B] dark:text-primary-strong">
+    <span className="m-row-icon grid h-10 w-10 shrink-0 place-items-center rounded-[13px] bg-[#F5EEDB] dark:bg-[#2E2616] text-[#84611B] dark:text-primary-strong">
       <Icon className="h-[19px] w-[19px]" />
     </span>
   );
@@ -67,7 +67,7 @@ function RowIcon({ icon: Icon }: { icon: React.ComponentType<{ className?: strin
 function RowText({ title, sub }: { title: string; sub?: string }) {
   return (
     <span className="min-w-0 flex-1">
-      <span className="block text-[14.5px] font-semibold leading-snug text-foreground">{title}</span>
+      <span className="m-row-title block text-[14.5px] font-semibold leading-snug text-foreground">{title}</span>
       {sub && <span className="block text-xs leading-snug text-muted-foreground">{sub}</span>}
     </span>
   );
@@ -188,13 +188,13 @@ export function ProfileHub({
 
   return (
     <div className="w-full pb-24 md:pb-12">
-      <div aria-hidden="true" className="h-24 rounded-b-[30px] lg:hidden bg-gradient-to-b from-[#C49A3A] to-[#84611B]" />
+      <div aria-hidden="true" className="m-prof-band h-24 rounded-b-[30px] lg:hidden bg-gradient-to-b from-[#C49A3A] to-[#84611B] v2:bg-none v2:bg-[var(--head)]" />
 
       {/* One column; two on desktop: card | Notebook over Pro, then Account and settings | Help */}
       <div className="mx-auto max-w-xl md:max-lg:max-w-2xl lg:max-w-[1440px] px-4 sm:px-6 lg:px-10 lg:pt-6 space-y-6 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
         <div className="space-y-6 lg:contents">
         {/* 1. Who is signed in */}
-        <section className={`relative -mt-9 lg:mt-0 lg:self-stretch lg:flex lg:flex-col lg:justify-center lg:py-6 ${extras.pro || extras.notebook ? '' : 'lg:col-span-2'} rounded-[28px] border border-[#e8dfc4] dark:border-border bg-surface px-4 pb-4 text-center shadow-[0_6px_20px_rgba(90,70,20,0.12)] dark:shadow-none`}>
+        <section className={`folio m-who relative -mt-9 lg:mt-0 lg:self-stretch lg:flex lg:flex-col lg:justify-center lg:py-6 ${extras.pro || extras.notebook ? '' : 'lg:col-span-2'} rounded-[28px] border border-[#e8dfc4] dark:border-border bg-surface px-4 pb-4 text-center shadow-[0_6px_20px_rgba(90,70,20,0.12)] dark:shadow-none`}>
           {avatarUrl && !avatarFailed ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -202,12 +202,12 @@ export function ProfileHub({
               alt={fullName}
               referrerPolicy="no-referrer"
               onError={() => setAvatarFailed(true)}
-              className="mx-auto -mt-[30px] lg:mt-4 h-[104px] w-[104px] lg:h-[132px] lg:w-[132px] rounded-full border-[5px] border-surface bg-surface object-cover shadow-[0_0_0_2px_#C49A3A]"
+              className="m-avatar mx-auto -mt-[30px] lg:mt-4 h-[104px] w-[104px] lg:h-[132px] lg:w-[132px] rounded-full border-[5px] border-surface bg-surface object-cover shadow-[0_0_0_2px_#C49A3A]"
             />
           ) : (
             <div
               aria-hidden="true"
-              className="mx-auto -mt-[30px] lg:mt-4 grid h-[104px] w-[104px] lg:h-[132px] lg:w-[132px] place-items-center rounded-full border-[5px] border-surface bg-gradient-to-br from-[#C49A3A] to-[#84611B] text-4xl lg:text-5xl font-bold text-[#FFFDF7] shadow-[0_0_0_2px_#C49A3A]"
+              className="m-avatar mx-auto -mt-[30px] lg:mt-4 grid h-[104px] w-[104px] lg:h-[132px] lg:w-[132px] place-items-center rounded-full border-[5px] border-surface bg-gradient-to-br from-[#C49A3A] to-[#84611B] text-4xl lg:text-5xl font-bold text-[#FFFDF7] shadow-[0_0_0_2px_#C49A3A]"
             >
               {fullName.charAt(0).toUpperCase()}
             </div>
@@ -218,7 +218,7 @@ export function ProfileHub({
             {email}
           </p>
 
-          <div className="mt-2.5 flex flex-wrap justify-center gap-2 text-xs font-semibold">
+          <div className="m-tags mt-2.5 flex flex-wrap justify-center gap-2 text-xs font-semibold">
             <button
               type="button"
               data-haptic="success"
@@ -232,7 +232,8 @@ export function ProfileHub({
             {isAdmin && (
               <span className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#1F4D3A] px-3.5 text-[#F3DC9A]">
                 <ShieldCheck className="h-[15px] w-[15px]" />
-                ADMIN
+                <span className="v2:hidden">ADMIN</span>
+                <span className="hidden v2:inline">Admin</span>
               </span>
             )}
           </div>
@@ -260,7 +261,7 @@ export function ProfileHub({
           {isAdmin && (
             <Link
               href="/admin"
-              className="mt-4 flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-[#B58B2E] to-[#84611B] px-4 text-[15px] font-semibold text-white shadow-[0_8px_18px_rgba(156,122,46,0.32)] dark:shadow-none"
+              className="m-admin mt-4 flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-[#B58B2E] to-[#84611B] px-4 text-[15px] font-semibold text-white shadow-[0_8px_18px_rgba(156,122,46,0.32)] dark:shadow-none"
             >
               {dict.profilePage.openAdmin}
               <ArrowUpRight className="h-[18px] w-[18px]" />
@@ -283,7 +284,7 @@ export function ProfileHub({
 
         {/* 2. Notebook and Pro (both still being built) */}
         {(extras.pro || extras.notebook) && (
-        <section dir="ltr" lang="en" className={`grid gap-3 lg:!mt-0 lg:grid-cols-1 lg:self-stretch ${extras.pro && extras.notebook ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        <section dir="ltr" lang="en" className={`m-duo grid gap-3 lg:!mt-0 lg:grid-cols-1 lg:self-stretch ${extras.pro && extras.notebook ? 'grid-cols-2' : 'grid-cols-1'}`}>
           {extras.notebook && (
             <Link
               href="/gister"
@@ -299,7 +300,7 @@ export function ProfileHub({
             <Link
               href="/premium"
               data-haptic="selection"
-              className="flex min-h-[132px] flex-col rounded-[22px] bg-gradient-to-br from-[#27604A] to-[#112D21] p-4 text-[#F3DC9A] shadow-[0_6px_20px_rgba(90,70,20,0.08)] dark:shadow-none"
+              className="m-pro flex min-h-[132px] flex-col rounded-[22px] bg-gradient-to-br from-[#27604A] to-[#112D21] p-4 text-[#F3DC9A] shadow-[0_6px_20px_rgba(90,70,20,0.08)] dark:shadow-none"
             >
               <Crown className="mb-auto h-6 w-6" />
               <span className="mt-3 text-[15px] font-bold leading-snug">Funoon AI Pro</span>
@@ -342,7 +343,7 @@ export function ProfileHub({
               <div
                 role="radiogroup"
                 aria-label={dict.settingsPage.languageTitle}
-                className="ms-auto flex rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] p-[3px]"
+                className="m-lang ms-auto flex rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] p-[3px]"
               >
                 {LOCALE_OPTIONS.map(({ id }) => (
                   <button
