@@ -17,7 +17,7 @@ import {
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState, type MainTabKey } from '@/components/layout/TabStateProvider';
 import { BrandLettering, FununLogo } from '@/components/brand/FununLogo';
-import { ALFUNOON } from '@/components/brand/wordmarkPaths';
+import { ALFUNOON, WORDMARK } from '@/components/brand/wordmarkPaths';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 import { pick } from '@/lib/i18n/locale';
 
@@ -345,9 +345,9 @@ export function AppShell({
                       ف
                     </span>
                     {locale === 'ar' ? (
-                      <BrandLettering art={ALFUNOON} scale={40 / ALFUNOON.height} label="الفنون" />
+                      <BrandLettering art={ALFUNOON} scale={34 / ALFUNOON.height} label="الفنون" />
                     ) : (
-                      <span className="text-[19px] font-semibold">Funoon</span>
+                      <BrandLettering art={WORDMARK} scale={0.25} label="Funoon AI" />
                     )}
                   </span>
               </Link>
