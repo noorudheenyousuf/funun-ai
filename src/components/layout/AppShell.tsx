@@ -9,8 +9,14 @@ import {
   Library,
   User,
   ShieldCheck,
-  PanelLeftOpen,
-  PanelLeftClose,
+  Home,
+  Sparkles,
+  NotebookPen,
+  LayoutDashboard,
+  BookCopy,
+  Users,
+  Flag,
+  Layers,
   Sun,
   LogIn,
 } from 'lucide-react';
@@ -19,6 +25,7 @@ import { useTabState, type MainTabKey } from '@/components/layout/TabStateProvid
 import { BrandLettering, FununLogo } from '@/components/brand/FununLogo';
 import { ALFUNOON, WORDMARK } from '@/components/brand/wordmarkPaths';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
+import { DesktopSidebar, type SideItem, type SideSection } from '@/components/layout/DesktopSidebar';
 import { pick } from '@/lib/i18n/locale';
 
 export interface AppShellUser {
@@ -35,6 +42,9 @@ interface AppShellProps {
   user: AppShellUser;
   variant?: 'home' | 'internal';
   isConfigured?: boolean;
+  showNotebook?: boolean;
+  /** Count badges of the admin's pages, keyed by href */
+  badges?: Record<string, number>;
 }
 
 export function AppShell({
@@ -42,6 +52,8 @@ export function AppShell({
   user,
   variant = 'internal',
   isConfigured = true,
+  showNotebook = false,
+  badges = {},
 }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -136,6 +148,64 @@ export function AppShell({
     },
   ];
 
+  const tabItem = (key: MainTabKey): SideItem => {
+    const item = navItems.find((n) => n.key === key)!;
+    const active = pendingHref ? pendingHref === key : item.match(pathname);
+    return {
+      href: active ? item.href : lastRouteByTab[key] || item.href,
+      label: item.label,
+      icon: item.icon,
+      active,
+      onClick: (e) => handleNavClick(e, key, active),
+    };
+  };
+  const pageItem = (href: string, label: string, icon: SideItem['icon']): SideItem => ({
+    href,
+    label,
+    icon,
+    active: pathname === href || pathname.startsWith(`${href}/`),
+    badge: badges[href],
+  });
+  const sideSections: SideSection[] = [
+    {
+      items: [
+        {
+          href: '/',
+          label: pick(locale, 'Home', 'ഹോം', 'الرئيسية'),
+          icon: Home,
+          active: pathname === '/',
+          // The same fresh start as the Search tab of the phone
+          onClick: (e) => handleNavClick(e, 'search', true),
+        },
+        pageItem('/research', pick(locale, 'AI Search', 'AI സെർച്ച്', 'بحث الذكاء'), Sparkles),
+        pageItem('/search', pick(locale, 'Text Search', 'ടെക്സ്റ്റ് സെർച്ച്', 'بحث النص'), Search),
+        tabItem('library'),
+      ],
+    },
+    {
+      title: pick(locale, 'My study', 'എന്റെ പഠനം', 'دراستي'),
+      items: [
+        tabItem('workspace'),
+        ...(showNotebook ? [pageItem('/gister', pick(locale, 'Notebook', 'നോട്ട്ബുക്ക്', 'الدفتر'), NotebookPen)] : []),
+        tabItem('profile'),
+      ],
+    },
+    ...(user.isAdmin
+      ? [
+          {
+            title: pick(locale, 'Manage', 'മാനേജ്', 'الإدارة'),
+            items: [
+              { ...pageItem('/admin', 'Dashboard', LayoutDashboard), active: false },
+              pageItem('/admin/books', 'Books', BookCopy),
+              pageItem('/admin/users', 'Users', Users),
+              pageItem('/admin/feedback', 'Feedback', Flag),
+              pageItem('/admin/panel', 'Admin Panel', Layers),
+            ],
+          },
+        ]
+      : []),
+  ];
+
   const isHomePage = pathname === '/';
   const isReaderPage = pathname.startsWith('/read/');
   const isFullBleedLibrary =
@@ -219,108 +289,17 @@ export function AppShell({
         </aside>
       )}
 
-      {/* Desktop Compact Collapsible 4-Item Rail — LEFT in LTR, RIGHT in RTL, positioned BELOW the full-width header */}
-      <aside
-        aria-label={pick(locale, 'Primary Navigation', 'പ്രധാന മെനു', 'القائمة الرئيسية')}
-        className={`app-chrome-side hidden lg:flex lg:flex-col fixed top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] bottom-0 start-0 z-30 bg-surface border-e border-border transition-[width] duration-200 ease-out ${
-          sidebarExpanded ? 'w-56' : 'w-[72px]'
-        }`}
-      >
-        <div
-          className={`flex items-center pt-3 pb-1 shrink-0 ${
-            sidebarExpanded ? 'px-3.5 justify-between' : 'justify-center'
-          }`}
-        >
-          {sidebarExpanded && (
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground px-1">
-              {pick(locale, 'Menu', 'മെനു', 'القائمة')}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={toggleSidebar}
-            aria-label={sidebarExpanded ? dict.nav.collapseSidebar : dict.nav.expandSidebar}
-            title={sidebarExpanded ? dict.nav.collapseSidebar : dict.nav.expandSidebar}
-            className="w-10 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:text-primary-strong hover:bg-primary/10 transition-colors"
-          >
-            {sidebarExpanded ? (
-              <PanelLeftClose className={`w-4 h-4 ${locale === 'ar' ? 'rotate-180' : ''}`} />
-            ) : (
-              <PanelLeftOpen className={`w-4 h-4 ${locale === 'ar' ? 'rotate-180' : ''}`} />
-            )}
-          </button>
-        </div>
-
-        <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1.5">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = pendingHref ? pendingHref === item.key : item.match(pathname);
-            const targetHref = active ? item.href : lastRouteByTab[item.key] || item.href;
-            return (
-              <Link
-                key={item.key}
-                href={targetHref}
-                prefetch={true}
-                onClick={(e) => handleNavClick(e, item.key, active)}
-                title={!sidebarExpanded ? item.label : undefined}
-                aria-current={active ? 'page' : undefined}
-                className={`group relative flex items-center rounded-xl transition-colors ${
-                  sidebarExpanded
-                    ? 'gap-3 px-3 py-2.5 text-sm font-medium'
-                    : 'justify-center w-11 h-11 mx-auto'
-                } ${
-                  active
-                    ? 'bg-primary-soft text-primary-strong font-semibold'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                }`}
-              >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-y-2 start-0 w-[3px] rounded-full bg-primary"
-                  />
-                )}
-                <Icon className={`w-[18px] h-[18px] shrink-0 ${active ? 'text-primary' : ''}`} />
-                {sidebarExpanded && <span className="truncate">{item.label}</span>}
-
-                {!sidebarExpanded && (
-                  <span
-                    role="tooltip"
-                    className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity fixed ms-14 px-2.5 py-1.5 rounded-lg bg-[#252525] text-[#F5F5F5] text-xs font-medium shadow-md whitespace-nowrap z-50"
-                  >
-                    {item.label}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-
-        {user.isAdmin && (
-          <div className="border-t border-border px-2.5 py-3 shrink-0">
-            <Link
-              href="/admin"
-              title={!sidebarExpanded ? dict.nav.adminConsole : undefined}
-              className={`group relative flex items-center rounded-xl transition-colors ${
-                sidebarExpanded
-                  ? 'gap-3 px-3 py-2.5 text-sm font-medium'
-                  : 'justify-center w-11 h-11 mx-auto'
-              } text-primary-strong bg-primary-soft hover:bg-primary/20`}
-            >
-              <ShieldCheck className="w-[18px] h-[18px] shrink-0 text-primary" />
-              {sidebarExpanded && <span className="truncate">{dict.nav.adminConsole}</span>}
-              {!sidebarExpanded && (
-                <span
-                  role="tooltip"
-                  className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity fixed ms-14 px-2.5 py-1.5 rounded-lg bg-[#252525] text-[#F5F5EF] text-xs font-medium shadow-md whitespace-nowrap z-50"
-                >
-                  {dict.nav.adminConsole}
-                </span>
-              )}
-            </Link>
-          </div>
-        )}
-      </aside>
+      {/* Desktop: every page one click away */}
+      <DesktopSidebar
+        collapsed={!sidebarExpanded}
+        toggle={{ onClick: toggleSidebar, label: sidebarExpanded ? dict.nav.collapseSidebar : dict.nav.expandSidebar }}
+        sections={sideSections}
+        user={{
+          name: effectiveUser.isAuthenticated ? effectiveUser.fullName || dict.nav.profile : dict.nav.signIn,
+          role: effectiveUser.isAdmin ? pick(locale, 'Admin', 'അഡ്മിൻ', 'الإدارة') : effectiveUser.email || '',
+          href: effectiveUser.isAuthenticated ? '/profile' : '/login',
+        }}
+      />
 
       {/* Main Content Area */}
       <div
@@ -330,11 +309,11 @@ export function AppShell({
       >
         {/* Permanently Fixed Gold Theme Header (Full-width edge-to-edge, locked at top: 0) */}
         <header
-          className="app-chrome-top m-header fixed top-0 inset-x-0 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 v2:bg-[var(--head)] v2:text-[var(--head-ink)] v2:border-b-0"
+          className={`app-chrome-top m-header fixed top-0 inset-x-0 ${sidebarExpanded ? 'lg:start-56' : 'lg:start-[72px]'} z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 v2:bg-[var(--head)] v2:text-[var(--head-ink)] v2:border-b-0`}
         >
           <div className="m-header-in h-14 sm:h-16 w-full px-4 sm:px-6 lg:px-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
-              <Link href="/" className="shrink-0 flex items-center">
+              <Link href="/" className="shrink-0 flex items-center lg:hidden">
                 <FununLogo size="sm" onGold className="max-md:!hidden" />
                 <span className="flex items-center gap-2.5 md:hidden">
                     <span

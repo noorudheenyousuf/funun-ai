@@ -1,6 +1,8 @@
 import React from 'react';
 import { getAuthContext } from '@/lib/auth/guards';
 import { getReaderAccess } from '@/lib/ai/access';
+import { getExtrasVisibility } from '@/lib/billing/visibility';
+import { getAdminNavBadges } from '@/lib/admin/insights';
 import { AccountSession } from '@/components/layout/AccountSession';
 import { UserDashboardShell } from '@/components/layout/UserDashboardShell';
 import { TabStateProvider } from '@/components/layout/TabStateProvider';
@@ -13,6 +15,8 @@ export default async function UserDashboardLayout({
   const ctx = await getAuthContext();
 
   const aiOpen = Boolean(await getReaderAccess(ctx));
+  const { notebook } = await getExtrasVisibility(ctx);
+  const badges = ctx.isAdmin && ctx.isConfigured ? await getAdminNavBadges() : {};
 
   return (
     <TabStateProvider>
@@ -24,6 +28,8 @@ export default async function UserDashboardLayout({
         isAdmin={ctx.isAdmin}
         isConfigured={ctx.isConfigured}
         isAuthenticated={Boolean(ctx.user)}
+        showNotebook={notebook}
+        badges={badges}
       >
         {ctx.user && ctx.profile && (
           <AccountSession

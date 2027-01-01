@@ -12,6 +12,8 @@ interface UserDashboardShellProps {
   isAdmin: boolean;
   isConfigured: boolean;
   isAuthenticated?: boolean;
+  showNotebook?: boolean;
+  badges?: Record<string, number>;
 }
 
 export function UserDashboardShell({
@@ -23,11 +25,15 @@ export function UserDashboardShell({
   isAdmin,
   isConfigured,
   isAuthenticated = true,
+  showNotebook,
+  badges,
 }: UserDashboardShellProps) {
   return (
     <AppShell
       variant="internal"
       isConfigured={isConfigured}
+      showNotebook={showNotebook}
+      badges={badges}
       user={{
         isAuthenticated,
         fullName,

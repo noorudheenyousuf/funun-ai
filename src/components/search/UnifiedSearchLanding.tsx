@@ -890,7 +890,7 @@ interface DisciplineOption {
 
   return (
     <section
-      className={`w-full bg-gold-hero px-4 sm:px-6 lg:px-8 flex flex-col v2:!bg-none v2:!text-foreground ${showingResults ? 'm-results' : 'relative isolate'} ${
+      className={`w-full bg-gold-hero px-4 sm:px-6 lg:px-8 flex flex-col v2:!bg-none v2:!text-foreground ${showingResults ? 'm-results' : 'm-home relative isolate'} ${
         showingResults
           ? 'min-h-[calc(100dvh-7.5rem)] md:min-h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:min-h-[calc(100dvh-4rem)] justify-start pt-6 pb-10'
           : 'h-[calc(100dvh-3.5rem-3.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-4rem-3.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] md:h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-4rem)] max-md:h-[calc(100dvh-4.5rem-6rem-env(safe-area-inset-top))] max-md:!pt-0 max-md:!pb-0 max-md:[overflow:clip] max-md:[overflow-clip-margin:24px] overflow-hidden overscroll-none justify-between md:justify-center pt-8 pb-5 md:py-12'
@@ -911,7 +911,7 @@ interface DisciplineOption {
               aria-hidden="true"
               lang="ar"
               dir="rtl"
-              className="m-calli hidden v2:block text-[var(--head-ink)] [@media(max-height:620px)]:!hidden"
+              className="m-calli hidden v2:block lg:block text-[var(--head-ink)] [@media(max-height:620px)]:!hidden"
             >
               {locale === 'ar' ? <BrandLettering art={ALFUNOON} scale={96 / ALFUNOON.height} label="الفنون" className="mx-auto" /> : 'الفُنُون'}
             </div>

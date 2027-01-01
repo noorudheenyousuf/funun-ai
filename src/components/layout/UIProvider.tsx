@@ -96,7 +96,7 @@ export function UIProvider({
   const [theme, setThemeState] = useState<ThemeMode>('light');
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
-  const [sidebarExpanded, setSidebarExpandedState] = useState<boolean>(false);
+  const [sidebarExpanded, setSidebarExpandedState] = useState<boolean>(true);
   const [hapticsEnabled, setHapticsEnabledState] = useState<boolean>(true);
 
   const direction: DirectionMode = localeDir(locale);
@@ -124,8 +124,8 @@ export function UIProvider({
       document.documentElement.dir = localeDir(initialLocale);
     }
 
-    if (savedSidebar === 'true') {
-      setSidebarExpandedState(true);
+    if (savedSidebar === 'false') {
+      setSidebarExpandedState(false);
     }
 
     setHapticsEnabledState(isHapticsEnabled());

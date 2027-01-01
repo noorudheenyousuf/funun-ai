@@ -19,10 +19,18 @@ import {
   LogOut,
   ArrowLeft,
   ChevronDown,
+  Home,
+  Search,
+  Library,
+  NotebookPen,
+  User,
+  BookCopy,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import { FununLogo } from '@/components/brand/FununLogo';
 import { signOutAction } from '@/lib/auth/actions';
+import { DesktopSidebar } from '@/components/layout/DesktopSidebar';
 
 interface AdminSubItem {
   href: string;
@@ -159,6 +167,40 @@ export function AdminDashboardShell({
   }, []);
 
   const badgeFor = (href: string) => badges[href] ?? 0;
+
+  const item = (href: string, label: string, icon: LucideIcon, active?: boolean) => ({
+    href,
+    label,
+    icon,
+    active: active ?? (pathname === href || pathname.startsWith(`${href}/`)),
+    badge: badges[href],
+  });
+  // The pages reached through the Admin Panel keep it lit
+  const inPanel = !['/admin/books', '/admin/users', '/admin/feedback'].some((p) => pathname.startsWith(p)) && pathname !== '/admin';
+  const sideSections = [
+    {
+      items: [
+        item('/', 'Home', Home, false),
+        item('/research', 'AI Search', Sparkles),
+        item('/search', 'Text Search', Search),
+        item('/library', 'Library', BookOpen),
+      ],
+    },
+    {
+      title: 'My study',
+      items: [item('/workspace', 'My Shelf', Library), item('/gister', 'Notebook', NotebookPen), item('/profile', 'Profile', User)],
+    },
+    {
+      title: 'Manage',
+      items: [
+        item('/admin', 'Dashboard', LayoutDashboard, pathname === '/admin'),
+        item('/admin/books', 'Books', BookCopy),
+        item('/admin/users', 'Users', Users),
+        item('/admin/feedback', 'Feedback', Flag),
+        item('/admin/panel', 'Admin Panel', Layers, inPanel),
+      ],
+    },
+  ];
 
   const renderNav = () => (
     <ul className="space-y-1">
@@ -310,39 +352,22 @@ export function AdminDashboardShell({
 
   return (
     <div className="min-h-screen flex bg-[#FCFBF7] text-[#292929]">
-      {/* Desktop Admin Sidebar (Light Mode) */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col fixed inset-y-0 start-0 z-30 border-e border-[#E8E3D6] bg-[#FCFBF7] shrink-0">
-        <div className="h-16 px-3 border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 flex items-center justify-between shrink-0">
-          <Link href="/admin" aria-label="Funoon AI admin" className="flex items-center">
-            <FununLogo size="sm" onGold />
-          </Link>
-          <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-[#292929] text-[#FCFBF7]">
-            ADMIN
-          </span>
-        </div>
-
-        <div className="px-4 py-3 border-b border-[#E8E3D6] bg-white shrink-0">
-          <p className="text-xs font-bold text-[#292929] truncate">{fullName}</p>
-          <p className="text-[11px] text-[#777777] truncate">{email}</p>
-          <p className="mt-1 text-[10px] font-mono font-semibold text-[#967323]">ID: {userCode}</p>
-        </div>
-
-        <nav className="flex-1 px-3 py-4 overflow-y-auto" aria-label="Admin Navigation">
-          {renderNav()}
-        </nav>
-
-        <div className="p-3.5 border-t border-[#E8E3D6] bg-white shrink-0">
+      {/* Desktop: the app's own side menu, so nothing is a dead end */}
+      <DesktopSidebar
+        sections={sideSections}
+        user={{ name: fullName, role: `Admin · ${userCode}`, href: '/profile' }}
+        footer={
           <form action={signOutAction}>
             <button
               type="submit"
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-[#E8E3D6] text-xs font-semibold text-[#777777] hover:text-[#292929] hover:border-[#C29D3D] transition-colors"
+              className="flex w-full items-center justify-center gap-2 rounded-xl py-1.5 text-xs text-[#B4A67F] hover:bg-white/10 hover:text-white"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
+              Sign out
             </button>
           </form>
-        </div>
-      </aside>
+        }
+      />
 
       {/* Tablet rail (700-1023px): icons with labels; groups open the same floating panel as on phones */}
       <aside className="hidden md:flex lg:hidden flex-col fixed top-[calc(4rem+env(safe-area-inset-top))] bottom-0 start-0 z-[1096] w-[88px] border-e border-[#E8E3D6] bg-white pb-[env(safe-area-inset-bottom)]">
@@ -414,8 +439,8 @@ export function AdminDashboardShell({
       </aside>
 
       {/* Main Content Area (No user-facing MobileBottomNav inside Admin Console) */}
-      <div className="flex-1 flex flex-col min-w-0 md:ps-[88px] lg:ps-64 pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))]">
-        <header className="fixed top-0 inset-x-0 lg:start-64 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 px-4 sm:px-8 flex items-center justify-between gap-4">
+      <div className="flex-1 flex flex-col min-w-0 md:ps-[88px] lg:ps-56 pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))]">
+        <header className="fixed top-0 inset-x-0 lg:start-56 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             {/* Phones have no sidebar, so the logo lives here; on desktop the sidebar carries it */}
             <Link href="/admin" aria-label="Funoon AI admin" className="lg:hidden flex items-center gap-2.5 min-w-0">

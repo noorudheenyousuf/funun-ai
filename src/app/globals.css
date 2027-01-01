@@ -303,6 +303,51 @@
   html[lang='ml'] .ui-v2 .m-now dt { font-size: 10.5px; }
 }
 
+/* Desktop: the page the app opens on is the phone's, only larger */
+@media (min-width: 1024px) {
+  .ui-v2 .m-home {
+    --background: #F7F3E9; --foreground: #221D10; --surface: #FFFDF8; --border: #E3D8BB;
+    --primary: #A8852F; --primary-soft: #EFE4C4; --primary-foreground: #FFFAF0;
+    --muted-foreground: #6D6450; --head: #B99A4B; --head-ink: #1D180B;
+    background: var(--background);
+    color: var(--foreground);
+  }
+  .dark .ui-v2 .m-home {
+    --background: #14120C; --foreground: #F3ECD9; --surface: #1E1B13; --border: #3B3421;
+    --primary: #D1AE57; --primary-soft: #332C19; --primary-foreground: #1A1508;
+    --muted-foreground: #ABA189; --head: #1E1B13; --head-ink: #F3ECD9;
+  }
+  /* The header is the same gold as the panel under it */
+  .ui-v2:has(.m-home) .m-header { background: #B99A4B; border-bottom-width: 0; }
+  .dark .ui-v2:has(.m-home) .m-header { background: #1E1B13; }
+
+  .ui-v2 .m-home .m-calli { font-family: var(--font-ruqaa); font-size: 96px; font-weight: 700; line-height: 1.4; color: var(--head-ink); }
+  .ui-v2 .m-home .m-hero h1 { font-size: 34px; font-weight: 600; letter-spacing: 0; color: var(--head-ink); }
+  .ui-v2 .m-home .m-hero p { font-size: 17px; color: var(--head-ink); opacity: 0.85; }
+
+  .ui-v2 .m-home { background: var(--head); }
+  .ui-v2:has(.m-home) { background: var(--head); }
+  .ui-v2 .m-home .search-controls { max-width: 760px; margin-inline: auto; top: 0; }
+  /* A small switch above the box; the box itself carries the double rule */
+  .ui-v2 .m-home .m-seg { width: auto; max-width: none; border: 0; border-radius: 999px; padding: 4px; margin-bottom: 2px; background: rgba(255, 250, 240, 0.35); box-shadow: none; }
+  .ui-v2 .m-home .m-seg button { gap: 7px; padding: 6px 18px; font-size: 14px; border-radius: 999px; box-shadow: none; color: var(--head-ink); }
+  .ui-v2 .m-home .m-seg button[aria-selected='true'] { background: var(--surface); color: var(--foreground); }
+  .ui-v2 .m-home .m-seg button svg { width: 16px; height: 16px; }
+  .ui-v2 .m-home .m-search-card form {
+    padding: 18px 18px 16px; background: var(--surface); border: 2px solid var(--primary); border-radius: 26px;
+    box-shadow: inset 0 0 0 5px var(--surface), inset 0 0 0 6px var(--border), 0 18px 44px -20px rgba(70, 50, 0, 0.55);
+  }
+  .ui-v2 .m-home textarea { font-size: 18px; padding: 12px 10px; }
+  .ui-v2 .m-home .m-tools { border-top: 0; padding-top: 0; }
+  .ui-v2 .m-home .m-tools button { height: 46px; min-width: 46px; border-radius: 14px; border-color: var(--border); background: transparent; }
+  .ui-v2 .m-home .m-tools button > svg { width: 22px; height: 22px; color: var(--foreground); }
+  .ui-v2 .m-home .m-tools button[type='submit'] { width: 50px; height: 50px; border: 0; border-radius: 16px; background: var(--primary); margin-inline-start: auto; }
+  .ui-v2 .m-home .m-tools button[type='submit'] > svg { color: var(--primary-foreground); }
+  .ui-v2 .m-home .m-tools button[type='submit']:disabled { opacity: 0.4; }
+  /* History and filters together on the left, as on the phone */
+  .ui-v2 .m-home .m-tools > div:last-child { flex: 1; justify-content: flex-start; gap: 8px; }
+}
+
 .bg-gold-hero {
   background: linear-gradient(180deg, #C49A3A 0%, #D4AE54 68%, #E8D5A5 100%);
   color: #292929;
