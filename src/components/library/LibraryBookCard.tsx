@@ -71,7 +71,7 @@ export function LibraryBookCard({
         </div>
       )}
 
-      <div className="flex-1 min-w-0">
+      <div className="flex-1 min-w-0 v2:pl-9">
         <h3 lang="ar" className="font-card text-lg font-bold leading-[1.7] text-foreground v2:text-[17px] v2:leading-[1.6]">
           {/* The link covers the whole card; the heart sits above it. */}
           <Link
@@ -89,7 +89,7 @@ export function LibraryBookCard({
           </p>
         )}
         {authorAr && (
-          <p lang="ar" className="font-card text-[15px] leading-[1.7] text-muted-foreground truncate v2:text-sm v2:leading-[1.6]">
+          <p lang="ar" className="font-card text-[15px] leading-[1.7] text-muted-foreground truncate v2:![font-family:inherit] v2:text-[13px] v2:leading-[1.6]">
             {authorAr}
             {deathYearHijri ? (
               <>
@@ -103,13 +103,13 @@ export function LibraryBookCard({
           {disciplineLabel && (
             <span
               lang="ar"
-              className="min-w-0 truncate rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] px-3 font-card text-[13px] font-bold leading-[1.9] text-[#84611B] dark:text-primary-strong"
+              className="min-w-0 truncate rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] px-3 font-card text-[13px] font-bold leading-[1.9] text-[#84611B] dark:text-primary-strong v2:![font-family:inherit] v2:text-xs v2:!font-normal v2:bg-primary-soft"
             >
               {disciplineLabel}
             </span>
           )}
           {pageNumber ? (
-            <span lang="ar" className="shrink-0 font-card text-sm font-bold leading-[1.9] text-[#84611B] dark:text-primary-strong">
+            <span lang="ar" className="shrink-0 font-card text-sm font-bold leading-[1.9] text-[#84611B] dark:text-primary-strong v2:![font-family:inherit] v2:text-[12.5px]">
               {volumeLabel ? (
                 <>
                   ج <bdi>{volumeLabel}</bdi> •{' '}
@@ -131,7 +131,7 @@ export function LibraryBookCard({
                 ? pick(locale, 'Remove from Favorites', 'ഇഷ്ടപ്പെട്ടവയിൽനിന്ന് മാറ്റുക', 'إزالة من المفضلة')
                 : pick(locale, 'Add to Favorites', 'ഇഷ്ടപ്പെട്ടവയിൽ ചേർക്കുക', 'إضافة إلى المفضلة')
             }
-            className="relative z-10 ms-auto -my-2 -me-2 w-10 h-10 shrink-0 flex items-center justify-center rounded-xl"
+            className="relative z-10 ms-auto -my-2 -me-2 w-10 h-10 shrink-0 flex items-center justify-center rounded-xl v2:absolute v2:left-1.5 v2:top-1/2 v2:-mt-3"
           >
             <Heart
               className={`w-[21px] h-[21px] transition-colors ${

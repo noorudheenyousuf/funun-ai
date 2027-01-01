@@ -927,10 +927,12 @@ interface DisciplineOption {
             ) : (
               <>
                 <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5] v2:!text-[var(--head-ink)]">
-                  {pick(locale, 'Go Straight to the Source', 'നേരെ മൂലഗ്രന്ഥത്തിലേക്ക്', 'انتقل مباشرةً إلى المصدر')}
+                  <span className="v2:hidden">{pick(locale, 'Go Straight to the Source', 'നേരെ മൂലഗ്രന്ഥത്തിലേക്ക്', 'انتقل مباشرةً إلى المصدر')}</span>
+                  <span className="hidden v2:inline">{pick(locale, 'Explore Islamic knowledge', 'ഇസ്‌ലാമിക വിജ്ഞാനം തേടാം', 'استكشف المعرفة الإسلامية')}</span>
                 </h1>
                 <p className="text-sm sm:text-base text-[#292929]/85 dark:text-[#A3A3A3] max-w-xl mx-auto v2:!text-[var(--head-ink)]">
-                  {pick(locale, 'Exact matches across every book, with the page, the volume, and the author.', 'എല്ലാ കിതാബുകളിലും തിരയാം; വാല്യവും പേജും മുസന്നിഫും സഹിതം.', 'مطابقات دقيقة في كل الكتب، مع رقم الصفحة والجزء واسم المؤلف.')}
+                  <span className="v2:hidden">{pick(locale, 'Exact matches across every book, with the page, the volume, and the author.', 'എല്ലാ കിതാബുകളിലും തിരയാം; വാല്യവും പേജും മുസന്നിഫും സഹിതം.', 'مطابقات دقيقة في كل الكتب، مع رقم الصفحة والجزء واسم المؤلف.')}</span>
+                  <span className="hidden v2:inline">{pick(locale, 'Search the classical kitabs in Arabic, Malayalam or English.', 'അറബിയിലോ മലയാളത്തിലോ ഇംഗ്ലീഷിലോ കിതാബുകളിൽ തിരയൂ.', 'ابحث في كتب التراث بالعربية أو المليبارية أو الإنجليزية.')}</span>
                 </p>
               </>
             )}
@@ -1093,13 +1095,13 @@ interface DisciplineOption {
                   e.preventDefault();
                   void executeTextSearch(textQuery);
                 }}
-                className="flex items-center gap-2 rounded-2xl border border-[#A77D24]/30 dark:border-border bg-surface ps-4 pe-2 py-2 shadow-md focus-within:border-[#A77D24] transition-colors"
+                className="m-textform flex items-center gap-2 rounded-2xl border border-[#A77D24]/30 dark:border-border bg-surface ps-4 pe-2 py-2 shadow-md focus-within:border-[#A77D24] transition-colors"
               >
                 <input
                   type="text"
                   value={textQuery}
                   onChange={(e) => setTextQuery(e.target.value)}
-                  placeholder={dict.searchPage.placeholder}
+                  placeholder={isPhone ? pick(locale, 'Search a word or phrase in the kitabs…', 'വാക്കോ വാചകമോ തിരയൂ...', 'ابحث عن كلمة أو عبارة...') : dict.searchPage.placeholder}
                   className="flex-1 min-w-0 bg-transparent text-sm sm:text-base text-foreground placeholder:text-muted-foreground focus:outline-none font-arabic"
                 />
                 <button
@@ -1132,7 +1134,7 @@ interface DisciplineOption {
               </form>
 
               {/* Horizontal Scrollable Discipline Filter Chips (hidden when scoped to a specific book from Reader) */}
-              <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1">
+              <div className={`flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1 ${showingResults || textScopedBookIds.length > 0 ? '' : 'v2:hidden'}`}>
                 {textScopedBookIds.length === 0 ? (
                   <>
                     <button

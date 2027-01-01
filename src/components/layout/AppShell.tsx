@@ -357,7 +357,7 @@ export function AppShell({
                 aria-label={dict.nav.toggleTheme}
                 className="w-9 h-9 rounded-xl border border-[#292929]/20 bg-[#FFFDF7]/35 hover:bg-[#FFFDF7]/60 flex items-center justify-center text-[#292929] transition-colors v2:w-10 v2:h-10 v2:rounded-full v2:bg-transparent v2:text-[var(--head-ink)] v2:border-current/30"
               >
-                <Sun className="w-4 h-4" />
+                <Sun className="w-4 h-4 v2:w-[22px] v2:h-[22px]" />
               </button>
 
               {pathname === '/profile' && (
@@ -393,7 +393,7 @@ export function AppShell({
                 >
                   <LogIn className={`w-3.5 h-3.5 text-[#E8D5A5] ${appPage ? 'max-md:hidden' : ''}`} />
                   <span className={appPage ? 'max-md:sr-only' : ''}>{dict.nav.signIn}</span>
-                  {appPage && <User aria-hidden="true" className="w-[18px] h-[18px] md:hidden" />}
+                  {appPage && <User aria-hidden="true" className="w-[22px] h-[22px] md:hidden" />}
                 </Link>
               )}
             </div>

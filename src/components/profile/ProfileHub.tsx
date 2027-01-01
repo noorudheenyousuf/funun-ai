@@ -19,7 +19,7 @@ import {
   Share2,
   ShieldCheck,
   Sparkles,
-  UserPen,
+  UserPen, User, Globe,
   Vibrate,
   Compass,
 } from 'lucide-react';
@@ -57,10 +57,11 @@ const groupClass =
   'm-list overflow-hidden rounded-[22px] border border-[#e8dfc4] dark:border-border bg-surface divide-y divide-[#e8dfc4] dark:divide-border';
 const rowClass = 'flex w-full items-center gap-3 px-3.5 py-3 text-start';
 
-function RowIcon({ icon: Icon }: { icon: React.ComponentType<{ className?: string }> }) {
+function RowIcon({ icon: Icon, phoneIcon: Phone }: { icon: React.ComponentType<{ className?: string }>; phoneIcon?: React.ComponentType<{ className?: string }> }) {
   return (
     <span className="m-row-icon grid h-10 w-10 shrink-0 place-items-center rounded-[13px] bg-[#F5EEDB] dark:bg-[#2E2616] text-[#84611B] dark:text-primary-strong">
-      <Icon className="h-[19px] w-[19px]" />
+      <Icon className={`h-[19px] w-[19px] ${Phone ? 'v2:hidden' : ''}`} />
+      {Phone && <Phone className="hidden h-[21px] w-[21px] v2:block" />}
     </span>
   );
 }
@@ -76,18 +77,20 @@ function RowText({ title, sub }: { title: string; sub?: string }) {
 
 function LinkRow({
   icon,
+  phoneIcon,
   title,
   sub,
   onClick,
 }: {
   icon: React.ComponentType<{ className?: string }>;
+  phoneIcon?: React.ComponentType<{ className?: string }>;
   title: string;
   sub: string;
   onClick: () => void;
 }) {
   return (
     <button type="button" data-haptic="selection" onClick={onClick} className={`${rowClass} hover:bg-muted transition-colors`}>
-      <RowIcon icon={icon} />
+      <RowIcon icon={icon} phoneIcon={phoneIcon} />
       <RowText title={title} sub={sub} />
       <ChevronRight className="h-[18px] w-[18px] shrink-0 text-muted-foreground rtl:rotate-180" />
     </button>
@@ -321,6 +324,7 @@ export function ProfileHub({
           <div className={groupClass}>
             <LinkRow
               icon={UserPen}
+              phoneIcon={User}
               title={dict.profilePage.editIdentityTitle}
               sub={`${pick(locale, 'Name, ID and madhhab', 'പേര്, ഐഡി, മദ്ഹബ്', 'الاسم والمعرّف والمذهب')}: ${madhhabChoices(locale).find(([v]) => v === madhhab)?.[1] ?? ''}`}
               onClick={() => setActiveModal('editProfile')}
@@ -339,7 +343,7 @@ export function ProfileHub({
               onToggle={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
             />
             <div className={`${rowClass} flex-wrap`}>
-              <RowIcon icon={Languages} />
+              <RowIcon icon={Languages} phoneIcon={Globe} />
               <RowText title={pick(locale, 'Language', 'ഭാഷ', 'اللغة')} />
               <div
                 role="radiogroup"

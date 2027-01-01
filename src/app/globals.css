@@ -134,9 +134,9 @@
   .ui-v2 .sec-title > span { display: none; }
 
   /* Gold band of Library and My Shelf */
-  .ui-v2 .m-band { padding: 6px 20px 60px; }
+  .ui-v2 .m-band { padding: 3px 20px 58px; }
   .ui-v2 .m-band h1 { font-size: 30px; font-weight: 600; letter-spacing: 0; line-height: 1.5; }
-  .ui-v2 .m-band p { margin-top: 4px; font-size: 13.5px; line-height: 1.5; opacity: 0.85; }
+  .ui-v2 .m-band p { max-width: 32ch; margin-top: 4px; font-size: 13.5px; line-height: 1.5; opacity: 0.85; }
 
   /* Search */
   .ui-v2 .m-calli { font-family: var(--font-ruqaa); font-size: 62px; font-weight: 700; line-height: 1.5; }
@@ -145,19 +145,28 @@
   .ui-v2 .m-search-card { padding: 13px 13px 15px; }
   .ui-v2 .m-search-card form { border: 0; background: transparent; box-shadow: none; padding: 0; }
   .ui-v2 .m-seg { max-width: none; border: 0; border-radius: 12px; padding: 4px; background: var(--primary-soft); box-shadow: none; }
+  .ui-v2 .m-seg button svg { width: 22px; height: 22px; }
+  .ui-v2 .m-seg button[aria-selected='true'] { background: var(--primary); color: var(--primary-foreground); }
   .ui-v2 .m-seg button { gap: 8px; border-radius: 9px; padding-block: 9px; font-size: 15px; font-weight: 400; box-shadow: none; }
   .ui-v2 .m-seg button[aria-selected='true'] { font-weight: 600; }
-  .ui-v2 .m-search-card textarea { min-height: 104px; margin-top: 0; padding: 14px 8px; font-family: inherit; font-size: 16px; line-height: 1.7; }
+  .ui-v2 .m-search-card textarea { height: 104px; min-height: 104px; margin-top: 0; padding: 14px 8px; font-family: inherit; font-size: 16px; line-height: 1.7; }
   .ui-v2 .m-tools { gap: 8px; border-top: 0; padding-top: 0; }
   .ui-v2 .m-tools > div { gap: 8px; }
   .ui-v2 .m-tools > div:last-child { flex: 1; }
   .ui-v2 .m-tools button { height: 42px; min-width: 42px; border-radius: 12px; border-color: var(--border); background: transparent; }
-  .ui-v2 .m-tools button > svg { width: 20px; height: 20px; color: var(--foreground); }
+  .ui-v2 .m-tools button > svg { width: 22px; height: 22px; color: var(--foreground); }
   .ui-v2 .m-tools button[type='submit'] { width: 46px; height: 46px; margin-inline-start: auto; border: 0; border-radius: 14px; background: var(--primary); box-shadow: none; }
   .ui-v2 .m-tools button[type='submit'] > svg { color: var(--primary-foreground); }
   .ui-v2 .m-tools button[type='submit']:disabled { opacity: 0.4; }
   .ui-v2 .m-tools button[role='switch']::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-inline-end: 7px; border-radius: 50%; background: currentColor; vertical-align: middle; }
   .ui-v2 .m-tools button[role='switch'][aria-checked='true'] { border-color: #9c3826; color: #9c3826; }
+
+  /* Text Search wears the same shape: the words on top, the tools in a row below */
+  .ui-v2 .m-search-card form.m-textform { flex-wrap: wrap; gap: 8px; }
+  .ui-v2 .m-textform input { flex-basis: 100%; height: 104px; padding: 0 8px 52px; font-family: inherit; font-size: 16px; }
+  .ui-v2 .m-textform button { width: 42px; height: 42px; border: 1px solid var(--border); border-radius: 12px; background: transparent; color: var(--foreground); display: flex; align-items: center; justify-content: center; }
+  .ui-v2 .m-textform button svg { width: 20px; height: 20px; }
+  .ui-v2 .m-textform button[type='submit'] { width: 46px; height: 46px; margin-inline-start: auto; border: 0; border-radius: 14px; background: var(--primary); color: var(--primary-foreground); }
 
   /* Search page: gold from the top down to a little below the top of the search card */
   .ui-v2 .search-controls::before {
@@ -184,12 +193,13 @@
   .ui-v2 .m-ticket-stub { border-radius: 0; border-color: var(--surface); background: linear-gradient(160deg, #c3a251, #7f6227); }
   .ui-v2 .m-ticket-stub > [aria-hidden] { display: none; }
   .ui-v2 .m-ticket-stub .font-sans { font-size: 28px; font-weight: 600; }
+  .ui-v2 .m-ticket-stub > span:not(.font-sans) { font-family: var(--font-readex), var(--font-ibm-arabic), sans-serif; }
   .ui-v2 .m-ticket h3 { font-size: 21px; line-height: 1.6; }
   .ui-v2 .m-ticket [role='progressbar'] > span { background: var(--primary-soft); }
   .ui-v2 .m-ticket [role='progressbar'] > span > span { background: var(--primary); }
   .ui-v2 .m-ticket-go { padding-block: 11px; background: #284a39; color: #f6ecc9; font-family: var(--font-readex), var(--font-malayalam), sans-serif; font-weight: 600; line-height: 1.5; }
 
-  .ui-v2 .m-tabs { margin-top: -8px; gap: 0; border: 0; border-radius: 12px; padding: 4px; background: var(--primary-soft); }
+  .ui-v2 .m-tabs { margin-top: 16px !important; gap: 0; border: 0; border-radius: 12px; padding: 4px; background: var(--primary-soft); }
   .ui-v2 .m-tabs button { border-radius: 9px; padding-block: 9px; }
   .ui-v2 .m-tabs button[aria-selected='true'] { background: var(--primary); color: var(--primary-foreground); }
   .ui-v2 .m-tabs button > span:first-child { font-size: 20px; font-weight: 600; }
@@ -201,19 +211,19 @@
   .ui-v2 .m-disc > span { width: 42px; height: 42px; margin-bottom: 12px; border-radius: 13px; background: var(--primary-soft); color: var(--primary-strong); }
   .ui-v2 .m-disc > span svg { width: 22px; height: 22px; }
   .ui-v2 .m-disc h3 { font-size: 22px; line-height: 1.5; }
-  .ui-v2 .m-disc > div > p:last-child { color: var(--primary-strong); font-size: 15px; font-weight: 600; }
+  .ui-v2 .m-disc > div > p:last-child { color: var(--primary-strong); font-size: 13.5px; font-weight: 600; }
 
   /* My Shelf */
   .ui-v2 .m-tabs3 { gap: 4px; padding: 13px 13px 15px; }
   .ui-v2 .m-tabs3 button { border-radius: 12px; padding: 10px 4px; }
   .ui-v2 .m-tabs3 button[aria-selected='true'] { background: var(--primary); color: var(--primary-foreground); }
-  .ui-v2 .m-tabs3 button > span:first-child { gap: 7px; font-size: 21px; font-weight: 600; }
+  .ui-v2 .m-tabs3 button > span:first-child { line-height: 1.5; gap: 7px; font-size: 21px; font-weight: 600; }
   .ui-v2 .m-tabs3 button[aria-selected='false'] > span:first-child { color: var(--muted-foreground); }
-  .ui-v2 .m-tabs3 button > span:last-child { font-size: 15px; font-weight: 400; }
+  .ui-v2 .m-tabs3 button > span:last-child { line-height: 1.5; font-size: 15px; font-weight: 400; }
 
   /* Continue reading: the time and menu on top, then the drawn book beside the title */
   .ui-v2 .m-now { border: 1.5px solid var(--primary); border-radius: 24px; padding: 16px; background: linear-gradient(155deg, #3d6752, #1a2e22 75%); }
-  .ui-v2 .m-now-top { display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 14px; row-gap: 12px; }
+  .ui-v2 .m-now-top { display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 14px; row-gap: 8px; }
   .ui-v2 .m-now-top > div:last-child { display: contents; }
   .ui-v2 .m-now-when { grid-column: 1 / -1; grid-row: 1; font-size: 12.5px; }
   .ui-v2 .m-now-cover { grid-column: 1; grid-row: 2; width: 96px; height: 128px; rotate: 1deg; }
@@ -230,13 +240,14 @@
   .ui-v2 .m-who { margin-top: -26px; padding: 0 17px 19px; }
   .ui-v2 .m-avatar { width: 108px; height: 108px; margin-top: -52px; border-width: 4px; box-shadow: 0 0 0 2px var(--primary); }
   .ui-v2 .m-who h1 { font-size: 21px; line-height: 1.4; }
-  .ui-v2 .m-who > p { font-size: 13.5px; }
+  .ui-v2 .m-who h1 { margin-top: 12px; }
+  .ui-v2 .m-who > p { font-size: 13.5px; line-height: 1.6; }
   .ui-v2 .m-tags { margin-top: 12px; font-size: 13.5px; }
   .ui-v2 .m-tags > * { min-height: 36px; padding-inline: 15px; }
   .ui-v2 .m-tags > button { background: var(--primary-soft); color: var(--primary-strong); }
   .ui-v2 .m-tags > span { background: #284a39; color: #f0dfae; }
   .ui-v2 .m-admin { margin-top: 14px; border-radius: 14px; background: var(--primary); color: var(--primary-foreground); box-shadow: none; }
-  .ui-v2 .m-duo { margin-top: 14px; }
+  .ui-v2 .m-duo { margin-top: 15px !important; }
   .ui-v2 .m-duo > a { min-height: 150px; border: 1px solid var(--primary); border-radius: 20px; box-shadow: none; }
   .ui-v2 .m-duo > a.m-pro { background: linear-gradient(150deg, #365c47, #1b3125); color: #f0dfae; }
   .ui-v2 .m-duo svg { width: 26px; height: 26px; }
@@ -256,6 +267,12 @@
   .ui-v2 .m-nav a, .ui-v2 .m-nav button { gap: 2px; padding-block: 8px; border-radius: 18px; }
   .ui-v2 .m-nav span { font-size: 11.5px; }
   .ui-v2 .m-nav svg { width: 22px; height: 22px; stroke-width: 1.8; }
+
+  /* Malayalam words are long: keep them whole on a narrow phone */
+  .ui-v2 .m-seg button svg { flex-shrink: 0; }
+  html[lang='ml'] .ui-v2 .m-nav span { padding-inline: 0; font-size: 10.5px; letter-spacing: -0.02em; }
+  html[lang='ml'] .ui-v2 .m-seg button { gap: 6px; font-size: 13.5px; }
+  html[lang='ml'] .ui-v2 .m-now dt { font-size: 10.5px; }
 }
 
 .bg-gold-hero {
