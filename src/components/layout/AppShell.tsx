@@ -178,7 +178,11 @@ export function AppShell({
           onClick: (e) => handleNavClick(e, 'search', true),
         },
         pageItem('/research', pick(locale, 'AI Search', 'AI സെർച്ച്', 'بحث الذكاء'), Sparkles),
-        pageItem('/search', pick(locale, 'Text Search', 'ടെക്സ്റ്റ് സെർച്ച്', 'بحث النص'), Search),
+        {
+          ...pageItem('/search', pick(locale, 'Text Search', 'ടെക്സ്റ്റ് സെർച്ച്', 'بحث النص'), Search),
+          // The switch on the page starts on Text, whatever was used last
+          href: '/search?mode=text',
+        },
         tabItem('library'),
       ],
     },

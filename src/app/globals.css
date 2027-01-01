@@ -317,6 +317,8 @@
     --primary: #D1AE57; --primary-soft: #332C19; --primary-foreground: #1A1508;
     --muted-foreground: #ABA189; --head: #1E1B13; --head-ink: #F3ECD9;
   }
+  /* Text Search opens exactly like Home: no frame around the gold */
+  .ui-v2 main:has(> .m-home), .ui-v2 main:has(> div > .m-home) { max-width: none; padding: 0; }
   /* The header is the same gold as the panel under it */
   .ui-v2:has(.m-home) .m-header { background: #B99A4B; border-bottom-width: 0; }
   .dark .ui-v2:has(.m-home) .m-header { background: #1E1B13; }
@@ -359,6 +361,25 @@
     .ui-v2 .m-home textarea, .ui-v2 .m-home .m-textform input { height: 76px; min-height: 76px; }
     .ui-v2 .m-home .m-textform input { padding-bottom: 36px; }
   }
+}
+
+/* Desktop: every page but the reader wears the theme's colours (the phone's) */
+@media (min-width: 1024px) {
+  html:not(.dark):not([data-reader-mode]) {
+    --background: #F7F3E9; --foreground: #221D10; --surface: #FFFDF8; --surface-elevated: #FFFDF8; --border: #E3D8BB;
+    --primary: #A8852F; --primary-strong: #80631B; --primary-hover: #80631B; --primary-soft: #EFE4C4; --primary-foreground: #FFFAF0;
+    --muted: #F1EBDA; --muted-foreground: #6D6450;
+  }
+  html.dark:not([data-reader-mode]) {
+    --background: #14120C; --foreground: #F3ECD9; --surface: #1E1B13; --surface-elevated: #272318; --border: #3B3421;
+    --primary: #D1AE57; --primary-strong: #E2C57C; --primary-hover: #E2C57C; --primary-soft: #332C19; --primary-foreground: #1A1508;
+    --muted: #272318; --muted-foreground: #ABA189;
+  }
+  /* Pages that name the old cream themselves */
+  html:not(.dark):not([data-reader-mode]) :is(.bg-\[\#FFFDF7\], .bg-\[\#FFFDF7\]\/95) { background-color: var(--background); }
+  /* One gold for the header and the page bands */
+  html:not(.dark):not([data-reader-mode]) .app-chrome-top { background-color: #B99A4B; }
+  html:not(.dark):not([data-reader-mode]) .bg-gold-hero { background: #B99A4B; }
 }
 
 .bg-gold-hero {

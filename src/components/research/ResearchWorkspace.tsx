@@ -13,6 +13,7 @@ import {
 import { latinRefs } from '@/lib/arabic/quoteGuard';
 import {
   History,
+  PanelRight,
   Menu,
   MoreVertical,
   Pin,
@@ -711,6 +712,24 @@ export function ResearchWorkspace({
 
   // Left Slide-Over Drawer (Recent Chats ONLY)
   const [drawerOpen, setDrawerOpen] = useState(urlDrawer === 'recents');
+
+  // Desktop: the recent chats panel on the right can be put away
+  const [recentsShown, setRecentsShown] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('funun_recents_panel') === 'hidden') setRecentsShown(false);
+    } catch {
+      // Storage may be blocked: the panel just stays open
+    }
+  }, []);
+  const toggleRecents = () => {
+    setRecentsShown(!recentsShown);
+    try {
+      localStorage.setItem('funun_recents_panel', recentsShown ? 'hidden' : 'shown');
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   // Input Bar Custom Modal (AI Model Picker)
   const [openInputModal, setOpenInputModal] = useState<'model' | null>(null);
@@ -1692,67 +1711,6 @@ export function ResearchWorkspace({
 
   return (
     <div className="min-h-[calc(100dvh-7.5rem)] md:min-h-0 md:h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-4rem)] bg-[#FFFDF7] text-[#171717] flex flex-col lg:flex-row md:overflow-hidden">
-      {/* Desktop Persistent Recent Chats Sidebar */}
-      <aside
-        aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
-        className="hidden lg:flex lg:flex-col w-72 xl:w-80 shrink-0 h-full bg-[#FFFDF7] border-e border-[#E8DFC8] overflow-hidden"
-      >
-        <div className="px-4 py-3.5 border-b border-[#E8DFC8] flex items-center justify-between gap-2 bg-white shrink-0">
-          <h2 className="text-base font-bold text-[#C49A3A] tracking-tight truncate">
-            {pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
-          </h2>
-          <button
-            type="button"
-            data-haptic="medium"
-            onClick={handleNewSession}
-            title={pick(locale, 'New Chat', 'പുതിയ ചാറ്റ്', 'محادثة جديدة')}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#C49A3A] hover:bg-[#A77D24] text-white text-xs font-semibold transition-colors shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{pick(locale, 'New', 'പുതിയത്', 'جديد')}</span>
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-3 py-1">
-          {conversations.length > 0 ? (
-            <div className="divide-y divide-[#E8DFC8]/65">
-              {conversations.map((conv) => {
-                const isActive = conv.id === activeConversationId;
-                const timeLabel = formatCompactTime(conv.updated_at || conv.created_at, locale);
-                return (
-                  <button
-                    key={conv.id}
-                    type="button"
-                    onClick={() => void loadConversation(conv.id)}
-                    className={`w-full py-3 px-2 flex items-center justify-between gap-2.5 text-start transition-colors rounded-lg ${
-                      isActive
-                        ? 'bg-[#C49A3A]/12 text-[#84611B]'
-                        : 'hover:bg-[#C49A3A]/8 text-[#171717]'
-                    }`}
-                  >
-                    <span
-                      dir="auto"
-                      className="flex-1 min-w-0 text-xs font-medium text-start truncate font-arabic"
-                    >
-                      {conv.title}
-                    </span>
-                    {timeLabel && (
-                      <span className="text-[10px] font-medium text-[#737373] tabular-nums shrink-0">
-                        {timeLabel}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="text-xs text-[#737373] text-center py-8">
-              {pick(locale, 'No recent chats yet.', 'ചാറ്റുകളൊന്നും ഇല്ല', 'لا توجد محادثات سابقة')}
-            </p>
-          )}
-        </div>
-      </aside>
-
       {/* Fixed-Height Recent Chats Modal (Matches Search Scope Filter Modal) */}
       <RecentChatsModal
         open={drawerOpen}
@@ -1806,7 +1764,23 @@ export function ResearchWorkspace({
               </button>
             </div>
 
-            {/* Right: 3-Dot Action Menu */}
+            {/* Right: recent chats panel (desktop) and the 3-dot action menu */}
+            <button
+              type="button"
+              data-haptic="selection"
+              onClick={toggleRecents}
+              aria-pressed={recentsShown}
+              aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
+              title={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
+              className={`hidden lg:flex h-9 px-3 rounded-xl border items-center gap-1.5 text-xs font-semibold transition-colors shrink-0 ${
+                recentsShown
+                  ? 'border-[#C49A3A] bg-[#C49A3A]/15 text-[#84611B]'
+                  : 'border-[#E8DFC8] bg-white hover:border-[#C49A3A] text-[#171717]'
+              }`}
+            >
+              <PanelRight className="w-4 h-4 rtl:-scale-x-100" />
+              <span>{pick(locale, 'Recent', 'മുൻ ചാറ്റ്', 'السابقة')}</span>
+            </button>
             <div className="relative shrink-0" ref={chatMenuRef}>
               <button
                 type="button"
@@ -2230,7 +2204,7 @@ export function ResearchWorkspace({
                 onClick={() => setDrawerOpen(true)}
                 aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
                 title={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
-                className="w-9 h-9 rounded-xl border border-[#E8DFC8] bg-[#FFFDF7] hover:border-[#C49A3A] text-[#171717] flex items-center justify-center transition-colors shrink-0"
+                className="w-9 h-9 rounded-xl border border-[#E8DFC8] bg-[#FFFDF7] hover:border-[#C49A3A] text-[#171717] flex lg:hidden items-center justify-center transition-colors shrink-0"
               >
                 <History className="w-4 h-4 text-[#C49A3A]" />
               </button>
@@ -2287,6 +2261,67 @@ export function ResearchWorkspace({
         )}
         </div>
       </div>
+
+      {/* Desktop: recent chats, on the right */}
+      <aside
+        aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
+        className={`hidden ${recentsShown ? 'lg:flex' : ''} lg:flex-col w-64 xl:w-80 shrink-0 h-full bg-surface border-s border-border overflow-hidden print:!hidden`}
+      >
+        <div className="px-4 py-3.5 border-b border-border flex items-center justify-between gap-2 shrink-0">
+          <h2 className="text-base font-bold text-[#C49A3A] tracking-tight truncate">
+            {pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
+          </h2>
+          <button
+            type="button"
+            data-haptic="medium"
+            onClick={handleNewSession}
+            title={pick(locale, 'New Chat', 'പുതിയ ചാറ്റ്', 'محادثة جديدة')}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#C49A3A] hover:bg-[#A77D24] text-white text-xs font-semibold transition-colors shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>{pick(locale, 'New', 'പുതിയത്', 'جديد')}</span>
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-3 py-1">
+          {conversations.length > 0 ? (
+            <div className="divide-y divide-[#E8DFC8]/65">
+              {conversations.map((conv) => {
+                const isActive = conv.id === activeConversationId;
+                const timeLabel = formatCompactTime(conv.updated_at || conv.created_at, locale);
+                return (
+                  <button
+                    key={conv.id}
+                    type="button"
+                    onClick={() => void loadConversation(conv.id)}
+                    className={`w-full py-3 px-2 flex items-center justify-between gap-2.5 text-start transition-colors rounded-lg ${
+                      isActive
+                        ? 'bg-[#C49A3A]/12 text-[#84611B]'
+                        : 'hover:bg-[#C49A3A]/8 text-[#171717]'
+                    }`}
+                  >
+                    <span
+                      dir="auto"
+                      className="flex-1 min-w-0 text-xs font-medium text-start truncate font-arabic"
+                    >
+                      {conv.title}
+                    </span>
+                    {timeLabel && (
+                      <span className="text-[10px] font-medium text-[#737373] tabular-nums shrink-0">
+                        {timeLabel}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-[#737373] text-center py-8">
+              {pick(locale, 'No recent chats yet.', 'ചാറ്റുകളൊന്നും ഇല്ല', 'لا توجد محادثات سابقة')}
+            </p>
+          )}
+        </div>
+      </aside>
 
       {/* Reference Preview Modal (Truncated Arabic Title + Always-Visible Close Button on Right) */}
       <GoldGlassModal
