@@ -487,6 +487,37 @@ def upsert_book_metadata_only(
     return book_uuid
 
 
+# After the books of priority_books.txt, --priority takes one book of each of these in turn
+PRIORITY_CATEGORIES = [
+    "التفسير", "كتب السنة", "شروح الحديث", "الفقه الشافعي", "الفقه الحنفي", "الفقه المالكي", "الفقه الحنبلي",
+    "أصول الفقه", "العقيدة", "النحو والصرف", "كتب اللغة", "الغريب والمعاجم", "علوم القرآن وأصول التفسير",
+    "علوم الحديث", "الرقائق والآداب والأذكار", "السيرة النبوية", "الفقه العام", "التراجم والطبقات", "التاريخ",
+]
+
+
+def priority_order(ids: list[int], cur, list_path: Path) -> list[int]:
+    """The listed books first, then the main disciplines in turns, then everything else."""
+    listed: list[int] = []
+    for line in list_path.read_text(encoding="utf-8").splitlines():
+        word = line.split("#", 1)[0].strip()
+        if word.isdigit():
+            listed.append(int(word))
+    left = set(ids)
+    first = [i for i in dict.fromkeys(listed) if i in left]
+    left.difference_update(first)
+    category_of = dict(
+        cur.execute(
+            "SELECT b.book_id, c.category_name FROM book b LEFT JOIN category c ON c.category_id = b.book_category"
+        ).fetchall()
+    )
+    queues = [sorted(i for i in left if str(category_of.get(i) or "").strip() == name) for name in PRIORITY_CATEGORIES]
+    turns: list[int] = []
+    for n in range(max((len(q) for q in queues), default=0)):
+        turns.extend(q[n] for q in queues if n < len(q))
+    left.difference_update(turns)
+    return first + turns + sorted(left)
+
+
 def upload_staging_to_hf(staging_dir: Path, repo_id: str, hf_token: str):
     try:
         from huggingface_hub import HfApi
@@ -532,6 +563,7 @@ def main():
     parser.add_argument("--book-ids", type=int, nargs="*", default=None, help="Specific Shamela book IDs")
     parser.add_argument("--limit", type=int, default=20, help="Number of books to process in this batch (default 20)")
     parser.add_argument("--all", action="store_true", help="Process all Shamela books")
+    parser.add_argument("--priority", action="store_true", help="Important books first (priority_books.txt)")
     parser.add_argument("--resume", action="store_true", help="Skip already-uploaded books")
     parser.add_argument("--stage-only", action="store_true", help="Compress & update DB without HF upload")
     parser.add_argument(
@@ -614,10 +646,15 @@ def main():
         # Only books that are not in the library yet; --limit counts new books
         have = library_shamela_ids(sb_url, sb_key)
         local_ids = [i for i in local_ids if i not in have]
+        if args.priority:
+            local_ids = priority_order(local_ids, cur, Path(__file__).with_name("priority_books.txt"))
         if not args.all:
             local_ids = local_ids[: int(args.limit)]
         print(f"{len(local_ids)} new book(s) to import ({len(have)} already in the library).")
         rows = load_book_meta_rows(local_ids) if local_ids else []
+        if args.priority:
+            place = {bid: n for n, bid in enumerate(local_ids)}
+            rows.sort(key=lambda r: place[r[0]])
     conn.close()
 
     author_cache: dict[int, str] = {}
