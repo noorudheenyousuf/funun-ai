@@ -68,6 +68,8 @@ import {
   fitToBudget,
   isBareDetailRequest,
   wantsDetail,
+  layerName,
+  matnAbove,
   matnOwner,
   pickByTitle,
   priorityShelf,
@@ -252,11 +254,11 @@ export function preparePassageForPrompt(
   const formattedParts: string[] = [];
   for (const m of matnLayers) {
     const text = extractQueryCenteredLayerText(m.plainText, matnBudget, queryTokens);
-    if (text) formattedParts.push(`[المتن / الشرح]: ${text}`);
+    if (text) formattedParts.push(`[${layerName(bookTitleAr, m).label}]: ${text}`);
   }
   hashiyahLayers.forEach((h, i) => {
     const text = extractQueryCenteredLayerText(h.plainText, hashiyahBudgets[i], queryTokens);
-    if (text) formattedParts.push(`[${h.labelAr}]: ${text}`);
+    if (text) formattedParts.push(`[${layerName(bookTitleAr, h).label}]: ${text}`);
   });
 
   return formattedParts.join('\n');
@@ -305,7 +307,11 @@ export function buildEvidenceContext(
             : `ഹാഷിയ: ${c.layer_label} — ${c.book_title_ar}-ൻ്റെ ഹാഷിയ (വ്യാഖ്യാതാവിൻ്റെ വാക്ക്; മത്ൻ ഗ്രന്ഥകാരൻ്റെ വാക്കല്ല)`
           : matnOwner(c.book_title_ar)
             ? `ഭാഗം: മത്ൻ — ${matnOwner(c.book_title_ar)} (ഇത് ആ ഗ്രന്ഥത്തിലെ വാക്ക്; ഈ ഹാഷിയ എഴുതിയ ആളുടേതല്ല)`
-            : 'ഭാഗം: മത്ൻ/ശർഹ് (ഗ്രന്ഥകാരൻ്റെ വാക്ക്)';
+            : matnAbove(c.book_title_ar)
+              ? c.layer_label === 'الشرح'
+                ? `ഭാഗം: ശർഹ് — ${c.book_title_ar} എന്ന ഗ്രന്ഥത്തിൻ്റെ സ്വന്തം വാക്ക് (ഹാഷിയ അല്ല)`
+                : `ഭാഗം: മത്ൻ — ${matnAbove(c.book_title_ar)} (ഈ ഗ്രന്ഥം വിശദീകരിക്കുന്ന മത്ൻ)`
+              : 'ഭാഗം: മത്ൻ/ശർഹ് (ഗ്രന്ഥകാരൻ്റെ വാക്ക്)';
         return `[ഉദ്ധരണി ${refNum} | കിതാബ്: ${bookName}, വാല്യം: ${volume}, പേജ്: ${page} | ${who}] \n ${around(c, layerSnippet)}`;
       }
       const snippet = preparePassageForPrompt(
@@ -2122,9 +2128,7 @@ async function scanBookPages(
 
 /** Where a page's Hashiyah begins: Shamela marks it with a line or with a heading such as «[حاشية الصاوي]». */
 const HASHIYAH_START = /<hr|\[(?:حاشية|رد المحتار)|(?:^|[\r\n])[ \t]*(?:\u0640{2,}|_{3,}|─{3,})/;
-/** Commentaries printed under the text they explain: what stands below the line is the book itself. */
-const SHARH_BELOW = /^(?:مغني المحتاج|فتح المعين)/;
-const mainText = (raw: string, title: string) => (SHARH_BELOW.test(title) ? raw : raw.split(HASHIYAH_START)[0]);
+const mainText = (raw: string, title: string) => (matnAbove(title) ? raw : raw.split(HASHIYAH_START)[0]);
 /** A page's words without its markup, normalized. */
 const pageWords = (raw: string) => normalizeArabicForSearch(raw.replace(/<[^>]+>/g, ' '));
 
@@ -2497,7 +2501,7 @@ async function loadPageContexts(
           if (!raw) return '';
           const layers = parseShamelaPage(raw, c.book_title_ar, c.book_shorts);
           const match = layers.filter((l) =>
-            c.layer_is_hashiyah ? l.isHashiyah && l.labelAr === c.layer_label : !l.isHashiyah
+            c.layer_label ? layerName(c.book_title_ar, l).label === c.layer_label : !l.isHashiyah
           );
           return match.map((l) => l.plainText).join(' ').replace(/\s+/g, ' ').trim();
         };
@@ -3023,8 +3027,8 @@ export async function prepareScholarlyRagPrompt(
         if (!keep.has(i)) return;
         expandedCitations.push({
           ...c,
-          layer_label: l.isHashiyah ? l.labelAr : 'المتن / الشرح',
-          layer_is_hashiyah: l.isHashiyah,
+          layer_label: layerName(c.book_title_ar, l).label,
+          layer_is_hashiyah: layerName(c.book_title_ar, l).isHashiyah,
           raw_original_text: l.plainText,
           original_arabic_passage: l.plainText.replace(/\s+/g, ' ').trim().slice(0, 9000),
         });

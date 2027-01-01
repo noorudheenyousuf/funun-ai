@@ -82,6 +82,20 @@ test('matnOwner names the book a Hashiyah annotates, and leaves commentaries alo
   assert.equal(matnOwner('نهاية المحتاج إلى شرح المنهاج'), null);
 });
 
+test('below the line of a book printed under its matn stands the book itself, not a Hashiyah', async () => {
+  const { layerName } = await import('../fiqhPlan.ts');
+  const above = { key: 'matn', labelAr: '', isHashiyah: false };
+  const below = { key: 's0', labelAr: 'الشرح / الحاشية', isHashiyah: true };
+  const fath = 'فتح المعين بشرح قرة العين بمهمات الدين';
+  assert.deepEqual(layerName(fath, above), { label: 'المتن: قرة العين للمليباري', isHashiyah: false });
+  assert.deepEqual(layerName(fath, below), { label: 'الشرح', isHashiyah: false });
+  assert.equal(layerName('مغني المحتاج إلى معرفة معاني ألفاظ المنهاج', below).isHashiyah, false);
+  for (const other of ['ترشيح المستفيدين على فتح المعين', 'نهاية المحتاج إلى شرح المنهاج']) {
+    assert.deepEqual(layerName(other, above), { label: 'المتن / الشرح', isHashiyah: false });
+    assert.deepEqual(layerName(other, below), { label: 'الشرح / الحاشية', isHashiyah: true });
+  }
+});
+
 test('the Shafii school is not the author al-Shafii', () => {
   const author = 'الشافعي';
   assert.equal(namesAuthor('ما حكم اكل السلحفاه عند الشافعيه؟', author), false);

@@ -137,6 +137,28 @@ export function matnOwner(bookTitle: string): string | null {
   return MATN_OWNERS.find(([title]) => title.test(bookTitle))?.[1] ?? null;
 }
 
+/** The other way round: the matn stands above the line and what stands below it is the book itself. */
+const MATN_ABOVE: Array<[RegExp, string]> = [
+  [/^مغني المحتاج/, 'منهاج الطالبين للنووي'],
+  [/^فتح المعين/, 'قرة العين للمليباري'],
+];
+
+/** The matn printed above the line on the pages of such a book, or null for any other book. */
+export function matnAbove(bookTitle: string): string | null {
+  return MATN_ABOVE.find(([title]) => title.test(bookTitle))?.[1] ?? null;
+}
+
+/** What a layer of a page is called, and whether it is a commentator's words on the book rather than the book's own. */
+export function layerName(
+  bookTitle: string,
+  layer: { key: string; labelAr: string; isHashiyah: boolean }
+): { label: string; isHashiyah: boolean } {
+  const matn = matnAbove(bookTitle);
+  if (matn && !layer.isHashiyah) return { label: `المتن: ${matn}`, isHashiyah: false };
+  if (matn && layer.key === 's0') return { label: 'الشرح', isHashiyah: false };
+  return { label: layer.isHashiyah ? layer.labelAr : 'المتن / الشرح', isHashiyah: layer.isHashiyah };
+}
+
 /**
  * Keeps whole sources up to a character budget (a page is never cut in half). Each preferred book gets
  * its first source kept before the rest are filled in order.
