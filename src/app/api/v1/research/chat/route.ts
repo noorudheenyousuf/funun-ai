@@ -132,7 +132,7 @@ export async function POST(request: Request) {
   const deep = access.mode !== 'free' && body.deep === true;
   // It costs three to five times a plain deep answer, so only the admin's Paid mode has it for now
   const deepReading = deep && access.mode === 'admin';
-  const stopWritingAt = deepReading ? 285_000 : 54_000;
+  const stopWritingAt = deepReading ? 285_000 : deep ? 150_000 : 54_000;
   let tier = tierFor(access, deep);
   // On the billed keys the deep switch picks the model. Otherwise admins answer on the stronger model
   // and readers stay on the fast one, except for their first questions of the day (below).
@@ -466,7 +466,7 @@ export async function POST(request: Request) {
           // Immediate 0ms first-byte heartbeat so Vercel never aborts pre-stream
           safeEnqueue(sse('status', { stage: 'searching', conversationId }));
           // Between two rounds of a deep answer nothing else is sent for up to a minute
-          if (deepReading) pulse = setInterval(() => safeEnqueue(sse('pulse', {})), 15_000);
+          if (deep) pulse = setInterval(() => safeEnqueue(sse('pulse', {})), 15_000);
 
           const ragStream = await runScholarlyRagStream({
             startedAt,

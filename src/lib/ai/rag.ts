@@ -35,6 +35,8 @@ import {
   generateDeepResearchSynthesis,
   getFlashGeminiModel,
   getDeepGeminiModel,
+  PAID_ANSWER_FAILED,
+  ranOutOfRoom,
   getUtilityGeminiModel,
   resolveModel,
   streamWithGeminiAndGroqFallback,
@@ -2300,9 +2302,9 @@ async function deepPages(
         systemPrompt,
         messages,
         temperature: 0,
-        // Its thinking counts too
-        maxTokens: 8192,
+        maxTokens: 4096,
         timeoutMs: DEEP_TURN_MS,
+        lightThinking: true,
         isAdmin: options.isAdmin,
         allowGroqFallback: false,
         maxModels: 1,
@@ -2373,7 +2375,7 @@ async function* streamChecked(
       messages: prepared.messages,
       temperature: 0,
       maxTokens: prepared.maxOutputTokens,
-      timeoutMs: 60_000,
+      timeoutMs: 90_000,
       isAdmin: options.isAdmin,
       allowGroqFallback: false,
       maxModels: 1,
@@ -2381,6 +2383,8 @@ async function* streamChecked(
     draft = latinRefs(res.text);
   } catch (err) {
     console.error('[RAG] deep draft failed:', err instanceof Error ? err.message : err);
+    // The same question would use up the limit again, or not be finished in time, and be charged again
+    if (ranOutOfRoom(err) || Date.now() - startedAt > DEEP_CHECK_UNTIL) throw new Error(PAID_ANSWER_FAILED);
     yield* ordinary();
     return;
   }

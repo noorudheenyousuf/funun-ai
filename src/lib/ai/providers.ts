@@ -50,6 +50,8 @@ export interface GenerateCompletionOptions {
   allowGroqFallback?: boolean;
   /** Try at most this many Gemini models (default: all). */
   maxModels?: number;
+  /** A short step (choosing pages): a Gemini 4 model thinks as little as it can */
+  lightThinking?: boolean;
 }
 
 export interface GenerateCompletionResult {
@@ -187,6 +189,22 @@ function buildGeminiCandidates(requested: string | undefined, isAdmin?: boolean)
 }
 
 /**
+ * Gemini 4 always thinks (HIGH unless told otherwise), and its thinking is taken out of `maxOutputTokens`: without
+ * room of its own it used up the whole limit and returned an empty, but charged, answer.
+ */
+const THINKS_BY_LEVEL = /^gemini-4/i;
+const THINKING_ROOM = 12_000;
+
+/** An empty reply because the limit ran out: asking again the same way would only be charged again. */
+class OutOfRoomError extends Error {}
+export const ranOutOfRoom = (err: unknown): boolean => err instanceof OutOfRoomError;
+
+function emptyReply(what: string, finishReason?: string): Error {
+  const message = `Gemini returned an empty ${what} (${finishReason || 'no reason given'}).`;
+  return finishReason === 'MAX_TOKENS' ? new OutOfRoomError(message) : new Error(message);
+}
+
+/**
  * Thinking config is model-specific: `gemini-3.5-flash-lite` rejects `thinkingBudget`
  * with HTTP 400, and newer flash models are not faster with it. Only legacy 2.5 flash
  * models get `thinkingBudget: 0`.
@@ -196,11 +214,16 @@ function buildGeminiConfig(
   systemPrompt: string,
   temperature: number,
   maxOutputTokens: number,
-  abortSignal?: AbortSignal
+  abortSignal?: AbortSignal,
+  lightThinking = false
 ): Record<string, unknown> {
   const config: Record<string, unknown> = { systemInstruction: systemPrompt, temperature, maxOutputTokens };
   if (/^gemini-2\.5-flash/i.test(model)) {
     config.thinkingConfig = { thinkingBudget: 0 };
+  }
+  if (THINKS_BY_LEVEL.test(model)) {
+    config.thinkingConfig = { thinkingLevel: lightThinking ? 'LOW' : 'MEDIUM' };
+    config.maxOutputTokens = maxOutputTokens + THINKING_ROOM;
   }
   if (abortSignal) config.abortSignal = abortSignal;
   return config;
@@ -223,6 +246,7 @@ function isBusyError(msg: string): boolean {
 
 /** Time (ms) we wait for the first token before moving on to the next model. */
 function firstTokenTimeoutMs(model: string): number {
+  if (THINKS_BY_LEVEL.test(model)) return 75_000;
   if (model === getDeepGeminiModel()) return Number(process.env.GEMINI_DEEP_FIRST_TOKEN_MS) || 30_000;
   return Number(process.env.GEMINI_FIRST_TOKEN_MS) || 12_000;
 }
@@ -294,7 +318,8 @@ export async function generateCompletion(
               options.systemPrompt,
               temperature,
               maxOutputTokens,
-              controller.signal
+              controller.signal,
+              options.lightThinking
             ),
           }),
           perAttemptTimeout,
@@ -303,7 +328,7 @@ export async function generateCompletion(
         );
         if (response.usageMetadata) reportUsage(fromGemini(response.usageMetadata));
         const text = (response.text || '').trim();
-        if (!text) throw new Error('Gemini returned an empty response.');
+        if (!text) throw emptyReply('response', response.candidates?.[0]?.finishReason);
         return { text, provider: 'gemini', model: candidateModel };
       } catch (err) {
         lastErr = err;
@@ -382,6 +407,7 @@ async function* streamGeminiChain(
       state.text.length > 0 ? buildContinuationMessages(options.messages, state.text) : options.messages;
     const controller = new AbortController();
     let emittedThisAttempt = false;
+    let finishReason: string | undefined;
     const reportUsage = startUsageCall(candidateModel);
 
     try {
@@ -412,6 +438,7 @@ async function* streamGeminiChain(
         );
         if (next.done) break;
         if (next.value.usageMetadata) reportUsage(fromGemini(next.value.usageMetadata));
+        finishReason = next.value.candidates?.[0]?.finishReason ?? finishReason;
         const delta = next.value.text || '';
         if (delta) {
           emittedThisAttempt = true;
@@ -421,7 +448,7 @@ async function* streamGeminiChain(
       }
 
       if (emittedThisAttempt) return true;
-      throw new Error('Gemini returned an empty stream.');
+      throw emptyReply('stream', finishReason);
     } catch (err) {
       controller.abort();
       state.lastErr = err;
@@ -492,6 +519,7 @@ function getGroqModels(): string[] {
 }
 
 function summarizeTierError(err: unknown): string {
+  if (ranOutOfRoom(err)) return 'limit used up by thinking';
   const msg = errorMessage(err);
   const httpMatch = msg.match(/HTTP\s+(\d{3})/i);
   if (httpMatch) return `HTTP ${httpMatch[1]}`;
@@ -671,7 +699,7 @@ function isTransientGeminiFailure(state: StreamState): boolean {
 
 const GEMINI_RETRY_DELAYS_MS = [2500, 3000];
 
-const PAID_ANSWER_FAILED = 'The AI is busy right now. Your tokens were not taken. Please tap Retry.';
+export const PAID_ANSWER_FAILED = 'The AI is busy right now. Your tokens were not taken. Please tap Retry.';
 
 /**
  * A paid answer: Claude, or the deep Gemini model, tried once more if it failed before writing
@@ -719,7 +747,7 @@ async function* streamPaidAnswer(
       console.error('[AI] paid answer failed:', errorMessage(err));
     }
     // Half an answer cannot be started again, and a late retry would hit the time limit
-    if (state.text || attempt === 2 || Date.now() - startedAt > 25_000) break;
+    if (state.text || attempt === 2 || ranOutOfRoom(state.lastErr) || Date.now() - startedAt > 25_000) break;
     options.onRetry?.();
   }
   throw new Error(`${PAID_ANSWER_FAILED} (${state.diagnostics.join(' | ')})`);
