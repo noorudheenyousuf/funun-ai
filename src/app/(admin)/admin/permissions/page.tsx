@@ -42,6 +42,7 @@ export default async function AdminPermissionsPage() {
         initialBookEnglish={s.showBookEnglishNames}
         initialCategoryLocal={s.showCategoryLocalNames}
         initialCardFont={s.cardFont}
+        initialCategoryFont={s.categoryFont}
         initialProAndNotebook={s.showProAndNotebook}
         initialSalesPaused={s.proSalesPaused}
         tableMissing={s.tableMissing}

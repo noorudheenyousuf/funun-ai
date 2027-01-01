@@ -526,7 +526,7 @@ export function LibraryBrowser({
                       <h3
                         dir="rtl"
                         lang="ar"
-                        className="w-full text-right font-arabic text-[18px] sm:text-[19px] v2:font-card font-bold text-[#292824] dark:text-foreground leading-snug line-clamp-2"
+                        className="w-full text-right font-category text-[18px] sm:text-[19px] font-bold text-[#292824] dark:text-foreground leading-snug line-clamp-2"
                       >
                         {cat.name_ar}
                       </h3>

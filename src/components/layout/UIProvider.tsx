@@ -256,6 +256,13 @@ export function UIProvider({
     [hapticsEnabled]
   );
 
+  // The phone's status bar takes the header's colour
+  useEffect(() => {
+    if (!window.matchMedia('(max-width: 699px)').matches) return;
+    const colour = resolvedTheme === 'dark' ? '#1E1B13' : '#B99A4B';
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', colour));
+  }, [resolvedTheme]);
+
   return (
     <UIContext.Provider
       value={{

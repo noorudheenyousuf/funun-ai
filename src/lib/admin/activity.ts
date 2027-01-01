@@ -66,8 +66,8 @@ const AUDIT_TEXT: Record<string, (m: Row, target: string) => { title: string; de
   BOOK_REMOVED_FROM_INDEX: (m, t) => ({ title: 'Removed a book from the search index', detail: str(m.name, t) }),
   DISPLAY_SETTING_CHANGED: (m) => ({
     title:
-      m.key === 'card_font'
-        ? `Changed the book card font to ${m.value === 'modern' ? 'IBM Plex Sans Arabic' : m.value === 'ruqaa' ? 'Aref Ruqaa' : 'Amiri'}`
+      m.key === 'card_font' || m.key === 'category_font'
+        ? `Changed the ${m.key === 'card_font' ? 'book card' : 'discipline name'} font to ${m.value === 'modern' ? 'IBM Plex Sans Arabic' : m.value === 'ruqaa' ? 'Aref Ruqaa' : 'Amiri'}`
         : `${m.value ? 'Turned on' : 'Turned off'} ${m.key === 'show_category_local_names' ? 'local names on discipline cards' : 'English names on book cards'}`,
     detail: '',
   }),

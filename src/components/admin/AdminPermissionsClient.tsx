@@ -68,10 +68,79 @@ function Row({
   );
 }
 
+type FontKey = 'cardFont' | 'categoryFont';
+
+function FontPicker({
+  title,
+  desc,
+  sample,
+  value,
+  disabled,
+  onChoose,
+}: {
+  title: string;
+  desc: string;
+  sample: string;
+  value: CardFont;
+  disabled: boolean;
+  onChoose: (font: CardFont) => void;
+}) {
+  return (
+      <div className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs p-4 sm:p-5 space-y-4">
+        <div className="flex items-start gap-3">
+          <span className="w-10 h-10 rounded-xl bg-[#F7F0DE] flex items-center justify-center shrink-0">
+            <Type className="w-5 h-5 text-[#967323]" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-sm font-bold text-[#292929]">{title}</h2>
+            <p className="text-xs text-[#777777] leading-relaxed mt-1">
+              {desc}
+            </p>
+          </div>
+        </div>
+        <div role="radiogroup" aria-label={title} className="grid gap-3 sm:grid-cols-3">
+          {CARD_FONTS.map((f) => {
+            const on = value === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                disabled={disabled}
+                onClick={() => onChoose(f.id)}
+                className={`rounded-2xl border-2 p-4 text-left transition-colors disabled:opacity-60 ${
+                  on ? 'border-[#C29D3D] bg-[#FBF7EB]' : 'border-[#E8E3D6] bg-white'
+                }`}
+              >
+                <span
+                  lang="ar"
+                  dir="rtl"
+                  style={{ fontFamily: f.family }}
+                  className="block text-right text-lg font-bold leading-loose text-[#292929]"
+                >
+                  {sample}
+                </span>
+                <span className="mt-2 flex items-center justify-between gap-2">
+                  <span className="min-w-0">
+                    <span className="block text-xs font-bold text-[#292929]">{f.name}</span>
+                    <span className="block text-[11px] text-[#777777]">{f.note}</span>
+                  </span>
+                  {on && <span className="shrink-0 text-[11px] font-semibold text-[#967323]">In use</span>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+  );
+}
+
 export function AdminPermissionsClient({
   initialBookEnglish,
   initialCategoryLocal,
   initialCardFont,
+  initialCategoryFont,
   initialProAndNotebook,
   initialSalesPaused,
   tableMissing,
@@ -81,6 +150,7 @@ export function AdminPermissionsClient({
   initialBookEnglish: boolean;
   initialCategoryLocal: boolean;
   initialCardFont: CardFont;
+  initialCategoryFont: CardFont;
   tableMissing: boolean;
 }) {
   const router = useRouter();
@@ -91,10 +161,11 @@ export function AdminPermissionsClient({
     proSalesPaused: initialSalesPaused,
   });
   const [cardFont, setCardFont] = useState<CardFont>(initialCardFont);
-  const [busy, setBusy] = useState<Key | 'cardFont' | null>(null);
+  const [categoryFont, setCategoryFont] = useState<CardFont>(initialCategoryFont);
+  const [busy, setBusy] = useState<Key | FontKey | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const save = async (key: Key | 'cardFont', value: boolean | CardFont, undo: () => void) => {
+  const save = async (key: Key | FontKey, value: boolean | CardFont, undo: () => void) => {
     setBusy(key);
     setError(null);
     try {
@@ -121,11 +192,11 @@ export function AdminPermissionsClient({
     await save(key, next, () => setValues((v) => ({ ...v, [key]: !next })));
   };
 
-  const chooseCardFont = async (next: CardFont) => {
-    if (busy || next === cardFont) return;
-    const previous = cardFont;
-    setCardFont(next);
-    await save('cardFont', next, () => setCardFont(previous));
+  const chooseFont = async (key: FontKey, next: CardFont) => {
+    const [current, set] = key === 'cardFont' ? [cardFont, setCardFont] : [categoryFont, setCategoryFont];
+    if (busy || next === current) return;
+    set(next);
+    await save(key, next, () => set(current));
   };
 
   return (
@@ -183,53 +254,22 @@ export function AdminPermissionsClient({
         </div>
       </div>
 
-      <div className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs p-4 sm:p-5 space-y-4">
-        <div className="flex items-start gap-3">
-          <span className="w-10 h-10 rounded-xl bg-[#F7F0DE] flex items-center justify-center shrink-0">
-            <Type className="w-5 h-5 text-[#967323]" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-sm font-bold text-[#292929]">Arabic font on book cards</h2>
-            <p className="text-xs text-[#777777] leading-relaxed mt-1">
-              Used on the book cards in the Library and My Shelf, for every reader. The reading page has its own font setting.
-            </p>
-          </div>
-        </div>
-        <div role="radiogroup" aria-label="Arabic font on book cards" className="grid gap-3 sm:grid-cols-2">
-          {CARD_FONTS.map((f) => {
-            const on = cardFont === f.id;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                disabled={busy !== null}
-                onClick={() => void chooseCardFont(f.id)}
-                className={`rounded-2xl border-2 p-4 text-left transition-colors disabled:opacity-60 ${
-                  on ? 'border-[#C29D3D] bg-[#FBF7EB]' : 'border-[#E8E3D6] bg-white'
-                }`}
-              >
-                <span
-                  lang="ar"
-                  dir="rtl"
-                  style={{ fontFamily: f.family }}
-                  className="block text-right text-lg font-bold leading-loose text-[#292929]"
-                >
-                  تحفة المحتاج في شرح المنهاج
-                </span>
-                <span className="mt-2 flex items-center justify-between gap-2">
-                  <span className="min-w-0">
-                    <span className="block text-xs font-bold text-[#292929]">{f.name}</span>
-                    <span className="block text-[11px] text-[#777777]">{f.note}</span>
-                  </span>
-                  {on && <span className="shrink-0 text-[11px] font-semibold text-[#967323]">In use</span>}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <FontPicker
+        title="Arabic font on book cards"
+        desc="Used on the book cards in the Library and My Shelf, for every reader. The reading page has its own font setting."
+        sample="تحفة المحتاج في شرح المنهاج"
+        value={cardFont}
+        disabled={busy !== null}
+        onChoose={(f) => void chooseFont('cardFont', f)}
+      />
+      <FontPicker
+        title="Arabic font of discipline names"
+        desc="Used on the discipline cards in the Library, for every reader."
+        sample="أصول الفقه وقواعده"
+        value={categoryFont}
+        disabled={busy !== null}
+        onChoose={(f) => void chooseFont('categoryFont', f)}
+      />
 
       <p className="text-xs text-[#777777] flex items-start gap-2">
         <Languages className="w-4 h-4 text-[#C29D3D] shrink-0 mt-0.5" />

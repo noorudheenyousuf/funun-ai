@@ -6,6 +6,7 @@ import { createServiceRoleClient } from '@/lib/supabase/admin';
 import { writeAdminAudit } from '@/lib/admin/audit';
 import {
   CARD_FONT_KEY,
+  CATEGORY_FONT_KEY,
   PRO_SALES_PAUSED_KEY,
   SHOW_BOOK_ENGLISH_NAMES_KEY,
   SHOW_CATEGORY_LOCAL_NAMES_KEY,
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Administrator access required.' }, { status: 403 });
   }
 
-  let body: { showBookEnglishNames?: boolean; showCategoryLocalNames?: boolean; showProAndNotebook?: boolean; proSalesPaused?: boolean; cardFont?: string };
+  let body: { showBookEnglishNames?: boolean; showCategoryLocalNames?: boolean; showProAndNotebook?: boolean; proSalesPaused?: boolean; cardFont?: string; categoryFont?: string };
   try {
     body = await request.json();
   } catch {
@@ -43,6 +44,9 @@ export async function POST(request: Request) {
   }
   if (body.cardFont === 'classic' || body.cardFont === 'modern' || body.cardFont === 'ruqaa') {
     changes.push({ key: CARD_FONT_KEY, value: body.cardFont });
+  }
+  if (body.categoryFont === 'classic' || body.categoryFont === 'modern' || body.categoryFont === 'ruqaa') {
+    changes.push({ key: CATEGORY_FONT_KEY, value: body.categoryFont });
   }
   if (changes.length === 0) {
     return NextResponse.json({ error: 'Nothing to change.' }, { status: 400 });

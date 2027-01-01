@@ -166,7 +166,7 @@ export function AppShell({
   };
 
   return (
-    <div className={`min-h-screen flex flex-col bg-background text-foreground ${appPage ? 'ui-v2' : ''}`}>
+    <div className={`min-h-screen flex flex-col bg-background text-foreground ${appPage ? 'ui-v2' : `ui-head ${isReaderPage ? 'ui-reader' : ''}`}`}>
       {/* Tablet rail (700-1023px, a tablet held upright): touch screens have no hover, so every icon carries its label */}
       {showTabletRail && (
         <aside
@@ -334,9 +334,8 @@ export function AppShell({
           <div className="m-header-in h-14 sm:h-16 w-full px-4 sm:px-6 lg:px-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
               <Link href="/" className="shrink-0 flex items-center">
-                <FununLogo size="sm" onGold className={appPage ? 'max-md:!hidden' : ''} />
-                {appPage && (
-                  <span className="flex items-center gap-2.5 md:hidden">
+                <FununLogo size="sm" onGold className="max-md:!hidden" />
+                <span className="flex items-center gap-2.5 md:hidden">
                     <span
                       aria-hidden="true"
                       lang="ar"
@@ -346,7 +345,6 @@ export function AppShell({
                     </span>
                     <span className="text-[19px] font-semibold">{pick(locale, 'Funoon', 'Funoon', 'فنون')}</span>
                   </span>
-                )}
               </Link>
             </div>
 
@@ -391,9 +389,9 @@ export function AppShell({
                   href="/login"
                   className="m-account inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl v2:w-10 v2:h-10 v2:justify-center v2:rounded-full v2:!bg-transparent v2:!text-[var(--head-ink)] v2:p-0 v2:border v2:border-current/30 bg-[#292929] hover:bg-[#171717] text-[#FFFDF7] text-xs font-semibold transition-colors"
                 >
-                  <LogIn className={`w-3.5 h-3.5 text-[#E8D5A5] ${appPage ? 'max-md:hidden' : ''}`} />
-                  <span className={appPage ? 'max-md:sr-only' : ''}>{dict.nav.signIn}</span>
-                  {appPage && <User aria-hidden="true" className="w-[22px] h-[22px] md:hidden" />}
+                  <LogIn className={`w-3.5 h-3.5 text-[#E8D5A5] max-md:hidden`} />
+                  <span className="max-md:sr-only">{dict.nav.signIn}</span>
+                  <User aria-hidden="true" className="w-[22px] h-[22px] md:hidden" />
                 </Link>
               )}
             </div>

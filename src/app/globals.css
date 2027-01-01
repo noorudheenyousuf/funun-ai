@@ -15,6 +15,17 @@
     --font-card: var(--font-ruqaa), var(--font-amiri), serif;
   }
 
+  /* Arabic discipline names: a separate admin choice */
+  html {
+    --font-category: var(--font-ibm-arabic), var(--font-amiri), sans-serif;
+  }
+  html[data-category-font='classic'] {
+    --font-category: var(--font-amiri), var(--font-scheherazade), serif;
+  }
+  html[data-category-font='ruqaa'] {
+    --font-category: var(--font-ruqaa), var(--font-amiri), serif;
+  }
+
   :root {
     /* Funoon AI Gold + White Palette */
     --background: #FFFDF7;
@@ -108,13 +119,23 @@
     --head-ink: #F3ECD9;
   }
 
-  html:not([lang='ar']) .ui-v2 {
-    font-family: var(--font-readex), var(--font-malayalam), var(--font-ibm-arabic), system-ui, sans-serif;
-  }
+  /* Pages without the full design (reader, AI chat, notebook): the theme's header colour */
+  .ui-head { --head: #B99A4B; --head-ink: #1D180B; }
+  .dark .ui-head { --head: #1E1B13; --head-ink: #F3ECD9; }
 
-  .ui-v2 :is(.font-bold, .font-extrabold):not(.font-card, .font-card *) {
-    font-weight: 600;
-  }
+  /* Reader bars: colours only; their places and sizes stay */
+  .ui-reader .app-chrome-bottom,
+  .ui-reader .reader-chrome-sub { background: #FFFDF8 !important; border-color: #E3D8BB !important; }
+  .dark .ui-reader .app-chrome-bottom,
+  .ui-reader .reader-is-dark .reader-chrome-sub,
+  .ui-reader .reader-is-dark.reader-chrome-sub { background: #1E1B13 !important; border-color: #3B3421 !important; }
+
+  .ui-reader .app-chrome-bottom { --primary: #A8852F; --primary-strong: #80631B; }
+  .dark .ui-reader .app-chrome-bottom { --primary: #D1AE57; --primary-strong: #E2C57C; }
+
+  /* What shows behind the system's bars */
+  html:not([data-reader-mode]):has(.ui-v2) body { background: #F7F3E9; }
+  html.dark:not([data-reader-mode]):has(.ui-v2) body { background: #14120C; }
 
   /* Header: 16px above the 40px mark, 16px below */
   .ui-v2 .m-header { height: calc(4.5rem + env(safe-area-inset-top)); }
@@ -149,7 +170,7 @@
   .ui-v2 .m-seg button[aria-selected='true'] { background: var(--primary); color: var(--primary-foreground); }
   .ui-v2 .m-seg button { gap: 8px; border-radius: 9px; padding-block: 9px; font-size: 15px; font-weight: 400; box-shadow: none; }
   .ui-v2 .m-seg button[aria-selected='true'] { font-weight: 600; }
-  .ui-v2 .m-search-card textarea { height: 104px; min-height: 104px; margin-top: 0; padding: 14px 8px; font-family: inherit; font-size: 16px; line-height: 1.7; }
+  .ui-v2 .m-search-card textarea { height: 104px; min-height: 104px; margin-top: 0; padding: 14px 8px; font-size: 16px; line-height: 1.7; }
   .ui-v2 .m-tools { gap: 8px; border-top: 0; padding-top: 0; }
   .ui-v2 .m-tools > div { gap: 8px; }
   .ui-v2 .m-tools > div:last-child { flex: 1; }
@@ -163,7 +184,7 @@
 
   /* Text Search wears the same shape: the words on top, the tools in a row below */
   .ui-v2 .m-search-card form.m-textform { flex-wrap: wrap; gap: 8px; }
-  .ui-v2 .m-textform input { flex-basis: 100%; height: 104px; padding: 0 8px 52px; font-family: inherit; font-size: 16px; }
+  .ui-v2 .m-textform input { flex-basis: 100%; height: 104px; padding: 0 8px 52px; font-size: 16px; }
   .ui-v2 .m-textform button { width: 42px; height: 42px; border: 1px solid var(--border); border-radius: 12px; background: transparent; color: var(--foreground); display: flex; align-items: center; justify-content: center; }
   .ui-v2 .m-textform button svg { width: 20px; height: 20px; }
   .ui-v2 .m-textform button[type='submit'] { width: 46px; height: 46px; margin-inline-start: auto; border: 0; border-radius: 14px; background: var(--primary); color: var(--primary-foreground); }
@@ -193,11 +214,10 @@
   .ui-v2 .m-ticket-stub { border-radius: 0; border-color: var(--surface); background: linear-gradient(160deg, #c3a251, #7f6227); }
   .ui-v2 .m-ticket-stub > [aria-hidden] { display: none; }
   .ui-v2 .m-ticket-stub .font-sans { font-size: 28px; font-weight: 600; }
-  .ui-v2 .m-ticket-stub > span:not(.font-sans) { font-family: var(--font-readex), var(--font-ibm-arabic), sans-serif; }
   .ui-v2 .m-ticket h3 { font-size: 21px; line-height: 1.6; }
   .ui-v2 .m-ticket [role='progressbar'] > span { background: var(--primary-soft); }
   .ui-v2 .m-ticket [role='progressbar'] > span > span { background: var(--primary); }
-  .ui-v2 .m-ticket-go { padding-block: 11px; background: #284a39; color: #f6ecc9; font-family: var(--font-readex), var(--font-malayalam), sans-serif; font-weight: 600; line-height: 1.5; }
+  .ui-v2 .m-ticket-go { padding-block: 11px; background: #284a39; color: #f6ecc9; font-weight: 600; line-height: 1.5; }
 
   .ui-v2 .m-tabs { margin-top: 16px !important; gap: 0; border: 0; border-radius: 12px; padding: 4px; background: var(--primary-soft); }
   .ui-v2 .m-tabs button { border-radius: 9px; padding-block: 9px; }

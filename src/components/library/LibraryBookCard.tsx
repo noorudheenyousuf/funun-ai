@@ -89,7 +89,7 @@ export function LibraryBookCard({
           </p>
         )}
         {authorAr && (
-          <p lang="ar" className="font-card text-[15px] leading-[1.7] text-muted-foreground truncate v2:![font-family:inherit] v2:text-[13px] v2:leading-[1.6]">
+          <p lang="ar" className="font-card text-[15px] leading-[1.7] text-muted-foreground truncate v2:text-[13px] v2:leading-[1.6]">
             {authorAr}
             {deathYearHijri ? (
               <>
@@ -103,13 +103,13 @@ export function LibraryBookCard({
           {disciplineLabel && (
             <span
               lang="ar"
-              className="min-w-0 truncate rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] px-3 font-card text-[13px] font-bold leading-[1.9] text-[#84611B] dark:text-primary-strong v2:![font-family:inherit] v2:text-xs v2:!font-normal v2:bg-primary-soft"
+              className="min-w-0 truncate rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] px-3 font-card text-[13px] font-bold leading-[1.9] text-[#84611B] dark:text-primary-strong v2:text-xs v2:bg-primary-soft"
             >
               {disciplineLabel}
             </span>
           )}
           {pageNumber ? (
-            <span lang="ar" className="shrink-0 font-card text-sm font-bold leading-[1.9] text-[#84611B] dark:text-primary-strong v2:![font-family:inherit] v2:text-[12.5px]">
+            <span lang="ar" className="shrink-0 font-card text-sm font-bold leading-[1.9] text-[#84611B] dark:text-primary-strong v2:text-[12.5px]">
               {volumeLabel ? (
                 <>
                   ج <bdi>{volumeLabel}</bdi> •{' '}

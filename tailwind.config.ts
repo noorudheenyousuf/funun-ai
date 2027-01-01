@@ -64,6 +64,7 @@ const config: Config = {
         arabic: ['var(--font-ibm-arabic)', 'var(--font-malayalam)', 'var(--font-amiri)', 'sans-serif'],
         // Arabic on book cards; the admin picks the typeface (html[data-card-font] in globals.css)
         card: ['var(--font-card)'],
+        category: ['var(--font-category)'],
         classical: ['var(--font-amiri)', 'var(--font-scheherazade)', 'serif'],
       },
     },
@@ -72,8 +73,8 @@ const config: Config = {
     // `rdark:` = dark styling driven by the reader's own tone toggle (independent of the app theme).
     plugin(({ addVariant }) => {
       addVariant('rdark', '.reader-is-dark &');
-      // `v2:` = the app pages' phone look (.ui-v2 in globals.css, same width)
-      addVariant('v2', '@media (max-width: 699px) { .ui-v2 & }');
+      // `v2:` = the phone look (.ui-v2 whole pages, .ui-head header only; same width as globals.css)
+      addVariant('v2', '@media (max-width: 699px) { :is(.ui-v2, .ui-head) & }');
     }),
   ],
 };

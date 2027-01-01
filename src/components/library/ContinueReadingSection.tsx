@@ -171,7 +171,7 @@ export function ContinueReadingSection({
             </div>
             <div dir="rtl" lang="ar" className="m-now-title mt-1.5 text-right font-card">
               <h3 className="line-clamp-3 text-[19px] font-bold leading-[1.7]">{title}</h3>
-              {author && <p className="truncate text-[15px] leading-[1.7] text-[#F8F0D4]/75 v2:![font-family:var(--font-readex),var(--font-ibm-arabic),sans-serif]">{author}</p>}
+              {author && <p className="truncate text-[15px] leading-[1.7] text-[#F8F0D4]/75">{author}</p>}
             </div>
           </div>
         </div>

@@ -54,7 +54,7 @@ export function ContinueReadingCard({ book }: { book: RecentBookEntry }) {
       <div dir="rtl" lang="ar" className="flex-1 min-w-0 flex flex-col p-4 text-right font-card">
         <h3 className="text-[19px] font-bold leading-[1.7] text-foreground line-clamp-2">{book.title_ar}</h3>
         {book.author_name_ar && (
-          <p className="text-base leading-[1.7] text-muted-foreground truncate v2:![font-family:var(--font-readex),var(--font-ibm-arabic),sans-serif] v2:text-[15px]">{book.author_name_ar}</p>
+          <p className="text-base leading-[1.7] text-muted-foreground truncate v2:text-[15px]">{book.author_name_ar}</p>
         )}
         {percent !== null && (
           <div
