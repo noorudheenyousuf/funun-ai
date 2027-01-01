@@ -337,12 +337,12 @@
   .ui-v2 .m-home .m-seg button svg { width: 17px; height: 17px; }
   /* One box for both searches, the same size: words on top, tools below */
   .ui-v2 .m-home .m-search-card form {
-    height: 204px; margin: 0; padding: 18px 18px 16px; background: var(--surface); border: 2px solid var(--primary); border-radius: 26px;
+    height: 160px; margin: 0; padding: 12px 14px; background: var(--surface); border: 2px solid var(--primary); border-radius: 26px;
     box-shadow: inset 0 0 0 5px var(--surface), inset 0 0 0 6px var(--border), 0 18px 44px -20px rgba(70, 50, 0, 0.55);
   }
-  .ui-v2 .m-home textarea { display: block; height: 104px; min-height: 104px; margin: 0; padding: 12px 10px; font-size: 18px; }
+  .ui-v2 .m-home textarea { display: block; height: 66px; min-height: 66px; margin: 0; padding: 8px 10px; font-size: 17px; }
   .ui-v2 .m-home .m-search-card form.m-textform { flex-wrap: wrap; align-content: space-between; gap: 0 8px; }
-  .ui-v2 .m-home .m-textform input { flex-basis: 100%; height: 104px; padding: 12px 10px 64px; font-size: 18px; }
+  .ui-v2 .m-home .m-textform input { flex-basis: 100%; height: 66px; padding: 8px 10px 30px; font-size: 17px; }
   .ui-v2 .m-home .m-textform button { width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 14px; background: transparent; color: var(--foreground); }
   .ui-v2 .m-home .m-textform button svg { width: 22px; height: 22px; }
   .ui-v2 .m-home .m-textform button[type='submit'] { width: 50px; height: 50px; margin-inline-start: auto; border: 0; border-radius: 16px; background: var(--primary); color: var(--primary-foreground); }
@@ -357,9 +357,9 @@
   @media (max-height: 760px) {
     .ui-v2 .m-home .m-calli { font-size: 60px; }
     .ui-v2 .m-home .m-hero h1 { font-size: 26px; }
-    .ui-v2 .m-home .m-search-card form { height: 176px; }
-    .ui-v2 .m-home textarea, .ui-v2 .m-home .m-textform input { height: 76px; min-height: 76px; }
-    .ui-v2 .m-home .m-textform input { padding-bottom: 36px; }
+    .ui-v2 .m-home .m-search-card form { height: 146px; }
+    .ui-v2 .m-home textarea, .ui-v2 .m-home .m-textform input { height: 52px; min-height: 52px; }
+    .ui-v2 .m-home .m-textform input { padding-bottom: 16px; }
   }
 }
 
@@ -376,11 +376,46 @@
     --muted: #272318; --muted-foreground: #ABA189;
   }
   /* Pages that name the old cream themselves */
-  html:not(.dark):not([data-reader-mode]) :is(.bg-\[\#FFFDF7\], .bg-\[\#FFFDF7\]\/95) { background-color: var(--background); }
-  /* One gold for the header and the page bands */
-  html:not(.dark):not([data-reader-mode]) .app-chrome-top { background-color: #B99A4B; }
+  html:not(.dark):not([data-reader-mode]) :is(.bg-\[\#FFFDF7\], .bg-\[\#FFFDF7\]\/95, .bg-\[\#FCFBF7\]) { background-color: var(--background); }
+  /* One gold for the header and what hangs from it */
+  html:not([data-reader-mode]) { --cap: #B99A4B; --cap-ink: #1D180B; }
+  html.dark:not([data-reader-mode]) { --cap: #1E1B13; --cap-ink: #F3ECD9; }
+  html:not([data-reader-mode]) .app-chrome-top { background-color: var(--cap); border-bottom-width: 0; }
   html:not(.dark):not([data-reader-mode]) .bg-gold-hero { background: #B99A4B; }
+
+  /* The header reaches down into the page and ends in a curve; what follows sits inside it */
+  .app-band { background: var(--cap) !important; color: var(--cap-ink) !important; border-radius: 0 0 40px 40px !important; }
+  .app-band > div { padding-bottom: 88px; }
+  .app-band + * { margin-top: -56px; }
+  .m-prof-band { display: block; height: 10rem; background: var(--cap) !important; border-radius: 0 0 40px 40px !important; }
+  .m-prof-band + div { margin-top: -7rem; }
+  .app-cap-bar { background: var(--cap) !important; border-bottom-width: 0 !important; border-radius: 0 0 28px 28px; padding-bottom: 14px !important; }
+  .app-cap-bar h1 { color: var(--cap-ink); }
+  html:not(.dark) .app-cap { display: block; height: 9rem; margin-bottom: -9rem; background: var(--cap); border-radius: 0 0 40px 40px; }
+  html:not(.dark) .app-cap + main :is(h1, h1 ~ p, h1 + div p) { color: var(--cap-ink); }
+  html:not(.dark) .app-cap + main div:has(> div > h1) { border-bottom-width: 0; }
 }
+
+/* Desktop: the AI chat asks in the same box as Home */
+@media (min-width: 1024px) {
+  html:not(.dark) .app-ask {
+    max-width: 760px; min-height: 160px; display: flex; flex-direction: column; padding: 12px 14px;
+    background: var(--surface); border: 2px solid var(--primary); border-radius: 26px;
+    box-shadow: inset 0 0 0 5px var(--surface), inset 0 0 0 6px var(--border), 0 18px 44px -20px rgba(70, 50, 0, 0.55);
+  }
+  html:not(.dark) div:has(> .app-ask) { background: var(--background); border-top: 0; }
+  html:not(.dark) .app-ask textarea { flex: 1; min-height: 66px; padding: 8px 10px; font-size: 17px; }
+  html:not(.dark) .app-ask > div:last-child { border-top: 0; padding-top: 0; }
+  /* Tools on the left and send at the far end, as on Home */
+  html:not(.dark) .app-ask > div:last-child > div:first-child:not(:has(button:not([aria-label='Recent Chats']))) { display: none; }
+  html:not(.dark) .app-ask > div:last-child > div:last-child { flex: 1; gap: 8px; }
+  html:not(.dark) .app-ask > div:last-child > div:last-child > button:last-child { margin-inline-start: auto; }
+  html:not(.dark) .app-ask > div:last-child button { height: 46px; min-width: 46px; border-radius: 14px; }
+  html:not(.dark) .app-ask > div:last-child button > svg { width: 22px; height: 22px; }
+  html:not(.dark) .app-ask > div:last-child button:is([type='submit'], [aria-label='Stop AI Search']) { width: 50px; height: 50px; border-radius: 16px; background: var(--primary); }
+}
+
+.app-cap { display: none; }
 
 .bg-gold-hero {
   background: linear-gradient(180deg, #C49A3A 0%, #D4AE54 68%, #E8D5A5 100%);

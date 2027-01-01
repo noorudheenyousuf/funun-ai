@@ -397,11 +397,16 @@ export function AppShell({
           </div>
         )}
 
+        {/* Desktop: pages without a band of their own get the curved foot of the header */}
+        {(pathname === '/premium' || pathname === '/settings' || pathname.startsWith('/library/books/')) && (
+          <div aria-hidden="true" className="app-cap" />
+        )}
+
         <main
           className={
             variant === 'home' || isHomePage || isFullBleedLibrary || isFullBleedResearch || isNotebook || isReaderPage
-              ? 'flex-1 w-full'
-              : `flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 ${pathname === '/search' ? 'max-md:!p-0' : ''}`
+              ? 'relative flex-1 w-full'
+              : `relative flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 ${pathname === '/search' ? 'max-md:!p-0' : ''}`
           }
         >
           {children}

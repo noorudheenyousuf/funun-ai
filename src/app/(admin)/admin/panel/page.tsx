@@ -82,7 +82,7 @@ export default async function AdminPanelPage() {
   return (
     <div className="space-y-6">
       <header
-        className="rounded-3xl bg-[#B8912F] px-6 py-6 text-white"
+        className="rounded-3xl bg-[#B8912F] px-6 py-6 text-white lg:-mx-8 lg:-mt-8 lg:rounded-t-none lg:rounded-b-[40px] lg:px-8 lg:pb-10 lg:!bg-none lg:!bg-[var(--cap)] lg:text-[var(--cap-ink)]"
         style={{ backgroundImage: `${STAR}, linear-gradient(105deg,#9C7A24,#C49A3A 55%,#CFA94C)` }}
       >
         <h1 className="text-2xl font-bold">Admin Panel</h1>

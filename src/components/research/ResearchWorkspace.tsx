@@ -1725,7 +1725,7 @@ export function ResearchWorkspace({
       {/* Main Clean Light-Theme Q&A Column (Scrollable independently on desktop) */}
       <div className="flex-1 min-w-0 flex flex-col md:h-full md:overflow-hidden">
         {/* Chat Sub-Header: Left 3-line Recents, Center Topic + New Chat, Right 3-Dot Hanging Menu */}
-        <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] md:static md:z-auto z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
+        <div className="app-cap-bar sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] md:static md:z-auto z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
           <div className="max-w-5xl xl:max-w-6xl mx-auto flex items-center justify-between gap-2">
             {/* Left: New Chat */}
             <button
@@ -1774,8 +1774,8 @@ export function ResearchWorkspace({
               title={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
               className={`hidden lg:flex h-9 px-3 rounded-xl border items-center gap-1.5 text-xs font-semibold transition-colors shrink-0 ${
                 recentsShown
-                  ? 'border-[#C49A3A] bg-[#C49A3A]/15 text-[#84611B]'
-                  : 'border-[#E8DFC8] bg-white hover:border-[#C49A3A] text-[#171717]'
+                  ? 'border-[#1D180B]/40 bg-[#FFFDF8] text-[#1D180B]'
+                  : 'border-[#1D180B]/30 bg-transparent text-[#1D180B]'
               }`}
             >
               <PanelRight className="w-4 h-4 rtl:-scale-x-100" />
@@ -2156,7 +2156,7 @@ export function ResearchWorkspace({
         {aiClosed ? <AiClosedNotice /> : (
         <form
           onSubmit={handleSubmit}
-          className="max-w-5xl xl:max-w-6xl mx-auto rounded-2xl border border-[#A77D24]/30 bg-white px-3.5 py-2.5 space-y-2.5 shadow-md focus-within:border-[#A77D24] transition-colors"
+          className="app-ask max-w-5xl xl:max-w-6xl mx-auto rounded-2xl border border-[#A77D24]/30 bg-white px-3.5 py-2.5 space-y-2.5 shadow-md focus-within:border-[#A77D24] transition-colors"
         >
           <SelectedScopeBadges
             locale={locale}
