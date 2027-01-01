@@ -45,11 +45,11 @@ export function DeepSwitch({ plan, deep, onToggle }: { plan: PaidPlan; deep: boo
       >
         {pick(locale, 'Deep', 'ആഴത്തിൽ', 'معمّق')}
       </button>
-      <Link href="/premium" className="text-[11px] leading-tight text-muted-foreground">
-        {plan.left === null
-          ? pick(locale, 'Paid mode', 'പെയ്ഡ് മോഡ്', 'الوضع المدفوع')
-          : `${formatTokens(plan.left)} ${pick(locale, 'tokens left', 'ടോക്കൺ ബാക്കി', 'رمزًا متبقيًا')}`}
-      </Link>
+      {plan.left !== null && (
+        <Link href="/premium" className="text-[11px] leading-tight text-muted-foreground">
+          {`${formatTokens(plan.left)} ${pick(locale, 'tokens left', 'ടോക്കൺ ബാക്കി', 'رمزًا متبقيًا')}`}
+        </Link>
+      )}
     </>
   );
 }

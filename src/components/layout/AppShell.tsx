@@ -16,7 +16,8 @@ import {
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState, type MainTabKey } from '@/components/layout/TabStateProvider';
-import { FununLogo } from '@/components/brand/FununLogo';
+import { BrandLettering, FununLogo } from '@/components/brand/FununLogo';
+import { ALFUNOON } from '@/components/brand/wordmarkPaths';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 import { pick } from '@/lib/i18n/locale';
 
@@ -343,7 +344,11 @@ export function AppShell({
                     >
                       ف
                     </span>
-                    <span className="text-[19px] font-semibold">{pick(locale, 'Funoon', 'Funoon', 'فنون')}</span>
+                    {locale === 'ar' ? (
+                      <BrandLettering art={ALFUNOON} scale={40 / ALFUNOON.height} label="الفنون" />
+                    ) : (
+                      <span className="text-[19px] font-semibold">Funoon</span>
+                    )}
                   </span>
               </Link>
             </div>

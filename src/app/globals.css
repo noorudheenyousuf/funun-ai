@@ -137,6 +137,14 @@
   html:not([data-reader-mode]):has(.ui-v2) body { background: #F7F3E9; }
   html.dark:not([data-reader-mode]):has(.ui-v2) body { background: #14120C; }
 
+  /* Text search results: the whole page in the header's colour, white cards on it */
+  .ui-v2 .m-results { background: var(--head); color: var(--head-ink); }
+  .ui-v2:has(.m-results) { background-color: var(--head); }
+  .ui-v2 .m-results { --muted-foreground: #332B14; }
+  .dark .ui-v2 .m-results { --muted-foreground: #BDB294; }
+  html:not([data-reader-mode]):has(.ui-v2 .m-results) body { background: #B99A4B; }
+  html.dark:not([data-reader-mode]):has(.ui-v2 .m-results) body { background: #1E1B13; }
+
   /* Header: 16px above the 40px mark, 16px below */
   .ui-v2 .m-header { height: calc(4.5rem + env(safe-area-inset-top)); }
   .ui-v2 .m-header-in { height: 4.5rem; padding-inline: 20px; }
