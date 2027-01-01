@@ -123,15 +123,15 @@
   .ui-head { --head: #B99A4B; --head-ink: #1D180B; }
   .dark .ui-head { --head: #1E1B13; --head-ink: #F3ECD9; }
 
-  /* Reader bars: colours only; their places and sizes stay */
-  .ui-reader .app-chrome-bottom,
-  .ui-reader .reader-chrome-sub { background: #FFFDF8 !important; border-color: #E3D8BB !important; }
-  .dark .ui-reader .app-chrome-bottom,
+  /* Reader bars and the bottom bar of the other pages: colours only; their places and sizes stay */
+  .ui-head .app-chrome-bottom,
+  .ui-head .reader-chrome-sub { background: #FFFDF8 !important; border-color: #E3D8BB !important; }
+  .dark .ui-head .app-chrome-bottom,
   .ui-reader .reader-is-dark .reader-chrome-sub,
   .ui-reader .reader-is-dark.reader-chrome-sub { background: #1E1B13 !important; border-color: #3B3421 !important; }
 
-  .ui-reader .app-chrome-bottom { --primary: #A8852F; --primary-strong: #80631B; }
-  .dark .ui-reader .app-chrome-bottom { --primary: #D1AE57; --primary-strong: #E2C57C; }
+  .ui-head .app-chrome-bottom { --primary: #A8852F; --primary-strong: #80631B; }
+  .dark .ui-head .app-chrome-bottom { --primary: #D1AE57; --primary-strong: #E2C57C; }
 
   /* What shows behind the system's bars */
   html:not([data-reader-mode]):has(.ui-v2) body { background: #F7F3E9; }
@@ -184,10 +184,10 @@
 
   /* Text Search wears the same shape: the words on top, the tools in a row below */
   .ui-v2 .m-search-card form.m-textform { flex-wrap: wrap; gap: 8px; }
-  .ui-v2 .m-textform input { flex-basis: 100%; height: 104px; padding: 0 8px 52px; font-size: 16px; }
-  .ui-v2 .m-textform button { width: 42px; height: 42px; border: 1px solid var(--border); border-radius: 12px; background: transparent; color: var(--foreground); display: flex; align-items: center; justify-content: center; }
-  .ui-v2 .m-textform button svg { width: 20px; height: 20px; }
-  .ui-v2 .m-textform button[type='submit'] { width: 46px; height: 46px; margin-inline-start: auto; border: 0; border-radius: 14px; background: var(--primary); color: var(--primary-foreground); }
+  .ui-v2 .m-search-card .m-textform input { flex-basis: 100%; height: 104px; padding: 0 8px 52px; font-size: 16px; }
+  .ui-v2 .m-search-card .m-textform button { width: 42px; height: 42px; border: 1px solid var(--border); border-radius: 12px; background: transparent; color: var(--foreground); display: flex; align-items: center; justify-content: center; }
+  .ui-v2 .m-search-card .m-textform button svg { width: 20px; height: 20px; }
+  .ui-v2 .m-search-card .m-textform button[type='submit'] { width: 46px; height: 46px; margin-inline-start: auto; border: 0; border-radius: 14px; background: var(--primary); color: var(--primary-foreground); }
 
   /* Search page: gold from the top down to a little below the top of the search card */
   .ui-v2 .search-controls::before {

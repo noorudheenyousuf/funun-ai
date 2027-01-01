@@ -146,7 +146,7 @@ export function AppShell({
   const showTabletRail = !isReaderPage;
 
   // The four main pages (and the library's own) wear the phone design (.ui-v2)
-  const appPage = pathname === '/' || pathname.startsWith('/library') || pathname === '/workspace' || pathname === '/profile';
+  const appPage = pathname === '/' || pathname === '/search' || pathname.startsWith('/library') || pathname === '/workspace' || pathname === '/profile';
   // A book's page has a bar of its own at the bottom, so the navigation under it stays flat
   const floatingNav = appPage && !pathname.startsWith('/library/books/');
 
@@ -413,7 +413,7 @@ export function AppShell({
           className={
             variant === 'home' || isHomePage || isFullBleedLibrary || isFullBleedResearch || isNotebook || isReaderPage
               ? 'flex-1 w-full'
-              : 'flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8'
+              : `flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 ${pathname === '/search' ? 'max-md:!p-0' : ''}`
           }
         >
           {children}
