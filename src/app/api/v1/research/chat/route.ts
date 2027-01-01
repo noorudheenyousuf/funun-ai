@@ -140,7 +140,7 @@ export async function POST(request: Request) {
   let model =
     access.mode !== 'free'
       ? deep
-        ? getDeepGeminiModel()
+        ? getDeepGeminiModel(true)
         : getPrimaryGeminiModel()
       : ctx.isAdmin
         ? getDeepGeminiModel()

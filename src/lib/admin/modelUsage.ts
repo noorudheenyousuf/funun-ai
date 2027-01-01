@@ -35,7 +35,10 @@ type AnswerRow = { created_at: string; model: string | null };
 
 export async function getModelUsage(configured: boolean): Promise<ModelUsage> {
   const chain = getModelChain();
-  const deep = getDeepGeminiModel();
+  const deepModels = [
+    { id: getDeepGeminiModel(false), place: 'Admins only' },
+    { id: getDeepGeminiModel(true), place: 'Paid deep' },
+  ];
   const answers: AnswerRow[] = [];
   const ratings: { model: string | null }[] = [];
   let failed = false;
@@ -93,14 +96,14 @@ export async function getModelUsage(configured: boolean): Promise<ModelUsage> {
     answers: answered.get(m.id) || 0,
     notHelpful: disliked.get(m.id) || 0,
   }));
-  if (!chain.some((m) => m.id === deep)) {
+  for (const deep of deepModels) {
+    if (models.some((m) => m.id === deep.id)) continue;
     models.push({
-      id: deep,
-      place: 'Admins only',
+      ...deep,
       vendor: 'Google Gemini',
       configured: chain[0].configured,
-      answers: answered.get(deep) || 0,
-      notHelpful: disliked.get(deep) || 0,
+      answers: answered.get(deep.id) || 0,
+      notHelpful: disliked.get(deep.id) || 0,
     });
   }
 

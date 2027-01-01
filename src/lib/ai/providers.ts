@@ -76,9 +76,14 @@ export function getSecondaryGeminiModel(): string {
   return envModel('GEMINI_SECONDARY_MODEL', 'gemini-3.1-flash-lite');
 }
 
-/** Slower, stronger model. Only admins may use it (free-tier latency is high). */
-export function getDeepGeminiModel(): string {
-  return envModel('GEMINI_DEEP_MODEL', 'gemini-3.8-flash');
+/**
+ * Slower, stronger model. A paid request has its own; the free one serves admins and a reader's first
+ * questions of the day. Outside a request's tier, say which one you mean.
+ */
+export function getDeepGeminiModel(paid = aiTier().paid): string {
+  return paid
+    ? envModel('GEMINI_PAID_DEEP_MODEL', 'gemini-4-hydrogen')
+    : envModel('GEMINI_DEEP_MODEL', 'gemini-3.8-flash');
 }
 
 /** Small/fast model for query planning and other short utility calls. */

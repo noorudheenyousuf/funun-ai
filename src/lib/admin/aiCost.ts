@@ -70,7 +70,7 @@ function priceSettings(book: PriceBook, tokens: QuestionTokens, plans: PlanToken
   const now = new Date();
   const answer = {
     standard: anthropicKey() ? getClaudeModel() : getPrimaryGeminiModel(),
-    deep: getDeepGeminiModel(),
+    deep: getDeepGeminiModel(true),
     utility: getUtilityGeminiModel(),
   };
   const models = [...new Set([...Object.values(answer), ...listedModels(), ...Object.keys(book.prices)])].flatMap((model) => {
@@ -99,7 +99,7 @@ export async function getAiCost(configured: boolean, after?: string): Promise<Ai
   if (configured) {
     const supabase = await createServerSupabaseClient();
     const since = new Date(Date.now() - DAYS_BACK * 86_400_000).toISOString();
-    const deepModel = getDeepGeminiModel();
+    const deepModels = [getDeepGeminiModel(false), getDeepGeminiModel(true)];
     // Supabase returns at most 1000 rows per request
     for (let page = 0; page < MAX_PAGES; page++) {
       let query = supabase.from('ai_usage').select('*').gte('created_at', since);
@@ -128,7 +128,7 @@ export async function getAiCost(configured: boolean, after?: string): Promise<Ai
           at: r.created_at,
           admin: Boolean(r.is_admin),
           paid: Boolean(r.paid),
-          deep: deepModel in usage,
+          deep: deepModels.some((m) => m in usage),
           cost,
         });
       }

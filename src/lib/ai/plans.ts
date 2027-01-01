@@ -12,7 +12,7 @@ export interface Plan {
 
 export const PLANS: Plan[] = [
   { id: 'p99', rupees: 99, tokens: 2_000_000 },
-  { id: 'p500', rupees: 500, tokens: 11_000_000 },
+  { id: 'p500', rupees: 500, tokens: 10_600_000 },
 ];
 
 /**
@@ -20,8 +20,8 @@ export const PLANS: Plan[] = [
  * entirely on the largest fiqh questions still leaves a little profit after GST and the payment fee: raise them
  * whenever a question gets bigger or a model dearer.
  */
-export const STANDARD_TOKENS = 85_000;
-export const DEEP_TOKENS = 320_000;
+export const STANDARD_TOKENS = 80_000;
+export const DEEP_TOKENS = 400_000;
 
 /** What one question takes. The two numbers above are the defaults; the admin can change them. */
 export interface QuestionTokens {
