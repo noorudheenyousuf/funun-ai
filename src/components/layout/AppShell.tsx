@@ -98,7 +98,7 @@ export function AppShell({
     sidebarExpanded,
     toggleSidebar,
   } = useUI();
-  const { lastRouteByTab, setSearchState, setResearchState, setTabRoute, isFromSaved } =
+  const { lastRouteByTab, searchState, setSearchState, setResearchState, setTabRoute, isFromSaved } =
     useTabState();
 
   const navItems: Array<{
@@ -177,11 +177,19 @@ export function AppShell({
           // The same fresh start as the Search tab of the phone
           onClick: (e) => handleNavClick(e, 'search', true),
         },
-        pageItem('/research', pick(locale, 'AI Search', 'AI സെർച്ച്', 'بحث الذكاء'), Sparkles),
+        {
+          // Opens like Home; the chat page comes once a question is asked
+          ...pageItem('/research', pick(locale, 'AI Search', 'AI സെർച്ച്', 'بحث الذكاء'), Sparkles),
+          href: '/search?mode=ai',
+          active: pathname.startsWith('/research') || (pathname === '/search' && searchState?.mode === 'ai'),
+          onClick: () => window.dispatchEvent(new CustomEvent('funun:search-mode', { detail: 'ai' })),
+        },
         {
           ...pageItem('/search', pick(locale, 'Text Search', 'ടെക്സ്റ്റ് സെർച്ച്', 'بحث النص'), Search),
           // The switch on the page starts on Text, whatever was used last
           href: '/search?mode=text',
+          active: pathname === '/search' && searchState?.mode !== 'ai',
+          onClick: () => window.dispatchEvent(new CustomEvent('funun:search-mode', { detail: 'text' })),
         },
         tabItem('library'),
       ],

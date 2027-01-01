@@ -265,7 +265,7 @@ export function ProfileHub({
           {isAdmin && (
             <Link
               href="/admin"
-              className="m-admin mt-4 flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-[#B58B2E] to-[#84611B] px-4 text-[15px] font-semibold text-white shadow-[0_8px_18px_rgba(156,122,46,0.32)] dark:shadow-none"
+              className="m-admin lg:hidden mt-4 flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-[#B58B2E] to-[#84611B] px-4 text-[15px] font-semibold text-white shadow-[0_8px_18px_rgba(156,122,46,0.32)] dark:shadow-none"
             >
               {dict.profilePage.openAdmin}
               <ArrowUpRight className="h-[18px] w-[18px]" />

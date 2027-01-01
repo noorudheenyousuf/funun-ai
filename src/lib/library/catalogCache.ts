@@ -1,3 +1,4 @@
+import { knownDeathYear } from '@/lib/library/deathYear';
 import { unstable_cache } from 'next/cache';
 import { createClient } from '@supabase/supabase-js';
 import { createServiceRoleClient } from '@/lib/supabase/admin';
@@ -129,7 +130,7 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
       title_en: resolvedTitleEn,
       authorNameAr: author?.name_ar,
       authorNameEn: resolvedAuthorEn,
-      authorDeathHijri: author?.death_year_hijri ?? null,
+      authorDeathHijri: knownDeathYear(author?.death_year_hijri),
       categoryNameAr: cat?.name_ar,
       categoryNameEn: cat?.name_en,
       categorySlug: cat?.slug,

@@ -724,6 +724,13 @@ interface DisciplineOption {
   };
   const closeTextFilters = useCallback(() => setShowFilters(false), []);
 
+  // The desktop side menu picks the side of the switch when this page is already open
+  useEffect(() => {
+    const pickMode = (e: Event) => setMode((e as CustomEvent<MainSearchMode>).detail);
+    window.addEventListener('funun:search-mode', pickMode);
+    return () => window.removeEventListener('funun:search-mode', pickMode);
+  }, []);
+
   // Sync book-scoped arrival from Reader (AI Search or Text Search)
   useEffect(() => {
     if (urlMode === 'ai' && urlBookIds.length > 0) {

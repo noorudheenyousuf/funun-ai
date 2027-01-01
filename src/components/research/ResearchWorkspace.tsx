@@ -1710,7 +1710,7 @@ export function ResearchWorkspace({
   const activeModelMeta = geminiModels.find((m) => m.id === selectedModel) || geminiModels[0];
 
   return (
-    <div className="min-h-[calc(100dvh-7.5rem)] md:min-h-0 md:h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-4rem)] bg-[#FFFDF7] text-[#171717] flex flex-col lg:flex-row md:overflow-hidden">
+    <div className="min-h-[calc(100dvh-7.5rem)] md:min-h-0 md:h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-4rem)] bg-[#FFFDF7] text-[#171717] flex flex-col md:overflow-hidden lg:relative">
       {/* Fixed-Height Recent Chats Modal (Matches Search Scope Filter Modal) */}
       <RecentChatsModal
         open={drawerOpen}
@@ -1723,9 +1723,14 @@ export function ResearchWorkspace({
       />
 
       {/* Main Clean Light-Theme Q&A Column (Scrollable independently on desktop) */}
-      <div className="flex-1 min-w-0 flex flex-col md:h-full md:overflow-hidden">
+      {/* On desktop the recent chats sit under this column's sub header, which keeps the full width */}
+      <div
+        className={`flex-1 min-w-0 flex flex-col md:h-full md:overflow-hidden ${
+          recentsShown ? 'lg:[&>*:not(.app-cap-bar)]:pe-64 xl:[&>*:not(.app-cap-bar)]:pe-80' : ''
+        }`}
+      >
         {/* Chat Sub-Header: Left 3-line Recents, Center Topic + New Chat, Right 3-Dot Hanging Menu */}
-        <div className="app-cap-bar sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] md:static md:z-auto z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
+        <div className="app-cap-bar lg:h-14 sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] md:static md:z-auto z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
           <div className="max-w-5xl xl:max-w-6xl mx-auto flex items-center justify-between gap-2">
             {/* Left: New Chat */}
             <button
@@ -2265,7 +2270,7 @@ export function ResearchWorkspace({
       {/* Desktop: recent chats, on the right */}
       <aside
         aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
-        className={`hidden ${recentsShown ? 'lg:flex' : ''} lg:flex-col w-64 xl:w-80 shrink-0 h-full bg-surface border-s border-border overflow-hidden print:!hidden`}
+        className={`hidden ${recentsShown ? 'lg:flex' : ''} lg:flex-col lg:absolute lg:top-14 lg:bottom-0 lg:end-0 w-64 xl:w-80 bg-surface border-s border-border overflow-hidden print:!hidden`}
       >
         <div className="px-4 py-3.5 border-b border-border flex items-center justify-between gap-2 shrink-0">
           <h2 className="text-base font-bold text-[#C49A3A] tracking-tight truncate">

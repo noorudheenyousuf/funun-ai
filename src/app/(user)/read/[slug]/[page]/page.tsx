@@ -1,3 +1,4 @@
+import { knownDeathYear } from '@/lib/library/deathYear';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getAuthContext } from '@/lib/auth/guards';
@@ -272,7 +273,7 @@ export default async function BookReaderPage({
         author_name_en: author?.name_en || '',
         author_kunya_ar: author?.kunya_ar || '',
         author_laqab_ar: author?.laqab_ar || '',
-        author_death_hijri: author?.death_year_hijri ?? null,
+        author_death_hijri: knownDeathYear(author?.death_year_hijri),
         author_death_gregorian: author?.death_year_gregorian ?? null,
         author_madhhab: author?.madhhab || '',
         author_biography_ar: author?.biography_ar || '',

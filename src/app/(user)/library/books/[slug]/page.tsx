@@ -1,3 +1,4 @@
+import { knownDeathYear } from '@/lib/library/deathYear';
 import { notFound } from 'next/navigation';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
@@ -181,7 +182,7 @@ export default async function BookDetailsPage({
           biography_ar: author.biography_ar,
           biography_en: author.biography_en,
           madhhab: author.madhhab,
-          death_year_hijri: author.death_year_hijri ?? null,
+          death_year_hijri: knownDeathYear(author.death_year_hijri),
         }
       : null,
     volumes,
