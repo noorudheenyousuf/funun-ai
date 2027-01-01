@@ -328,16 +328,22 @@
   .ui-v2 .m-home { background: var(--head); }
   .ui-v2:has(.m-home) { background: var(--head); }
   .ui-v2 .m-home .search-controls { max-width: 760px; margin-inline: auto; top: 0; }
-  /* A small switch above the box; the box itself carries the double rule */
-  .ui-v2 .m-home .m-seg { width: auto; max-width: none; border: 0; border-radius: 999px; padding: 4px; margin-bottom: 2px; background: rgba(255, 250, 240, 0.35); box-shadow: none; }
-  .ui-v2 .m-home .m-seg button { gap: 7px; padding: 6px 18px; font-size: 14px; border-radius: 999px; box-shadow: none; color: var(--head-ink); }
-  .ui-v2 .m-home .m-seg button[aria-selected='true'] { background: var(--surface); color: var(--foreground); }
-  .ui-v2 .m-home .m-seg button svg { width: 16px; height: 16px; }
+  /* The phone's switch, small, above the box */
+  .ui-v2 .m-home .m-seg { width: 320px; max-width: 100%; border: 0; border-radius: 12px; padding: 3px; margin-bottom: 0; background: var(--primary-soft); box-shadow: none; }
+  .ui-v2 .m-home .m-seg button { gap: 7px; padding: 6px 10px; font-size: 13.5px; font-weight: 400; border-radius: 9px; box-shadow: none; color: var(--muted-foreground); }
+  .ui-v2 .m-home .m-seg button[aria-selected='true'] { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+  .ui-v2 .m-home .m-seg button svg { width: 17px; height: 17px; }
+  /* One box for both searches, the same size: words on top, tools below */
   .ui-v2 .m-home .m-search-card form {
-    padding: 18px 18px 16px; background: var(--surface); border: 2px solid var(--primary); border-radius: 26px;
+    height: 204px; margin: 0; padding: 18px 18px 16px; background: var(--surface); border: 2px solid var(--primary); border-radius: 26px;
     box-shadow: inset 0 0 0 5px var(--surface), inset 0 0 0 6px var(--border), 0 18px 44px -20px rgba(70, 50, 0, 0.55);
   }
-  .ui-v2 .m-home textarea { font-size: 18px; padding: 12px 10px; }
+  .ui-v2 .m-home textarea { display: block; height: 104px; min-height: 104px; margin: 0; padding: 12px 10px; font-size: 18px; }
+  .ui-v2 .m-home .m-search-card form.m-textform { flex-wrap: wrap; align-content: space-between; gap: 0 8px; }
+  .ui-v2 .m-home .m-textform input { flex-basis: 100%; height: 104px; padding: 12px 10px 64px; font-size: 18px; }
+  .ui-v2 .m-home .m-textform button { width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 14px; background: transparent; color: var(--foreground); }
+  .ui-v2 .m-home .m-textform button svg { width: 22px; height: 22px; }
+  .ui-v2 .m-home .m-textform button[type='submit'] { width: 50px; height: 50px; margin-inline-start: auto; border: 0; border-radius: 16px; background: var(--primary); color: var(--primary-foreground); }
   .ui-v2 .m-home .m-tools { border-top: 0; padding-top: 0; }
   .ui-v2 .m-home .m-tools button { height: 46px; min-width: 46px; border-radius: 14px; border-color: var(--border); background: transparent; }
   .ui-v2 .m-home .m-tools button > svg { width: 22px; height: 22px; color: var(--foreground); }
@@ -346,6 +352,13 @@
   .ui-v2 .m-home .m-tools button[type='submit']:disabled { opacity: 0.4; }
   /* History and filters together on the left, as on the phone */
   .ui-v2 .m-home .m-tools > div:last-child { flex: 1; justify-content: flex-start; gap: 8px; }
+  @media (max-height: 760px) {
+    .ui-v2 .m-home .m-calli { font-size: 60px; }
+    .ui-v2 .m-home .m-hero h1 { font-size: 26px; }
+    .ui-v2 .m-home .m-search-card form { height: 176px; }
+    .ui-v2 .m-home textarea, .ui-v2 .m-home .m-textform input { height: 76px; min-height: 76px; }
+    .ui-v2 .m-home .m-textform input { padding-bottom: 36px; }
+  }
 }
 
 .bg-gold-hero {

@@ -918,23 +918,23 @@ interface DisciplineOption {
             {mode === 'ai' ? (
               <>
                 <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5] v2:!text-[var(--head-ink)]">
-                  <span className="v2:hidden">{pick(locale, 'Explore Islamic Knowledge', 'ഇസ്‌ലാമിക വിജ്ഞാനം തേടാം', 'استكشف المعرفة الإسلامية')}</span>
-                  <span className="hidden v2:inline">{pick(locale, 'Explore Islamic knowledge', 'ഇസ്‌ലാമിക വിജ്ഞാനം തേടാം', 'استكشف المعرفة الإسلامية')}</span>
+                  <span className="v2:hidden lg:hidden">{pick(locale, 'Explore Islamic Knowledge', 'ഇസ്‌ലാമിക വിജ്ഞാനം തേടാം', 'استكشف المعرفة الإسلامية')}</span>
+                  <span className="hidden v2:inline lg:inline">{pick(locale, 'Explore Islamic knowledge', 'ഇസ്‌ലാമിക വിജ്ഞാനം തേടാം', 'استكشف المعرفة الإسلامية')}</span>
                 </h1>
                 <p className="text-sm sm:text-base text-[#292929]/85 dark:text-[#A3A3A3] max-w-xl mx-auto v2:!text-[var(--head-ink)]">
-                  <span className="v2:hidden">{pick(locale, 'Discover classical Islamic knowledge through intelligent search.', 'ചോദ്യം ചോദിക്കൂ, കിതാബുകളിൽനിന്ന് ഉത്തരം കണ്ടെത്തൂ.', 'اسأل، واحصل على الجواب من أمهات الكتب.')}</span>
-                  <span className="hidden v2:inline">{pick(locale, 'Search the classical kitabs in Arabic, Malayalam or English.', 'അറബിയിലോ മലയാളത്തിലോ ഇംഗ്ലീഷിലോ കിതാബുകളിൽ തിരയൂ.', 'ابحث في كتب التراث بالعربية أو المليبارية أو الإنجليزية.')}</span>
+                  <span className="v2:hidden lg:hidden">{pick(locale, 'Discover classical Islamic knowledge through intelligent search.', 'ചോദ്യം ചോദിക്കൂ, കിതാബുകളിൽനിന്ന് ഉത്തരം കണ്ടെത്തൂ.', 'اسأل، واحصل على الجواب من أمهات الكتب.')}</span>
+                  <span className="hidden v2:inline lg:inline">{pick(locale, 'Search the classical kitabs in Arabic, Malayalam or English.', 'അറബിയിലോ മലയാളത്തിലോ ഇംഗ്ലീഷിലോ കിതാബുകളിൽ തിരയൂ.', 'ابحث في كتب التراث بالعربية أو المليبارية أو الإنجليزية.')}</span>
                 </p>
               </>
             ) : (
               <>
                 <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5] v2:!text-[var(--head-ink)]">
-                  <span className="v2:hidden">{pick(locale, 'Go Straight to the Source', 'നേരെ മൂലഗ്രന്ഥത്തിലേക്ക്', 'انتقل مباشرةً إلى المصدر')}</span>
-                  <span className="hidden v2:inline">{pick(locale, 'Explore Islamic knowledge', 'ഇസ്‌ലാമിക വിജ്ഞാനം തേടാം', 'استكشف المعرفة الإسلامية')}</span>
+                  <span className="v2:hidden lg:hidden">{pick(locale, 'Go Straight to the Source', 'നേരെ മൂലഗ്രന്ഥത്തിലേക്ക്', 'انتقل مباشرةً إلى المصدر')}</span>
+                  <span className="hidden v2:inline lg:inline">{pick(locale, 'Explore Islamic knowledge', 'ഇസ്‌ലാമിക വിജ്ഞാനം തേടാം', 'استكشف المعرفة الإسلامية')}</span>
                 </h1>
                 <p className="text-sm sm:text-base text-[#292929]/85 dark:text-[#A3A3A3] max-w-xl mx-auto v2:!text-[var(--head-ink)]">
-                  <span className="v2:hidden">{pick(locale, 'Exact matches across every book, with the page, the volume, and the author.', 'എല്ലാ കിതാബുകളിലും തിരയാം; വാല്യവും പേജും മുസന്നിഫും സഹിതം.', 'مطابقات دقيقة في كل الكتب، مع رقم الصفحة والجزء واسم المؤلف.')}</span>
-                  <span className="hidden v2:inline">{pick(locale, 'Search the classical kitabs in Arabic, Malayalam or English.', 'അറബിയിലോ മലയാളത്തിലോ ഇംഗ്ലീഷിലോ കിതാബുകളിൽ തിരയൂ.', 'ابحث في كتب التراث بالعربية أو المليبارية أو الإنجليزية.')}</span>
+                  <span className="v2:hidden lg:hidden">{pick(locale, 'Exact matches across every book, with the page, the volume, and the author.', 'എല്ലാ കിതാബുകളിലും തിരയാം; വാല്യവും പേജും മുസന്നിഫും സഹിതം.', 'مطابقات دقيقة في كل الكتب، مع رقم الصفحة والجزء واسم المؤلف.')}</span>
+                  <span className="hidden v2:inline lg:inline">{pick(locale, 'Search the classical kitabs in Arabic, Malayalam or English.', 'അറബിയിലോ മലയാളത്തിലോ ഇംഗ്ലീഷിലോ കിതാബുകളിൽ തിരയൂ.', 'ابحث في كتب التراث بالعربية أو المليبارية أو الإنجليزية.')}</span>
                 </p>
               </>
             )}
@@ -1136,7 +1136,7 @@ interface DisciplineOption {
               </form>
 
               {/* Horizontal Scrollable Discipline Filter Chips (hidden when scoped to a specific book from Reader) */}
-              <div className={`flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1 ${showingResults || textScopedBookIds.length > 0 ? '' : 'v2:hidden'}`}>
+              <div className={`flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1 ${showingResults || textScopedBookIds.length > 0 ? '' : 'v2:hidden lg:hidden'}`}>
                 {textScopedBookIds.length === 0 ? (
                   <>
                     <button
