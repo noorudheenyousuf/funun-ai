@@ -71,7 +71,7 @@ export function TopRankControl({
         <button
           type="submit"
           disabled={disabled || !valid || typed === rank}
-          className="h-12 px-4 shrink-0 rounded-xl bg-[#292929] text-white text-sm font-semibold disabled:opacity-40"
+          className="h-12 px-4 shrink-0 rounded-xl bg-[#211C10] text-white text-sm font-semibold disabled:opacity-40"
         >
           Set
         </button>

@@ -182,7 +182,7 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
   return (
     <div className="bk-page w-full min-h-screen pb-28 space-y-3.5">
       {/* Top Bar */}
-      <div className="bk-bar sticky top-14 sm:top-16 z-20 bg-[#FBF4E2]/95 dark:bg-[#2C2314]/95 backdrop-blur-md border-b border-[#E8D5A5]/60 dark:border-border/60 px-4 sm:px-6 lg:px-10">
+      <div className="bk-bar sticky top-14 sm:top-16 z-20 bg-[#FBF4E2]/95 dark:bg-[#2C2314]/95 backdrop-blur-md border-b border-[#F6EFDD]/60 dark:border-border/60 px-4 sm:px-6 lg:px-10">
         <div className="max-w-[1440px] mx-auto h-12 flex items-center justify-between gap-2">
           <Link
             href="/library?view=books"
@@ -198,7 +198,7 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
               type="button"
               onClick={() => void handleToggleFavorite()}
               aria-label={isFavorited ? pick(locale, 'Remove from Favorites', 'ഇഷ്ടപ്പെട്ടവയിൽനിന്ന് മാറ്റുക', 'إزالة من المفضلة') : pick(locale, 'Add to Favorites', 'ഇഷ്ടപ്പെട്ടവയിൽ ചേർക്കുക', 'إضافة إلى المفضلة')}
-              className="w-11 h-11 rounded-xl flex items-center justify-center text-foreground hover:bg-[#C49A3A]/15 transition-colors"
+              className="w-11 h-11 rounded-xl flex items-center justify-center text-foreground hover:bg-[#745814]/15 transition-colors"
             >
               <Heart
                 className={`w-4 h-4 transition-colors ${
@@ -210,7 +210,7 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
               type="button"
               onClick={() => void handleShare()}
               aria-label={pick(locale, 'Share book', 'കിതാബ് ഷെയർ ചെയ്യുക', 'مشاركة الكتاب')}
-              className="w-11 h-11 rounded-xl flex items-center justify-center text-foreground hover:bg-[#C49A3A]/15 transition-colors"
+              className="w-11 h-11 rounded-xl flex items-center justify-center text-foreground hover:bg-[#745814]/15 transition-colors"
             >
               <Share2 className="w-4 h-4" />
             </button>
@@ -220,7 +220,7 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
                 type="button"
                 onClick={() => setMenuOpen((v) => !v)}
                 aria-label={pick(locale, 'More book actions', 'കൂടുതൽ ഓപ്ഷനുകൾ', 'خيارات أخرى')}
-                className="w-11 h-11 rounded-xl flex items-center justify-center text-foreground hover:bg-[#C49A3A]/15 transition-colors"
+                className="w-11 h-11 rounded-xl flex items-center justify-center text-foreground hover:bg-[#745814]/15 transition-colors"
               >
                 <MoreHorizontal className="w-4 h-4" />
               </button>
@@ -234,17 +234,17 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
                       setMenuOpen(false);
                       toggleTheme();
                     }}
-                    className="md:hidden w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-foreground hover:bg-[#C49A3A]/15 transition-colors"
+                    className="md:hidden w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-foreground hover:bg-[#745814]/15 transition-colors"
                   >
-                    {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-[#C49A3A]" /> : <Moon className="w-3.5 h-3.5 text-[#C49A3A]" />}
+                    {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-primary" /> : <Moon className="w-3.5 h-3.5 text-primary" />}
                     <span>{theme === 'dark' ? pick(locale, 'Light mode', 'ലൈറ്റ് മോഡ്', 'الوضع الفاتح') : pick(locale, 'Dark mode', 'ഡാർക്ക് മോഡ്', 'الوضع الداكن')}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleCopyTitle()}
-                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-foreground hover:bg-[#C49A3A]/15 transition-colors"
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-foreground hover:bg-[#745814]/15 transition-colors"
                   >
-                    <Copy className="w-3.5 h-3.5 text-[#C49A3A]" />
+                    <Copy className="w-3.5 h-3.5 text-primary" />
                     <span>{pick(locale, 'Copy title', 'പേര് കോപ്പി ചെയ്യുക', 'نسخ العنوان')}</span>
                   </button>
                   <button
@@ -260,9 +260,9 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
                         )
                       );
                     }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-foreground hover:bg-[#C49A3A]/15 transition-colors"
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-foreground hover:bg-[#745814]/15 transition-colors"
                   >
-                    <Flag className="w-3.5 h-3.5 text-[#C49A3A]" />
+                    <Flag className="w-3.5 h-3.5 text-primary" />
                     <span>{pick(locale, 'Report Issue', 'പ്രശ്നം അറിയിക്കുക', 'الإبلاغ عن مشكلة')}</span>
                   </button>
                 </div>
@@ -277,8 +277,8 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
 
       {/* Subtle Toast Notice */}
       {statusNotice && (
-        <div className="fixed top-28 left-1/2 -translate-x-1/2 z-50 w-max max-w-[90vw] px-4 py-2 rounded-2xl bg-[#292929] text-[#FFFDF7] text-xs font-semibold shadow-lg flex items-center gap-1.5">
-          <Check className="w-3.5 h-3.5 text-[#E8D5A5]" />
+        <div className="fixed top-28 left-1/2 -translate-x-1/2 z-50 w-max max-w-[90vw] px-4 py-2 rounded-2xl bg-[#211C10] text-[#FFFFFF] text-xs font-semibold shadow-lg flex items-center gap-1.5">
+          <Check className="w-3.5 h-3.5 text-[#F6EFDD]" />
           <span>{statusNotice}</span>
         </div>
       )}

@@ -116,7 +116,7 @@ export function AdminAiFeedbackClient({ rows, openCount }: { rows: AdminAiFeedba
 
       <AdminSheet wide open={open} onClose={() => setOpen(false)} title={row ? row.reason || stateOf(row).label : ''}>
         {row && (
-          <div className="space-y-3 text-sm text-[#292929]">
+          <div className="space-y-3 text-sm text-[#211C10]">
             <p className="text-xs text-[#777777]">
               {stateOf(row).label}. {date(row.createdAt, true)}
             </p>
@@ -161,7 +161,7 @@ export function AdminAiFeedbackClient({ rows, openCount }: { rows: AdminAiFeedba
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className={`${sheetButtonClass} border-[#E8E3D6] bg-white text-[#292929]`}
+                className={`${sheetButtonClass} border-[#E8E3D6] bg-white text-[#211C10]`}
               >
                 Close
               </button>
@@ -170,7 +170,7 @@ export function AdminAiFeedbackClient({ rows, openCount }: { rows: AdminAiFeedba
                   type="button"
                   disabled={busy !== null}
                   onClick={() => void run('one', { id: row.id, undo: row.reviewed })}
-                  className={`${sheetButtonClass} border-[#292929] bg-[#292929] text-white`}
+                  className={`${sheetButtonClass} border-[#211C10] bg-[#211C10] text-white`}
                 >
                   {busy === 'one' ? (
                     <Loader2 className="w-4 h-4 animate-spin" />

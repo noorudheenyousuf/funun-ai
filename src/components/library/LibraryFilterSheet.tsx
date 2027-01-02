@@ -101,7 +101,7 @@ const STRINGS = {
 const PAGE_SIZE = 60;
 const SECTION_TITLE = 'mb-2 mt-4 px-1 text-xs font-semibold tracking-wide text-muted-foreground';
 const ICON_BOX = 'flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[11px]';
-const GOLD = 'bg-gradient-to-br from-[#B58B2E] to-[#84611B] text-white';
+const GOLD = 'bg-gradient-to-br from-[#8A6A22] to-[#6B5017] text-white';
 
 interface PickerOption {
   value: string;
@@ -169,7 +169,7 @@ function InlinePicker({
         onClick={() => onPick(optionValue)}
         className={`flex min-h-[40px] w-full items-center justify-between gap-3 rounded-xl px-3 py-1 text-start ${
           arabic ? 'font-classical text-base font-bold leading-relaxed' : 'text-sm font-semibold'
-        } ${on ? 'bg-[#F5EEDB] text-[#84611B] dark:bg-[#2E2616] dark:text-primary-strong' : 'text-foreground'}`}
+        } ${on ? 'bg-[#F6EFDD] text-primary dark:bg-[#35301F] dark:text-primary-strong' : 'text-foreground'}`}
       >
         <span lang={arabic ? 'ar' : undefined}>{text}</span>
         {on && <Check className="h-4 w-4 shrink-0" />}
@@ -214,7 +214,7 @@ function InlinePicker({
             }}
             placeholder={searchLabel}
             aria-label={searchLabel}
-            className="mb-1.5 w-full rounded-xl bg-muted px-3 py-2.5 text-base placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-[#C49A3A]/50"
+            className="mb-1.5 w-full rounded-xl bg-muted px-3 py-2.5 text-base placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-[#8C6B1F]/50"
           />
           <div
             role="listbox"
@@ -379,7 +379,7 @@ function LibraryFilterDialog({
             type="button"
             onClick={resetAll}
             disabled={!isDirty}
-            className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-[#F5EEDB] px-4 text-[13px] font-semibold text-[#84611B] disabled:opacity-40 dark:bg-[#2E2616] dark:text-primary-strong"
+            className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-[#F6EFDD] px-4 text-[13px] font-semibold text-primary disabled:opacity-40 dark:bg-[#35301F] dark:text-primary-strong"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>{t.reset}</span>
@@ -398,7 +398,7 @@ function LibraryFilterDialog({
                   aria-pressed={on}
                   onClick={() => update({ sort: opt.id })}
                   className={`flex items-center gap-2.5 rounded-[18px] border-[1.5px] p-2.5 text-start text-[13px] font-semibold leading-snug transition-colors ${
-                    on ? 'border-primary bg-[#F5EEDB] dark:bg-[#2E2616]' : 'border-transparent bg-muted'
+                    on ? 'border-primary bg-[#F6EFDD] dark:bg-[#35301F]' : 'border-transparent bg-muted'
                   }`}
                 >
                   <span

@@ -83,15 +83,15 @@ export function RecentChatsModal({
         className="fixed inset-0 bg-black/45 backdrop-blur-[2px] transition-opacity"
       />
 
-      <div className="relative z-10 w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#1E1E1E] border border-[#E8DFC8] dark:border-[#383838] shadow-2xl flex flex-col h-[calc(78dvh+15px)] sm:h-[calc(72dvh+15px)] max-h-[695px] overflow-hidden animate-gold-sheet-in">
+      <div className="relative z-10 w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#211E16] border border-[#EEEEEA] dark:border-[#332F24] shadow-2xl flex flex-col h-[calc(78dvh+15px)] sm:h-[calc(72dvh+15px)] max-h-[695px] overflow-hidden animate-gold-sheet-in">
         {/* Top Drag Handle (Mobile) */}
         <div className="flex justify-center pt-2.5 pb-1 shrink-0 sm:hidden">
-          <span className="w-10 h-1 rounded-full bg-[#D5C9A8] dark:bg-[#4A4A4A]" />
+          <span className="w-10 h-1 rounded-full bg-[#E6E6E1] dark:bg-[#4A4535]" />
         </div>
 
         {/* Header */}
-        <div className="px-5 pt-3 pb-3 border-b border-[#E8DFC8] dark:border-[#383838] flex items-center justify-between gap-3 shrink-0">
-          <h2 className="min-w-0 flex-1 truncate text-lg font-bold tracking-tight text-[#171717] dark:text-[#F5F5F5]">
+        <div className="px-5 pt-3 pb-3 border-b border-[#EEEEEA] dark:border-[#332F24] flex items-center justify-between gap-3 shrink-0">
+          <h2 className="min-w-0 flex-1 truncate text-lg font-bold tracking-tight text-[#211C10] dark:text-[#F3EDDD]">
             {pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
           </h2>
           <button
@@ -109,7 +109,7 @@ export function RecentChatsModal({
             data-haptic="light"
             onClick={onClose}
             aria-label={pick(locale, 'Close recent chats', 'അടയ്ക്കുക', 'إغلاق')}
-            className="w-[38px] h-[38px] rounded-[13px] bg-[#F4F5F3] dark:bg-[#262626] text-[#6F6B60] dark:text-[#F5F5F5] flex items-center justify-center shrink-0"
+            className="w-[38px] h-[38px] rounded-[13px] bg-[#F4F5F3] dark:bg-[#2A261C] text-[#6F6B60] dark:text-[#F3EDDD] flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -121,7 +121,7 @@ export function RecentChatsModal({
             <div>
               {groups.map((group) => (
                 <section key={group.label}>
-                  <h3 className="px-2 pt-3 pb-1 text-[12.5px] font-semibold text-[#6F6B60] dark:text-[#A3A3A3]">{group.label}</h3>
+                  <h3 className="px-2 pt-3 pb-1 text-[12.5px] font-semibold text-[#6F6B60] dark:text-[#ABA491]">{group.label}</h3>
                   {group.chats.map((conv) => {
                 const isActive = conv.id === activeConversationId;
                 const timeLabel = formatCompactTime(conv.updated_at || conv.created_at, locale);
@@ -132,8 +132,8 @@ export function RecentChatsModal({
                     onClick={() => onSelectConversation(conv.id)}
                     className={`w-full min-h-[44px] py-2 px-2.5 flex items-center justify-between gap-3 text-start transition-colors rounded-[13px] ${
                       isActive
-                        ? 'bg-[#F6EFDD] dark:bg-[#35301F] font-semibold text-[#8C6B1F] dark:text-[#E5C158]'
-                        : 'hover:bg-[#C49A3A]/8 text-[#171717] dark:text-[#F5F5F5]'
+                        ? 'bg-[#F6EFDD] dark:bg-[#35301F] font-semibold text-[#8C6B1F] dark:text-[#DCB95F]'
+                        : 'hover:bg-[#745814]/8 text-[#211C10] dark:text-[#F3EDDD]'
                     }`}
                   >
                     <span
@@ -143,7 +143,7 @@ export function RecentChatsModal({
                       {conv.title}
                     </span>
                     {timeLabel && (
-                      <span className="text-[11px] font-medium text-[#737373] dark:text-[#A3A3A3] tabular-nums shrink-0">
+                      <span className="text-[11px] font-medium text-[#6F6B60] dark:text-[#ABA491] tabular-nums shrink-0">
                         {timeLabel}
                       </span>
                     )}
@@ -155,8 +155,8 @@ export function RecentChatsModal({
             </div>
           ) : (
             <div className="h-full flex flex-col items-center justify-center text-center py-8">
-              <History className="w-8 h-8 text-[#C49A3A]/50 mb-2" />
-              <p className="text-xs sm:text-sm text-[#737373] dark:text-[#A3A3A3]">
+              <History className="w-8 h-8 text-[#8C6B1F]/50 mb-2" />
+              <p className="text-xs sm:text-sm text-[#6F6B60] dark:text-[#ABA491]">
                 {pick(locale, 'No recent chats yet.', 'ചാറ്റുകളൊന്നും ഇല്ല', 'لا توجد محادثات سابقة')}
               </p>
             </div>
@@ -164,8 +164,8 @@ export function RecentChatsModal({
         </div>
 
         {/* Fixed Footer: 30-day auto-clear note + New Chat Button */}
-        <div className="px-5 py-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-[#E8DFC8] dark:border-[#383838] bg-white dark:bg-[#1E1E1E] shrink-0">
-          <p className="text-[11px] text-center text-[#737373] dark:text-[#A3A3A3]">
+        <div className="px-5 py-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-[#EEEEEA] dark:border-[#332F24] bg-white dark:bg-[#211E16] shrink-0">
+          <p className="text-[11px] text-center text-[#6F6B60] dark:text-[#ABA491]">
             {pick(locale, 'Chats are automatically cleared after 30 days', '30 ദിവസം കഴിഞ്ഞാൽ ചാറ്റുകൾ താനേ മാഞ്ഞുപോകും', 'تُحذف المحادثات تلقائياً بعد 30 يوماً')}
           </p>
         </div>

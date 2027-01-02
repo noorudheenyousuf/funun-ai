@@ -73,7 +73,7 @@ export function PlanTotals({ costs, ids }: { costs: PlanCosts | null; ids: strin
         {tiles.map((t) => (
           <div key={t.label} className="min-w-0">
             <dt className="text-[11.5px] text-[#77736a]">{t.label}</dt>
-            <dd className="text-base font-extrabold tabular-nums text-[#292929]">{costs ? t.value : '…'}</dd>
+            <dd className="text-base font-extrabold tabular-nums text-[#211C10]">{costs ? t.value : '…'}</dd>
           </div>
         ))}
       </dl>

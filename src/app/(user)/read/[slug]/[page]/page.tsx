@@ -153,7 +153,7 @@ export default async function BookReaderPage({
     if (volumes && volumes.length > 0) {
       const locale = await getServerLocale();
       return (
-        <div className="max-w-xl mx-auto my-12 rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center space-y-3 shadow-sm">
+        <div className="max-w-xl mx-auto my-12 rounded-2xl border border-[#F6EFDD] dark:border-border bg-surface p-8 text-center space-y-3 shadow-sm">
           <h1 dir="rtl" lang="ar" className="font-arabic text-xl font-bold text-foreground">
             {book.title_ar}
           </h1>

@@ -9,7 +9,7 @@ import { AI_GST, RAZORPAY_FEE, coveredUpTo, netLeft } from '@/lib/admin/money';
 import type { AiCost } from '@/lib/admin/aiCost';
 
 const card = 'rounded-[20px] border border-[#E8E3D6] bg-white p-4';
-const heading = 'text-[15px] font-bold text-[#292929]';
+const heading = 'text-[15px] font-bold text-[#211C10]';
 const REFRESH_MS = 10_000;
 const PEOPLE_SHOWN = 10;
 const GREEN = '#2f7d57';
@@ -167,7 +167,7 @@ export function AiCostView({ data: initial }: { data: AiCost }) {
   return (
     <div className="max-w-xl md:max-w-none mx-auto space-y-2.5 lg:space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl lg:text-2xl font-bold text-[#292929]">AI cost</h1>
+        <h1 className="text-xl lg:text-2xl font-bold text-[#211C10]">AI cost</h1>
         <div role="group" aria-label="Month" className="flex rounded-xl border border-[#E8E3D6] bg-white p-1">
           {(['this', 'last'] as const).map((m) => (
             <button
@@ -215,7 +215,7 @@ export function AiCostView({ data: initial }: { data: AiCost }) {
               <p className="text-5xl font-bold leading-tight tabular-nums" style={{ color: loss ? RED : GREEN }}>
                 {rupees(Math.abs(view.left))}
               </p>
-              <dl className="mt-3 space-y-1 text-[13.5px] text-[#292929] tabular-nums">
+              <dl className="mt-3 space-y-1 text-[13.5px] text-[#211C10] tabular-nums">
                 {[
                   ['Readers paid', rupees(view.received)],
                   ['Razorpay fee', rupees(-view.received * RAZORPAY_FEE)],
@@ -232,23 +232,23 @@ export function AiCostView({ data: initial }: { data: AiCost }) {
 
             <section className={card}>
               <p className="text-[13px] text-[#777777]">AI used {month === 'this' ? 'this month' : 'last month'}, before GST</p>
-              <p className="text-4xl font-bold tabular-nums text-[#292929]">{rupees(view.spent)}</p>
+              <p className="text-4xl font-bold tabular-nums text-[#211C10]">{rupees(view.spent)}</p>
               {month === 'this' && (
-                <p className="text-[13px] text-[#292929]">
+                <p className="text-[13px] text-[#211C10]">
                   Today: <b>{rupees(view.today)}</b>
                 </p>
               )}
               <ul className="mt-2">
                 {view.kinds.map((k) => (
                   <li key={k.id} className="flex items-center justify-between gap-3 border-t border-[#F0EBDC] py-2">
-                    <span className="min-w-0 text-[13px] text-[#292929]">
+                    <span className="min-w-0 text-[13px] text-[#211C10]">
                       {k.label}
                       <span className="block text-xs text-[#777777]">{questions(k.count)}</span>
                     </span>
-                    <b className="shrink-0 text-[15px] tabular-nums text-[#292929]">{rupees(k.cost)}</b>
+                    <b className="shrink-0 text-[15px] tabular-nums text-[#211C10]">{rupees(k.cost)}</b>
                   </li>
                 ))}
-                <li className="flex items-center justify-between gap-3 border-t border-[#F0EBDC] pt-2 text-[13px] text-[#292929]">
+                <li className="flex items-center justify-between gap-3 border-t border-[#F0EBDC] pt-2 text-[13px] text-[#211C10]">
                   <span>Free questions ({view.free.toLocaleString('en-IN')})</span>
                   <b className="text-[15px]">₹0</b>
                 </li>
@@ -313,7 +313,7 @@ export function AiCostView({ data: initial }: { data: AiCost }) {
                     return (
                       <li key={id} className="border-t border-[#F0EBDC] py-2.5 first:border-t-0 lg:grid lg:grid-cols-[1fr_110px_110px_130px] lg:items-center lg:gap-3">
                         <div className="min-w-0">
-                          <p className="text-[13.5px] font-semibold text-[#292929] [overflow-wrap:anywhere]">
+                          <p className="text-[13.5px] font-semibold text-[#211C10] [overflow-wrap:anywhere]">
                             {id ? data.people[id] || 'Reader' : 'Deleted accounts'}
                           </p>
                           <p className="text-xs text-[#777777]">
@@ -374,7 +374,7 @@ export function AiCostView({ data: initial }: { data: AiCost }) {
               ))}
             </div>
             {day && (
-              <p role="status" className="mt-2 rounded-xl bg-[#F7F0DE] px-3 py-2 text-center text-[13px] text-[#292929]">
+              <p role="status" className="mt-2 rounded-xl bg-[#F7F0DE] px-3 py-2 text-center text-[13px] text-[#211C10]">
                 {dayName(day.date)}: <b>{rupees(day.cost)}</b>
               </p>
             )}

@@ -10,7 +10,7 @@ export const PAGE_WIDTH = 'max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10';
  */
 export function PageBand({ title, subtitle, actions }: { title: string; subtitle: string; actions?: React.ReactNode }) {
   return (
-    <div className="bg-gradient-to-b from-[#C49A3A] to-[#84611B] rounded-b-[30px] text-[#FFFDF7] app-band v2:bg-none v2:bg-[var(--head)] v2:text-[var(--head-ink)] v2:rounded-b-[32px]">
+    <div className="bg-gradient-to-b from-[#8C6B1F] to-[#6B5017] rounded-b-[30px] text-[#FFFFFF] app-band v2:bg-none v2:bg-[var(--head)] v2:text-[var(--head-ink)] v2:rounded-b-[32px]">
       <div className={`m-band ${PAGE_WIDTH} pt-5 pb-[52px] flex flex-wrap items-end justify-between gap-3`}>
         <div>
           <h1 className="text-[32px] sm:text-[36px] font-extrabold tracking-tight leading-tight">{title}</h1>

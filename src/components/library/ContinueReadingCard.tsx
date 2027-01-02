@@ -31,7 +31,7 @@ export function ContinueReadingCard({ book }: { book: RecentBookEntry }) {
       <div
         dir="rtl"
         lang="ar"
-        className="m-ticket-stub relative w-24 shrink-0 flex flex-col items-center justify-center rounded-l-[23px] border-r-[3px] border-dashed border-background bg-gradient-to-br from-[#C49A3A] to-[#84611B] px-1.5 font-card text-[#FFFDF7]"
+        className="m-ticket-stub relative w-24 shrink-0 flex flex-col items-center justify-center rounded-l-[23px] border-r-[3px] border-dashed border-background bg-gradient-to-br from-[#8C6B1F] to-[#6B5017] px-1.5 font-card text-[#FFFFFF]"
       >
         {/* Ticket notches, in the page colour */}
         <span aria-hidden="true" className="absolute -right-[11px] -top-2.5 w-5 h-5 rounded-full bg-background" />
@@ -66,9 +66,9 @@ export function ContinueReadingCard({ book }: { book: RecentBookEntry }) {
           >
             {/* Fills from the right, like the pages of an Arabic book */}
             {Array.from({ length: STEPS }, (_, i) => (
-              <span key={i} className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#F5EEDB] dark:bg-muted">
+              <span key={i} className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#F6EFDD] dark:bg-muted">
                 <span
-                  className="block h-full bg-[#C49A3A]"
+                  className="block h-full bg-[#8C6B1F]"
                   style={{ width: `${Math.min(1, Math.max(0, (percent / 100) * STEPS - i)) * 100}%` }}
                 />
               </span>

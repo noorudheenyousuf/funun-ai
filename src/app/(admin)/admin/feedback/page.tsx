@@ -59,7 +59,7 @@ export default async function AdminFeedbackPage({ searchParams }: { searchParams
 
   return (
     <div className="max-w-2xl xl:max-w-none mx-auto">
-      <h1 className="text-xl lg:text-2xl font-bold text-[#292929] mb-2 lg:mb-4">Feedback</h1>
+      <h1 className="text-xl lg:text-2xl font-bold text-[#211C10] mb-2 lg:mb-4">Feedback</h1>
       <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:gap-5 xl:items-start">
       <div className="xl:col-start-2 xl:row-start-1 xl:sticky xl:top-20">
       <FeedbackSummary
@@ -80,7 +80,7 @@ export default async function AdminFeedbackPage({ searchParams }: { searchParams
             scroll={false}
             aria-current={tab === t.key ? 'page' : undefined}
             className={`flex items-center justify-center gap-1.5 py-2.5 text-[13px] border-b-[3px] transition-colors ${
-              tab === t.key ? 'border-[#C29D3D] text-[#292929] font-bold' : 'border-transparent text-[#777777]'
+              tab === t.key ? 'border-[#C29D3D] text-[#211C10] font-bold' : 'border-transparent text-[#777777]'
             }`}
           >
             {t.label}

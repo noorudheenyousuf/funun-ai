@@ -10,7 +10,7 @@ import { pick } from '@/lib/i18n/locale';
 export function AiClosedNotice({ onTextSearch }: { onTextSearch?: () => void }) {
   const { locale } = useUI();
   const button =
-    'mt-3 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#A77D24] px-5 text-sm font-bold text-white';
+    'mt-3 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#745814] px-5 text-sm font-bold text-white';
   const label = (
     <>
       <Search className="h-4 w-4" />
@@ -18,7 +18,7 @@ export function AiClosedNotice({ onTextSearch }: { onTextSearch?: () => void }) 
     </>
   );
   return (
-    <div className="mx-auto w-full max-w-5xl rounded-2xl border border-[#A77D24]/30 bg-surface p-4 text-center shadow-md dark:border-border">
+    <div className="mx-auto w-full max-w-5xl rounded-2xl border border-[#8C6B1F]/30 bg-surface p-4 text-center shadow-md dark:border-border">
       <p className="flex items-center justify-center gap-2 text-[15px] font-bold text-foreground">
         <Sparkles className="h-4 w-4 shrink-0 text-primary" />
         {pick(locale, 'AI Search is coming soon', 'AI തിരയൽ ഉടൻ വരുന്നു', 'البحث الذكي قريبًا')}

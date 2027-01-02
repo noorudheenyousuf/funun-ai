@@ -59,7 +59,7 @@ const rowClass = 'flex w-full items-center gap-3 px-3.5 py-3 text-start';
 
 function RowIcon({ icon: Icon, phoneIcon: Phone }: { icon: React.ComponentType<{ className?: string }>; phoneIcon?: React.ComponentType<{ className?: string }> }) {
   return (
-    <span className="m-row-icon grid h-10 w-10 shrink-0 place-items-center rounded-[13px] bg-[#F5EEDB] dark:bg-[#2E2616] text-[#84611B] dark:text-primary-strong">
+    <span className="m-row-icon grid h-10 w-10 shrink-0 place-items-center rounded-[13px] bg-[#F6EFDD] dark:bg-[#35301F] text-primary dark:text-primary-strong">
       <Icon className={`h-[19px] w-[19px] ${Phone ? 'v2:hidden' : ''}`} />
       {Phone && <Phone className="hidden h-[21px] w-[21px] v2:block" />}
     </span>
@@ -122,7 +122,7 @@ function SwitchRow({
       <span
         aria-hidden="true"
         className={`relative h-[27px] w-[46px] shrink-0 rounded-full transition-colors ${
-          checked ? 'bg-[#A77D24]' : 'bg-[#D9CFB4] dark:bg-[#4A4A4A]'
+          checked ? 'bg-[#745814]' : 'bg-[#E6E6E1] dark:bg-[#4A4535]'
         }`}
       >
         <span
@@ -192,7 +192,7 @@ export function ProfileHub({
 
   return (
     <div className="w-full pb-24 md:pb-12">
-      <div aria-hidden="true" className="m-prof-band h-24 rounded-b-[30px] lg:rounded-b-[40px] bg-gradient-to-b from-[#C49A3A] to-[#84611B] v2:bg-none v2:bg-[var(--head)]" />
+      <div aria-hidden="true" className="m-prof-band h-24 rounded-b-[30px] lg:rounded-b-[40px] bg-gradient-to-b from-[#8C6B1F] to-[#6B5017] v2:bg-none v2:bg-[var(--head)]" />
 
       {/* One column; two on desktop: card with Notebook and Pro | Account, settings and Help */}
       <div className="mx-auto max-w-xl md:max-lg:max-w-2xl lg:max-w-[1440px] px-4 sm:px-6 lg:px-10 lg:pt-6 space-y-6 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-6 lg:items-start">
@@ -206,12 +206,12 @@ export function ProfileHub({
               alt={fullName}
               referrerPolicy="no-referrer"
               onError={() => setAvatarFailed(true)}
-              className="m-avatar mx-auto -mt-[30px] lg:mt-4 h-[104px] w-[104px] lg:h-[132px] lg:w-[132px] rounded-full border-[5px] border-surface bg-surface object-cover shadow-[0_0_0_2px_#C49A3A]"
+              className="m-avatar mx-auto -mt-[30px] lg:mt-4 h-[104px] w-[104px] lg:h-[132px] lg:w-[132px] rounded-full border-[5px] border-surface bg-surface object-cover shadow-[0_0_0_2px_#8C6B1F]"
             />
           ) : (
             <div
               aria-hidden="true"
-              className="m-avatar mx-auto -mt-[30px] lg:mt-4 grid h-[104px] w-[104px] lg:h-[132px] lg:w-[132px] place-items-center rounded-full border-[5px] border-surface bg-gradient-to-br from-[#C49A3A] to-[#84611B] text-4xl lg:text-5xl font-bold text-[#FFFDF7] shadow-[0_0_0_2px_#C49A3A]"
+              className="m-avatar mx-auto -mt-[30px] lg:mt-4 grid h-[104px] w-[104px] lg:h-[132px] lg:w-[132px] place-items-center rounded-full border-[5px] border-surface bg-gradient-to-br from-[#8C6B1F] to-[#6B5017] text-4xl lg:text-5xl font-bold text-[#FFFFFF] shadow-[0_0_0_2px_#8C6B1F]"
             >
               {fullName.charAt(0).toUpperCase()}
             </div>
@@ -228,7 +228,7 @@ export function ProfileHub({
               data-haptic="success"
               onClick={handleCopyUserCode}
               title={dict.profilePage.copyId}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] px-3.5 text-[#84611B] dark:text-primary-strong"
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#F6EFDD] dark:bg-[#35301F] px-3.5 text-primary dark:text-primary-strong"
             >
               <span aria-live="polite">{copied ? dict.profilePage.copiedId : userCode}</span>
               {copied ? <Check className="h-[15px] w-[15px]" /> : <Copy className="h-[15px] w-[15px]" />}
@@ -243,11 +243,11 @@ export function ProfileHub({
           </div>
 
           {aiUsage && aiUsage.left <= SHOW_LIMIT_AT && (
-            <div className="mt-4 rounded-[18px] bg-[#F5EEDB] dark:bg-[#2E2616] px-3.5 py-3 text-start">
+            <div className="mt-4 rounded-[18px] bg-[#F6EFDD] dark:bg-[#35301F] px-3.5 py-3 text-start">
               <p className="text-sm font-bold text-foreground">{pick(locale, 'Free plan', 'സൗജന്യ പ്ലാൻ', 'الخطة المجانية')}</p>
-              <div aria-hidden="true" className="mb-1.5 mt-2.5 h-[7px] overflow-hidden rounded-full bg-[#E2D6B5] dark:bg-[#4A4A4A]">
+              <div aria-hidden="true" className="mb-1.5 mt-2.5 h-[7px] overflow-hidden rounded-full bg-[#E2D6B5] dark:bg-[#4A4535]">
                 <div
-                  className="h-full rounded-full bg-[#A77D24]"
+                  className="h-full rounded-full bg-[#745814]"
                   style={{ width: `${Math.round(((aiUsage.limit - aiUsage.left) / aiUsage.limit) * 100)}%` }}
                 />
               </div>
@@ -265,7 +265,7 @@ export function ProfileHub({
           {isAdmin && (
             <Link
               href="/admin"
-              className="m-admin mt-4 flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-[#B58B2E] to-[#84611B] px-4 text-[15px] font-semibold text-white shadow-[0_8px_18px_rgba(156,122,46,0.32)] dark:shadow-none"
+              className="m-admin mt-4 flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-[#8A6A22] to-[#6B5017] px-4 text-[15px] font-semibold text-white shadow-[0_8px_18px_rgba(156,122,46,0.32)] dark:shadow-none"
             >
               {dict.profilePage.openAdmin}
               <ArrowUpRight className="h-[18px] w-[18px]" />
@@ -348,7 +348,7 @@ export function ProfileHub({
               <div
                 role="radiogroup"
                 aria-label={dict.settingsPage.languageTitle}
-                className="m-lang ms-auto flex rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] p-[3px]"
+                className="m-lang ms-auto flex rounded-full bg-[#F6EFDD] dark:bg-[#35301F] p-[3px]"
               >
                 {LOCALE_OPTIONS.map(({ id }) => (
                   <button
@@ -360,7 +360,7 @@ export function ProfileHub({
                     data-haptic="selection"
                     onClick={() => locale !== id && setLocale(id)}
                     className={`min-h-[34px] rounded-full px-3 text-xs font-semibold transition-colors ${
-                      locale === id ? 'bg-[#A77D24] text-white' : 'text-foreground'
+                      locale === id ? 'bg-[#745814] text-white' : 'text-foreground'
                     }`}
                   >
                     {LANGUAGE_NAMES[id]}

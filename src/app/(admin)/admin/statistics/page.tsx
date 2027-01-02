@@ -66,7 +66,7 @@ export default async function AdminStoragePage() {
 
       {db && (
         <section className={card}>
-          <h2 className="flex items-center justify-between text-[15px] font-bold text-[#292929] mb-2.5">
+          <h2 className="flex items-center justify-between text-[15px] font-bold text-[#211C10] mb-2.5">
             User data
             <span className="text-xs font-semibold text-[#77736a]">
               {formatBytes(userTotalBytes)} · {userPct}%
@@ -94,7 +94,7 @@ export default async function AdminStoragePage() {
       <HfStorageCard stats={hf} />
 
       <section className={`${card} ${db ? 'md:col-span-2' : ''}`}>
-        <h2 className="text-[15px] font-bold text-[#292929] mb-2.5">Services</h2>
+        <h2 className="text-[15px] font-bold text-[#211C10] mb-2.5">Services</h2>
         <div className={line}>
           <span className="flex items-center gap-2.5 min-w-0">
             <Database className="w-4 h-4 text-[#C29D3D] shrink-0" />

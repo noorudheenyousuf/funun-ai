@@ -18,7 +18,7 @@ export function AdminPageHeader({
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E8E3D6] pb-5">
       <div className="min-w-0">
-        <h1 className="text-xl sm:text-2xl font-bold text-[#292929] flex items-center gap-2.5 tracking-tight">
+        <h1 className="text-xl sm:text-2xl font-bold text-[#211C10] flex items-center gap-2.5 tracking-tight">
           {Icon && (
             <span className="w-9 h-9 rounded-xl bg-[#F7F0DE] border border-[#E8E3D6] flex items-center justify-center shrink-0">
               <Icon className="w-5 h-5 text-[#967323]" strokeWidth={2} />
@@ -66,7 +66,7 @@ export function AdminStatCard({
         </span>
       </div>
       <div>
-        <p className="text-2xl sm:text-3xl font-bold text-[#292929] tracking-tight">
+        <p className="text-2xl sm:text-3xl font-bold text-[#211C10] tracking-tight">
           {value}
         </p>
         {sublabel && (
@@ -148,7 +148,7 @@ export function AdminEmptyState({
       <div className="w-11 h-11 rounded-2xl bg-[#F7F0DE] border border-[#E8E3D6] flex items-center justify-center mx-auto">
         <Icon className="w-5 h-5 text-[#967323]" strokeWidth={2} />
       </div>
-      <h2 className="text-base font-bold text-[#292929]">{title}</h2>
+      <h2 className="text-base font-bold text-[#211C10]">{title}</h2>
       <p className="text-xs text-[#777777] max-w-md mx-auto leading-relaxed">
         {description}
       </p>

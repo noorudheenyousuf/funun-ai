@@ -13,9 +13,9 @@ export function AuthThemeButton() {
       onClick={toggleTheme}
       aria-label={dict.nav.toggleTheme}
       title={dict.nav.toggleTheme}
-      className="w-9 h-9 rounded-xl border border-[#292929]/20 bg-[#FFFDF7]/35 hover:bg-[#FFFDF7]/60 flex items-center justify-center text-[#292929] dark:border-[#383838] dark:bg-[#292929] dark:hover:border-[#C49A3A] dark:text-[#F5F5F5] transition-colors"
+      className="w-9 h-9 rounded-xl border border-white/30 bg-white/15 hover:bg-white/25 flex items-center justify-center text-white dark:border-[#332F24] dark:bg-[#2A261C] dark:hover:border-[#DCB95F] dark:text-[#F3EDDD] transition-colors"
     >
-      <Sun className="w-4 h-4 text-[#292929] dark:text-[#E8D5A5]" />
+      <Sun className="w-4 h-4 text-white dark:text-[#E8CB7C]" />
     </button>
   );
 }

@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { PLANS, approxQuestions, formatTokens, type PlanTokens, type QuestionTokens } from '@/lib/ai/plans';
 
 const card = 'rounded-[20px] border border-[#E8E3D6] bg-white p-4';
-const heading = 'text-[15px] font-bold text-[#292929]';
+const heading = 'text-[15px] font-bold text-[#211C10]';
 
 /** The admin's own Free / Paid switch, and the monthly balance of each plan. */
 export function AiPlanCard({
@@ -83,7 +83,7 @@ export function AiPlanCard({
           {PLANS.map((p) => {
             const n = Number(tokens[p.id]) || 0;
             return (
-              <label key={p.id} className="flex items-center gap-3 text-sm text-[#292929]">
+              <label key={p.id} className="flex items-center gap-3 text-sm text-[#211C10]">
                 <b className="w-12 shrink-0">₹{p.rupees}</b>
                 <input
                   inputMode="numeric"

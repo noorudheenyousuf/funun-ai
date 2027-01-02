@@ -41,7 +41,7 @@ export function BookActions({
           <Link
             href={primaryHref}
             data-haptic="medium"
-            className={`bk-go w-full min-h-[48px] px-5 md:max-lg:px-3.5 py-3 rounded-[14px] bg-[#C49A3A] hover:bg-[#A77D24] text-white flex items-center gap-3 shadow-sm transition-colors ${hasProgress ? 'justify-between' : 'justify-center'}`}
+            className={`bk-go w-full min-h-[48px] px-5 md:max-lg:px-3.5 py-3 rounded-[14px] bg-[#8C6B1F] hover:bg-[#745814] text-white flex items-center gap-3 shadow-sm transition-colors ${hasProgress ? 'justify-between' : 'justify-center'}`}
           >
             <span className="flex items-center gap-2.5 font-bold text-sm sm:text-base md:max-lg:text-sm">
               {hasProgress ? (
@@ -72,7 +72,7 @@ export function BookActions({
             <div className="flex items-center gap-2.5 px-1">
               <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-[#C49A3A] transition-all"
+                  className="h-full rounded-full bg-[#8C6B1F] transition-all"
                   style={{ width: `${Math.min(100, Math.max(2, progress.percent))}%` }}
                 />
               </div>
@@ -89,9 +89,9 @@ export function BookActions({
                 <Link
                   href={`/read/${slug}/1`}
                   data-haptic="light"
-                  className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl border border-border bg-surface hover:border-[#C49A3A] text-xs font-semibold text-foreground transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl border border-border bg-surface hover:border-[#8C6B1F] text-xs font-semibold text-foreground transition-colors"
                 >
-                  <RotateCcw className="w-3.5 h-3.5 text-[#C49A3A]" />
+                  <RotateCcw className="w-3.5 h-3.5 text-primary" />
                   <span>{pick(locale, 'Start from beginning', 'ആദ്യം മുതൽ', 'من البداية')}</span>
                 </Link>
               )}
@@ -101,9 +101,9 @@ export function BookActions({
                   type="button"
                   data-haptic="selection"
                   onClick={onJumpToNotes}
-                  className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl border border-border bg-surface hover:border-[#C49A3A] text-xs font-semibold text-foreground transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl border border-border bg-surface hover:border-[#8C6B1F] text-xs font-semibold text-foreground transition-colors"
                 >
-                  <Bookmark className="w-3.5 h-3.5 text-[#C49A3A]" />
+                  <Bookmark className="w-3.5 h-3.5 text-primary" />
                   <span>{pick(locale, 'Bookmarks', 'ബുക്ക്മാർക്ക്', 'الإشارات')} ({bookmarkCount})</span>
                 </button>
               )}
@@ -113,9 +113,9 @@ export function BookActions({
                   type="button"
                   data-haptic="selection"
                   onClick={onJumpToNotes}
-                  className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl border border-border bg-surface hover:border-[#C49A3A] text-xs font-semibold text-foreground transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl border border-border bg-surface hover:border-[#8C6B1F] text-xs font-semibold text-foreground transition-colors"
                 >
-                  <StickyNote className="w-3.5 h-3.5 text-[#C49A3A]" />
+                  <StickyNote className="w-3.5 h-3.5 text-primary" />
                   <span>{pick(locale, 'Notes', 'കുറിപ്പുകൾ', 'الملاحظات')} ({noteCount})</span>
                 </button>
               )}
@@ -131,7 +131,7 @@ export function BookActions({
             <Link
               href={primaryHref}
               data-haptic="medium"
-              className="bk-go w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#C49A3A] hover:bg-[#A77D24] text-white flex items-center justify-between gap-3 text-sm font-bold transition-colors"
+              className="bk-go w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#8C6B1F] hover:bg-[#745814] text-white flex items-center justify-between gap-3 text-sm font-bold transition-colors"
             >
               <span className="flex items-center gap-2">
                 {hasProgress ? (

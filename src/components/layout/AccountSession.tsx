@@ -205,7 +205,7 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab
       title={pick(locale, 'Welcome to Funoon AI', 'ഫുനൂൻ AI-യിലേക്ക് സ്വാഗതം', 'أهلًا بك في فنون AI')}
     >
       {step === 0 && !replayed && (
-        <div role="radiogroup" aria-label="Language" className="mb-4 grid grid-cols-3 gap-1 rounded-full bg-white/60 dark:bg-black/30 p-1 ring-1 ring-[#C49A3A]/30">
+        <div role="radiogroup" aria-label="Language" className="mb-4 grid grid-cols-3 gap-1 rounded-full bg-white/60 dark:bg-black/30 p-1 ring-1 ring-[#8C6B1F]/30">
           {LOCALE_OPTIONS.map(({ id }) => (
             <button
               key={id}
@@ -215,7 +215,7 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab
               aria-checked={locale === id}
               onClick={() => locale !== id && setLocale(id)}
               className={`min-h-9 rounded-full text-xs font-bold ${
-                locale === id ? 'bg-gradient-to-b from-[#C49A3A] to-[#A77D24] text-white shadow' : 'text-foreground'
+                locale === id ? 'bg-gradient-to-b from-[#8C6B1F] to-[#745814] text-white shadow' : 'text-foreground'
               }`}
             >
               {LANGUAGE_NAMES[id]}
@@ -225,7 +225,7 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab
       )}
       {/* A fixed height keeps the buttons still from one card to the next */}
       <div className="flex min-h-[196px] flex-col items-center text-center" aria-live="polite">
-        <span className="grid h-16 w-16 place-items-center rounded-[20px] bg-gradient-to-br from-[#E2BE62] to-[#A77D24] text-white shadow-[0_10px_24px_-8px_rgba(167,125,36,0.8),inset_0_1px_0_rgba(255,255,255,0.45)]">
+        <span className="grid h-16 w-16 place-items-center rounded-[20px] bg-gradient-to-br from-[#E2BE62] to-[#745814] text-white shadow-[0_10px_24px_-8px_rgba(167,125,36,0.8),inset_0_1px_0_rgba(255,255,255,0.45)]">
           <Icon className="h-8 w-8" />
         </span>
         <h2 className="mt-3.5 text-[22px] font-extrabold leading-tight tracking-tight text-foreground">{card.title}</h2>
@@ -256,8 +256,8 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab
                 onClick={() => chooseMadhhab(value)}
                 className={`min-h-11 min-w-0 rounded-xl border text-[11px] font-bold ${
                   chosen === value
-                    ? 'border-[#A77D24] bg-gradient-to-b from-[#C49A3A] to-[#A77D24] text-white shadow'
-                    : 'border-[#C49A3A]/30 bg-white/70 dark:bg-black/30 text-foreground'
+                    ? 'border-[#8C6B1F] bg-gradient-to-b from-[#8C6B1F] to-[#745814] text-white shadow'
+                    : 'border-[#8C6B1F]/30 bg-white/70 dark:bg-black/30 text-foreground'
                 }`}
               >
                 {value ? label : pick(locale, 'None', 'ഇല്ല', 'بلا')}
@@ -268,16 +268,16 @@ export function AccountSession({ userId, createdAt, welcomeSeen, aiOpen, madhhab
       </div>
       <div className={`mt-2 flex justify-center gap-1.5 ${installing ? 'invisible' : ''}`} aria-label={`${step + 1} / ${cards.length}`}>
         {cards.map((c, i) => (
-          <span key={c.title} className={`h-1.5 rounded-full ${i === step ? 'w-5 bg-[#A77D24]' : 'w-1.5 bg-[#A77D24]/30'}`} />
+          <span key={c.title} className={`h-1.5 rounded-full ${i === step ? 'w-5 bg-[#745814]' : 'w-1.5 bg-[#745814]/30'}`} />
         ))}
       </div>
       <div className="mt-4 flex gap-2">
         {!last && !installing && (
-          <button type="button" onClick={close} className="min-h-[48px] rounded-2xl border border-[#C49A3A]/35 bg-white/60 dark:bg-black/30 px-4 text-sm font-semibold text-foreground">
+          <button type="button" onClick={close} className="min-h-[48px] rounded-2xl border border-[#8C6B1F]/35 bg-white/60 dark:bg-black/30 px-4 text-sm font-semibold text-foreground">
             {pick(locale, 'Skip', 'ഒഴിവാക്കുക', 'تخطي')}
           </button>
         )}
-        <button type="button" onClick={primary.run} className="min-h-[48px] flex-1 rounded-2xl bg-gradient-to-b from-[#C49A3A] to-[#9A7220] text-[15px] font-bold text-white shadow-[0_10px_22px_-10px_rgba(167,125,36,0.9),inset_0_1px_0_rgba(255,255,255,0.35)]">
+        <button type="button" onClick={primary.run} className="min-h-[48px] flex-1 rounded-2xl bg-gradient-to-b from-[#8C6B1F] to-[#8C6B1F] text-[15px] font-bold text-white shadow-[0_10px_22px_-10px_rgba(167,125,36,0.9),inset_0_1px_0_rgba(255,255,255,0.35)]">
           {primary.label}
         </button>
       </div>

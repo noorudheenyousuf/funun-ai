@@ -81,7 +81,7 @@ export function AdminBookRequestsClient({ rows, tableMissing }: { rows: AdminBoo
       </div>
       <AdminSheet open={open} onClose={() => setOpen(false)} title="Book request">
         {row && (
-          <div className="space-y-3 text-sm text-[#292929]">
+          <div className="space-y-3 text-sm text-[#211C10]">
             <p dir="auto" className={isArabic(row.title) ? 'font-classical text-xl font-bold leading-[1.8]' : 'text-base font-bold'}>
               {row.title}
             </p>
@@ -103,7 +103,7 @@ export function AdminBookRequestsClient({ rows, tableMissing }: { rows: AdminBoo
               type="button"
               disabled={busy}
               onClick={() => void review(row)}
-              className={`${sheetButtonClass} w-full border-[#292929] bg-[#292929] text-white`}
+              className={`${sheetButtonClass} w-full border-[#211C10] bg-[#211C10] text-white`}
             >
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : row.done ? <Undo2 className="w-4 h-4" /> : <Check className="w-4 h-4" />}
               {row.done ? 'Reopen' : 'Mark done'}

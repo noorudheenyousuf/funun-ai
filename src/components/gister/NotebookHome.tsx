@@ -7,7 +7,7 @@ import { GoldGlassDropdown } from '@/components/ui/GoldGlassDropdown';
 import { PAGE_WIDTH, PageBand } from '@/components/ui/PageBand';
 
 export const bandChipClass =
-  'text-xs font-semibold px-3 py-2 rounded-xl border border-[#FFFDF7]/40 bg-[#FFFDF7]/15 text-[#FFFDF7] whitespace-nowrap transition-colors';
+  'text-xs font-semibold px-3 py-2 rounded-xl border border-[#FFFFFF]/40 bg-[#FFFFFF]/15 text-[#FFFFFF] whitespace-nowrap transition-colors';
 
 type View = 'xl' | 'medium' | 'small' | 'list';
 
@@ -118,7 +118,7 @@ export function NotebookHome({
         actions={
           <>
             {usageLabel && <span className={bandChipClass}>{usageLabel}</span>}
-            <Link href="/" className={`${bandChipClass} hover:bg-[#FFFDF7]/30`}>
+            <Link href="/" className={`${bandChipClass} hover:bg-[#FFFFFF]/30`}>
               Free Fast Search
             </Link>
           </>

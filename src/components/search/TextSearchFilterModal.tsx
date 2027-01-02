@@ -138,11 +138,11 @@ export function TextSearchFilterModal({
 
   const sectionTitle = 'text-xs font-semibold tracking-wide text-muted-foreground';
   const badge =
-    'rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] px-2.5 py-0.5 text-xs text-[#84611B] dark:text-primary-strong';
+    'rounded-full bg-[#F6EFDD] dark:bg-[#35301F] px-2.5 py-0.5 text-xs text-primary dark:text-primary-strong';
   const chip = (on: boolean) =>
     `rounded-full border px-4 py-1 font-classical text-[15px] font-bold leading-[1.8] whitespace-nowrap transition-colors ${
       on
-        ? 'border-transparent bg-gradient-to-br from-[#B58B2E] to-[#84611B] text-white'
+        ? 'border-transparent bg-gradient-to-br from-[#8A6A22] to-[#6B5017] text-white'
         : 'border-border bg-surface text-foreground'
     }`;
 
@@ -244,7 +244,7 @@ export function TextSearchFilterModal({
                       aria-checked={on}
                       onClick={() => setBookIds((prev) => toggle(prev, book.id))}
                       className={`mb-1 flex w-full items-center gap-3 rounded-[18px] border-[1.5px] px-2.5 py-2 text-right font-classical transition-colors ${
-                        on ? 'border-primary bg-[#F5EEDB] dark:bg-[#2E2616]' : 'border-transparent'
+                        on ? 'border-primary bg-[#F6EFDD] dark:bg-[#35301F]' : 'border-transparent'
                       }`}
                     >
                       <span
@@ -337,7 +337,7 @@ export function TextSearchFilterModal({
                     aria-checked={matchMode === value}
                     onClick={() => setMatchMode(value)}
                     className={`min-h-[40px] rounded-[14px] px-2 text-[13px] font-semibold leading-tight transition-colors ${
-                      matchMode === value ? 'bg-[#A77D24] text-white' : 'text-muted-foreground'
+                      matchMode === value ? 'bg-[#745814] text-white' : 'text-muted-foreground'
                     }`}
                   >
                     {label}
@@ -354,7 +354,7 @@ export function TextSearchFilterModal({
                   type="checkbox"
                   checked={matchHarakat}
                   onChange={(e) => setMatchHarakat(e.target.checked)}
-                  className="h-5 w-5 shrink-0 accent-[#C49A3A]"
+                  className="h-5 w-5 shrink-0 accent-[#8C6B1F]"
                 />
                 <span>{dict.searchPage.matchHarakat}</span>
               </label>

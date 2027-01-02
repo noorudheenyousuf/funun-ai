@@ -42,7 +42,7 @@ export function DesktopSidebar({ sections, user, collapsed = false, toggle, foot
             <span
               aria-hidden="true"
               lang="ar"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[#FFFAF0] pb-1.5 text-[23px] font-bold leading-none text-[#8C6D20] [font-family:var(--font-ruqaa)]"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[#FFFFFF] pb-1.5 text-[23px] font-bold leading-none text-[#8C6D20] [font-family:var(--font-ruqaa)]"
             >
               ف
             </span>
@@ -76,7 +76,7 @@ export function DesktopSidebar({ sections, user, collapsed = false, toggle, foot
                 aria-current={active ? 'page' : undefined}
                 className={`relative flex h-10 items-center gap-3 rounded-xl text-sm transition-colors ${
                   collapsed ? 'justify-center' : 'px-3'
-                } ${active ? 'bg-[#C49A3A] font-bold text-[#241C08]' : 'font-medium hover:bg-white/10 hover:text-white'}`}
+                } ${active ? 'bg-[#8C6B1F] font-bold text-[#241C08]' : 'font-medium hover:bg-white/10 hover:text-white'}`}
               >
                 <Icon className="h-[18px] w-[18px] shrink-0" />
                 <span className={collapsed ? 'sr-only' : 'truncate flex-1'}>{label}</span>
@@ -101,7 +101,7 @@ export function DesktopSidebar({ sections, user, collapsed = false, toggle, foot
           title={collapsed ? user.name : undefined}
           className={`flex items-center gap-2.5 rounded-2xl bg-white/10 hover:bg-white/15 ${collapsed ? 'justify-center py-2' : 'p-2.5'}`}
         >
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#E8D5A5] text-xs font-bold text-[#5A4410]">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#F6EFDD] text-xs font-bold text-[#5A4410]">
             {(user.name || 'S').charAt(0).toUpperCase()}
           </span>
           {!collapsed && (

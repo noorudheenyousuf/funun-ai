@@ -79,7 +79,7 @@ export function AdminBetaClient({ initial }: { initial: BetaOverview }) {
         <Link href="/admin/users" className="inline-flex min-h-9 items-center gap-1.5 text-[13px] font-semibold text-[#967323]">
           <ArrowLeft className="h-4 w-4" /> Users
         </Link>
-        <h1 className="text-xl lg:text-2xl font-bold text-[#292929]">Beta 20</h1>
+        <h1 className="text-xl lg:text-2xl font-bold text-[#211C10]">Beta 20</h1>
         <p className="mt-0.5 text-[13px] text-[#777777]">They use AI for free. Other free users have no AI.</p>
       </div>
 
@@ -91,7 +91,7 @@ export function AdminBetaClient({ initial }: { initial: BetaOverview }) {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3">
             <section className={`${card} flex items-center justify-between gap-3`}>
               <div>
-                <p className="text-3xl font-bold leading-tight text-[#292929]">
+                <p className="text-3xl font-bold leading-tight text-[#211C10]">
                   {members.length} <span className="text-lg text-[#777777]">of {SEATS}</span>
                 </p>
                 <p className="text-[13px] text-[#777777]">{questions(today)} today</p>
@@ -113,7 +113,7 @@ export function AdminBetaClient({ initial }: { initial: BetaOverview }) {
 
             <section className={`${card} flex items-center justify-between gap-3`}>
               <div className="min-w-0">
-                <p className="text-[15px] font-bold text-[#292929]">Questions a day, each</p>
+                <p className="text-[15px] font-bold text-[#211C10]">Questions a day, each</p>
                 <p className="text-xs text-[#777777]">5 is safe. Above 6 the free quota may run out.</p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -122,17 +122,17 @@ export function AdminBetaClient({ initial }: { initial: BetaOverview }) {
                   aria-label="One less"
                   disabled={busy || limit <= 1}
                   onClick={() => void send({ action: 'limit', limit: limit - 1 })}
-                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#E8E3D6] text-[#292929] disabled:opacity-40"
+                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#E8E3D6] text-[#211C10] disabled:opacity-40"
                 >
                   <Minus className="h-4 w-4" />
                 </button>
-                <b role="status" className="w-9 text-center text-xl text-[#292929]">{limit}</b>
+                <b role="status" className="w-9 text-center text-xl text-[#211C10]">{limit}</b>
                 <button
                   type="button"
                   aria-label="One more"
                   disabled={busy || limit >= MAX_LIMIT}
                   onClick={() => void send({ action: 'limit', limit: limit + 1 })}
-                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#E8E3D6] text-[#292929] disabled:opacity-40"
+                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#E8E3D6] text-[#211C10] disabled:opacity-40"
                 >
                   <Plus className="h-4 w-4" />
                 </button>
@@ -142,7 +142,7 @@ export function AdminBetaClient({ initial }: { initial: BetaOverview }) {
           {!adding && !leaving && errorLine}
 
           <section className={card}>
-            <h2 className="text-[15px] font-bold text-[#292929]">Members</h2>
+            <h2 className="text-[15px] font-bold text-[#211C10]">Members</h2>
             <p className="text-xs text-[#777777]">Bars show the last 7 days. A new day starts about 1:30 pm in India (12:30 in summer).</p>
             {members.length === 0 ? (
               <p className="py-8 text-center text-[13px] text-[#777777]">Nobody yet. Tap Add to choose the first person.</p>
@@ -151,12 +151,12 @@ export function AdminBetaClient({ initial }: { initial: BetaOverview }) {
                 {members.map((m) => (
                   <li key={m.id} className="flex items-center gap-3 border-t border-[#F0EBDC] py-2.5">
                     <div className="min-w-0 flex-1">
-                      <p className="text-[13.5px] font-semibold text-[#292929] [overflow-wrap:anywhere]">
+                      <p className="text-[13.5px] font-semibold text-[#211C10] [overflow-wrap:anywhere]">
                         {m.name} <span className="font-mono text-[11px] text-[#8a6a1f] whitespace-nowrap">{m.code}</span>
                       </p>
                       <p className="truncate text-xs text-[#777777]">{m.email}</p>
                       <p className="text-xs text-[#777777]">
-                        <b className="text-[#292929]">{m.days[6]}</b> of {limit} today
+                        <b className="text-[#211C10]">{m.days[6]}</b> of {limit} today
                       </p>
                     </div>
                     <div
@@ -210,7 +210,7 @@ export function AdminBetaClient({ initial }: { initial: BetaOverview }) {
             placeholder="User ID, Gmail or name"
             autoCapitalize="none"
             autoComplete="off"
-            className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#E8E3D6] bg-white px-3 text-base text-[#292929]"
+            className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#E8E3D6] bg-white px-3 text-base text-[#211C10]"
           />
           <button type="submit" disabled={busy || !who.trim()} className={`${button} bg-[#967323] text-white`}>
             Add
@@ -222,7 +222,7 @@ export function AdminBetaClient({ initial }: { initial: BetaOverview }) {
             <li key={p.id} className="border-t border-[#F0EBDC]">
               <button type="button" disabled={busy} onClick={() => void add(p.code)} className="flex w-full items-center gap-3 py-2.5 text-start">
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[13.5px] font-semibold text-[#292929] [overflow-wrap:anywhere]">
+                  <span className="block text-[13.5px] font-semibold text-[#211C10] [overflow-wrap:anywhere]">
                     {p.name} <span className="font-mono text-[11px] text-[#8a6a1f] whitespace-nowrap">{p.code}</span>
                   </span>
                   <span className="block truncate text-xs text-[#777777]">{p.email}</span>
@@ -239,7 +239,7 @@ export function AdminBetaClient({ initial }: { initial: BetaOverview }) {
         <p className="text-sm text-[#555555]">They lose AI at once and the seat is free for someone else. Their account, notes and chats stay.</p>
         {errorLine}
         <div className="mt-4 grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => setLeaving(null)} className={`${button} border border-[#E8E3D6] bg-white text-[#292929]`}>
+          <button type="button" onClick={() => setLeaving(null)} className={`${button} border border-[#E8E3D6] bg-white text-[#211C10]`}>
             Cancel
           </button>
           <button

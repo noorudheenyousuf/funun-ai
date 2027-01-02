@@ -42,7 +42,7 @@ export function VolumeGrid({
             href={`/read/${slug}/${targetPage}`}
             data-haptic="selection"
             className={`folio flex items-center gap-2.5 min-w-0 rounded-[18px] border p-2.5 transition-colors ${
-              isCurrent ? 'border-[#C49A3A] bg-[#C49A3A]/12' : 'border-border bg-surface hover:border-[#C49A3A]/70'
+              isCurrent ? 'border-[#8C6B1F] bg-[#8C6B1F]/12' : 'border-border bg-surface hover:border-[#8C6B1F]/70'
             }`}
           >
             <span dir="rtl" className="grid w-10 h-10 shrink-0 place-items-center rounded-[13px] bg-primary-soft font-arabic text-[15px] font-semibold text-primary-strong">

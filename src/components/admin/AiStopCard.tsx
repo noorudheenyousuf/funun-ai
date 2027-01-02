@@ -45,7 +45,7 @@ export function AiStopCard({ pause, onChange }: { pause: AiPause; onChange: (p: 
     <section className={`rounded-[20px] border p-4 ${stopped ? 'border-red-200 bg-red-50' : 'border-[#E8E3D6] bg-white'}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1 basis-44">
-          <p className={`text-[15px] font-bold ${stopped ? 'text-red-800' : 'text-[#292929]'}`}>
+          <p className={`text-[15px] font-bold ${stopped ? 'text-red-800' : 'text-[#211C10]'}`}>
             {stopped ? 'AI is stopped for readers' : pause.paused === null ? 'AI switch could not be read' : 'AI is on for readers'}
           </p>
           <p className="text-xs text-[#777777]">
@@ -79,7 +79,7 @@ export function AiStopCard({ pause, onChange }: { pause: AiPause; onChange: (p: 
         </p>
         {errorLine}
         <div className="mt-4 grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => setAsking(false)} className={`${button} border border-[#E8E3D6] bg-white text-[#292929]`}>
+          <button type="button" onClick={() => setAsking(false)} className={`${button} border border-[#E8E3D6] bg-white text-[#211C10]`}>
             Cancel
           </button>
           <button type="button" disabled={busy} onClick={() => void save(true)} className={`${button} bg-red-700 text-white`}>

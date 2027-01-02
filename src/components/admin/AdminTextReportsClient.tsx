@@ -70,7 +70,7 @@ function DiffText({ parts }: { parts: DiffPart[] }) {
 
 const hint = 'text-xs text-[#777777]';
 const passage =
-  'font-classical text-xl leading-[1.9] text-right text-[#292929] whitespace-pre-wrap break-words rounded-xl border border-[#E8E3D6] bg-white px-3 py-1.5 mt-1';
+  'font-classical text-xl leading-[1.9] text-right text-[#211C10] whitespace-pre-wrap break-words rounded-xl border border-[#E8E3D6] bg-white px-3 py-1.5 mt-1';
 
 export function AdminTextReportsClient({ reports }: { reports: AdminTextReportRow[] }) {
   const router = useRouter();
@@ -229,9 +229,9 @@ export function AdminTextReportsClient({ reports }: { reports: AdminTextReportRo
             <div className="min-w-0">
               <p className={hint}>Suggested</p>
               {row.suggestedText === null ? (
-                <p className="text-sm text-[#292929] mt-1">The reader did not suggest a text.</p>
+                <p className="text-sm text-[#211C10] mt-1">The reader did not suggest a text.</p>
               ) : row.suggestedText.trim() === '' ? (
-                <p className="text-sm text-[#292929] mt-1">Remove this text.</p>
+                <p className="text-sm text-[#211C10] mt-1">Remove this text.</p>
               ) : (
                 <p dir="rtl" className={passage}>
                   {row.suggestedText}
@@ -243,7 +243,7 @@ export function AdminTextReportsClient({ reports }: { reports: AdminTextReportRo
             {row.note && (
               <div>
                 <p className={hint}>Reader note</p>
-                <p dir="auto" className="text-sm text-[#292929] whitespace-pre-wrap break-words mt-1">
+                <p dir="auto" className="text-sm text-[#211C10] whitespace-pre-wrap break-words mt-1">
                   {row.note}
                 </p>
               </div>
@@ -290,7 +290,7 @@ export function AdminTextReportsClient({ reports }: { reports: AdminTextReportRo
                     value={finalText}
                     onChange={(e) => setFinalText(e.target.value)}
                     rows={3}
-                    className="block w-full mt-1 rounded-xl border border-[#E8E3D6] bg-white px-3 py-2 font-classical text-xl leading-[1.9] text-[#292929] resize-y focus:outline-none focus:border-[#C29D3D] focus:ring-2 focus:ring-[#C29D3D]/20"
+                    className="block w-full mt-1 rounded-xl border border-[#E8E3D6] bg-white px-3 py-2 font-classical text-xl leading-[1.9] text-[#211C10] resize-y focus:outline-none focus:border-[#C29D3D] focus:ring-2 focus:ring-[#C29D3D]/20"
                   />
                 </label>
                 <button
@@ -309,7 +309,7 @@ export function AdminTextReportsClient({ reports }: { reports: AdminTextReportRo
                     onChange={(e) => setRejectReason(e.target.value)}
                     placeholder="Reason (optional)"
                     aria-label="Reason for rejecting (optional)"
-                    className="flex-1 min-w-0 h-11 rounded-xl border border-[#E8E3D6] bg-white px-3 text-sm text-[#292929] focus:outline-none focus:border-[#C29D3D]"
+                    className="flex-1 min-w-0 h-11 rounded-xl border border-[#E8E3D6] bg-white px-3 text-sm text-[#211C10] focus:outline-none focus:border-[#C29D3D]"
                   />
                   <button
                     type="button"
@@ -356,7 +356,7 @@ export function AdminTextReportsClient({ reports }: { reports: AdminTextReportRo
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className={`${sheetButtonClass} border-[#E8E3D6] bg-white text-[#292929]`}
+                className={`${sheetButtonClass} border-[#E8E3D6] bg-white text-[#211C10]`}
               >
                 Close
               </button>
@@ -364,7 +364,7 @@ export function AdminTextReportsClient({ reports }: { reports: AdminTextReportRo
                 <Link
                   href={`/read/${row.bookSlug}/${row.pageNumber}`}
                   target="_blank"
-                  className={`${sheetButtonClass} border-[#292929] bg-[#292929] text-white`}
+                  className={`${sheetButtonClass} border-[#211C10] bg-[#211C10] text-white`}
                 >
                   Open page
                 </Link>

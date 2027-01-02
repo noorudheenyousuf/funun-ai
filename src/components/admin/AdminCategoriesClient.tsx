@@ -175,9 +175,9 @@ export function AdminCategoriesClient({
   );
 
   const field =
-    'w-full h-12 rounded-xl border border-[#E8E3D6] bg-white px-3 text-sm text-[#292929] focus:outline-none focus:border-[#C29D3D] focus:ring-2 focus:ring-[#C29D3D]/20';
+    'w-full h-12 rounded-xl border border-[#E8E3D6] bg-white px-3 text-sm text-[#211C10] focus:outline-none focus:border-[#C29D3D] focus:ring-2 focus:ring-[#C29D3D]/20';
   const sheetField =
-    'w-full h-[52px] rounded-[15px] border-[1.5px] border-[#EADFC6] bg-white px-4 text-[#1E1A10] focus:outline-none focus:border-[#B8922E] focus:ring-4 focus:ring-[#B8922E]/15';
+    'w-full h-[52px] rounded-[15px] border-[1.5px] border-[#EADFC6] bg-white px-4 text-[#1E1A10] focus:outline-none focus:border-[#8C6B1F] focus:ring-4 focus:ring-[#8C6B1F]/15';
   const labelClass = 'mb-1.5 flex items-center justify-between gap-2 px-0.5 text-xs font-bold text-[#7A5C14]';
 
   return (
@@ -238,7 +238,7 @@ export function AdminCategoriesClient({
             type="button"
             onClick={() => setChip(k)}
             className={`shrink-0 h-8 px-3 rounded-full border text-xs font-semibold transition-colors ${
-              chip === k ? 'bg-[#292929] text-white border-[#292929]' : 'bg-white text-[#555555] border-[#E8E3D6] hover:border-[#C29D3D]'
+              chip === k ? 'bg-[#211C10] text-white border-[#211C10]' : 'bg-white text-[#555555] border-[#E8E3D6] hover:border-[#C29D3D]'
             }`}
           >
             {label}
@@ -286,7 +286,7 @@ export function AdminCategoriesClient({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
-                      <span className="min-w-0 font-semibold text-sm text-[#292929] truncate">{c.name_en}</span>
+                      <span className="min-w-0 font-semibold text-sm text-[#211C10] truncate">{c.name_en}</span>
                       {/* Arabic name only where there is room; on phones it pushed the row out of line */}
                       <span lang="ar" dir="rtl" className="hidden sm:block min-w-0 font-classical text-base text-[#967323] truncate">
                         {c.name_ar}
@@ -316,7 +316,7 @@ export function AdminCategoriesClient({
       {(toast || pending) && (
         <div
           role="status"
-          className="fixed left-1/2 md:left-[calc(50%+44px)] lg:left-[calc(50%+7rem)] -translate-x-1/2 z-[1300] bottom-[calc(6rem+env(safe-area-inset-bottom))] md:bottom-8 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
+          className="fixed left-1/2 md:left-[calc(50%+44px)] lg:left-[calc(50%+7rem)] -translate-x-1/2 z-[1300] bottom-[calc(6rem+env(safe-area-inset-bottom))] md:bottom-8 bg-[#211C10] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
         >
           {pending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           {toast || 'Saving'}

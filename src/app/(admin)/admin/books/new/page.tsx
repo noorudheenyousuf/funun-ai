@@ -19,7 +19,7 @@ export default function AdminAddNewBookPage() {
       <div className="rounded-2xl border border-[#E8E3D6] dark:border-border bg-white dark:bg-surface p-6 space-y-4 shadow-2xs">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div className="space-y-1.5">
-            <label className="block font-semibold text-[#292929] dark:text-foreground">
+            <label className="block font-semibold text-[#211C10] dark:text-foreground">
               Arabic Title (عنوان الكتاب)
             </label>
             <input
@@ -30,7 +30,7 @@ export default function AdminAddNewBookPage() {
             />
           </div>
           <div className="space-y-1.5">
-            <label className="block font-semibold text-[#292929] dark:text-foreground">
+            <label className="block font-semibold text-[#211C10] dark:text-foreground">
               English Title
             </label>
             <input
@@ -40,7 +40,7 @@ export default function AdminAddNewBookPage() {
             />
           </div>
           <div className="space-y-1.5">
-            <label className="block font-semibold text-[#292929] dark:text-foreground">
+            <label className="block font-semibold text-[#211C10] dark:text-foreground">
               Madhhab (المذهب)
             </label>
             <GoldGlassDropdown
@@ -59,7 +59,7 @@ export default function AdminAddNewBookPage() {
             />
           </div>
           <div className="space-y-1.5">
-            <label className="block font-semibold text-[#292929] dark:text-foreground">
+            <label className="block font-semibold text-[#211C10] dark:text-foreground">
               Copyright / Usage Status
             </label>
             <GoldGlassDropdown

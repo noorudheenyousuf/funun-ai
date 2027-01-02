@@ -74,7 +74,7 @@ export function MobileBottomNav({ hideOnTablet = false, floating = false }: { hi
       className={`app-chrome-bottom ${hideOnTablet ? 'md:hidden' : 'lg:hidden'} fixed z-40 ${
         floating
           ? 'm-nav inset-x-3.5 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] mx-auto max-w-md rounded-3xl border border-border bg-surface shadow-[0_12px_30px_-14px_rgba(0,0,0,0.35)]'
-          : 'bottom-0 inset-x-0 bg-[#FFFFFF] dark:bg-[#222222] border-t border-[#E6E4DE] dark:border-[#383838] safe-area-bottom'
+          : 'bottom-0 inset-x-0 bg-[#FFFFFF] dark:bg-[#211E16] border-t border-[#EEEEEA] dark:border-[#332F24] safe-area-bottom'
       }`}
     >
       <div className={`grid grid-cols-4 h-[66px] max-w-lg mx-auto ${floating ? 'gap-1 p-1.5' : 'px-2'}`}>

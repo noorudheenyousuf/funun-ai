@@ -34,22 +34,22 @@ export default async function LoginPage({
 
   return (
     <div className="min-h-screen flex flex-col bg-gold-hero text-foreground">
-      <header className="sticky top-0 z-20 h-14 sm:h-16 border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 dark:bg-[#222222] dark:text-[#F5F5F5] dark:border-[#C49A3A]/30 px-4 sm:px-8 flex items-center justify-between transition-colors">
+      <header className="sticky top-0 z-20 h-14 sm:h-16 border-b bg-[#86661F] text-white border-[#6B5017]/30 dark:bg-[#211E16] dark:text-[#F3EDDD] dark:border-[#DCB95F]/30 px-4 sm:px-8 flex items-center justify-between transition-colors">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-sm font-semibold text-[#292929] hover:opacity-80 dark:text-[#F5F5F5] transition-opacity"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-white hover:opacity-80 dark:text-[#F3EDDD] transition-opacity"
         >
           <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
           <span>{pick(locale, 'Back to Funoon AI', 'ഹോമിലേക്ക്', 'العودة إلى فنون AI')}</span>
         </Link>
         <div className="flex items-center gap-2">
-          <LanguageMenu className="border-[#292929]/20 bg-[#FFFDF7]/35 text-[#292929] dark:border-[#383838] dark:bg-[#292929] dark:text-[#F5F5F5]" />
+          <LanguageMenu className="border-white/30 bg-white/15 text-white dark:border-[#332F24] dark:bg-[#2A261C] dark:text-[#F3EDDD]" />
           <AuthThemeButton />
         </div>
       </header>
 
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="w-full max-w-md rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-6 sm:p-8 shadow-lg space-y-6">
+        <div className="w-full max-w-md rounded-2xl border border-[#F6EFDD] dark:border-border bg-surface p-6 sm:p-8 shadow-lg space-y-6">
           <div className="space-y-2 text-center">
             <div className="flex justify-center mb-2">
               <FununLogo size="md" />

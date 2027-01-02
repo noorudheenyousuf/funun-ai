@@ -414,12 +414,12 @@ export function LibraryBrowser({
                 aria-selected={selected}
                 onClick={() => setActiveTab(tab.id)}
                 className={`px-2 py-2.5 rounded-[17px] text-center transition-colors ${
-                  selected ? 'bg-[#A77D24] text-white' : 'text-muted-foreground hover:text-foreground'
+                  selected ? 'bg-[#745814] text-white' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
                 <span
                   className={`block text-[22px] font-extrabold leading-tight tabular-nums ${
-                    selected ? 'text-white' : 'text-[#84611B] dark:text-primary-strong'
+                    selected ? 'text-white' : 'text-primary dark:text-primary-strong'
                   }`}
                 >
                   {tab.count.toLocaleString('en')}
@@ -465,7 +465,7 @@ export function LibraryBrowser({
                   key={c.key}
                   type="button"
                   onClick={c.clear}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong text-xs font-semibold"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F6EFDD] dark:bg-[#35301F] text-primary-strong text-xs font-semibold"
                 >
                   <span>{c.label}</span>
                   <X className="w-3 h-3" />
@@ -521,7 +521,7 @@ export function LibraryBrowser({
                 )}
               </>
             ) : stale ? null : (
-              <div className="col-span-full rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center space-y-2">
+              <div className="col-span-full rounded-2xl border border-[#F6EFDD] dark:border-border bg-surface p-8 text-center space-y-2">
                 <p className="text-sm font-bold text-foreground">{t.noBooksTitle}</p>
                 <p className="text-xs text-muted-foreground">{t.noBooksDesc}</p>
               </div>
@@ -548,7 +548,7 @@ export function LibraryBrowser({
                     }}
                     className="m-disc rounded-[20px] border border-[#e8dfc4] dark:border-border bg-gradient-to-br from-white via-white to-[#fbf7eb] dark:from-surface dark:to-surface hover:-translate-y-0.5 hover:border-[#c7a34c] hover:shadow-md p-3.5 sm:p-4 min-h-[108px] flex flex-col items-start justify-between gap-1.5 text-right transition-all"
                   >
-                    <span className="w-[34px] h-[34px] rounded-[11px] bg-[#f5efde] dark:bg-[#2E2616] text-[#947326] dark:text-primary flex items-center justify-center shrink-0">
+                    <span className="w-[34px] h-[34px] rounded-[11px] bg-[#f5efde] dark:bg-[#35301F] text-[#947326] dark:text-primary flex items-center justify-center shrink-0">
                       <DiscIcon className="w-[18px] h-[18px]" strokeWidth={1.8} />
                     </span>
                     <div className="w-full space-y-0.5">

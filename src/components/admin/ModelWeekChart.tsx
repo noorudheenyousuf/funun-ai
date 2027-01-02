@@ -40,7 +40,7 @@ export function ModelWeekChart({ recent }: { recent: ModelUsage['recent'] }) {
 
   return (
     <section className="rounded-[20px] border border-[#E8E3D6] bg-white p-4">
-      <h2 className="flex items-center justify-between text-[15px] font-bold text-[#292929] mb-2.5">
+      <h2 className="flex items-center justify-between text-[15px] font-bold text-[#211C10] mb-2.5">
         Last 7 days
         {now && (
           <span className="text-xs font-semibold text-[#777777]">
@@ -62,7 +62,7 @@ export function ModelWeekChart({ recent }: { recent: ModelUsage['recent'] }) {
                 i === picked ? 'text-[#123d2c] font-bold' : 'text-[#777777]'
               }`}
             >
-              <b className="text-sm text-[#292929]">{d.total}</b>
+              <b className="text-sm text-[#211C10]">{d.total}</b>
               <span
                 className={`flex-1 w-full flex flex-col justify-end rounded-[9px] overflow-hidden bg-[#f6f2e6] ${
                   i === picked ? 'ring-2 ring-[#123d2c]' : ''

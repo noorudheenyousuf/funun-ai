@@ -160,7 +160,7 @@ function NoteCard({
 
 function EmptyIcon({ children }: { children: React.ReactNode }) {
   return (
-    <div className="w-14 h-14 shrink-0 rounded-[18px] bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong flex items-center justify-center">
+    <div className="w-14 h-14 shrink-0 rounded-[18px] bg-[#F6EFDD] dark:bg-[#35301F] text-primary-strong flex items-center justify-center">
       {children}
     </div>
   );
@@ -488,7 +488,7 @@ export function WorkspaceHub({
                       <NoteCard
                         key={`bm-${bm.id}`}
                         href={href}
-                        accent="#C49A3A"
+                        accent="#8C6B1F"
                         menuLabel={pick(locale, 'Options', 'ഓപ്ഷനുകൾ', 'خيارات')}
                         onMenu={() => openBookmarkModal(bm)}
                       >
@@ -658,13 +658,13 @@ export function WorkspaceHub({
               onClick={() => setWorkspaceTab(item.id)}
               className={`px-1 py-2.5 rounded-[17px] text-center transition-colors ${
                 active
-                  ? 'bg-gradient-to-br from-[#B58B2E] to-[#84611B] text-white'
+                  ? 'bg-gradient-to-br from-[#8A6A22] to-[#6B5017] text-white'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               <span
                 className={`flex items-center justify-center gap-1.5 text-[22px] font-extrabold leading-tight tabular-nums ${
-                  active ? 'text-white' : 'text-[#84611B] dark:text-primary-strong'
+                  active ? 'text-white' : 'text-primary dark:text-primary-strong'
                 }`}
               >
                 <Icon aria-hidden="true" className="w-[18px] h-[18px] shrink-0" />
@@ -679,7 +679,7 @@ export function WorkspaceHub({
       </div>
 
       {!isAuthenticated && (
-        <div className="rounded-2xl border border-[#E8D5A5] dark:border-primary/40 bg-[#FAF3E0]/70 dark:bg-primary-soft p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="rounded-2xl border border-[#F6EFDD] dark:border-[#332F24] bg-[#F4F5F3]/70 dark:bg-primary-soft p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
           <span className="text-foreground font-medium">
             {pick(locale, 'Sign in to sync your saved items privately across devices.', 'സേവ് ചെയ്തവ എല്ലാ ഫോണിലും കിട്ടാൻ ലോഗിൻ ചെയ്യുക.', 'سجّل الدخول لمزامنة محفوظاتك عبر أجهزتك.')}
           </span>
@@ -747,7 +747,7 @@ export function WorkspaceHub({
         <div className="space-y-4 pb-20 lg:pb-0">
           <SectionTitle>{pick(locale, 'Notes', 'കുറിപ്പുകൾ', 'الملاحظات')}</SectionTitle>
           <div className="fixed inset-x-0 bottom-[calc(78px+env(safe-area-inset-bottom))] md:bottom-6 md:start-[88px] lg:start-0 z-30 flex lg:hidden justify-center pointer-events-none">
-            <div className="pointer-events-auto inline-flex items-center gap-0.5 sm:gap-1 p-1 rounded-full border border-[#E8D5A5] dark:border-border bg-surface shadow-lg text-xs font-semibold">
+            <div className="pointer-events-auto inline-flex items-center gap-0.5 sm:gap-1 p-1 rounded-full border border-[#F6EFDD] dark:border-border bg-surface shadow-lg text-xs font-semibold">
               {(
                 [
                   { id: 'all' as const, label: pick(locale, 'All', 'എല്ലാം', 'الكل'), count: bookmarks.length + annotations.length },
@@ -974,7 +974,7 @@ export function WorkspaceHub({
               dir="rtl"
               value={editDraftText}
               onChange={(e) => setEditDraftText(e.target.value)}
-              className="w-full rounded-xl border border-[#C49A3A]/40 bg-surface px-3 py-2 text-sm font-arabic text-foreground focus:outline-none focus:border-primary"
+              className="w-full rounded-xl border border-[#8C6B1F]/40 bg-surface px-3 py-2 text-sm font-arabic text-foreground focus:outline-none focus:border-primary"
             />
             <div className="flex items-center justify-between gap-2 pt-1">
               <div className="flex items-center gap-2">
@@ -1119,7 +1119,7 @@ export function WorkspaceHub({
                 dir="auto"
                 value={bmDraftLabel}
                 onChange={(e) => setBmDraftLabel(e.target.value)}
-                className="w-full rounded-xl border border-[#C49A3A]/40 bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+                className="w-full rounded-xl border border-[#8C6B1F]/40 bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
               />
             </div>
             <div className="space-y-1">
@@ -1131,7 +1131,7 @@ export function WorkspaceHub({
                 dir="rtl"
                 value={bmDraftText}
                 onChange={(e) => setBmDraftText(e.target.value)}
-                className="w-full rounded-xl border border-[#C49A3A]/40 bg-surface px-3 py-2 text-sm font-arabic text-foreground focus:outline-none focus:border-primary"
+                className="w-full rounded-xl border border-[#8C6B1F]/40 bg-surface px-3 py-2 text-sm font-arabic text-foreground focus:outline-none focus:border-primary"
               />
             </div>
             <div className="flex items-center justify-end gap-2 pt-1">

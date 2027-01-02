@@ -36,11 +36,11 @@ export function UserQuestionList({ userId }: { userId: string }) {
       {data && (
         <div className="grid grid-cols-2 gap-2.5">
           <div className="rounded-[20px] border border-[#E8E3D6] bg-white p-3.5">
-            <b className="block text-xl text-[#292929] tabular-nums">{data.total}</b>
+            <b className="block text-xl text-[#211C10] tabular-nums">{data.total}</b>
             questions
           </div>
           <div className="rounded-[20px] border border-[#E8E3D6] bg-white p-3.5">
-            <b className="block text-xl text-[#292929] tabular-nums">{rupees(data.paidRupees)}</b>
+            <b className="block text-xl text-[#211C10] tabular-nums">{rupees(data.paidRupees)}</b>
             charged, before GST
           </div>
         </div>
@@ -50,7 +50,7 @@ export function UserQuestionList({ userId }: { userId: string }) {
           {data.questions.map((q) => (
             <li key={q.id} className="flex items-start gap-3 py-2.5">
               <div className="min-w-0 flex-1">
-                <p dir="auto" className={`[overflow-wrap:anywhere] ${q.question ? 'text-[13.5px] font-semibold text-[#292929]' : 'italic'}`}>
+                <p dir="auto" className={`[overflow-wrap:anywhere] ${q.question ? 'text-[13.5px] font-semibold text-[#211C10]' : 'italic'}`}>
                   {q.question ?? 'Chat deleted'}
                 </p>
                 <p className="mt-0.5 text-[11.5px]">
@@ -58,7 +58,7 @@ export function UserQuestionList({ userId }: { userId: string }) {
                 </p>
               </div>
               <div className="shrink-0 text-end">
-                <b className="block text-[13.5px] text-[#292929] tabular-nums">{q.paid ? rupees(q.rupees) : 'Free'}</b>
+                <b className="block text-[13.5px] text-[#211C10] tabular-nums">{q.paid ? rupees(q.rupees) : 'Free'}</b>
                 {!q.paid && q.rupees > 0 && <span className="text-[11px] tabular-nums">worth {rupees(q.rupees)}</span>}
               </div>
             </li>

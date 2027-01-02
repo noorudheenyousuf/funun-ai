@@ -930,22 +930,22 @@ interface DisciplineOption {
             </div>
             {mode === 'ai' ? (
               <>
-                <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5] v2:!text-[var(--head-ink)]">
+                <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#211C10] dark:text-[#F3EDDD] v2:!text-[var(--head-ink)]">
                   <span className="v2:hidden lg:hidden">{pick(locale, 'Explore Islamic Knowledge', 'ഇസ്‌ലാമിക വിജ്ഞാനം തേടാം', 'استكشف المعرفة الإسلامية')}</span>
                   <span className="hidden v2:inline lg:inline">{pick(locale, 'Explore Islamic knowledge', 'ഇസ്‌ലാമിക വിജ്ഞാനം തേടാം', 'استكشف المعرفة الإسلامية')}</span>
                 </h1>
-                <p className="text-sm sm:text-base text-[#292929]/85 dark:text-[#A3A3A3] max-w-xl mx-auto v2:!text-[var(--head-ink)]">
+                <p className="text-sm sm:text-base text-[#211C10]/85 dark:text-[#ABA491] max-w-xl mx-auto v2:!text-[var(--head-ink)]">
                   <span className="v2:hidden lg:hidden">{pick(locale, 'Discover classical Islamic knowledge through intelligent search.', 'ചോദ്യം ചോദിക്കൂ, കിതാബുകളിൽനിന്ന് ഉത്തരം കണ്ടെത്തൂ.', 'اسأل، واحصل على الجواب من أمهات الكتب.')}</span>
                   <span className="hidden v2:inline lg:inline">{pick(locale, 'Search the classical kitabs in Arabic, Malayalam or English.', 'അറബിയിലോ മലയാളത്തിലോ ഇംഗ്ലീഷിലോ കിതാബുകളിൽ തിരയൂ.', 'ابحث في كتب التراث بالعربية أو المليبارية أو الإنجليزية.')}</span>
                 </p>
               </>
             ) : (
               <>
-                <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#292929] dark:text-[#F5F5F5] v2:!text-[var(--head-ink)]">
+                <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#211C10] dark:text-[#F3EDDD] v2:!text-[var(--head-ink)]">
                   <span className="v2:hidden lg:hidden">{pick(locale, 'Go Straight to the Source', 'നേരെ മൂലഗ്രന്ഥത്തിലേക്ക്', 'انتقل مباشرةً إلى المصدر')}</span>
                   <span className="hidden v2:inline lg:inline">{pick(locale, 'Explore Islamic knowledge', 'ഇസ്‌ലാമിക വിജ്ഞാനം തേടാം', 'استكشف المعرفة الإسلامية')}</span>
                 </h1>
-                <p className="text-sm sm:text-base text-[#292929]/85 dark:text-[#A3A3A3] max-w-xl mx-auto v2:!text-[var(--head-ink)]">
+                <p className="text-sm sm:text-base text-[#211C10]/85 dark:text-[#ABA491] max-w-xl mx-auto v2:!text-[var(--head-ink)]">
                   <span className="v2:hidden lg:hidden">{pick(locale, 'Exact matches across every book, with the page, the volume, and the author.', 'എല്ലാ കിതാബുകളിലും തിരയാം; വാല്യവും പേജും മുസന്നിഫും സഹിതം.', 'مطابقات دقيقة في كل الكتب، مع رقم الصفحة والجزء واسم المؤلف.')}</span>
                   <span className="hidden v2:inline lg:inline">{pick(locale, 'Search the classical kitabs in Arabic, Malayalam or English.', 'അറബിയിലോ മലയാളത്തിലോ ഇംഗ്ലീഷിലോ കിതാബുകളിൽ തിരയൂ.', 'ابحث في كتب التراث بالعربية أو المليبارية أو الإنجليزية.')}</span>
                 </p>
@@ -963,7 +963,7 @@ interface DisciplineOption {
             <div
               role="tablist"
               aria-label={pick(locale, 'Search Modes', 'തിരയുന്ന രീതി', 'نوع البحث')}
-              className="m-seg inline-grid grid-cols-2 rounded-2xl border border-[#A77D24]/30 dark:border-border bg-[#FFFDF7]/90 dark:bg-surface p-1.5 shadow-sm w-full max-w-xs v2:max-w-none v2:border-0 v2:shadow-none v2:rounded-xl v2:p-1 v2:bg-primary-soft"
+              className="m-seg inline-grid grid-cols-2 rounded-2xl border border-[#8C6B1F]/30 dark:border-border bg-[#FFFFFF]/90 dark:bg-surface p-1.5 shadow-sm w-full max-w-xs v2:max-w-none v2:border-0 v2:shadow-none v2:rounded-xl v2:p-1 v2:bg-primary-soft"
             >
               <button
                 type="button"
@@ -975,8 +975,8 @@ interface DisciplineOption {
                 }}
                 className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
                   mode === 'ai'
-                    ? 'bg-[#C49A3A] text-white dark:text-[#171717] shadow-xs'
-                    : 'text-[#292929]/75 dark:text-muted-foreground hover:text-[#292929] dark:hover:text-foreground'
+                    ? 'bg-[#8C6B1F] text-white dark:text-[#14120D] shadow-xs'
+                    : 'text-[#211C10]/75 dark:text-muted-foreground hover:text-[#211C10] dark:hover:text-foreground'
                 }`}
               >
                 <Sparkles className="w-4 h-4" />
@@ -990,8 +990,8 @@ interface DisciplineOption {
                 onClick={() => setMode('text')}
                 className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
                   mode === 'text'
-                    ? 'bg-[#C49A3A] text-white dark:text-[#171717] shadow-xs'
-                    : 'text-[#292929]/75 dark:text-muted-foreground hover:text-[#292929] dark:hover:text-foreground'
+                    ? 'bg-[#8C6B1F] text-white dark:text-[#14120D] shadow-xs'
+                    : 'text-[#211C10]/75 dark:text-muted-foreground hover:text-[#211C10] dark:hover:text-foreground'
                 }`}
               >
                 <Search className="w-4 h-4" />
@@ -1007,7 +1007,7 @@ interface DisciplineOption {
             <div>
               <form
                 onSubmit={handleAiSubmit}
-                className="rounded-2xl border border-[#A77D24]/30 dark:border-border bg-surface p-4 sm:p-5 space-y-3 shadow-md focus-within:border-[#A77D24] transition-colors"
+                className="rounded-2xl border border-[#8C6B1F]/30 dark:border-border bg-surface p-4 sm:p-5 space-y-3 shadow-md focus-within:border-[#8C6B1F] transition-colors"
               >
                 <SelectedScopeBadges
                   locale={locale}
@@ -1110,7 +1110,7 @@ interface DisciplineOption {
                   e.preventDefault();
                   void executeTextSearch(textQuery);
                 }}
-                className="m-textform flex items-center gap-2 rounded-2xl border border-[#A77D24]/30 dark:border-border bg-surface ps-4 pe-2 py-2 shadow-md focus-within:border-[#A77D24] transition-colors"
+                className="m-textform flex items-center gap-2 rounded-2xl border border-[#8C6B1F]/30 dark:border-border bg-surface ps-4 pe-2 py-2 shadow-md focus-within:border-[#8C6B1F] transition-colors"
               >
                 <input
                   type="text"
@@ -1181,8 +1181,8 @@ interface DisciplineOption {
                       aria-pressed={selectedDisciplineIds.length === 0}
                       className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
                         selectedDisciplineIds.length === 0
-                          ? 'border-[#292929] bg-[#292929] text-[#FFFDF7] dark:border-primary dark:bg-primary dark:text-[#171717]'
-                          : 'border-[#292929]/20 bg-[#FFFDF7]/85 text-[#292929] hover:bg-[#FFFDF7] dark:border-border dark:bg-surface dark:text-muted-foreground dark:hover:text-foreground'
+                          ? 'border-[#211C10] bg-[#211C10] text-[#FFFFFF] dark:border-primary dark:bg-primary dark:text-[#14120D]'
+                          : 'border-[#211C10]/20 bg-[#FFFFFF]/85 text-[#211C10] hover:bg-[#FFFFFF] dark:border-border dark:bg-surface dark:text-muted-foreground dark:hover:text-foreground'
                       }`}
                     >
                       {pick(locale, 'All Disciplines', 'എല്ലാം', 'الكل')}
@@ -1202,8 +1202,8 @@ interface DisciplineOption {
                           aria-pressed={isActive}
                           className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
                             isActive
-                              ? 'border-[#292929] bg-[#292929] text-[#FFFDF7] dark:border-primary dark:bg-primary dark:text-[#171717]'
-                              : 'border-[#292929]/20 bg-[#FFFDF7]/85 text-[#292929] hover:bg-[#FFFDF7] dark:border-border dark:bg-surface dark:text-muted-foreground dark:hover:text-foreground'
+                              ? 'border-[#211C10] bg-[#211C10] text-[#FFFFFF] dark:border-primary dark:bg-primary dark:text-[#14120D]'
+                              : 'border-[#211C10]/20 bg-[#FFFFFF]/85 text-[#211C10] hover:bg-[#FFFFFF] dark:border-border dark:bg-surface dark:text-muted-foreground dark:hover:text-foreground'
                           }`}
                         >
                           <span lang="ar" className="font-arabic">
@@ -1225,7 +1225,7 @@ interface DisciplineOption {
                       }
                     }}
                     aria-pressed
-                    className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border border-[#292929] bg-[#292929] text-[#FFFDF7] dark:border-primary dark:bg-primary dark:text-[#171717] transition-colors"
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border border-[#211C10] bg-[#211C10] text-[#FFFFFF] dark:border-primary dark:bg-primary dark:text-[#14120D] transition-colors"
                   >
                     <BookOpen className="w-3.5 h-3.5 shrink-0" />
                     <span dir="rtl" lang="ar" className="font-arabic truncate max-w-[260px]">
@@ -1325,7 +1325,7 @@ interface DisciplineOption {
                         type="button"
                         disabled={loadingMore}
                         onClick={() => void executeTextSearch(textQuery, nextPageOffset)}
-                        className="inline-flex items-center gap-2 rounded-xl border border-[#A77D24]/40 bg-surface hover:bg-primary-soft px-5 py-2.5 text-xs font-bold text-foreground shadow-sm transition-colors disabled:opacity-60"
+                        className="inline-flex items-center gap-2 rounded-xl border border-[#8C6B1F]/40 bg-surface hover:bg-primary-soft px-5 py-2.5 text-xs font-bold text-foreground shadow-sm transition-colors disabled:opacity-60"
                       >
                         {loadingMore ? (
                           <Loader2 className="w-4 h-4 animate-spin text-primary" />
@@ -1420,7 +1420,7 @@ export function UnifiedSearchLanding(props: UnifiedSearchLandingProps) {
     <Suspense
       fallback={
         <div className="min-h-[calc(100dvh-7.5rem)] bg-gold-hero flex items-center justify-center">
-          <Loader2 className="w-6 h-6 animate-spin text-[#292929] dark:text-primary" />
+          <Loader2 className="w-6 h-6 animate-spin text-[#211C10] dark:text-primary" />
         </div>
       }
     >

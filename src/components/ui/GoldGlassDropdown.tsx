@@ -121,7 +121,7 @@ export function GoldGlassDropdown<T extends string = string>({
         aria-expanded={open}
         aria-label={ariaLabel}
         onClick={handleToggle}
-        className={`w-full inline-flex items-center justify-between gap-2 rounded-xl border border-[#C49A3A]/35 bg-background/90 hover:border-[#C49A3A] px-3 py-2 text-xs font-medium text-foreground transition-colors ${buttonClassName}`}
+        className={`w-full inline-flex items-center justify-between gap-2 rounded-xl border border-[#8C6B1F]/35 bg-background/90 hover:border-[#8C6B1F] px-3 py-2 text-xs font-medium text-foreground transition-colors ${buttonClassName}`}
       >
         <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
           {icon}
@@ -182,7 +182,7 @@ export function GoldGlassDropdown<T extends string = string>({
           icon={icon}
         >
           {searchable && (
-            <div className="flex items-center gap-2 rounded-xl border border-[#C49A3A]/35 bg-background/90 px-3 h-11 mb-3 focus-within:border-[#C49A3A]">
+            <div className="flex items-center gap-2 rounded-xl border border-[#8C6B1F]/35 bg-background/90 px-3 h-11 mb-3 focus-within:border-[#8C6B1F]">
               <Search className="w-4 h-4 text-primary shrink-0" />
               <input
                 type="search"

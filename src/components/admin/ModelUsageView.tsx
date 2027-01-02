@@ -4,7 +4,7 @@ import { ModelWeekChart } from '@/components/admin/ModelWeekChart';
 import type { ModelUsage } from '@/lib/admin/modelUsage';
 
 const card = 'rounded-[20px] border border-[#E8E3D6] bg-white p-4';
-const heading = 'text-[15px] font-bold text-[#292929] mb-2.5';
+const heading = 'text-[15px] font-bold text-[#211C10] mb-2.5';
 const answersText = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'answer' : 'answers'}`;
 
 function KeyTag({ ok, label }: { ok: boolean; label: string }) {
@@ -33,7 +33,7 @@ export function ModelUsageView({ usage, dailyLimit }: { usage: ModelUsage; daily
 
   return (
     <div className="max-w-xl md:max-w-none mx-auto space-y-2.5 lg:space-y-3">
-      <h1 className="text-xl lg:text-2xl font-bold text-[#292929]">AI models</h1>
+      <h1 className="text-xl lg:text-2xl font-bold text-[#211C10]">AI models</h1>
 
       <section className="flex items-center gap-3 rounded-[20px] border border-[#c9e7d8] bg-gradient-to-br from-[#f2fbf6] to-[#dcf1e6] p-3.5">
         <span className="w-[42px] h-[42px] shrink-0 rounded-[13px] bg-[#123d2c] text-white flex items-center justify-center">
@@ -75,7 +75,7 @@ export function ModelUsageView({ usage, dailyLimit }: { usage: ModelUsage; daily
         {usage.models.map((m) => (
           <div key={m.id} className="flex items-center justify-between gap-3 py-2.5 border-t border-[#F0EBDC]">
             <div className="min-w-0">
-              <p className="text-[13.5px] font-semibold text-[#292929] [overflow-wrap:anywhere]">{m.id}</p>
+              <p className="text-[13.5px] font-semibold text-[#211C10] [overflow-wrap:anywhere]">{m.id}</p>
               <p className="text-xs text-[#777777]">
                 {m.place}, {m.vendor}. {answersText(m.answers)}
                 {m.notHelpful > 0 && <span className="text-red-700">, {m.notHelpful} not helpful</span>}
@@ -99,10 +99,10 @@ export function ModelUsageView({ usage, dailyLimit }: { usage: ModelUsage; daily
 
       <section className={`${card} flex items-center justify-between gap-3`}>
         <div className="min-w-0">
-          <p className="text-[13.5px] font-semibold text-[#292929]">Daily limit per reader</p>
+          <p className="text-[13.5px] font-semibold text-[#211C10]">Daily limit per reader</p>
           <p className="text-xs text-[#777777] [overflow-wrap:anywhere]">Change FREE_DAILY_AI_LIMIT in Vercel, then redeploy</p>
         </div>
-        <b className="shrink-0 text-[#292929]">{dailyLimit} questions</b>
+        <b className="shrink-0 text-[#211C10]">{dailyLimit} questions</b>
       </section>
       </div>
       </div>
