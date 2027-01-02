@@ -19,14 +19,15 @@ interface ContinueReadingSectionProps {
   onBrowseBooks: () => void;
 }
 
-/** A long title does not fit on the drawn cover: keep the part before the subtitle. */
+/** A long title does not fit on the drawn cover: keep the part before the subtitle, or the first words. */
 function shortTitle(title: string): string {
-  if (title.length <= 24) return title;
+  if (title.length <= 28) return title;
   const head = title.split(/\s+(?:في|إلى|بشرح|شرح|وحواشي|ومعه|على|=|-)\s+/)[0].trim();
-  return head.split(/\s+/).length >= 2 ? head : title;
+  const words = head.split(/\s+/);
+  return words.length >= 2 && head.length <= 28 ? head : words.slice(0, 4).join(' ');
 }
 
-/** My Shelf: the last opened book as a short green card: drawn book, position chips, resume and menu. */
+/** My Shelf: the last opened book as a green card: a standing book beside its title, place, resume and menu. */
 export function ContinueReadingSection({
   book,
   catalogBook,
@@ -98,26 +99,28 @@ export function ContinueReadingSection({
       {heading}
       <div
         dir="ltr"
-        className="relative max-w-2xl rounded-[22px] bg-[radial-gradient(circle_at_0_0,#47705C,transparent_68%),linear-gradient(#22382D,#22382D)] p-3 text-white shadow-[0_14px_26px_-18px_#22382D] dark:shadow-none lg:flex lg:flex-1 lg:flex-col lg:justify-between"
+        className="relative flex max-w-2xl gap-[15px] rounded-[22px] bg-[radial-gradient(circle_at_0_0,#3D6B57,transparent_70%),linear-gradient(#1D3328,#1D3328)] p-[13px] text-white shadow-[0_16px_28px_-20px_#1D3328] dark:shadow-none lg:flex-1 lg:rounded-[26px] lg:p-4"
       >
-        <div dir="rtl" lang="ar" className="flex items-center gap-3.5">
+        {/* The book, standing at the side of the card */}
+        <div className="aspect-[200/284] w-[104px] shrink-0 self-center drop-shadow-[5px_8px_9px_rgba(0,0,0,0.55)] max-[380px]:w-[88px] 2xl:w-[140px]">
           {catalogBook?.cover_image_url ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={catalogBook.cover_image_url}
-              alt=""
-              className="h-20 w-[60px] shrink-0 -rotate-3 rounded-[4px_9px_9px_4px] object-cover shadow-[5px_7px_12px_-4px_#0009]"
-            />
+            <img src={catalogBook.cover_image_url} alt="" className="h-full w-full rounded-[5px] object-cover" />
           ) : (
-            <div
-              aria-hidden="true"
-              className="grid h-20 w-[60px] shrink-0 -rotate-3 place-items-center overflow-hidden rounded-[4px_9px_9px_4px] bg-[linear-gradient(90deg,#775A18_0_7px,#E6CA7D_7px_8.5px,#B9984A_8.5px,#DCC07A)] pl-2 pr-0.5 text-center font-card text-[#2B2413] shadow-[5px_7px_12px_-4px_#0009]"
-            >
-              <span className="line-clamp-3 text-[11.5px] font-bold leading-[1.55]">{shortTitle(title)}</span>
+            <div aria-hidden="true" className="relative flex h-full w-full flex-col items-center justify-center gap-1.5 overflow-hidden rounded-[5px] bg-[linear-gradient(135deg,#94701F,#4B360F)] pl-[3px] pr-[12px]">
+              <span className="absolute inset-y-0 right-[9px] w-[2px] bg-black/30" />
+              <span className="absolute top-[6px] bottom-[6px] left-[6px] right-[15px] rounded-[3px] border-[1.5px] border-[#E9CD7E]" />
+              <span className="h-2 w-2 shrink-0 rotate-45 border border-[#E9CD7E]" />
+              <span lang="ar" dir="rtl" className="line-clamp-4 px-2 text-center font-[family-name:var(--font-ruqaa)] text-[14px] font-bold leading-[1.6] text-[#FFF3D0] max-[380px]:text-[12px] 2xl:text-[18px]">
+                {shortTitle(title)}
+              </span>
+              <span className="h-2 w-2 shrink-0 rotate-45 border border-[#E9CD7E]" />
             </div>
           )}
+        </div>
 
-          <div className="min-w-0 flex-1 text-right font-card">
+        <div className="flex min-w-0 flex-1 flex-col justify-between gap-2.5">
+          <div dir="rtl" lang="ar" className="text-right font-card">
             <h3 className="line-clamp-2 text-[15px] font-bold leading-[1.6] text-[#FDF3D7]">{title}</h3>
             {author && <p className="truncate text-xs leading-[1.6] text-[#D8CFB8]">{author}</p>}
             <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11.5px] font-bold leading-[1.9] text-[#F0D68D]">
@@ -132,9 +135,10 @@ export function ContinueReadingSection({
               </span>
             </div>
           </div>
-        </div>
 
-        <div dir={locale === 'ar' ? 'rtl' : 'ltr'} className="mt-3 flex items-center gap-2.5">
+          <div dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+          <p className="mb-1.5 text-end text-xs text-[#C5D3CA]">{formatRelativeTime(book.openedAt, locale)}</p>
+          <div className="flex items-center gap-2">
           <Link
             href={href}
             onPointerEnter={(e) => e.pointerType === 'mouse' && warmBookFromHref(href)}
@@ -144,7 +148,6 @@ export function ContinueReadingSection({
             <Play className="h-3.5 w-3.5 shrink-0 fill-current rtl:rotate-180" />
             <span className="truncate">{pick(locale, 'Resume reading', 'വായന തുടരുക', 'متابعة القراءة')}</span>
           </Link>
-          <span className="shrink-0 text-xs text-[#D8CFB8] lg:max-xl:hidden">{formatRelativeTime(book.openedAt, locale)}</span>
           <div ref={menuRef} className="relative shrink-0">
             <button
               type="button"
@@ -179,6 +182,8 @@ export function ContinueReadingSection({
                     </button>
               </div>
             )}
+          </div>
+        </div>
           </div>
         </div>
       </div>
