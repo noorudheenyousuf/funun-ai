@@ -72,7 +72,7 @@ export default async function AdminFeedbackPage({ searchParams }: { searchParams
       </div>
       <div className="min-w-0 xl:col-start-1 xl:row-start-1">
 
-      <div className="sticky z-20 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] -mx-4 px-4 lg:mx-0 lg:px-0 mt-1.5 xl:mt-0 bg-[#FCFBF7] border-b border-[#E8E3D6] grid grid-cols-3">
+      <div className="adm-bar sticky z-20 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] -mx-4 px-4 lg:mx-0 lg:px-0 mt-1.5 xl:mt-0 bg-[#FCFBF7] border-b border-[#E8E3D6] grid grid-cols-3">
         {tabs.map((t) => (
           <Link
             key={t.key}

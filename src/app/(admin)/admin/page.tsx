@@ -71,19 +71,19 @@ function KpiCard({
   return (
     <Link
       href={href}
-      className={`${card} group p-4 flex flex-col gap-2 hover:border-[#C29D3D] hover:-translate-y-0.5 hover:shadow-sm transition-all duration-200 motion-reduce:transition-none motion-reduce:hover:translate-y-0`}
+      className={`${card} group p-3 flex flex-col gap-1.5 hover:border-[#C29D3D] hover:-translate-y-0.5 hover:shadow-sm transition-all duration-200 motion-reduce:transition-none motion-reduce:hover:translate-y-0`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2 text-xs font-semibold text-[#777777]">
-          <span className="w-7 h-7 rounded-lg bg-[#F7F0DE] flex items-center justify-center">
-            <Icon className="w-3.5 h-3.5 text-[#967323]" />
-          </span>
-          {label}
+      <div className="flex items-center gap-2">
+        <span className="w-[34px] h-[34px] shrink-0 rounded-[11px] bg-[#F7F0DE] flex items-center justify-center">
+          <Icon className="w-[17px] h-[17px] text-[#967323]" />
         </span>
+        <span className="flex-1 min-w-0 text-[23px] font-bold text-[#292929] tracking-tight tabular-nums leading-none">{value}</span>
         {delta}
       </div>
-      <p className="text-3xl font-bold text-[#292929] tracking-tight tabular-nums leading-none">{value}</p>
-      <p className="text-[11px] text-[#777777]">{caption}</p>
+      <div>
+        <p className="text-[13px] font-semibold text-[#292929] leading-snug">{label}</p>
+        <p className="text-xs text-[#777777] leading-snug">{caption}</p>
+      </div>
       {spark && <Sparkline values={spark} color={sparkColor} />}
     </Link>
   );

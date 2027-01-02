@@ -9,7 +9,7 @@ export type PolicyId = (typeof POLICY_IDS)[number];
 export const isPolicyId = (value: string): value is PolicyId => (POLICY_IDS as readonly string[]).includes(value);
 
 /** Change this date with every change of the text */
-export const POLICIES_UPDATED = '2026-12-31';
+export const POLICIES_UPDATED = '2027-01-02';
 
 type Text = Record<Locale, string>;
 
@@ -134,6 +134,11 @@ export const POLICY_SECTIONS: Record<Exclude<PolicyId, 'pricing' | 'contact'>, P
           en: 'These companies process data for us, some outside India: Supabase (database and sign-in), Vercel (website), Qdrant (search), Google, Groq and Anthropic (AI), Razorpay (payments).',
           ml: 'ഈ കമ്പനികൾ ഞങ്ങൾക്കായി വിവരം കൈകാര്യം ചെയ്യുന്നു, ചിലത് ഇന്ത്യക്ക് പുറത്താണ്: Supabase (ഡാറ്റാബേസ്, ലോഗിൻ), Vercel (വെബ്സൈറ്റ്), Qdrant (തിരയൽ), Google, Groq, Anthropic (AI), Razorpay (പണമിടപാട്).',
           ar: 'تعالج هذه الشركات البيانات لأجلنا، وبعضها خارج الهند: Supabase (قاعدة البيانات والدخول)، وVercel (الموقع)، وQdrant (البحث)، وGoogle وGroq وAnthropic (الذكاء الاصطناعي)، وRazorpay (الدفع).',
+        },
+        {
+          en: 'The administrator of this app can see the AI questions you ask, to run the service and check what it costs.',
+          ml: 'സേവനം നടത്താനും ചെലവ് പരിശോധിക്കാനും, നിങ്ങൾ AI-യോട് ചോദിക്കുന്ന ചോദ്യങ്ങൾ ഈ ആപ്പിന്റെ അഡ്മിന് കാണാം.',
+          ar: 'يستطيع مدير التطبيق رؤية الأسئلة التي تطرحها على الذكاء الاصطناعي، لتشغيل الخدمة ومراجعة كلفتها.',
         },
         {
           en: 'Your AI questions, and the text you add to a notebook, are sent to the AI companies to be answered. They may handle it under their own terms, and may use some of it to improve their products. Do not write private or secret things there.',

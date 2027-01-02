@@ -136,7 +136,7 @@
   .ui-v2, .ui-v2 .font-sans, .ui-v2 .m-nav, .ui-head .app-chrome-bottom { font-family: var(--font-jakarta), var(--font-malayalam), var(--font-ibm-arabic), sans-serif; }
 
   .ui-v2 .m-header, .ui-head .m-header {
-    background: var(--pattern), radial-gradient(260px 100% at 96% 0, var(--head-glow), transparent), var(--head);
+    background: radial-gradient(190px 34px at 88% calc(100% - 36px), color-mix(in srgb, var(--head-glow) 38%, transparent), transparent), var(--pattern) left bottom, var(--head);
     border-bottom-width: 0;
     color: var(--head-ink);
   }
@@ -216,7 +216,7 @@
     width: 100vw;
     height: 100vh;
     transform: translateX(-50%);
-    background: var(--pattern), linear-gradient(0deg, var(--head-deep), var(--head) 420px);
+    background: var(--pattern), linear-gradient(0deg, var(--head-deep), var(--head) min(420px, 30vh));
     border-radius: 0 0 30px 30px;
   }
 
@@ -853,6 +853,63 @@ html[data-reader-mode='single'] .reader-canvas {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
 }
+/* Admin, from the owner's design: gold head that curves down behind the page's title, white
+   soft cards on light grey, a floating bar on phones. Admin keeps its one light theme. */
+@media (max-width: 699px), (min-width: 1024px) {
+  .ui-admin { --head: #86661F; --head-deep: #6B5017; --head-glow: #D9B964; background: #F4F5F3; font-family: var(--font-jakarta), var(--font-malayalam), var(--font-ibm-arabic), sans-serif; }
+  html:has(.ui-admin) body { background: #F4F5F3; }
+  .ui-admin .font-sans { font-family: inherit; }
+  .ui-admin .adm-header, .ui-admin .adm-cap {
+    background: var(--pattern) fixed, radial-gradient(900px 420px at 96% 0, var(--head-glow), transparent) fixed, var(--head) !important;
+  }
+  .ui-admin .adm-header { border-bottom-width: 0; color: #fff; }
+  .ui-admin .adm-header h2, .ui-admin .adm-header h2 ~ *, .ui-admin .adm-header .text-\[\#292929\] { color: #fff; }
+  .ui-admin .adm-header a[aria-label] > span:last-child { background: rgb(255 255 255 / 0.18); }
+  .ui-admin .adm-header > div:last-child > a { border: 0; border-radius: 13px; background: rgb(255 255 255 / 0.16); color: #fff; min-height: 38px; }
+  .ui-admin .adm-cap { display: block; height: 9rem; margin-bottom: -9rem; border-radius: 0 0 30px 30px; }
+  .ui-admin .adm-cap + main :is(h1, h2.text-xl, h2.text-2xl, h1 + p) { color: #fff; }
+  .ui-admin .adm-header a[aria-label] * { color: #fff; }
+  .ui-admin main .adm-bar { background: #F4F5F3; border-bottom-width: 0; }
+  .ui-admin main .adm-headbar { background: var(--pattern) fixed, var(--head); border-bottom-width: 0; border-radius: 0 0 30px 30px; padding-bottom: 6px; }
+  .ui-admin main .adm-headbar [role='tab'], .ui-admin main .adm-headbar [aria-pressed] { color: #fff; }
+  .ui-admin .adm-cap + main div:has(> div > h1) { border-bottom-width: 0; }
+  .ui-admin .adm-cap + main div:has(> div > h1) + p { color: #fff; }
+  .ui-admin .adm-cap + main div:has(> div > h1) > div > span:first-child { background: rgb(255 255 255 / 0.18); border-color: transparent; color: #fff; }
+  .ui-admin .adm-cap + main div:has(> div > h1) > div > h1 svg { color: #fff; }
+  .ui-admin main h1 > span:first-child:has(> svg) { background: rgb(255 255 255 / 0.18) !important; border-color: transparent; }
+  .ui-admin main h1 > span:first-child > svg { color: #fff; }
+  .ui-admin .adm-cap + main p[role='status'] { color: #fff; }
+  .ui-admin main [class*='bg-amber-500/10'] { background: #FEF6E7; }
+  .ui-admin main .adm-bar { border-radius: 15px; overflow: hidden; }
+
+  .ui-admin main .adm-hello { border: 0; background: transparent; box-shadow: none; padding: 0 4px; overflow: visible; }
+  .ui-admin .adm-hello > span { display: none; }
+  .ui-admin .adm-hello :is(.adm-date, .adm-hi, h1) { color: #fff; }
+
+  /* Cards: no hairline, rounder, a soft shadow */
+  .ui-admin main :is(.rounded-2xl, .rounded-xl, .rounded-\[20px\], .rounded-\[22px\]).border.bg-white,
+  .ui-admin main :is(section, div).rounded-\[22px\].border {
+    border-color: transparent;
+    box-shadow: 0 10px 24px -14px #3a2f1447, 0 1px 2px #3a2f140a;
+  }
+  .ui-admin main :is(.rounded-2xl).border.bg-white { border-radius: 22px; }
+  .ui-admin main :is(a, button).bg-\[\#C29D3D\] { background-image: linear-gradient(120deg, #5D4512, #A98634); color: #fff; }
+}
+@media (max-width: 699px) {
+  .ui-admin .adm-header { background: radial-gradient(190px 30px at 88% calc(100% - 32px), color-mix(in srgb, var(--head-glow) 38%, transparent), transparent), var(--pattern) left bottom, var(--head) !important; }
+  .ui-admin .adm-cap, .ui-admin main .adm-headbar { background: var(--pattern), var(--head) !important; }
+  .ui-admin .adm-nav { bottom: calc(10px + env(safe-area-inset-bottom)); inset-inline: 14px; border: 0; border-radius: 24px; padding: 6px; box-shadow: 0 14px 34px -12px #2b241366, 0 0 0 1px #0000000a; }
+  .ui-admin .adm-nav ul { height: 58px; gap: 4px; padding: 0; }
+  .ui-admin .adm-nav li > * { border-radius: 18px; color: #6F6B60; }
+  .ui-admin .adm-nav li > * > span[aria-hidden]:first-child, .ui-admin .adm-nav li > * > svg { display: none; }
+  .ui-admin .adm-nav li[data-active='true'] > * { background: #2B2413; color: #F7E9BF; }
+  .ui-admin .adm-nav li[data-active='true'] svg { color: #F7E9BF; transform: none; }
+}
+@media (min-width: 1024px) {
+  /* The desktop side menu is shared with the app; the title lines up under the header */
+  .ui-admin .adm-cap { height: 10rem; margin-bottom: -10rem; }
+}
+
 /* backwards (not both): a transform kept after the animation would trap position:fixed sheets inside the page */
 .admin-page-in { animation: adminPageIn 220ms ease-out backwards; }
 @media (prefers-reduced-motion: reduce) {

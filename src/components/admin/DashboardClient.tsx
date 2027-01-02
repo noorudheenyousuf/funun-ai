@@ -12,17 +12,17 @@ export function AdminGreeting({ name, children }: { name: string; children?: Rea
   const h = now ? now.getHours() : 12;
   const hello = h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : 'Good evening';
   return (
-    <section className="relative overflow-hidden rounded-[22px] border border-[#c9e7d8] bg-gradient-to-br from-[#f2fbf6] to-[#dcf1e6] p-[18px]">
+    <section className="adm-hello relative overflow-hidden rounded-[22px] border border-[#c9e7d8] bg-gradient-to-br from-[#f2fbf6] to-[#dcf1e6] p-[18px]">
       <span
         aria-hidden="true"
         className="pointer-events-none absolute -top-7 -end-7 w-24 h-24 rounded-[14px] rotate-45 border-2 border-[#3f9369]/15 shadow-[0_0_0_14px_rgba(63,147,105,0.05)]"
       />
       <div className="lg:flex lg:items-center lg:justify-between lg:gap-8">
         <div className="min-w-0">
-      <p className="text-[13px] text-[#56796a] min-h-4">
+      <p className="adm-date text-[13px] text-[#56796a] min-h-4">
         {now ? now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : ''}
       </p>
-      <p className="text-base text-[#2f6b51] mt-2.5">{now ? hello : 'Welcome'}{name ? ',' : ''}</p>
+      <p className="adm-hi text-base text-[#2f6b51] mt-2.5">{now ? hello : 'Welcome'}{name ? ',' : ''}</p>
       {name && <h1 className="text-[26px] leading-tight font-bold text-[#123d2c] [overflow-wrap:anywhere]">{name}</h1>}
         </div>
         {children && <div className="relative lg:shrink-0 lg:max-w-md lg:me-12">{children}</div>}

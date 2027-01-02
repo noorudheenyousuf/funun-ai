@@ -179,7 +179,7 @@ export function AdminAuditLogsClient({ initial, people }: { initial: ActivityPag
 
   return (
     <div className="max-w-2xl lg:max-w-none mx-auto">
-      <div className="sticky z-20 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] -mx-4 -mt-4 sm:-mt-6 lg:-mt-8 px-4 lg:-mx-8 lg:px-8 pt-3 lg:pt-5 bg-[#FCFBF7] border-b border-[#E8E3D6]">
+      <div className="adm-headbar sticky z-20 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] -mx-4 -mt-4 sm:-mt-6 lg:-mt-8 px-4 lg:-mx-8 lg:px-8 pt-3 lg:pt-5 bg-[#FCFBF7] border-b border-[#E8E3D6]">
         <div className="lg:flex lg:items-center lg:justify-between lg:gap-6">
         <h1 className="text-xl lg:text-2xl font-bold text-[#292929] mb-2 lg:mb-0">Activity log</h1>
         <div className="flex gap-2 lg:w-[26rem]">

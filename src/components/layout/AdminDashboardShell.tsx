@@ -351,7 +351,7 @@ export function AdminDashboardShell({
   );
 
   return (
-    <div className="min-h-screen flex bg-[#FCFBF7] text-[#292929]">
+    <div className="ui-admin ui-head min-h-screen flex bg-[#FCFBF7] text-[#292929]">
       {/* Desktop: the app's own side menu, so nothing is a dead end */}
       <DesktopSidebar
         sections={sideSections}
@@ -440,7 +440,7 @@ export function AdminDashboardShell({
 
       {/* Main Content Area (No user-facing MobileBottomNav inside Admin Console) */}
       <div className="flex-1 flex flex-col min-w-0 md:ps-[88px] lg:ps-56 pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))]">
-        <header className="app-chrome-top fixed top-0 inset-x-0 lg:start-56 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 px-4 sm:px-8 flex items-center justify-between gap-4">
+        <header className="adm-header app-chrome-top fixed top-0 inset-x-0 lg:start-56 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             {/* Phones have no sidebar, so the logo lives here; on desktop the sidebar carries it */}
             <Link href="/admin" aria-label="Funoon AI admin" className="lg:hidden flex items-center gap-2.5 min-w-0">
@@ -471,7 +471,7 @@ export function AdminDashboardShell({
           </div>
         )}
 
-        {pathname !== '/admin/panel' && <div aria-hidden="true" className="app-cap" />}
+        {pathname !== '/admin/panel' && <div aria-hidden="true" className="adm-cap hidden" />}
 
         <main key={pathname} className="admin-page-in relative flex-1 p-4 sm:p-6 lg:p-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-8 max-w-7xl 2xl:max-w-[96rem] w-full mx-auto">{children}</main>
       </div>
@@ -559,7 +559,7 @@ export function AdminDashboardShell({
 
         <nav
           aria-label="Admin sections"
-          className="md:hidden fixed bottom-0 inset-x-0 z-[1100] bg-white border-t border-[#E8E3D6] pb-[env(safe-area-inset-bottom)]"
+          className="adm-nav md:hidden fixed bottom-0 inset-x-0 z-[1100] bg-white border-t border-[#E8E3D6] pb-[env(safe-area-inset-bottom)]"
         >
           <ul className="grid grid-cols-5 h-[4.5rem] max-w-lg mx-auto px-1">
             {ADMIN_NAV_SECTIONS.map((sec) => {
@@ -612,7 +612,7 @@ export function AdminDashboardShell({
                 active ? 'text-[#7a5c17] font-semibold' : 'text-[#777777]'
               }`;
               return (
-                <li key={sec.id}>
+                <li key={sec.id} data-active={active}>
                   {sec.href ? (
                     <Link
                       href={sec.href}

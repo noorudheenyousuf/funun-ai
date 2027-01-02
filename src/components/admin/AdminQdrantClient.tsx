@@ -198,7 +198,7 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
       )}
 
       {/* Tabs and search */}
-      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] z-10 bg-[#FCFBF7] pt-1 pb-2 space-y-2 lg:space-y-0 lg:flex lg:items-center lg:gap-3">
+      <div className="adm-bar sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] z-10 bg-[#FCFBF7] pt-1 pb-2 space-y-2 lg:space-y-0 lg:flex lg:items-center lg:gap-3">
         <div className="flex lg:w-[26rem] shrink-0 rounded-2xl bg-[#F1EBDA] p-1 gap-1">
           {(
             [

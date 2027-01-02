@@ -2,8 +2,9 @@
 
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowDown, ArrowUp, ArrowUpDown, Search, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, MessagesSquare, Search, Sparkles, Trash2 } from 'lucide-react';
 import { AdminSheet } from '@/components/admin/AdminSheet';
+import { UserQuestionList } from '@/components/admin/UserQuestions';
 import { PlanSpend, PlanTotals, usePlanCosts, type PlanCosts } from '@/components/admin/PlanCosts';
 import { PLANS, formatTokens, type PlanId } from '@/lib/ai/plans';
 import type { ProfileRecord } from '@/types/database';
@@ -455,7 +456,7 @@ export function AdminUsersClient({
   const [status, setStatus] = useState<StatusFilter>('all');
   const [sortBy, setSortBy] = useState<SortKey>('ai');
   const [reversed, setReversed] = useState(false);
-  const [sheet, setSheet] = useState<'sort' | 'user' | null>(null);
+  const [sheet, setSheet] = useState<'sort' | 'user' | 'questions' | null>(null);
   // Kept while the sheet slides away, and looked up by id so it always shows fresh data
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = profiles.find((p) => p.id === selectedId);
@@ -541,39 +542,46 @@ export function AdminUsersClient({
 
       <div className="lg:hidden grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
       {filtered.map((p) => (
-        <button
-          key={p.id}
-          type="button"
-          onClick={() => {
-            setSelectedId(p.id);
-            setSheet('user');
-          }}
-          className="block w-full min-w-0 rounded-[22px] border border-[#E8E3D6] bg-white px-[13px] py-4 text-start transition-colors hover:border-[#bd9d4f]"
-        >
-          <div className="flex items-start gap-[9px]">
-            <span
-              aria-hidden
-              className="w-9 h-9 shrink-0 rounded-full bg-gradient-to-br from-[#bd9d4f] to-[#d2b465] text-white font-bold flex items-center justify-center"
-            >
-              {(p.full_name || p.email || '?').trim().charAt(0).toUpperCase()}
+        <div key={p.id} className="min-w-0 rounded-[22px] border border-[#E8E3D6] bg-white p-3.5">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedId(p.id);
+              setSheet('user');
+            }}
+            className="block w-full text-start"
+          >
+            <span className="flex items-center gap-3">
+              <span
+                aria-hidden
+                className="w-10 h-10 shrink-0 rounded-[13px] bg-[#F6EFDD] text-[#8C6B1F] font-bold flex items-center justify-center"
+              >
+                {(p.full_name || p.email || '?').trim().charAt(0).toUpperCase()}
+              </span>
+              <span className="flex-1 min-w-0">
+                <b className="block text-[14.5px] leading-snug text-[#292929] [overflow-wrap:anywhere]">{p.full_name}</b>
+                <span className="block text-[12px] text-[#77736a]" suppressHydrationWarning>
+                  <span className="font-bold text-[#8a6a1f]">{p.user_code}</span>, {ago(p.storage.lastActiveAt).replace(/^Active /, 'active ')}
+                </span>
+              </span>
+              {!p.roles.includes('admin') && <PlanPill user={p} />}
+              {!p.is_active && <StatusPill active={false} />}
             </span>
-            <div className="flex-1 min-w-0">
-              <p className="leading-snug [overflow-wrap:anywhere]">
-                <b className="text-[13.5px] text-[#292929]">{p.full_name}</b>{' '}
-                <span className="font-mono text-[11px] font-bold text-[#8a6a1f] whitespace-nowrap">{p.user_code}</span>
-              </p>
-              <p className="text-[11px] text-[#77736a] truncate">{p.email}</p>
-            </div>
-            {!p.roles.includes('admin') && <PlanPill user={p} />}
-            <StatusPill active={p.is_active} />
-          </div>
-
-          <UsageMeters user={p} />
-          <PlanSpend cost={costs?.[p.id]} />
-
-          <div className="mt-3.5 flex flex-wrap justify-between gap-1.5 border-t border-[#E8E3D6] pt-3 text-[12.5px] text-[#77736a]">
-            <span suppressHydrationWarning>{ago(p.storage.lastActiveAt)}</span>
-            <span className="flex gap-[9px]">
+            <span className="mt-2 block truncate text-[12px] text-[#77736a]">{p.email}</span>
+            <span className="mt-2 grid grid-cols-3 divide-x divide-[#EEEEEA] text-center">
+              {[
+                [aiToday(p), 'AI today'],
+                [p.credits ? `${p.credits.used} / ${p.credits.monthly}` : '–', 'Deep credits'],
+                [formatBytes(p.savedBytes), p.savedLimitBytes ? `of ${formatBytes(p.savedLimitBytes)} saved` : 'saved'],
+              ].map(([value, label]) => (
+                <span key={label} className="min-w-0">
+                  <b className="block text-[17px] leading-snug text-[#292929] tabular-nums">{value}</b>
+                  <span className="block text-[11.5px] text-[#77736a]">{label}</span>
+                </span>
+              ))}
+            </span>
+            <PlanSpend cost={costs?.[p.id]} />
+            <span className="mt-2.5 flex flex-wrap justify-center gap-[11px] text-[12px] text-[#77736a]">
               {buckets(p.storage).map((b) => (
                 <span key={b.key} title={b.label} className="inline-flex items-center gap-[5px] tabular-nums">
                   <Dot color={b.color} />
@@ -582,8 +590,19 @@ export function AdminUsersClient({
                 </span>
               ))}
             </span>
-          </div>
-        </button>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedId(p.id);
+              setSheet('questions');
+            }}
+            className="mt-3 flex w-full min-h-[42px] items-center justify-center gap-2 rounded-[14px] bg-[#F6EFDD] text-[13.5px] font-bold text-[#7a5c17]"
+          >
+            <MessagesSquare aria-hidden className="w-4 h-4" /> AI questions and cost
+            <ChevronRight aria-hidden className="w-4 h-4" />
+          </button>
+        </div>
       ))}
       </div>
 
@@ -643,6 +662,13 @@ export function AdminUsersClient({
               <StatusPill active={selected.is_active} />
             </section>
 
+            <button
+              type="button"
+              onClick={() => setSheet('questions')}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#F6EFDD] p-3 text-sm font-bold text-[#7a5c17]"
+            >
+              <MessagesSquare aria-hidden className="w-4 h-4" /> AI questions and cost
+            </button>
             {!selected.roles.includes('admin') && <PlanBox key={selected.id} user={selected} />}
             {!selected.roles.some((r) => r.toUpperCase() === 'ADMIN') && (selected.plan || selected.isBeta || selected.aiStopped) && (
               <AiStopButton key={`ai-${selected.id}`} user={selected} />
@@ -711,6 +737,15 @@ export function AdminUsersClient({
             )}
           </div>
         )}
+      </AdminSheet>
+
+      <AdminSheet
+        open={sheet === 'questions' && Boolean(selected)}
+        onClose={() => setSheet(null)}
+        title={selected ? `${selected.full_name}: AI questions` : undefined}
+        wide
+      >
+        {sheet === 'questions' && selected && <UserQuestionList key={selected.id} userId={selected.id} />}
       </AdminSheet>
 
       {confirmDelete && selected && (
