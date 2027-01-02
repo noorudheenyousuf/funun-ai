@@ -175,13 +175,26 @@ function align(source: Prepared, quote: Word[]): Alignment | null {
   return best.to - best.from + 1 <= quote.length * 2 + 12 ? best : null;
 }
 
+const ORDINAL =
+  /^و?(?:الاول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|الحادي|اولها|ثانيها|ثالثها|رابعها|خامسها|سادسها|سابعها|ثامنها|تاسعها|عاشرها)$/;
+
+/**
+ * A new chapter or the next item of a list («... الثالث غسل اليدين الرابع مسح ...») begins at this word.
+ * «التشهد الأول» is no list: there the number follows a word with «ال».
+ */
+function beginsAnew(source: Prepared, i: number): boolean {
+  const { w } = source.words[i];
+  if (/^(?:فصل|باب)$/.test(w)) return true;
+  return ORDINAL.test(w) && (i === 0 || !/^و?ال/.test(source.words[i - 1].w));
+}
+
 /** The AI changed how the quote begins: go back to where the book's sentence gives its ruling. */
 function sentenceStart(source: Prepared, from: number): number {
   if (RULING.test(source.words[from].w) && !isNegated(source, from)) return from;
   let ruling = -1;
   for (let i = from - 1; i >= Math.max(0, from - LOOK_BACK); i--) {
     const gap = source.text.slice(source.words[i].end, source.words[i + 1].start);
-    if (/[.؛؟]/.test(gap)) break;
+    if (/[.؛؟]/.test(gap) || beginsAnew(source, i)) break;
     if (RULING.test(source.words[i].w)) {
       ruling = i;
       break;

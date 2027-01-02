@@ -84,3 +84,15 @@ test('«اهـ» is not joined to the next word', () => {
   const a = '«تحريم ذلك اهـ قوله الرجل» [1]';
   assert.equal(guard.push(a) + guard.flush(), a);
 });
+
+test('a mended quote does not reach back into the item of a list before it', () => {
+  const text = 'ويستحب تخليل اللحية الكثة بأصابعه من أسفل الثالث غسل اليدين مع المرفقين وما عليهما الرابع مسح شيء من بشرة الرأس أو شعره في حده';
+  const guard = createQuoteGuard([{ book: 'a', text }]);
+  assert.equal(
+    guard.push('«ثم مسح شيء من بشرة الرأس أو شعره في حده» [1]') + guard.flush(),
+    '«مسح شيء من بشرة الرأس أو شعره في حده» [1]'
+  );
+  // «التشهد الأول» is no item of a list: the ruling before it stays
+  const other = createQuoteGuard([{ book: 'a', text: 'ويكره بعد التشهد الأول تطويل الجلوس للإمام والمنفرد' }]);
+  assert.match(other.push('«ثم تطويل الجلوس للإمام والمنفرد» [1]') + other.flush(), /«ويكره بعد التشهد الأول/);
+});
