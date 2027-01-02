@@ -431,12 +431,12 @@
   .ui-v2 .m-cont .m-ticket-stub { width: auto; padding-block: 10px; }
 }
 
-/* AI chat (funoon-chat-2.html): the waiting lines, and on phones its own bar is the gold head */
-.ch-mark { animation: ch-pulse 1.5s ease-in-out infinite; }
-.ch-bar { background: linear-gradient(90deg, #F4F5F3 25%, #F6EFDD 50%, #F4F5F3 75%) 0 0 / 300% 100%; animation: ch-shine 1.6s linear infinite; }
-@keyframes ch-pulse { 50% { transform: scale(0.88); opacity: 0.75; } }
-@keyframes ch-shine { from { background-position: 100% 0; } to { background-position: -50% 0; } }
-@media (prefers-reduced-motion: reduce) { .ch-mark, .ch-bar { animation: none; } }
+/* AI chat (funoon-chat-2.html): the waiting star, and on phones its own bar is the gold head */
+.ch-star { animation: ch-turn 2.4s cubic-bezier(0.6, 0, 0.3, 1) infinite; }
+.ch-star circle { animation: ch-glow 2.4s ease-in-out infinite; }
+@keyframes ch-turn { 0% { transform: rotate(0); } 45%, 55% { transform: rotate(90deg); } 100% { transform: rotate(180deg); } }
+@keyframes ch-glow { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .ch-star, .ch-star circle { animation: none; } }
 @media (max-width: 699px) {
   .ui-head:has(.m-chat) .m-header { display: none; }
   .ui-head:has(.m-chat) .m-header-pad { padding-top: 0; }
@@ -861,20 +861,6 @@ html[data-reader-mode='single'] .reader-canvas {
   color: #F5F5F5;
 }
 
-@keyframes funun-square-pulse {
-  0%, 80%, 100% {
-    transform: scale(0.55);
-    opacity: 0.45;
-  }
-  40% {
-    transform: scale(1.25);
-    opacity: 1;
-  }
-}
-
-.funun-square-dot {
-  animation: funun-square-pulse 1.15s infinite ease-in-out both;
-}
 
 /* Small six-sided (hexagon, pointed at both ends) name tag used in the Hashiyah separator */
 .layer-hex {

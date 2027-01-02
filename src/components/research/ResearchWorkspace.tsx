@@ -614,22 +614,24 @@ function renderFormattedParagraphs(
   return out;
 }
 
-function ThreeSquareDotsLoader() {
+/** The eight-pointed star that turns while the AI is busy. */
+function StarMark() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden className="ch-star h-5 w-5 shrink-0">
+      <g fill="none" stroke="#A98634" strokeWidth="1.5" strokeLinejoin="round">
+        <path d="M5.5 5.5h13v13h-13z" />
+        <path d="M12 2.8 21.2 12 12 21.2 2.8 12z" />
+      </g>
+      <circle cx="12" cy="12" r="2.2" fill="#C9A047" />
+    </svg>
+  );
+}
+
+function StarLoader() {
   const { locale } = useUI();
   return (
-    <div role="status" aria-label={pick(locale, 'Loading', 'ലോഡ് ചെയ്യുന്നു', 'جارٍ التحميل')} className="flex items-center gap-2 py-3 px-1">
-      <span
-        className="w-2.5 h-2.5 rounded-[3px] bg-[#C49A3A] funun-square-dot"
-        style={{ animationDelay: '0ms' }}
-      />
-      <span
-        className="w-2.5 h-2.5 rounded-[3px] bg-[#C49A3A] funun-square-dot"
-        style={{ animationDelay: '160ms' }}
-      />
-      <span
-        className="w-2.5 h-2.5 rounded-[3px] bg-[#C49A3A] funun-square-dot"
-        style={{ animationDelay: '320ms' }}
-      />
+    <div role="status" aria-label={pick(locale, 'Loading', 'ലോഡ് ചെയ്യുന്നു', 'جارٍ التحميل')} className="py-3 px-1">
+      <StarMark />
     </div>
   );
 }
@@ -1922,7 +1924,7 @@ export function ResearchWorkspace({
 
         {loadingConv ? (
           <div className="py-16 flex justify-center">
-            <ThreeSquareDotsLoader />
+            <StarLoader />
           </div>
         ) : isEmptyChat ? (
           <div className="min-h-[calc(100dvh-24rem)] md:min-h-[calc(100dvh-20rem)] flex flex-col items-center justify-center text-center">
@@ -2121,21 +2123,14 @@ export function ResearchWorkspace({
               );
             })}
 
-            {/* 3 Theme-Colored Square Dots Loading Animation (hidden once text starts streaming) */}
+            {/* The turning star and what is being done (hidden once text starts streaming) */}
             {loading &&
               !messages.some((m) => m.id.startsWith('stream-') && m.content.trim().length > 0) && (
-                <div className="flex items-start gap-3" role="status" aria-live="polite">
-                  <span aria-hidden className="ch-mark grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[linear-gradient(145deg,#E3C46F,#8A6A22)] font-[family-name:var(--font-ruqaa)] text-[21px] font-bold leading-none text-white">
-                    ف
-                  </span>
-                  <div className="min-w-0 flex-1 pt-1.5">
-                    <p dir={locale === 'ar' ? 'rtl' : 'ltr'} className="text-sm font-semibold text-[#6F6B60]">
-                      {loadingLabel(loadingStatus, locale)}
-                    </p>
-                    <span aria-hidden className="ch-bar mt-3 block h-2.5 rounded-md" />
-                    <span aria-hidden className="ch-bar mt-3 block h-2.5 w-[86%] rounded-md" />
-                    <span aria-hidden className="ch-bar mt-3 block h-2.5 w-[58%] rounded-md" />
-                  </div>
+                <div className="flex items-center gap-2.5" role="status" aria-live="polite">
+                  <StarMark />
+                  <p dir={locale === 'ar' ? 'rtl' : 'ltr'} className="text-sm font-semibold text-[#6F6B60]">
+                    {loadingLabel(loadingStatus, locale)}
+                  </p>
                 </div>
               )}
 
