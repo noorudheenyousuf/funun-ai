@@ -12,7 +12,7 @@ import { createQuoteGuard, latinRefs, type QuoteGuard } from '@/lib/arabic/quote
 import { extractQuotesByRef, findFirstQuoteRange, normalizeWithIndex } from '@/lib/arabic/quoteMatch';
 import { embedSearchQuery } from '@/lib/search/embed';
 import { readDeeply } from './deepReading';
-import { findListPages } from './listPages';
+import { chooseList } from './listPages';
 import { aiTier } from './tier';
 import {
   DEFAULT_QDRANT_LIMIT,
@@ -2082,45 +2082,47 @@ async function addNextPages(supabase: SupabaseClient, rows: RawHybridRow[], top:
 }
 
 /**
- * A Shafi'i list whole and in one place: worship from al-Muqaddima al-Hadramiyya, which ends at worship,
- * the rest from Abu Shuja', and the page of Fath al-Mu'in that gives its own number. [] = neither has it.
+ * A Shafi'i list whole and from ONE book, so that two books' counts are never mixed: Fath al-Mu'in when its
+ * numbers can be followed to the last item, else 'Umdat al-Salik, else Abu Shuja'. `counted` = the book says how many.
  */
-async function shafiiListPages(supabase: SupabaseClient, query: string): Promise<RawHybridRow[]> {
+async function shafiiListPages(
+  supabase: SupabaseClient,
+  query: string
+): Promise<{ rows: RawHybridRow[]; counted: boolean }> {
+  const none = { rows: [], counted: false };
   try {
     const [catalog, routing] = await Promise.all([getCachedLibraryCatalog(), loadDynamicBookRoutingState(supabase)]);
     const shelf = catalog.books.filter((b) => b.categorySlug === MADHHAB_CATEGORY.shafii);
-    const read = async (title: string, countOnly = false): Promise<RawHybridRow[]> => {
+    const open = async (title: string) => {
       const id = pickByTitle(shelf, title)?.id;
       const book = id ? routing.byId.get(id) : undefined;
       const volume = id ? routing.volumesByBook.get(id)?.[0] : undefined;
-      if (!book || !volume) return [];
-      const pages = (await loadCompressedVolume(volume.storage_path))?.pages || {};
-      return findListPages(pages, query, normalizeArabicForSearch, countOnly).map((page) => ({
-        text_block_id: `gz-${book.slug}-v${volume.volume_number}-p${page}`,
-        book_id: book.id,
-        book_slug: book.slug,
-        book_title_ar: book.title_ar,
-        author_name_ar: null,
-        edition_name_ar: null,
-        volume_number: volume.volume_number,
-        volume_label: volume.volume_label,
-        page_number: page,
-        printed_page_number: null,
-        section_title_ar: null,
-        original_text: pages[String(page)],
-        book_shorts: book.shorts,
-      }));
+      if (!book || !volume) return null;
+      return { book, volume, pages: (await loadCompressedVolume(volume.storage_path))?.pages || {} };
     };
-    const [worship, all, count] = await Promise.all([
-      read('المقدمة الحضرمية'),
-      read('متن أبي شجاع'),
-      read('فتح المعين', true),
-    ]);
-    const list = worship.length > 0 ? worship : all;
-    return list.length > 0 ? [...list, ...count] : [];
+    const [fath, ...short] = await Promise.all(['فتح المعين', 'عمدة السالك', 'متن أبي شجاع'].map(open));
+    const found = chooseList(fath, short, query, normalizeArabicForSearch);
+    if (!found) return none;
+    const { book, volume, pages } = found.book;
+    const rows = found.pages.map((page) => ({
+      text_block_id: `gz-${book.slug}-v${volume.volume_number}-p${page}`,
+      book_id: book.id,
+      book_slug: book.slug,
+      book_title_ar: book.title_ar,
+      author_name_ar: null,
+      edition_name_ar: null,
+      volume_number: volume.volume_number,
+      volume_label: volume.volume_label,
+      page_number: page,
+      printed_page_number: null,
+      section_title_ar: null,
+      original_text: pages[String(page)],
+      book_shorts: book.shorts,
+    }));
+    return { rows, counted: found.counted };
   } catch (err) {
     console.error('[RAG] list pages failed:', err instanceof Error ? err.message : err);
-    return [];
+    return none;
   }
 }
 
@@ -2823,6 +2825,7 @@ export async function prepareScholarlyRagPrompt(
     .filter((t) => t.length >= 2 && !ARABIC_STOPWORDS.has(t));
   const focusHits = new Set<string>();
   const singlePages = new Set<string>();
+  const listPages = new Set<string>();
   if (!isGister) {
     const keep = detailed ? passageLimit + 4 : passageLimit;
     const reranked = await rerankPassages(question, rawRows, keep, promptQueryTokens, options.isAdmin);
@@ -3027,14 +3030,14 @@ export async function prepareScholarlyRagPrompt(
       rawRows = focused;
       maxCharsPerPassage = 9000;
     } else {
-      const list =
+      const { rows: list, counted } =
         questionType === 'list' && expanded.discipline === 'fiqh' && (madhhabs.length === 0 || madhhabs.includes('shafii'))
-          ? await within(shafiiListPages(options.supabase, expanded.standaloneQuery), 4_000, [] as RawHybridRow[])
-          : [];
-      // The whole list stands first; only a few other books beside it when nothing but Shafi'i is asked
-      const inList = new Set(list.map((r) => r.text_block_id));
-      const others = kept.filter((r) => !inList.has(r.text_block_id));
-      const rest = list.length > 0 && madhhabs.length === 1 ? others.slice(0, 5) : others;
+          ? await within(shafiiListPages(options.supabase, expanded.standaloneQuery), 4_000, { rows: [], counted: false })
+          : { rows: [] as RawHybridRow[], counted: false };
+      // The whole list stands first, and alone when nothing but Shafi'i is asked: another book may count otherwise
+      for (const r of list) listPages.add(r.text_block_id);
+      const others = kept.filter((r) => !listPages.has(r.text_block_id));
+      const rest = list.length > 0 && madhhabs.length === 1 ? others.slice(0, counted ? 0 : 5) : others;
       rawRows = [...list, ...(list.length > 0 ? rest : await within(addNextPages(options.supabase, rest, 5), 3_000, rest))];
     }
   }
@@ -3068,13 +3071,18 @@ export async function prepareScholarlyRagPrompt(
         const n = normalizeArabicForSearch(t);
         return promptQueryTokens.filter((tok) => n.includes(tok)).length;
       };
-      const keep = new Set(
-        layers
-          .map((l, i) => ({ i, hits: hitCount(l.plainText) }))
-          .sort((a, b) => b.hits - a.hits || a.i - b.i)
-          .slice(0, 3)
-          .map((x) => x.i)
-      );
+      // The commentary of Fath al-Mu'in repeats the matn with its numbers, so the matn apart would only take room;
+      // but the list's first item may stand in the matn alone («أركان الصلاة: ١- نية»)
+      const listAt = [...listPages].indexOf(c.text_block_id);
+      const keep = listAt > 0 && matnAbove(c.book_title_ar || '')
+        ? new Set([layers.length - 1])
+        : new Set(
+            layers
+              .map((l, i) => ({ i, hits: hitCount(l.plainText) }))
+              .sort((a, b) => b.hits - a.hits || a.i - b.i)
+              .slice(0, 3)
+              .map((x) => x.i)
+          );
       layers.forEach((l, i) => {
         if (!keep.has(i)) return;
         expandedCitations.push({
