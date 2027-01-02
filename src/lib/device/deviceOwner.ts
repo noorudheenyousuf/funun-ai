@@ -4,7 +4,7 @@
 const OWNER_KEY = 'funun_owner';
 const STASH = 'funun_stash:';
 const PERSONAL = ['funun_recent_books', 'funun_pinned_chats', 'funun_phrase_highlights_'];
-const DROP = ['funun_header_cache'];
+const DROP = ['funun_header_cache', 'funun_paid_plan'];
 
 /** `isNew`: the account was only just made, so history with no recorded owner cannot be theirs. */
 export function claimDevice(store: Storage, userId: string, isNew: boolean): boolean {

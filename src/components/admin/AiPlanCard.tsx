@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { rememberPlan } from '@/components/research/DeepSwitch';
 import { PLANS, approxQuestions, formatTokens, type PlanTokens, type QuestionTokens } from '@/lib/ai/plans';
 
 const card = 'rounded-[20px] border border-[#E8E3D6] bg-white p-4';
@@ -56,7 +57,10 @@ export function AiPlanCard({
               type="button"
               aria-pressed={paid === value}
               disabled={busy || (value && !keys.gemini)}
-              onClick={() => void save({ adminPaid: value }, () => setPaid(value))}
+              onClick={() => void save({ adminPaid: value }, () => {
+                setPaid(value);
+                rememberPlan(value ? { mode: 'admin', left: null } : null);
+              })}
               className={`min-h-10 rounded-lg text-sm font-bold disabled:opacity-50 ${
                 paid === value ? 'bg-[#967323] text-white' : 'text-[#777777]'
               }`}

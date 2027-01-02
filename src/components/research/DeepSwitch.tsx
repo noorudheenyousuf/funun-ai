@@ -9,6 +9,29 @@ import { pick } from '@/lib/i18n/locale';
 /** Set only on a paid path (a plan, or the admin's Paid mode). */
 export type PaidPlan = { mode: 'pro' | 'admin'; left: number | null } | null;
 
+/** The last answer of the server, so the switch is there at once. Only for show: the server decides every question. */
+const PLAN_KEY = 'funun_paid_plan';
+
+export function rememberPlan(plan: PaidPlan) {
+  try {
+    if (plan) localStorage.setItem(PLAN_KEY, JSON.stringify(plan));
+    else localStorage.removeItem(PLAN_KEY);
+  } catch {
+    // No storage: the switch waits for the server
+  }
+}
+
+function rememberedPlan(): PaidPlan {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PLAN_KEY) || 'null') as PaidPlan;
+    return saved && (saved.mode === 'pro' || saved.mode === 'admin')
+      ? { mode: saved.mode, left: typeof saved.left === 'number' ? saved.left : null }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function usePaidPlan(): [PaidPlan, () => Promise<void>] {
   const [paidPlan, setPaidPlan] = useState<PaidPlan>(null);
   const loadPlan = useCallback(async () => {
@@ -16,13 +39,29 @@ export function usePaidPlan(): [PaidPlan, () => Promise<void>] {
       const res = await fetch('/api/v1/research/plan', { cache: 'no-store' });
       if (!res.ok) return;
       const data = (await res.json()) as { mode: 'free' | 'pro' | 'admin'; left: number | null };
-      setPaidPlan(data.mode === 'free' ? null : { mode: data.mode, left: data.left });
+      const plan: PaidPlan = data.mode === 'free' ? null : { mode: data.mode, left: data.left };
+      rememberPlan(plan);
+      setPaidPlan(plan);
     } catch {
       // Keep what is shown; the server decides what a question costs anyway
     }
   }, []);
   useEffect(() => {
+    setPaidPlan(rememberedPlan());
     void loadPlan();
+    // Back in the app, or changed in another tab
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void loadPlan();
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === PLAN_KEY) setPaidPlan(rememberedPlan());
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('storage', onStorage);
+    };
   }, [loadPlan]);
   return [paidPlan, loadPlan];
 }
