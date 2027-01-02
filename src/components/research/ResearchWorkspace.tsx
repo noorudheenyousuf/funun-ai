@@ -1725,7 +1725,7 @@ export function ResearchWorkspace({
   const activeModelMeta = geminiModels.find((m) => m.id === selectedModel) || geminiModels[0];
 
   return (
-    <div className="min-h-[calc(100dvh-7.5rem)] md:min-h-0 md:h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-4rem)] bg-[#FFFDF7] text-[#171717] flex flex-col lg:flex-row md:overflow-hidden">
+    <div className="m-chat min-h-[calc(100dvh-7.5rem)] md:min-h-0 md:h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-4rem)] bg-[#FFFDF7] text-[#171717] flex flex-col lg:flex-row md:overflow-hidden">
       {/* Fixed-Height Recent Chats Modal (Matches Search Scope Filter Modal) */}
       <RecentChatsModal
         open={drawerOpen}
@@ -1762,7 +1762,7 @@ export function ResearchWorkspace({
             headerSlot
           )}
         {/* Phone and tablet sub-header: New Chat, the topic, 3-dot menu */}
-        <div className="lg:hidden sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] md:static md:z-auto z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
+        <div className="m-chat-bar lg:hidden sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] md:static md:z-auto z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
           <div className="max-w-5xl xl:max-w-6xl mx-auto flex items-center justify-between gap-2">
             {/* Left: New Chat */}
             <button
@@ -1933,7 +1933,7 @@ export function ResearchWorkspace({
                     setPrompt(q);
                     promptRef.current?.focus();
                   }}
-                  className="w-full rounded-xl border border-[#E8DFC8] bg-white hover:border-[#C49A3A] px-4 py-3 text-sm text-center text-[#171717] font-arabic leading-relaxed transition-colors"
+                  className="m-chat-example w-full rounded-xl border border-[#E8DFC8] bg-white hover:border-[#C49A3A] px-4 py-3 text-sm text-center text-[#171717] font-arabic leading-relaxed transition-colors"
                 >
                   {q}
                 </button>
