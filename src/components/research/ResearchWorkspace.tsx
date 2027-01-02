@@ -17,7 +17,6 @@ import {
   PanelRight,
   Menu,
   MoreHorizontal,
-  Info,
   Moon,
   Sun,
   Pin,
@@ -267,7 +266,7 @@ function ReferencesPanel({
         <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <ul className="divide-y divide-[#E8DFC8]/70 border-t border-[#E8DFC8]">
+        <ul className="mx-[17px] divide-y divide-[#E6E6E1] border-t border-[#E6E6E1] pb-2">
           {refs.map((n) => {
             const cit = citations[n - 1];
             if (!cit) return null;
@@ -277,24 +276,24 @@ function ReferencesPanel({
                   type="button"
                   data-haptic="selection"
                   onClick={() => onOpen(n, cit)}
-                  className="w-full min-h-[56px] flex items-center gap-2.5 px-4 py-3.5 text-start hover:bg-[#C49A3A]/8 transition-colors"
+                  className="w-full min-h-[56px] flex items-center gap-[11px] py-3 text-start"
                 >
-                  <span className="shrink-0 px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-[#C49A3A]/15 text-[#84611B] border border-[#C49A3A]/40">
-                    [{n}]
+                  <span className="grid h-[19px] min-w-[19px] shrink-0 place-items-center rounded-[6px] bg-[#F6EFDD] px-1 text-[11.5px] font-bold leading-none text-[#8C6B1F]">
+                    {n}
                   </span>
-                  <span dir="rtl" className="flex-1 min-w-0 text-[13px] font-arabic text-[#171717]">
+                  <span dir="rtl" className="flex-1 min-w-0 text-[13px] font-arabic text-[#211C10]">
                     <span className="block truncate">{cit.book_title_ar}</span>
                     {cit.layer_label && (
                       <span
                         className={`block truncate text-[11px] ${
-                          cit.layer_is_hashiyah ? 'text-[#84611B] font-semibold' : 'text-[#737373]'
+                          cit.layer_is_hashiyah ? 'text-[#8C6B1F] font-semibold' : 'text-[#6F6B60]'
                         }`}
                       >
                         {cit.layer_label}
                       </span>
                     )}
                   </span>
-                  <span dir="rtl" className="shrink-0 text-[11px] font-arabic text-[#737373]">
+                  <span dir="rtl" className="shrink-0 text-[11px] font-arabic text-[#6F6B60]">
                     ج {cit.volume_label || cit.volume_number}
                   </span>
                 </button>
@@ -302,17 +301,17 @@ function ReferencesPanel({
             );
           })}
           {modelLabel && (
-            <li dir="ltr" className="px-4 py-2.5 text-[11px] text-[#737373] bg-[#FAF3E0]/50">
+            <li dir="ltr" className="!border-t-0 my-1 rounded-[14px] bg-white px-3.5 py-3 text-[12px] text-[#6F6B60]">
               <div className="flex items-start justify-between gap-3">
                 <span className="min-w-0 break-words">
                   {pick(locale, 'AI model: ', 'AI മോഡൽ: ', 'النموذج: ')}
-                  <span className="font-semibold text-[#84611B]">{modelLabel}</span>
+                  <span className="font-semibold text-[#8C6B1F]">{modelLabel}</span>
                 </span>
                 {cost && (
-                  <span className="shrink-0 text-end font-semibold text-[#84611B]">
+                  <span className="shrink-0 text-end font-semibold text-[#8C6B1F]">
                     {cost.paid ? rupees(cost.total) : pick(locale, 'Free', 'സൗജന്യം', 'مجاني')}
                     {!cost.paid && (
-                      <span className="block font-normal text-[#737373]">
+                      <span className="block font-normal text-[#6F6B60]">
                         {pick(locale, 'if paid: ', 'പെയ്ഡ് ആണെങ്കിൽ: ', 'لو كان مدفوعًا: ')}
                         {rupees(cost.total)}
                       </span>
@@ -321,7 +320,7 @@ function ReferencesPanel({
                 )}
               </div>
               {cost && (cost.models.length > 1 || cost.models[0].rupees === null) && (
-                <ul className="mt-1.5 space-y-0.5 border-t border-[#E8DFC8]/70 pt-1.5">
+                <ul className="mt-1.5 space-y-0.5 border-t border-[#EEEEEA] pt-1.5">
                   {cost.models.map((m) => (
                     <li key={m.model} className="flex justify-between gap-3">
                       <span className="min-w-0 break-words">{m.model}</span>
@@ -335,35 +334,35 @@ function ReferencesPanel({
             </li>
           )}
           {showAllRead && citations.length > 0 && (
-            <li dir="ltr" lang="en">
+            <li dir="ltr" lang="en" className="!border-t-0 mt-1 overflow-hidden rounded-[14px] bg-white">
               <button
                 type="button"
                 data-haptic="selection"
                 onClick={() => setReadOpen((v) => !v)}
                 aria-expanded={readOpen}
-                className="w-full min-h-[44px] flex items-center justify-between gap-2 px-4 py-2.5 text-[12px] font-semibold text-[#84611B] hover:bg-[#C49A3A]/8"
+                className="w-full min-h-[44px] flex items-center justify-between gap-2 px-3.5 py-2.5 text-[12.5px] font-bold text-[#211C10]"
               >
                 <span>Pages the AI read ({citations.length})</span>
                 <ChevronDown className={`w-4 h-4 transition-transform ${readOpen ? 'rotate-180' : ''}`} />
               </button>
               {readOpen && (
-                <ul className="divide-y divide-[#E8DFC8]/70 border-t border-[#E8DFC8] bg-[#FAF3E0]/40">
+                <ul className="divide-y divide-[#EEEEEA] border-t border-[#EEEEEA]">
                   {citations.map((cit, i) => (
                     <li key={i}>
                       <button
                         type="button"
                         onClick={() => onOpen(i + 1, cit)}
-                        className="w-full min-h-[44px] flex items-center gap-2 px-4 py-2 text-start hover:bg-[#C49A3A]/8"
+                        className="w-full min-h-[44px] flex items-center gap-2 px-3.5 py-2 text-start hover:bg-[#F4F5F3]"
                       >
-                        <span className="shrink-0 w-7 text-[11px] font-bold text-[#84611B]">{i + 1}</span>
-                        <span dir="rtl" className="flex-1 min-w-0 text-[12px] font-arabic text-[#171717]">
+                        <span className="shrink-0 w-7 text-[11px] font-bold text-[#8C6B1F]">{i + 1}</span>
+                        <span dir="rtl" className="flex-1 min-w-0 text-[12px] font-arabic text-[#211C10]">
                           <span className="block truncate">{cit.book_title_ar}</span>
-                          {cit.layer_label && <span className="block truncate text-[11px] text-[#737373]">{cit.layer_label}</span>}
+                          {cit.layer_label && <span className="block truncate text-[11px] text-[#6F6B60]">{cit.layer_label}</span>}
                         </span>
-                        <span dir="rtl" className="shrink-0 text-[11px] font-arabic text-[#737373]">
+                        <span dir="rtl" className="shrink-0 text-[11px] font-arabic text-[#6F6B60]">
                           ج {cit.volume_label || cit.volume_number} ص {cit.printed_page_number || cit.page_number}
                         </span>
-                        <span className="shrink-0 w-9 text-end text-[10px] text-[#84611B]">{refs.includes(i + 1) ? 'cited' : ''}</span>
+                        <span className="shrink-0 w-9 text-end text-[10px] text-[#8C6B1F]">{refs.includes(i + 1) ? 'cited' : ''}</span>
                       </button>
                     </li>
                   ))}
@@ -492,7 +491,7 @@ function renderFormattedParagraphs(
     return parts.map((part, pIdx) => {
       if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
         return (
-          <strong key={pIdx} className="font-bold text-[#171717]">
+          <strong key={pIdx} className="font-bold text-[#211C10]">
             {renderCitationsInChunk(part.slice(2, -2), `b-${lineIdx}-${pIdx}`)}
           </strong>
         );
@@ -517,14 +516,14 @@ function renderFormattedParagraphs(
 
     if (trimmed.startsWith('### ')) {
       return (
-        <h4 key={idx} dir={dirAttr} className={`text-[15px] font-bold text-[#171717] pt-2 ${alignClass}`}>
+        <h4 key={idx} dir={dirAttr} className={`text-[15px] font-bold text-[#211C10] pt-2 ${alignClass}`}>
           {renderInline(trimmed.slice(4), idx)}
         </h4>
       );
     }
     if (trimmed.startsWith('## ')) {
       return (
-        <h3 key={idx} dir={dirAttr} className={`text-base font-bold text-[#171717] pt-2 ${alignClass}`}>
+        <h3 key={idx} dir={dirAttr} className={`text-base font-bold text-[#211C10] pt-2 ${alignClass}`}>
           {renderInline(trimmed.slice(3), idx)}
         </h3>
       );
@@ -532,8 +531,8 @@ function renderFormattedParagraphs(
     if (trimmed.startsWith('- ') || trimmed.startsWith('* ') || trimmed.startsWith('• ')) {
       return (
         <div key={idx} dir={dirAttr} className={`flex items-start gap-2.5 ps-2 ${alignClass}`}>
-          <span className="text-[#C49A3A] font-bold mt-0.5 shrink-0">•</span>
-          <p className={`flex-1 text-[#171717] leading-[1.95] ${alignClass}`}>
+          <span className="text-[#8C6B1F] font-bold mt-0.5 shrink-0">•</span>
+          <p className={`flex-1 text-[#211C10] leading-[1.95] ${alignClass}`}>
             {renderInline(trimmed.slice(2), idx)}
           </p>
         </div>
@@ -543,8 +542,8 @@ function renderFormattedParagraphs(
     if (numbered) {
       return (
         <div key={idx} dir={dirAttr} className={`flex items-start gap-2.5 ps-2 ${alignClass}`}>
-          <span className="text-[#C49A3A] font-bold mt-0.5 shrink-0 tabular-nums">{numbered[1]}.</span>
-          <p className={`flex-1 text-[#171717] leading-[1.95] ${alignClass}`}>
+          <span className="text-[#8C6B1F] font-bold mt-0.5 shrink-0 tabular-nums">{numbered[1]}.</span>
+          <p className={`flex-1 text-[#211C10] leading-[1.95] ${alignClass}`}>
             {renderInline(numbered[2], idx)}
           </p>
         </div>
@@ -555,14 +554,14 @@ function renderFormattedParagraphs(
         <blockquote
           key={idx}
           dir={dirAttr}
-          className={`border-s-4 border-[#C49A3A]/60 bg-[#FAF3E0]/60 rounded-e-lg ps-3 pe-2 py-1.5 text-[#171717] leading-[1.95] ${alignClass}`}
+          className={`border-s-4 border-[#8C6B1F]/60 bg-[#FAF3E0]/60 rounded-e-lg ps-3 pe-2 py-1.5 text-[#211C10] leading-[1.95] ${alignClass}`}
         >
           {renderInline(trimmed.slice(2), idx)}
         </blockquote>
       );
     }
     return (
-      <p key={idx} dir={dirAttr} className={`text-[#171717] leading-[1.95] ${alignClass}`}>
+      <p key={idx} dir={dirAttr} className={`text-[#211C10] leading-[1.95] ${alignClass}`}>
         {renderInline(trimmed, idx)}
       </p>
     );
@@ -586,13 +585,13 @@ function renderFormattedParagraphs(
               <thead className="bg-[#FAF3E0]">
                 <tr>
                   {head.map((h, c) => (
-                    <th key={c} className="px-3 py-2 font-bold text-[#84611B] align-top">
+                    <th key={c} className="px-3 py-2 font-bold text-[#8C6B1F] align-top">
                       {renderInline(h, start * 100 + c)}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E8DFC8]/70">
+              <tbody className="divide-y divide-[#EEEEEA]">
                 {body.map((r, ri) => (
                   <tr key={ri}>
                     {r.map((cell, c) => (
@@ -633,12 +632,6 @@ function ThreeSquareDotsLoader() {
       />
     </div>
   );
-}
-
-/** The model's whole answer is its "not found in the passages" sentence. */
-function isNotFoundNote(text: string): boolean {
-  const t = text.trim();
-  return t.length < 160 && !t.includes('[') && /(لم أقف على|ഭാഗങ്ങളിൽ ഇത് കണ്ടില്ല|not found in the retrieved passages)/.test(t);
 }
 
 const EXAMPLE_QUESTIONS = [
@@ -2001,12 +1994,6 @@ export function ResearchWorkspace({
               return (
                 <div key={msg.id} className="space-y-3">
                   {/* Direct Scholarly Answer: Strict RTL Right-Aligned for Arabic, Strict LTR Left-Aligned for Malayalam/English */}
-                  {isNotFoundNote(content) ? (
-                    <div dir={isArabicMsg ? 'rtl' : 'ltr'} className="flex items-center gap-3 rounded-[18px] bg-[#F4F5F3] px-4 py-3 text-[15.5px] leading-[1.7] text-[#211C10] font-arabic">
-                      <Info className="h-5 w-5 shrink-0 text-[#8C6B1F]" />
-                      <span>{content.trim()}</span>
-                    </div>
-                  ) : (
                   <div
                     dir={isArabicMsg ? 'rtl' : 'ltr'}
                     className={`ch-an text-[16.5px] leading-loose text-[#211C10] space-y-2 font-arabic ${
@@ -2015,7 +2002,6 @@ export function ResearchWorkspace({
                   >
                     {renderFormattedParagraphs(content, citations, isArabicMsg, openCitation)}
                   </div>
-                  )}
 
                   {/* Collapsible References: one numbered row per cited book + volume */}
                   {!(loading && msg.id.startsWith('stream-')) && (
