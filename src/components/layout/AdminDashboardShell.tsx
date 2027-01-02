@@ -58,18 +58,12 @@ const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
     href: '/admin',
   },
   {
-    id: 'books',
-    label: 'Books',
-    subtitle: 'Browse, publish and organise',
-    icon: BookOpen,
-    href: '/admin/books',
-  },
-  {
-    id: 'library-setup',
+    id: 'library',
     label: 'Library',
-    subtitle: 'Authors and disciplines',
-    icon: Layers,
+    subtitle: 'Books and disciplines',
+    icon: BookOpen,
     items: [
+      { href: '/admin/books', label: 'Books', icon: BookCopy },
       { href: '/admin/categories', label: 'Disciplines', icon: Layers },
     ],
   },
@@ -96,6 +90,19 @@ const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
     ],
   },
 ];
+
+// Icon tile colours in the phone sheets
+const SHEET_TONES: Record<string, string> = {
+  '/admin/books': 'bg-[#F6EFDD] text-[#8C6B1F]',
+  '/admin/categories': 'bg-[#E4EFEC] text-[#1F6A5B]',
+  '/admin/ai-config': 'bg-[#E4EFEC] text-[#1F6A5B]',
+  '/admin/ai-cost': 'bg-[#F5EAE5] text-[#A4472D]',
+  '/admin/qdrant': 'bg-[#E8EBF7] text-[#3D57A8]',
+  '/admin/feedback': 'bg-[#F7EDE3] text-[#A8631F]',
+  '/admin/statistics': 'bg-[#E3EEF0] text-[#1D6F7D]',
+  '/admin/permissions': 'bg-[#ECE9F8] text-[#6553B5]',
+  '/admin/settings': 'bg-[#F2EDE2] text-[#7D6325]',
+};
 
 interface AdminDashboardShellProps {
   children: React.ReactNode;
@@ -128,7 +135,6 @@ export function AdminDashboardShell({
       if (pathname !== item.matchPath) return false;
       return item.matchTab === null ? !currentTab : currentTab === item.matchTab;
     }
-    if (item.href === '/admin/books') return pathname === '/admin/books';
     return pathname === item.href || pathname.startsWith(`${item.href}/`);
   };
 
@@ -142,8 +148,7 @@ export function AdminDashboardShell({
           if (pathname !== item.matchPath) return false;
           return item.matchTab === null ? !currentTab : currentTab === item.matchTab;
         }
-        if (item.href === '/admin/books') return pathname === '/admin/books';
-        return pathname === item.href || pathname.startsWith(`${item.href}/`);
+            return pathname === item.href || pathname.startsWith(`${item.href}/`);
       })
     );
     setExpandedGroup(activeSection ? activeSection.id : null);
@@ -165,6 +170,13 @@ export function AdminDashboardShell({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  useEffect(() => {
+    if (!openGroup) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpenGroup(null);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [openGroup]);
 
   const badgeFor = (href: string) => badges[href] ?? 0;
 
@@ -369,9 +381,15 @@ export function AdminDashboardShell({
         }
       />
 
-      {/* Tablet rail (700-1023px): icons with labels; groups open the same floating panel as on phones */}
+      {/* Tablet rail (700-1023px): icons with labels; groups open the same bottom sheet as on phones */}
       <aside className="hidden md:flex lg:hidden flex-col fixed top-[calc(4rem+env(safe-area-inset-top))] bottom-0 start-0 z-[1096] w-[88px] border-e border-[#E8E3D6] bg-white pb-[env(safe-area-inset-bottom)]">
         <nav aria-label="Admin Navigation" className="flex-1 overflow-y-auto px-2 py-4 space-y-2">
+          <Link href="/" className="w-full flex flex-col items-center gap-1 rounded-2xl py-1.5 text-[#6b675e] hover:text-[#292929]">
+            <span className="w-14 h-9 rounded-full flex items-center justify-center">
+              <Home className="w-[22px] h-[22px]" />
+            </span>
+            <span className="text-xs leading-snug">Home</span>
+          </Link>
           {ADMIN_NAV_SECTIONS.map((sec) => {
             const Icon = sec.icon;
             const direct =
@@ -427,7 +445,7 @@ export function AdminDashboardShell({
                 key={sec.id}
                 type="button"
                 aria-expanded={openGroup === sec.id}
-                aria-haspopup="menu"
+                aria-haspopup="dialog"
                 onClick={() => setOpenGroup((g) => (g === sec.id ? null : sec.id))}
                 className={cls}
               >
@@ -456,11 +474,10 @@ export function AdminDashboardShell({
           <div className="flex items-center gap-2 shrink-0">
             <Link
               href="/library"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#292929]/20 bg-[#FCFBF7]/45 hover:bg-[#FCFBF7]/75 text-xs font-semibold text-[#292929] transition-colors"
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#292929]/20 bg-[#FCFBF7]/45 hover:bg-[#FCFBF7]/75 text-xs font-semibold text-[#292929] transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Back to Funoon AI</span>
-              <span className="sm:hidden">App</span>
+              <span>Back to Funoon AI</span>
             </Link>
           </div>
         </header>
@@ -476,12 +493,12 @@ export function AdminDashboardShell({
         <main key={pathname} className="admin-page-in relative flex-1 p-4 sm:p-6 lg:p-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-8 max-w-7xl 2xl:max-w-[96rem] w-full mx-auto">{children}</main>
       </div>
 
-      {/* Phone navigation: five tabs; groups open a floating panel above the bar (beside the rail on tablets) */}
+      {/* Phone navigation: five tabs (Home leaves for the app); Library and System open a sheet from the bottom (tablets use it from the rail) */}
       <div className="lg:hidden">
         <div
-          aria-hidden={!openGroup}
+          aria-hidden="true"
           onClick={() => setOpenGroup(null)}
-          className={`fixed inset-0 z-[1090] bg-black/25 transition-opacity duration-200 motion-reduce:transition-none ${
+          className={`fixed inset-0 z-[1105] bg-black/45 transition-opacity duration-200 motion-reduce:transition-none ${
             openGroup ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
         />
@@ -491,64 +508,64 @@ export function AdminDashboardShell({
           return (
             <div
               key={sec.id}
-              role="menu"
+              role="dialog"
+              aria-modal="true"
               aria-label={sec.label}
-              className={`fixed z-[1095] inset-x-3 mx-auto max-w-sm bottom-[calc(4.5rem+env(safe-area-inset-bottom)+0.5rem)] md:bottom-auto md:end-auto md:start-[96px] md:mx-0 md:w-80 ${
-                sec.id === 'system'
-                  ? 'md:top-[calc(4.5rem+env(safe-area-inset-top))] md:max-h-[calc(100dvh-5rem-env(safe-area-inset-top))] md:overflow-y-auto'
-                  : 'md:top-[calc(12.5rem+env(safe-area-inset-top))]'
-              } rounded-2xl border border-[#E8E3D6] bg-white shadow-xl p-2 origin-bottom transition-all duration-250 ease-out motion-reduce:transition-none ${
-                open ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-3 scale-95 pointer-events-none'
+              className={`fixed z-[1110] bottom-0 inset-x-0 mx-auto w-full max-w-[430px] max-h-[76dvh] overflow-y-auto rounded-t-[26px] bg-white px-4 pt-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl transition-[transform,visibility] duration-200 motion-reduce:transition-none ${
+                open ? 'visible translate-y-0' : 'invisible translate-y-full'
               }`}
             >
-              <p className="px-3 pt-1.5 pb-2 text-xs font-bold text-[#777777]">{sec.label}</p>
-              {sec.items!.map((item, idx) => {
-                const SubIcon = item.icon;
-                const active = isSubItemActive(item);
-                const count = badgeFor(item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    prefetch={true}
-                    role="menuitem"
-                    tabIndex={open ? 0 : -1}
-                    onClick={() => setPendingHref(item.href)}
-                    style={{ transitionDelay: open ? `${idx * 35}ms` : '0ms' }}
-                    className={`flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-semibold transition-all duration-300 motion-reduce:transition-none ${
-                      open ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
-                    } ${active ? 'bg-[#F7F0DE] text-[#7a5c17]' : 'text-[#292929] hover:bg-[#FCFBF7]'}`}
-                  >
-                    <span
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                        active ? 'bg-gradient-to-br from-[#C29D3D] to-[#D6B45F] text-white' : 'bg-[#F7F0DE] text-[#967323]'
-                      }`}
-                    >
-                      <SubIcon className="w-4 h-4" />
-                    </span>
-                    <span className="flex-1 truncate">{item.label}</span>
-                    {count > 0 && (
-                      <span className="min-w-5 h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">
-                        {count}
-                      </span>
-                    )}
-                  </Link>
-                );
-              })}
+              <h2 className="mb-3 text-base font-bold">{sec.label}</h2>
+              <ul className="grid grid-cols-4 gap-x-1.5 gap-y-3.5">
+                {sec.items!.map((item) => {
+                  const SubIcon = item.icon;
+                  const active = isSubItemActive(item);
+                  const count = badgeFor(item.href);
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        prefetch={true}
+                        tabIndex={open ? 0 : -1}
+                        aria-current={active ? 'page' : undefined}
+                        onClick={() => {
+                          setPendingHref(item.href);
+                          setOpenGroup(null);
+                        }}
+                        className={`flex h-full flex-col items-center gap-1.5 rounded-2xl px-0.5 py-2 text-center text-xs font-semibold leading-tight ${
+                          active ? 'bg-[#F4F5F3]' : ''
+                        }`}
+                      >
+                        <span className={`relative grid h-12 w-12 place-items-center rounded-2xl ${SHEET_TONES[item.href] ?? 'bg-[#F6EFDD] text-[#8C6B1F]'}`}>
+                          <SubIcon className="h-5 w-5" />
+                          {count > 0 && (
+                            <span className="absolute -top-1 -end-1 min-w-5 h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">
+                              {count > 99 ? '99+' : count}
+                            </span>
+                          )}
+                        </span>
+                        {item.label}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
               {sec.id === 'system' && (
-                <div className="mt-1 pt-2 border-t border-[#E8E3D6] flex items-center gap-2 px-1">
+                <div className="mt-4 grid grid-cols-2 gap-2.5">
                   <Link
                     href="/library"
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 h-10 rounded-xl border border-[#E8E3D6] text-xs font-semibold text-[#967323]"
+                    tabIndex={open ? 0 : -1}
+                    className="flex min-h-[44px] items-center justify-center gap-2 rounded-[14px] bg-[#F4F5F3] text-[13.5px] font-bold"
                   >
-                    <ArrowLeft className="w-3.5 h-3.5" /> Back to app
+                    <ArrowLeft className="w-4 h-4" /> Back to app
                   </Link>
-                  <form action={signOutAction} className="flex-1">
+                  <form action={signOutAction}>
                     <button
                       type="submit"
-                      className="w-full inline-flex items-center justify-center gap-1.5 h-10 rounded-xl border border-[#E8E3D6] text-xs font-semibold text-[#777777]"
+                      tabIndex={open ? 0 : -1}
+                      className="flex w-full min-h-[44px] items-center justify-center gap-2 rounded-[14px] bg-[#F4F5F3] text-[13.5px] font-bold"
                     >
-                      <LogOut className="w-3.5 h-3.5" /> Sign out
+                      <LogOut className="w-4 h-4" /> Sign out
                     </button>
                   </form>
                 </div>
@@ -562,6 +579,14 @@ export function AdminDashboardShell({
           className="adm-nav md:hidden fixed bottom-0 inset-x-0 z-[1100] bg-white border-t border-[#E8E3D6] pb-[env(safe-area-inset-bottom)]"
         >
           <ul className="grid grid-cols-5 h-[4.5rem] max-w-lg mx-auto px-1">
+            <li>
+              <Link href="/" className="relative w-full h-full flex flex-col items-center justify-center gap-1 rounded-xl min-h-[48px] text-[#777777]">
+                <span className="relative">
+                  <Home className="w-5 h-5" />
+                </span>
+                <span className="text-[11px] leading-none">Home</span>
+              </Link>
+            </li>
             {ADMIN_NAV_SECTIONS.map((sec) => {
               const Icon = sec.icon;
               const direct =
@@ -576,7 +601,6 @@ export function AdminDashboardShell({
               const badge = sec.href
                 ? badgeFor(sec.href)
                 : (sec.items ?? []).reduce((n, it) => n + badgeFor(it.href), 0);
-              const short = sec.id === 'library-setup' ? 'Library' : sec.label;
               const inner = (
                 <>
                   <span
@@ -597,7 +621,7 @@ export function AdminDashboardShell({
                       </span>
                     )}
                   </span>
-                  <span className="text-[11px] leading-none truncate max-w-full px-1">{short}</span>
+                  <span className="text-[11px] leading-none truncate max-w-full px-1">{sec.label}</span>
                   {sec.items && (
                     <ChevronDown
                       aria-hidden
@@ -630,7 +654,7 @@ export function AdminDashboardShell({
                     <button
                       type="button"
                       aria-expanded={openGroup === sec.id}
-                      aria-haspopup="menu"
+                      aria-haspopup="dialog"
                       onClick={() => setOpenGroup((g) => (g === sec.id ? null : sec.id))}
                       className={cls}
                     >
