@@ -1201,10 +1201,15 @@ html[lang='ml'] :is(.leading-none, .leading-tight) {
 :where(html:not(.dark)) .app-chrome-side .bg-\[\#C49A3A\] { background-color: #86661F; }
 /* END desktop-old-colours */
 
-/* The side menu on a short window (a laptop, a tablet): closer rows, so the admin's AI models and AI cost stay in view */
+/* The desktop side menu: a little air between its rows */
+@media (min-width: 1024px) {
+  .app-chrome-side nav a + a { margin-top: 4px; }
+}
+
+/* The side menu on a short window (a laptop, a tablet): slightly lower rows, so the admin's AI models and AI cost stay in view */
 @media (min-width: 1024px) and (max-height: 840px) {
   .app-chrome-side > div:first-child { height: 3.25rem; }
-  .app-chrome-side nav a { height: 2rem; }
+  .app-chrome-side nav a { height: 2.25rem; }
   .app-chrome-side nav > div + div { margin-top: 0.25rem; padding-top: 0.25rem; }
   .app-chrome-side nav p { display: none; }
   .app-chrome-side > div:last-child { padding-bottom: 0.25rem; }
