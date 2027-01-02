@@ -530,7 +530,7 @@ function renderFormattedParagraphs(
       return (
         <div key={idx} dir={dirAttr} className={`flex items-start gap-2.5 ps-2 ${alignClass}`}>
           <span className="text-[#8C6B1F] font-bold mt-0.5 shrink-0">•</span>
-          <p className={`flex-1 text-[#211C10] leading-[1.95] ${alignClass}`}>
+          <p className={`flex-1 text-[#211C10] leading-[1.75] ${alignClass}`}>
             {renderInline(trimmed.slice(2), idx)}
           </p>
         </div>
@@ -541,7 +541,7 @@ function renderFormattedParagraphs(
       return (
         <div key={idx} dir={dirAttr} className={`flex items-start gap-2.5 ps-2 ${alignClass}`}>
           <span className="text-[#8C6B1F] font-bold mt-0.5 shrink-0 tabular-nums">{numbered[1]}.</span>
-          <p className={`flex-1 text-[#211C10] leading-[1.95] ${alignClass}`}>
+          <p className={`flex-1 text-[#211C10] leading-[1.75] ${alignClass}`}>
             {renderInline(numbered[2], idx)}
           </p>
         </div>
@@ -552,14 +552,14 @@ function renderFormattedParagraphs(
         <blockquote
           key={idx}
           dir={dirAttr}
-          className={`border-s-4 border-[#8C6B1F]/60 bg-[#F4F5F3]/60 rounded-e-lg ps-3 pe-2 py-1.5 text-[#211C10] leading-[1.95] ${alignClass}`}
+          className={`border-s-4 border-[#8C6B1F]/60 bg-[#F4F5F3]/60 rounded-e-lg ps-3 pe-2 py-1.5 text-[#211C10] leading-[1.75] ${alignClass}`}
         >
           {renderInline(trimmed.slice(2), idx)}
         </blockquote>
       );
     }
     return (
-      <p key={idx} dir={dirAttr} className={`text-[#211C10] leading-[1.95] ${alignClass}`}>
+      <p key={idx} dir={dirAttr} className={`text-[#211C10] leading-[1.75] ${alignClass}`}>
         {renderInline(trimmed, idx)}
       </p>
     );
@@ -2003,7 +2003,7 @@ export function ResearchWorkspace({
                   {/* Direct Scholarly Answer: Strict RTL Right-Aligned for Arabic, Strict LTR Left-Aligned for Malayalam/English */}
                   <div
                     dir={isArabicMsg ? 'rtl' : 'ltr'}
-                    className={`ch-an text-[16.5px] leading-loose text-[#211C10] space-y-2 font-arabic ${
+                    className={`ch-an text-[15.5px] leading-[1.75] text-[#211C10] space-y-1.5 font-arabic ${
                       isArabicMsg ? 'text-right' : 'text-left'
                     }`}
                   >

@@ -204,6 +204,34 @@ function sentenceStart(source: Prepared, from: number): number {
   return isNegated(source, ruling) ? ruling - 1 : ruling;
 }
 
+const spelled = (word: string) => [...word].join('[\\u064B-\\u0652]*') + '[\\u064B-\\u0652]*';
+const UNITS = 'حاد[يى]|ثان[يى]|ثالث|رابع|خامس|سادس|سابع|ثامن|تاسع|عاشر|أول|احد|أحد|الأول|الثان[يى]|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر'
+  .split('|')
+  .map((u) => (u.includes('[') ? spelled(u.slice(0, u.indexOf('['))) + '[يى][\\u064B-\\u0652]*' : spelled(u)))
+  .join('|');
+/** The book's own count at the head of an item: «٥- وخامسها: ركوع», «١٢- وثاني عشرها: قعود», «الثاني: النفع». */
+const ITEM_COUNT = new RegExp(
+  `^\\s*(?:[\\d٠-٩۰-۹]{1,2}\\s*[-–]\\s*)?(?:(?:و[\\u064B-\\u0652]*)?(?:(?:${UNITS})(?:\\s+${spelled('عشر')})?(?:${spelled('هما')}|${spelled('ها')})(?:\\s*:|(?=\\s))|(?:${UNITS})\\s*:)\\s*)?`
+);
+/** «5. » at the start of a line of the answer. */
+const ITEM = /^\s*[\d٠-٩۰-۹]{1,2}[.)]\s+/;
+/** An item's name is held back this far (characters) to see whether its quote only says it again. */
+const NAME_LENGTH = 80;
+
+const withoutCount = (quote: string): string => {
+  // «أركان الصلاة: ١- نية»: the heading goes with the count
+  const rest = quote.replace(/^[^:«»\d٠-٩]{1,40}:\s*(?=[٠-٩\d]{1,2}\s*[-–])/, '').replace(ITEM_COUNT, '');
+  return ARABIC_LETTER.test(rest) ? rest : quote;
+};
+
+/** «كما في» with no book after it, straight before a quote. */
+const AS_IN = /[،,]?\s*(?:وذلك\s+)?كما\s+(?:في|قال|جاء(?:\s+في)?|ورد(?:\s+في)?)\s*:?\s*$/;
+
+const beginsWith = (quote: string, name: string): boolean => {
+  const key = (t: string) => toWords(t).map((w) => w.near.replace(/^ال(?=..)/, '')).join(' ');
+  return key(name) !== '' && `${key(quote)} `.startsWith(`${key(name)} `);
+};
+
 type Verdict =
   | { kind: 'keep'; source?: number }
   | { kind: 'book'; text: string; source: number }
@@ -236,7 +264,7 @@ export function createQuoteGuard(sources: GuardSource[], names: string[] = []): 
   /** What this line already shows, to see a «لا» before a quote and to know that a line begins. */
   let shown = '';
 
-  const judge = (quote: string, refs: number[], before: string): Verdict => {
+  const judge = (quote: string, refs: number[], before: string, inList: boolean): Verdict => {
     if (!ARABIC_LETTER.test(quote)) return { kind: 'keep' };
     const parts = quote
       .split(/…|\.{2,}/)
@@ -271,6 +299,14 @@ export function createQuoteGuard(sources: GuardSource[], names: string[] = []): 
         if (hit) return hit;
       }
     }
+    // «نية» of a list credited to the page beside its own: the nearest page of that book which has it
+    if (inList && refs.length > 0 && words.length < 3) {
+      const near = rest.filter((i) => books.has(sources[i].book)).sort((a, b) => Math.abs(a - refs[0]) - Math.abs(b - refs[0]));
+      for (const i of near) {
+        const hit = exactIn(i);
+        if (hit) return hit;
+      }
+    }
     if (words.length >= 4) {
       for (const group of [refs, others]) {
         let best: { at: Alignment; i: number } | null = null;
@@ -300,22 +336,28 @@ export function createQuoteGuard(sources: GuardSource[], names: string[] = []): 
     const quotes = [...text.matchAll(/«([^«»]*)»/g)];
     if (quotes.length === 0) return text.includes('»') ? text : text.replace(/«/g, '');
 
+    const marker = shown.trim() ? '' : text.match(ITEM)?.[0] ?? '';
+    const inList = marker !== '' || ITEM.test(shown);
     let out = '';
     let at = 0;
     let moved: number | null = null;
     for (const m of quotes) {
-      const before = text.slice(at, m.index);
+      const before = inList ? text.slice(at, m.index).replace(AS_IN, ' ') : text.slice(at, m.index);
       out += before;
       at = m.index + m[0].length;
-      const verdict = judge(m[1], refs, shown + out);
+      const quote = inList ? withoutCount(m[1]) : m[1];
+      const verdict = judge(quote, refs, shown + out, inList);
+      // «ركوع «ركوع بانحناء»»: an item whose quote begins with its name is shown once, in the book's words
+      const words = verdict.kind === 'book' ? verdict.text : quote;
+      if (marker && m === quotes[0] && verdict.kind !== 'drop' && beginsWith(words, before.slice(marker.length))) out = marker;
       if (verdict.kind === 'keep' || verdict.kind === 'book') {
-        out += verdict.kind === 'book' ? `«${verdict.text}»` : m[0];
+        out += `«${words}»`;
         if (refs.length > 0 && verdict.source !== undefined && !refs.includes(verdict.source)) {
           if (quotes.length === 1) moved = verdict.source;
           else out += ` [${verdict.source + 1}]`;
         }
       } else if (verdict.kind === 'unquote') {
-        out += m[1];
+        out += quote;
       } else {
         // Left out without a word
       }
@@ -340,12 +382,15 @@ export function createQuoteGuard(sources: GuardSource[], names: string[] = []): 
     const nl = buffer.indexOf('\n');
     const line = nl >= 0 ? buffer.slice(0, nl + 1) : buffer;
     const mark = line.search(/[«[]/);
+    const atStart = !shown.trim();
+    const named = atStart && ITEM.test(line) && (mark < 0 ? nl < 0 && line.length <= NAME_LENGTH : line[mark] === '«' && mark <= NAME_LENGTH);
+    if (named && mark < 0) return { length: 0, settled: false };
     if (mark < 0) {
-      // «١» at the start of a line may become «1.»
-      if (nl < 0 && !shown.trim() && /^[\s*]*[٠-٩۰-۹]{0,2}$/.test(line)) return { length: 0, settled: false };
+      // «١» at the start of a line may become «1.», and «1.» begin an item
+      if (nl < 0 && atStart && /^[\s*]*[\d٠-٩۰-۹]{0,2}[.)]?$/.test(line)) return { length: 0, settled: false };
       return { length: line.length, settled: false };
     }
-    if (mark > 0) return { length: mark, settled: false };
+    if (mark > 0 && !named) return { length: mark, settled: false };
     for (const m of line.matchAll(REF_GROUP)) {
       const end = m.index + m[0].length;
       // More numbers may follow, and a number inside a quote belongs to the quote

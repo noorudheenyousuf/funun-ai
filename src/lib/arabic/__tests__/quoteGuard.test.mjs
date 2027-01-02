@@ -31,7 +31,7 @@ function run(answer, names = ['تحفة المحتاج في شرح المنها�
 test('one kind of number', () => {
   assert.equal(latinRefs('حرام [١١] و[٢][٥] و[١، ٢]'), 'حرام [11] و[2][5] و[1، 2]');
   assert.equal(latinRefs('١. **الحنفي**: سنة ١٤٤٠'), '1. **الحنفي**: سنة ١٤٤٠');
-  assert.equal(run('١. جاز «وجاز اقتناؤه لصيد» [٢].\n٢. قول').out, '1. جاز «وجاز اقتناؤه لصيد» [2].\n2. قول');
+  assert.equal(run('١. مباح «وجاز اقتناؤه لصيد» [٢].\n٢. قول').out, '1. مباح «وجاز اقتناؤه لصيد» [2].\n2. قول');
 });
 
 test('the book’s own words stay as they are', () => {
@@ -95,4 +95,36 @@ test('a mended quote does not reach back into the item of a list before it', () 
   // «التشهد الأول» is no item of a list: the ruling before it stays
   const other = createQuoteGuard([{ book: 'a', text: 'ويكره بعد التشهد الأول تطويل الجلوس للإمام والمنفرد' }]);
   assert.match(other.push('«ثم تطويل الجلوس للإمام والمنفرد» [1]') + other.flush(), /«ويكره بعد التشهد الأول/);
+});
+
+test('an item of a list is shown once, without the book’s own count', () => {
+  const pages = [
+    { book: 'f', text: 'أركان الصلاة: ١- نية,' },
+    { book: 'f', text: 'أركان الصلاة أي فروضها: أربعة عشر' },
+    { book: 'f', text: 'وثانيها: تكبير تحرم للخبر' },
+    { book: 'f', text: '٥- وخامِسُها: ركوع بانحناء ١٢- وثاني عشرها: قعود لهما أي للتشهد' },
+  ];
+  const check = (answer, expected) => {
+    for (const size of [1, 2, 7, answer.length]) {
+      const guard = createQuoteGuard(pages);
+      let out = '';
+      for (let i = 0; i < answer.length; i += size) out += guard.push(answer.slice(i, i + size));
+      assert.equal(out + guard.flush(), expected, `pieces of ${size}`);
+    }
+  };
+  check(
+    'أركان الصلاة أربعة عشر ركنا:\n1. النية «١- نية» [2]\n2. تكبير تحرم «٢- تكبير تحرم» [3]\n٥. ركوع «٥- وخامِسُها: ركوع» [4]\n12. **قعود لهما** «١٢- وثاني عشرها: قعود لهما» [4]',
+    'أركان الصلاة أربعة عشر ركنا:\n1. «نية» [1]\n2. «تكبير تحرم» [3]\n5. «ركوع» [4]\n12. «قعود لهما» [4]'
+  );
+  // A name in another language, or other words, stays beside its quote
+  check('5. റുകൂഅ് «٥- وخامسها: ركوع» [4]', '5. റുകൂഅ് «ركوع» [4]');
+  check('5. الانحناء «ركوع بانحناء» [4]\n\nانتهى', '5. الانحناء «ركوع بانحناء» [4]\n\nانتهى');
+  // «كما في» without a book, and a quote that begins with the name
+  check(
+    '1. النية، كما في «أركان الصلاة: ١- نية» [1].\n5. ركوع، كما في «ركوع بانحناء» [4].',
+    '1. «نية» [1].\n5. «ركوع بانحناء» [4].'
+  );
+  check('1. ركوع كما في فتح المعين «ركوع بانحناء» [4]', '1. ركوع كما في فتح المعين «ركوع بانحناء» [4]');
+  // Outside a list nothing is taken away
+  check('ركوع «٥- وخامسها: ركوع» [4]', 'ركوع «٥- وخامسها: ركوع» [4]');
 });
