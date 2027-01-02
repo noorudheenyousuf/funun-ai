@@ -632,6 +632,12 @@ function ThreeSquareDotsLoader() {
   );
 }
 
+const EXAMPLE_QUESTIONS = [
+  'വുളൂഇന്റെ ഫർളുകൾ എത്ര?',
+  'حكم اقتناء الكلب في المذاهب الأربعة',
+  'യാത്രയിൽ നിസ്കാരം ജംഅ് ചെയ്യാനുള്ള നിബന്ധനകൾ',
+];
+
 export function ResearchWorkspace({
   conversations: initialConversations,
   isAdmin = false,
@@ -767,6 +773,10 @@ export function ResearchWorkspace({
   const [loadingConv, setLoadingConv] = useState(false);
   const convCacheRef = useRef<Map<string, { conversation: Record<string, unknown> | null; messages: ChatMessageItem[] }>>(new Map());
   const [error, setError] = useState<string | null>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+  // Nothing asked yet: a short welcome with example questions fills the page
+  const isEmptyChat =
+    !aiClosed && !loading && !error && messages.length === 0 && !activeConversationId && !urlConversationId && !urlQuery;
   const [bookSelectionWarning, setBookSelectionWarning] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedbackByMsgId, setFeedbackByMsgId] = useState<Record<string, 'up' | 'down'>>({});
@@ -1898,6 +1908,38 @@ export function ResearchWorkspace({
           <div className="py-16 flex justify-center">
             <ThreeSquareDotsLoader />
           </div>
+        ) : isEmptyChat ? (
+          <div className="min-h-[calc(100dvh-24rem)] md:min-h-[calc(100dvh-20rem)] flex flex-col items-center justify-center text-center">
+            <h2 className="text-2xl lg:text-3xl font-bold text-[#84611B] font-arabic">
+              {pick(locale, 'What would you like to know?', 'എന്താണ് അറിയേണ്ടത്?', 'ماذا تريد أن تعرف؟')}
+            </h2>
+            <p className="mt-2 text-sm lg:text-base text-[#737373] font-arabic">
+              {pick(
+                locale,
+                'Answers from the classical books, with their references',
+                'കിതാബുകളിൽ നിന്നുള്ള ഉത്തരം, ഉദ്ധരണി സഹിതം',
+                'إجابات من كتب التراث مع ذكر المصادر'
+              )}
+            </p>
+            {/* A tap only fills the question box; nothing is sent or counted */}
+            <div className="mt-6 w-full max-w-md flex flex-col gap-2.5">
+              {EXAMPLE_QUESTIONS.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  dir="auto"
+                  data-haptic="selection"
+                  onClick={() => {
+                    setPrompt(q);
+                    promptRef.current?.focus();
+                  }}
+                  className="w-full rounded-xl border border-[#E8DFC8] bg-white hover:border-[#C49A3A] px-4 py-3 text-sm text-center text-[#171717] font-arabic leading-relaxed transition-colors"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
         ) : (
           <div className="space-y-6">
             {messages.map((msg, msgIdx) => {
@@ -2189,6 +2231,7 @@ export function ResearchWorkspace({
           />
 
           <textarea
+            ref={promptRef}
             rows={2}
             dir={prompt ? 'auto' : undefined}
             value={prompt}
