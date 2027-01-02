@@ -73,7 +73,7 @@ export function UsageTrend({ labels, ai, searches }: { labels: string[]; ai: num
   return (
     <section className="rounded-2xl border border-[#E8E3D6] bg-white shadow-2xs p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <h2 className="text-sm font-bold text-[#292929] flex items-center gap-2">
+        <h2 className="text-sm font-bold text-[#211C10] flex items-center gap-2">
           <Activity className="w-4 h-4 text-[#C29D3D]" /> Usage, last {range} days
         </h2>
         <div className="flex items-center gap-1.5" role="group" aria-label="Date range">
@@ -84,7 +84,7 @@ export function UsageTrend({ labels, ai, searches }: { labels: string[]; ai: num
               aria-pressed={range === r}
               onClick={() => setRange(r)}
               className={`h-8 px-3 rounded-full border text-xs font-semibold transition-colors ${
-                range === r ? 'bg-[#292929] text-white border-[#292929]' : 'bg-white text-[#555555] border-[#E8E3D6] hover:border-[#C29D3D]'
+                range === r ? 'bg-[#211C10] text-white border-[#211C10]' : 'bg-white text-[#555555] border-[#E8E3D6] hover:border-[#C29D3D]'
               }`}
             >
               {r} days
@@ -95,11 +95,11 @@ export function UsageTrend({ labels, ai, searches }: { labels: string[]; ai: num
       <div className="flex items-center gap-4 text-xs text-[#777777] mb-3">
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full" style={{ background: CHART_COLORS.gold }} /> AI questions{' '}
-          <b className="text-[#292929] tabular-nums">{sum(a)}</b>
+          <b className="text-[#211C10] tabular-nums">{sum(a)}</b>
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full" style={{ background: CHART_COLORS.blue }} /> Searches{' '}
-          <b className="text-[#292929] tabular-nums">{sum(s)}</b>
+          <b className="text-[#211C10] tabular-nums">{sum(s)}</b>
         </span>
       </div>
       {l.length > 0 ? (

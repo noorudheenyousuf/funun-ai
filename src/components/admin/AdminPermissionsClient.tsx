@@ -39,7 +39,7 @@ function Row({
           <Icon className="w-5 h-5 text-[#967323]" />
         </span>
         <div className="min-w-0">
-          <h2 className="text-sm font-bold text-[#292929]">{title}</h2>
+          <h2 className="text-sm font-bold text-[#211C10]">{title}</h2>
           <p className="text-xs text-[#777777] leading-relaxed mt-1">{desc}</p>
           <p className="text-[11px] font-semibold mt-1.5" style={{ color: checked ? '#967323' : '#777777' }}>
             {checked ? onText : offText}
@@ -92,7 +92,7 @@ function FontPicker({
             <Type className="w-5 h-5 text-[#967323]" />
           </span>
           <div className="min-w-0">
-            <h2 className="text-sm font-bold text-[#292929]">{title}</h2>
+            <h2 className="text-sm font-bold text-[#211C10]">{title}</h2>
             <p className="text-xs text-[#777777] leading-relaxed mt-1">
               {desc}
             </p>
@@ -117,13 +117,13 @@ function FontPicker({
                   lang="ar"
                   dir="rtl"
                   style={{ fontFamily: f.family }}
-                  className="block text-right text-lg font-bold leading-loose text-[#292929]"
+                  className="block text-right text-lg font-bold leading-loose text-[#211C10]"
                 >
                   {sample}
                 </span>
                 <span className="mt-2 flex items-center justify-between gap-2">
                   <span className="min-w-0">
-                    <span className="block text-xs font-bold text-[#292929]">{f.name}</span>
+                    <span className="block text-xs font-bold text-[#211C10]">{f.name}</span>
                     <span className="block text-[11px] text-[#777777]">{f.note}</span>
                   </span>
                   {on && <span className="shrink-0 text-[11px] font-semibold text-[#967323]">In use</span>}

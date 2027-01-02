@@ -105,7 +105,7 @@ export function AdminSheet({
         ) : (
           <>
             <span aria-hidden className="block w-10 h-1 rounded-full bg-[#d8d1bd] mx-auto mb-3 sm:hidden" />
-            {title && <h2 className="text-base font-bold text-[#292929] mb-3 break-words">{title}</h2>}
+            {title && <h2 className="text-base font-bold text-[#211C10] mb-3 break-words">{title}</h2>}
             {children}
           </>
         )}

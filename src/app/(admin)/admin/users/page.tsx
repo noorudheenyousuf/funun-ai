@@ -46,7 +46,7 @@ export default async function AdminUsersPage({
 
   return (
     <div className="max-w-xl md:max-w-none mx-auto space-y-2.5 lg:space-y-4">
-      <h1 className="text-xl lg:text-2xl font-bold text-[#292929]">Users</h1>
+      <h1 className="text-xl lg:text-2xl font-bold text-[#211C10]">Users</h1>
 
       {params.message === 'user_status_updated' && (
         <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 flex items-center gap-2">
@@ -71,7 +71,7 @@ export default async function AdminUsersPage({
 
       <div className="grid grid-cols-2 gap-2 lg:gap-3">
         <section className={box}>
-          <h2 className="mb-1.5 flex items-center justify-between gap-1 text-[12.5px] font-bold text-[#292929]">
+          <h2 className="mb-1.5 flex items-center justify-between gap-1 text-[12.5px] font-bold text-[#211C10]">
             Sign-ups
             <span className="text-[11.5px] font-semibold text-[#77736a] whitespace-nowrap">{signupTotal} in 30d</span>
           </h2>
@@ -91,7 +91,7 @@ export default async function AdminUsersPage({
         </section>
 
         <section className={box}>
-          <h2 className="mb-1.5 text-[12.5px] font-bold text-[#292929]">Accounts</h2>
+          <h2 className="mb-1.5 text-[12.5px] font-bold text-[#211C10]">Accounts</h2>
           <div className="flex items-center gap-2">
             <div
               className="w-[52px] h-[52px] shrink-0 rounded-full flex items-center justify-center"
@@ -101,7 +101,7 @@ export default async function AdminUsersPage({
                   : '#f1ecdd',
               }}
             >
-              <span className="w-[38px] h-[38px] rounded-full bg-white flex items-center justify-center text-lg font-extrabold text-[#292929] tabular-nums">
+              <span className="w-[38px] h-[38px] rounded-full bg-white flex items-center justify-center text-lg font-extrabold text-[#211C10] tabular-nums">
                 {userRows.length}
               </span>
             </div>
@@ -109,7 +109,7 @@ export default async function AdminUsersPage({
               {accountRows.map((r) => (
                 <li key={r.label} className="flex justify-between gap-1">
                   {r.label}
-                  <b className="text-[#292929] tabular-nums">{r.n}</b>
+                  <b className="text-[#211C10] tabular-nums">{r.n}</b>
                 </li>
               ))}
             </ul>

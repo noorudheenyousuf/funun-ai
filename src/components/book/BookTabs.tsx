@@ -62,7 +62,7 @@ export function BookTabs({
                 onClick={() => onTabChange(tab.key)}
                 className={`flex-auto min-w-0 min-h-[40px] px-1.5 sm:px-2 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1 truncate ${
                   active
-                    ? 'bg-surface text-foreground shadow-xs ring-1 ring-[#C49A3A]/40'
+                    ? 'bg-surface text-foreground shadow-xs ring-1 ring-[#8C6B1F]/40'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -71,7 +71,7 @@ export function BookTabs({
                   <span
                     className={`md:max-lg:hidden text-[10px] font-bold px-1 py-0.2 rounded-full ${
                       active
-                        ? 'bg-[#C49A3A]/15 text-primary-strong'
+                        ? 'bg-[#8C6B1F]/15 text-primary-strong'
                         : 'bg-background/80 text-muted-foreground'
                     }`}
                   >
@@ -172,7 +172,7 @@ export function BookTabs({
                   className="w-full px-4 py-3.5 min-h-[48px] flex items-center justify-between gap-2 text-xs font-bold text-foreground hover:bg-muted/50 transition-colors"
                 >
                   <span className="flex items-center gap-2">
-                    <ListTree className="w-4 h-4 text-[#C49A3A]" />
+                    <ListTree className="w-4 h-4 text-primary" />
                     <span>{pick(locale, 'Table of Contents', 'ഉള്ളടക്കം', 'الفهرس')}</span>
                     <span className="text-muted-foreground font-normal">
                       ({book.sections.length})
@@ -244,7 +244,7 @@ export function BookTabs({
                   <Link
                     key={item.id}
                     href={targetHref}
-                    className="block rounded-2xl border border-border bg-surface hover:border-[#C49A3A] p-4 space-y-1.5 transition-colors"
+                    className="block rounded-2xl border border-border bg-surface hover:border-[#8C6B1F] p-4 space-y-1.5 transition-colors"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-xs font-bold text-primary-strong">

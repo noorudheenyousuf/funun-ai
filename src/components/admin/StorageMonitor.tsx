@@ -39,7 +39,7 @@ export function StorageMonitor({ stats }: { stats: DatabaseStorageStats | null }
           <span>Storage Monitor SQL Function Pending</span>
         </div>
         <p className="text-[#777777] leading-relaxed">
-          Run <code className="font-mono font-semibold text-[#292929] break-all">supabase/migrations/0006_storage_stats.sql</code> once
+          Run <code className="font-mono font-semibold text-[#211C10] break-all">supabase/migrations/0006_storage_stats.sql</code> once
           inside Supabase SQL Editor to see live storage figures.
         </p>
       </div>
@@ -102,7 +102,7 @@ export function StorageMonitor({ stats }: { stats: DatabaseStorageStats | null }
       </section>
 
       <section className="rounded-[20px] border border-[#e8e2d2] bg-white p-4 flex flex-col">
-        <h2 className="text-[15px] font-bold text-[#292929] mb-2.5">Breakdown</h2>
+        <h2 className="text-[15px] font-bold text-[#211C10] mb-2.5">Breakdown</h2>
         <div aria-hidden className="lg:mt-auto flex gap-0.5 h-3 lg:h-5 rounded-full overflow-hidden mb-3">
           {parts.map((p) => (
             <span key={p.label} style={{ flex: `${p.bytes} 1 0%`, background: p.color }} />
@@ -113,7 +113,7 @@ export function StorageMonitor({ stats }: { stats: DatabaseStorageStats | null }
             <div key={p.label}>
               <span className="inline-block w-2 h-2 rounded-full me-1.5" style={{ background: p.color }} />
               {p.label}
-              <b className="block text-sm text-[#292929]">{formatBytes(p.bytes)}</b>
+              <b className="block text-sm text-[#211C10]">{formatBytes(p.bytes)}</b>
             </div>
           ))}
         </div>

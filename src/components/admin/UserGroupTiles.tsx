@@ -22,10 +22,10 @@ export function UserGroupTiles({ users, betaCount }: { users: AdminUserRow[]; be
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F7F0DE] text-[#967323]">
                 <Icon aria-hidden className="h-5 w-5" />
               </span>
-              <b className="text-xl tabular-nums text-[#292929]">{g.id === 'beta' ? `${betaCount}/${BETA_SEATS}` : count}</b>
+              <b className="text-xl tabular-nums text-[#211C10]">{g.id === 'beta' ? `${betaCount}/${BETA_SEATS}` : count}</b>
             </span>
             <span className="text-[12px] text-[#77736a]">
-              <b className="text-[13.5px] text-[#292929]">{g.label}</b> · {g.hint}
+              <b className="text-[13.5px] text-[#211C10]">{g.label}</b> · {g.hint}
             </span>
           </Link>
         );

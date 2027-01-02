@@ -256,7 +256,7 @@ export function AdminDashboardShell({
             <span className="min-w-0 flex-1">
               <span
                 className={`block text-sm font-bold truncate leading-tight ${
-                  isActive ? 'text-[#7a5c17]' : 'text-[#292929]'
+                  isActive ? 'text-[#7a5c17]' : 'text-[#211C10]'
                 }`}
               >
                 {section.label}
@@ -331,7 +331,7 @@ export function AdminDashboardShell({
                           } ${
                             active
                               ? 'bg-white text-[#7a5c17] shadow-xs border border-[#E8E3D6]'
-                              : 'text-[#555555] hover:bg-white hover:text-[#292929] border border-transparent'
+                              : 'text-[#555555] hover:bg-white hover:text-[#211C10] border border-transparent'
                           }`}
                         >
                           <span
@@ -363,7 +363,7 @@ export function AdminDashboardShell({
   );
 
   return (
-    <div className="ui-admin ui-head min-h-screen flex bg-[#FCFBF7] text-[#292929]">
+    <div className="ui-admin ui-head min-h-screen flex bg-[#FCFBF7] text-[#211C10]">
       {/* Desktop: the app's own side menu, so nothing is a dead end */}
       <DesktopSidebar
         sections={sideSections}
@@ -384,7 +384,7 @@ export function AdminDashboardShell({
       {/* Tablet rail (700-1023px): icons with labels; groups open the same bottom sheet as on phones */}
       <aside className="hidden md:flex lg:hidden flex-col fixed top-[calc(4rem+env(safe-area-inset-top))] bottom-0 start-0 z-[1096] w-[88px] border-e border-[#E8E3D6] bg-white pb-[env(safe-area-inset-bottom)]">
         <nav aria-label="Admin Navigation" className="flex-1 overflow-y-auto px-2 py-4 space-y-2">
-          <Link href="/" className="w-full flex flex-col items-center gap-1 rounded-2xl py-1.5 text-[#6b675e] hover:text-[#292929]">
+          <Link href="/" className="w-full flex flex-col items-center gap-1 rounded-2xl py-1.5 text-[#6b675e] hover:text-[#211C10]">
             <span className="w-14 h-9 rounded-full flex items-center justify-center">
               <Home className="w-[22px] h-[22px]" />
             </span>
@@ -404,7 +404,7 @@ export function AdminDashboardShell({
               ? badgeFor(sec.href)
               : (sec.items ?? []).reduce((n, it) => n + badgeFor(it.href), 0);
             const cls = `w-full flex flex-col items-center gap-1 rounded-2xl py-1.5 transition-colors ${
-              active ? 'text-[#7a5c17] font-semibold' : 'text-[#6b675e] hover:text-[#292929]'
+              active ? 'text-[#7a5c17] font-semibold' : 'text-[#6b675e] hover:text-[#211C10]'
             }`;
             const inner = (
               <>
@@ -458,12 +458,12 @@ export function AdminDashboardShell({
 
       {/* Main Content Area (No user-facing MobileBottomNav inside Admin Console) */}
       <div className="flex-1 flex flex-col min-w-0 md:ps-[88px] lg:ps-56 pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))]">
-        <header className="adm-header app-chrome-top fixed top-0 inset-x-0 lg:start-56 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C29D3D] text-[#292929] border-[#967323]/30 px-4 sm:px-8 flex items-center justify-between gap-4">
+        <header className="adm-header app-chrome-top fixed top-0 inset-x-0 lg:start-56 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#86661F] text-white border-[#6B5017]/30 px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             {/* Phones have no sidebar, so the logo lives here; on desktop the sidebar carries it */}
             <Link href="/admin" aria-label="Funoon AI admin" className="lg:hidden flex items-center gap-2.5 min-w-0">
               <FununLogo size="sm" onGold />
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#292929] text-[#FCFBF7]">
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#211C10] text-[#FCFBF7]">
                 <ShieldCheck className="w-3 h-3 text-[#D6B45F]" />
                 ADMIN
               </span>
@@ -474,7 +474,7 @@ export function AdminDashboardShell({
           <div className="flex items-center gap-2 shrink-0">
             <Link
               href="/library"
-              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#292929]/20 bg-[#FCFBF7]/45 hover:bg-[#FCFBF7]/75 text-xs font-semibold text-[#292929] transition-colors"
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#211C10]/20 bg-[#FCFBF7]/45 hover:bg-[#FCFBF7]/75 text-xs font-semibold text-[#211C10] transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Back to Funoon AI</span>

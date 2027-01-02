@@ -128,7 +128,7 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
 
   const stat = (value: React.ReactNode, label: string) => (
     <div className="rounded-xl bg-white p-3 shadow-[0_1px_6px_rgba(61,50,16,0.07)]">
-      <b className="block text-lg font-bold tabular-nums text-[#292929]">{value}</b>
+      <b className="block text-lg font-bold tabular-nums text-[#211C10]">{value}</b>
       <span className="text-[11px] text-[#777777]">{label}</span>
     </div>
   );
@@ -154,7 +154,7 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
             </div>
           </div>
           <p className="text-sm text-[#555555] leading-relaxed min-w-0">
-            <b className="text-2xl text-[#292929] tabular-nums">{countsKnown ? done : '—'}</b>
+            <b className="text-2xl text-[#211C10] tabular-nums">{countsKnown ? done : '—'}</b>
             <span className="text-[#777777]"> / {n(total)} books</span>
             <br />
             {countsKnown ? `${n(total - done)} waiting for search` : 'Index counts are unavailable right now'}
@@ -216,7 +216,7 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
                 setVisible(PAGE);
               }}
               className={`flex-1 h-10 rounded-xl text-[13px] font-semibold whitespace-nowrap transition-colors ${
-                tab === k ? 'bg-[#292929] text-white' : 'text-[#555555]'
+                tab === k ? 'bg-[#211C10] text-white' : 'text-[#555555]'
               }`}
             >
               {label} · {countsKnown || k === 'all' ? n(c) : '—'}
@@ -277,7 +277,7 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
                   {b.title_ar.trim().charAt(0)}
                 </div>
                 <div className="min-w-0 flex-1 flex flex-col">
-                  <h3 lang="ar" className="font-classical text-lg font-bold leading-snug text-[#292929] line-clamp-2">
+                  <h3 lang="ar" className="font-classical text-lg font-bold leading-snug text-[#211C10] line-clamp-2">
                     {b.title_ar}
                   </h3>
                   <div dir="ltr" className="mt-auto pt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
@@ -295,7 +295,7 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
                             {b.volumesIndexed}/{b.volumes} volumes
                           </span>
                         )}
-                        <span className="ms-auto text-[#292929] tabular-nums">
+                        <span className="ms-auto text-[#211C10] tabular-nums">
                           {b.expected ? `${n(b.vectors)} / ${n(b.expected)} · ${progress! < 10 && progress! > 0 ? progress!.toFixed(1) : Math.round(progress!)}%` : `${n(b.vectors)} vectors`}
                         </span>
                       </>
@@ -333,7 +333,7 @@ export function AdminQdrantClient({ books: initial, countsKnown, collection, sta
       {(toast || pending) && (
         <div
           role="status"
-          className="fixed left-1/2 md:left-[calc(50%+44px)] lg:left-[calc(50%+7rem)] -translate-x-1/2 z-[1300] bottom-[calc(6rem+env(safe-area-inset-bottom))] md:bottom-8 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
+          className="fixed left-1/2 md:left-[calc(50%+44px)] lg:left-[calc(50%+7rem)] -translate-x-1/2 z-[1300] bottom-[calc(6rem+env(safe-area-inset-bottom))] md:bottom-8 bg-[#211C10] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
         >
           {pending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           {toast || 'Working'}

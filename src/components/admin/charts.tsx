@@ -233,7 +233,7 @@ export function Donut({
             })}
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="text-lg font-bold text-[#292929] leading-none">{centerValue ?? total}</span>
+          <span className="text-lg font-bold text-[#211C10] leading-none">{centerValue ?? total}</span>
           {centerLabel && <span className="text-[10px] text-[#777777] mt-1">{centerLabel}</span>}
         </div>
       </div>
@@ -242,7 +242,7 @@ export function Donut({
           <li key={s.label} className="flex items-center gap-2 min-w-0">
             <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: s.color }} />
             <span className="text-[#777777] truncate">{s.label}</span>
-            <span className="font-bold text-[#292929] tabular-nums ms-auto ps-2">{s.value.toLocaleString()}</span>
+            <span className="font-bold text-[#211C10] tabular-nums ms-auto ps-2">{s.value.toLocaleString()}</span>
           </li>
         ))}
       </ul>
@@ -291,11 +291,11 @@ export function Gauge({
           />
         </svg>
         <div className="absolute inset-0 flex items-center justify-center">
-          <span className="text-xl font-bold text-[#292929] tabular-nums">{Math.round(ratio * 100)}%</span>
+          <span className="text-xl font-bold text-[#211C10] tabular-nums">{Math.round(ratio * 100)}%</span>
         </div>
       </div>
       <div>
-        <p className="text-xs font-bold text-[#292929]">{label}</p>
+        <p className="text-xs font-bold text-[#211C10]">{label}</p>
         {sublabel && <p className="text-[11px] text-[#777777] mt-0.5">{sublabel}</p>}
       </div>
     </div>

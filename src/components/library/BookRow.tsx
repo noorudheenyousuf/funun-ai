@@ -22,7 +22,7 @@ export interface BookRowProps {
 }
 
 const TILE_PALETTES = [
-  'from-[#FBF4E2] to-[#E8D5A5] text-[#84611B] border-[#C49A3A]/35 dark:from-[#332917] dark:to-[#241D11] dark:text-[#E8D5A5]',
+  'from-[#FBF4E2] to-[#F6EFDD] text-primary border-[#8C6B1F]/35 dark:from-[#35301F] dark:to-[#241D0E] dark:text-[#E8CB7C]',
   'from-[#EEF5F0] to-[#CFE3D6] text-[#24593B] border-[#4E8C68]/30 dark:from-[#1A2B22] dark:to-[#132019] dark:text-[#9FD3B4]',
   'from-[#EFF3FA] to-[#D4E0F5] text-[#26467A] border-[#5278B8]/30 dark:from-[#1A2334] dark:to-[#131A27] dark:text-[#A8C2EE]',
   'from-[#F9EFEF] to-[#EBD0D0] text-[#7D2E2E] border-[#B85C5C]/30 dark:from-[#311C1C] dark:to-[#231414] dark:text-[#E5A9A9]',
@@ -75,7 +75,7 @@ export function BookRow({
   const hasPosition = typeof pageNumber === 'number' && pageNumber > 0;
 
   return (
-    <div className="relative shrink-0 w-[236px] snap-start rounded-2xl border border-[#E8D5A5]/80 dark:border-border bg-surface hover:border-[#C49A3A] transition-colors">
+    <div className="relative shrink-0 w-[236px] snap-start rounded-2xl border border-[#F6EFDD]/80 dark:border-border bg-surface hover:border-[#8C6B1F] transition-colors">
       <Link
         href={href}
         onPointerEnter={(e) => e.pointerType === 'mouse' && warmBookFromHref(href)}
@@ -87,7 +87,7 @@ export function BookRow({
           <img
             src={coverImageUrl}
             alt={titleAr}
-            className="w-11 h-14 rounded-xl object-cover border border-[#E8D5A5]/80 shrink-0"
+            className="w-11 h-14 rounded-xl object-cover border border-[#F6EFDD]/80 shrink-0"
           />
         ) : (
           <div

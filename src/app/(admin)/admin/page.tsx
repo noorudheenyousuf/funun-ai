@@ -77,11 +77,11 @@ function KpiCard({
         <span className="w-[34px] h-[34px] shrink-0 rounded-[11px] bg-[#F7F0DE] flex items-center justify-center">
           <Icon className="w-[17px] h-[17px] text-[#967323]" />
         </span>
-        <span className="flex-1 min-w-0 text-[23px] font-bold text-[#292929] tracking-tight tabular-nums leading-none">{value}</span>
+        <span className="flex-1 min-w-0 text-[23px] font-bold text-[#211C10] tracking-tight tabular-nums leading-none">{value}</span>
         {delta}
       </div>
       <div>
-        <p className="text-[13px] font-semibold text-[#292929] leading-snug">{label}</p>
+        <p className="text-[13px] font-semibold text-[#211C10] leading-snug">{label}</p>
         <p className="text-xs text-[#777777] leading-snug">{caption}</p>
       </div>
       {spark && <Sparkline values={spark} color={sparkColor} />}
@@ -238,7 +238,7 @@ export default async function AdminOverviewPage() {
         </div>
 
         <div className={`${card} min-w-0 xl:order-3 p-4 sm:p-5 space-y-4`}>
-          <h2 className="text-sm font-bold text-[#292929]">Books by status</h2>
+          <h2 className="text-sm font-bold text-[#211C10]">Books by status</h2>
           <Donut
             centerValue={libraryStats.totalBooks.toLocaleString()}
             centerLabel="books"
@@ -256,7 +256,7 @@ export default async function AdminOverviewPage() {
 
         <div className={`${card} min-w-0 xl:order-3 p-4 sm:p-5 space-y-4`}>
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-[#292929]">Books by discipline</h2>
+            <h2 className="text-sm font-bold text-[#211C10]">Books by discipline</h2>
             <Link href="/admin/categories" className="text-[11px] font-semibold text-[#967323] hover:underline">
               Manage
             </Link>
@@ -268,8 +268,8 @@ export default async function AdminOverviewPage() {
               {(insights?.booksByCategory ?? []).map((c, i, arr) => (
                 <div key={c.name}>
                   <div className="flex items-baseline justify-between gap-3 text-[13px]">
-                    <span className="text-[#292929] truncate">{c.name}</span>
-                    <b className="tabular-nums text-[#292929]">{c.count.toLocaleString()}</b>
+                    <span className="text-[#211C10] truncate">{c.name}</span>
+                    <b className="tabular-nums text-[#211C10]">{c.count.toLocaleString()}</b>
                   </div>
                   <div className="h-1.5 rounded-full bg-[#F7F0DE] mt-1.5 overflow-hidden">
                     <div
@@ -285,7 +285,7 @@ export default async function AdminOverviewPage() {
 
         <div className={`${card} min-w-0 xl:order-3 p-4 sm:p-5 space-y-4`}>
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-[#292929]">Answer ratings</h2>
+            <h2 className="text-sm font-bold text-[#211C10]">Answer ratings</h2>
             <Link href="/admin/feedback?tab=ai" className="text-[11px] font-semibold text-[#967323] hover:underline">
               Open
             </Link>
@@ -306,7 +306,7 @@ export default async function AdminOverviewPage() {
 
       {/* Health */}
       <section className={`${card} min-w-0 xl:order-2 p-4 sm:p-5`}>
-        <h2 className="text-sm font-bold text-[#292929] mb-4 flex items-center gap-2">
+        <h2 className="text-sm font-bold text-[#211C10] mb-4 flex items-center gap-2">
           <Database className="w-4 h-4 text-[#C29D3D]" /> System health
         </h2>
         <div className="grid grid-cols-2 gap-4 max-w-md mx-auto">
@@ -330,7 +330,7 @@ export default async function AdminOverviewPage() {
         <div className="mt-4 divide-y divide-[#E8E3D6] text-[13px]">
           <Link href="/admin/qdrant" className="flex items-center justify-between gap-3 py-3 hover:bg-[#FCFBF7] transition-colors">
             <span className="min-w-0">
-              <span className="block font-semibold text-[#292929]">Search index</span>
+              <span className="block font-semibold text-[#211C10]">Search index</span>
               <span className="block text-[11px] text-[#777777]">
                 {qd.pointsCount !== null ? `${qd.pointsCount.toLocaleString()} vectors` : 'No data'}
               </span>
@@ -339,7 +339,7 @@ export default async function AdminOverviewPage() {
           </Link>
           <Link href="/admin/ai-config" className="flex items-center justify-between gap-3 py-3 hover:bg-[#FCFBF7] transition-colors">
             <span className="min-w-0">
-              <span className="block font-semibold text-[#292929]">AI model</span>
+              <span className="block font-semibold text-[#211C10]">AI model</span>
               <span className="block text-[11px] text-[#777777] truncate">{aiUsage.activeModel}</span>
             </span>
             <AdminStatusBadge
@@ -353,7 +353,7 @@ export default async function AdminOverviewPage() {
       {/* Recent activity */}
       <section className={`${card} min-w-0 md:col-span-2 xl:col-span-3 xl:order-4 p-4 sm:p-5`}>
         <div className="flex items-center justify-between mb-2">
-          <h2 className="text-sm font-bold text-[#292929] flex items-center gap-2">
+          <h2 className="text-sm font-bold text-[#211C10] flex items-center gap-2">
             <Activity className="w-4 h-4 text-[#C29D3D]" /> Recent activity
           </h2>
           <Link
@@ -375,7 +375,7 @@ export default async function AdminOverviewPage() {
                     <Icon className="w-4 h-4" />
                   </span>
                   <div className="min-w-0 flex-1 text-[13px]">
-                    <p className="font-semibold text-[#292929] truncate">
+                    <p className="font-semibold text-[#211C10] truncate">
                       {ev.title}
                       {times > 1 && <span className="font-normal text-[#777777]"> × {times}</span>}
                     </p>

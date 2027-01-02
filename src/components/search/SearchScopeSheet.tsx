@@ -161,15 +161,15 @@ export function SearchScopeSheet({
         className="fixed inset-0 bg-black/45 backdrop-blur-[2px] transition-opacity"
       />
 
-      <div className="relative z-10 w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-[#FFFDF7] dark:bg-[#1E1E1E] border border-[#E8DFC8] dark:border-[#383838] shadow-2xl flex flex-col h-[calc(78dvh+15px)] sm:h-[calc(72dvh+15px)] max-h-[695px] overflow-hidden animate-gold-sheet-in">
+      <div className="relative z-10 w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#211E16] border border-[#EEEEEA] dark:border-[#332F24] shadow-2xl flex flex-col h-[calc(78dvh+15px)] sm:h-[calc(72dvh+15px)] max-h-[695px] overflow-hidden animate-gold-sheet-in">
         {/* Top Drag Handle */}
         <div className="flex justify-center pt-2.5 pb-1 shrink-0 sm:hidden">
-          <span className="w-10 h-1 rounded-full bg-[#D5C9A8] dark:bg-[#4A4A4A]" />
+          <span className="w-10 h-1 rounded-full bg-[#E6E6E1] dark:bg-[#4A4535]" />
         </div>
 
         {/* Header: Search scope + Clear / Done */}
         <div className="px-5 pt-3 pb-3 flex items-center justify-between gap-3 shrink-0">
-          <h2 className="text-lg font-bold text-[#171717] dark:text-[#F5F5F5] tracking-tight">
+          <h2 className="text-lg font-bold text-[#211C10] dark:text-[#F3EDDD] tracking-tight">
             {pick(locale, 'Search scope', 'തിരയേണ്ട ഇടം', 'نطاق البحث')}
           </h2>
           <div className="flex items-center gap-3 shrink-0">
@@ -178,7 +178,7 @@ export function SearchScopeSheet({
                 type="button"
                 data-haptic="light"
                 onClick={onClearAll}
-                className="text-xs font-semibold text-[#737373] hover:text-[#171717] dark:text-[#A3A3A3] dark:hover:text-white transition-colors"
+                className="text-xs font-semibold text-[#6F6B60] hover:text-[#211C10] dark:text-[#ABA491] dark:hover:text-white transition-colors"
               >
                 {pick(locale, 'Clear', 'മായ്ക്കുക', 'مسح الكل')}
               </button>
@@ -187,7 +187,7 @@ export function SearchScopeSheet({
               type="button"
               data-haptic="medium"
               onClick={onClose}
-              className="text-sm font-bold text-[#A77D24] hover:text-[#84611B] dark:text-[#D4AF5A] transition-colors"
+              className="text-sm font-bold text-primary hover:text-primary dark:text-[#DCB95F] transition-colors"
             >
               {pick(locale, 'Done', 'ശരി', 'تم')}
             </button>
@@ -197,7 +197,7 @@ export function SearchScopeSheet({
         {/* Unified Search Input */}
         <div className="px-5 pb-3 shrink-0">
           <div className="relative">
-            <Search className="w-4 h-4 text-[#737373] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#6F6B60] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               dir="auto"
@@ -206,14 +206,14 @@ export function SearchScopeSheet({
               placeholder={
                 pick(locale, 'Search books, authors or categories', 'കിതാബ്, മുസന്നിഫ്, ഫന്ന് തിരയൂ...', 'ابحث عن كتاب أو مؤلف أو فن...')
               }
-              className="w-full rounded-2xl border border-[#D8CCA8] dark:border-[#3D3D3D] bg-white dark:bg-[#262626] ps-10 pe-9 py-2.5 text-sm text-[#171717] dark:text-[#F5F5F5] placeholder:text-[#737373] focus:outline-none focus:border-[#C49A3A] transition-colors"
+              className="w-full rounded-2xl border border-[#E6E6E1] dark:border-[#332F24] bg-white dark:bg-[#2A261C] ps-10 pe-9 py-2.5 text-sm text-[#211C10] dark:text-[#F3EDDD] placeholder:text-[#6F6B60] focus:outline-none focus:border-[#8C6B1F] transition-colors"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label={pick(locale, 'Clear search', 'തിരയൽ മായ്ക്കുക', 'مسح البحث')}
-                className="absolute end-3 top-1/2 -translate-y-1/2 text-[#737373] hover:text-[#171717]"
+                className="absolute end-3 top-1/2 -translate-y-1/2 text-[#6F6B60] hover:text-[#211C10]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -222,7 +222,7 @@ export function SearchScopeSheet({
         </div>
 
         {/* 3-Tab Switcher: Books | Authors | Categories */}
-        <div className="grid grid-cols-3 border-b border-[#E8DFC8] dark:border-[#383838] px-3 shrink-0">
+        <div className="grid grid-cols-3 border-b border-[#EEEEEA] dark:border-[#332F24] px-3 shrink-0">
           {tabs.map((tab) => {
             const active = activeTab === tab.key;
             return (
@@ -233,20 +233,20 @@ export function SearchScopeSheet({
                 onClick={() => setActiveTab(tab.key)}
                 className={`relative py-2.5 text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 ${
                   active
-                    ? 'text-[#A77D24] dark:text-[#E2BF6B]'
-                    : 'text-[#666666] dark:text-[#A3A3A3] hover:text-[#171717]'
+                    ? 'text-primary dark:text-[#DCB95F]'
+                    : 'text-[#666666] dark:text-[#ABA491] hover:text-[#211C10]'
                 }`}
               >
                 <span>{tab.label}</span>
                 {tab.count > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-[#C49A3A]/15 text-[#A77D24] dark:text-[#E2BF6B] text-[10px] font-bold">
+                  <span className="px-1.5 py-0.2 rounded-full bg-[#8C6B1F]/15 text-primary dark:text-[#DCB95F] text-[10px] font-bold">
                     {tab.count}
                   </span>
                 )}
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="absolute bottom-0 inset-x-3 h-[2.5px] rounded-full bg-[#C49A3A]"
+                    className="absolute bottom-0 inset-x-3 h-[2.5px] rounded-full bg-[#8C6B1F]"
                   />
                 )}
               </button>
@@ -258,7 +258,7 @@ export function SearchScopeSheet({
         <div className="flex-1 overflow-y-auto px-4 py-2 divide-y divide-[#F0E8D5]/70 dark:divide-[#2F2F2F]">
           {loading ? (
             <div className="py-12 flex justify-center">
-              <Loader2 className="w-5 h-5 animate-spin text-[#C49A3A]" />
+              <Loader2 className="w-5 h-5 animate-spin text-primary" />
             </div>
           ) : activeTab === 'books' ? (
             filteredBooks.length > 0 ? (
@@ -276,18 +276,18 @@ export function SearchScopeSheet({
                     <span
                       className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
                         checked
-                          ? 'bg-[#C49A3A] border-[#C49A3A] text-white'
+                          ? 'bg-[#8C6B1F] border-[#8C6B1F] text-white'
                           : 'border-[#8C8474] dark:border-[#666666] bg-transparent'
                       }`}
                     >
                       {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                     </span>
                     <div dir="rtl" className="flex-1 min-w-0 text-right space-y-0.5">
-                      <div className="font-arabic text-[15px] font-semibold text-[#171717] dark:text-[#F5F5F5] leading-snug">
+                      <div className="font-arabic text-[15px] font-semibold text-[#211C10] dark:text-[#F3EDDD] leading-snug">
                         {book.title_ar}
                       </div>
                       {authorName && (
-                        <div className="font-arabic text-xs text-[#737373] dark:text-[#A3A3A3] truncate">
+                        <div className="font-arabic text-xs text-[#6F6B60] dark:text-[#ABA491] truncate">
                           {authorName}
                         </div>
                       )}
@@ -296,7 +296,7 @@ export function SearchScopeSheet({
                 );
               })
             ) : (
-              <p className="text-xs text-[#737373] text-center py-10">
+              <p className="text-xs text-[#6F6B60] text-center py-10">
                 {pick(locale, 'No matching books', 'കിതാബ് കണ്ടെത്തിയില്ല', 'لا توجد كتب مطابقة')}
               </p>
             )
@@ -315,17 +315,17 @@ export function SearchScopeSheet({
                     <span
                       className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
                         checked
-                          ? 'bg-[#C49A3A] border-[#C49A3A] text-white'
+                          ? 'bg-[#8C6B1F] border-[#8C6B1F] text-white'
                           : 'border-[#8C8474] dark:border-[#666666] bg-transparent'
                       }`}
                     >
                       {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                     </span>
                     <div dir="rtl" className="flex-1 min-w-0 text-right space-y-0.5">
-                      <div className="font-arabic text-[15px] font-semibold text-[#171717] dark:text-[#F5F5F5] leading-snug">
+                      <div className="font-arabic text-[15px] font-semibold text-[#211C10] dark:text-[#F3EDDD] leading-snug">
                         {author.name_ar}
                       </div>
-                      <div className="text-xs text-[#737373] dark:text-[#A3A3A3]">
+                      <div className="text-xs text-[#6F6B60] dark:text-[#ABA491]">
                         <bdi>{countBooks(author.bookIds.length, locale)}</bdi>
                       </div>
                     </div>
@@ -333,7 +333,7 @@ export function SearchScopeSheet({
                 );
               })
             ) : (
-              <p className="text-xs text-[#737373] text-center py-10">
+              <p className="text-xs text-[#6F6B60] text-center py-10">
                 {pick(locale, 'No matching authors', 'മുസന്നിഫിനെ കണ്ടെത്തിയില്ല', 'لا يوجد مؤلفون مطابقون')}
               </p>
             )
@@ -352,17 +352,17 @@ export function SearchScopeSheet({
                   <span
                     className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
                       checked
-                        ? 'bg-[#C49A3A] border-[#C49A3A] text-white'
+                        ? 'bg-[#8C6B1F] border-[#8C6B1F] text-white'
                         : 'border-[#8C8474] dark:border-[#666666] bg-transparent'
                     }`}
                   >
                     {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                   </span>
                   <div dir="rtl" className="flex-1 min-w-0 text-right space-y-0.5">
-                    <div lang="ar" className="font-arabic text-[15px] font-semibold text-[#171717] dark:text-[#F5F5F5] leading-snug">
+                    <div lang="ar" className="font-arabic text-[15px] font-semibold text-[#211C10] dark:text-[#F3EDDD] leading-snug">
                       {cat.name_ar}
                     </div>
-                    <div className="text-xs text-[#737373] dark:text-[#A3A3A3]">
+                    <div className="text-xs text-[#6F6B60] dark:text-[#ABA491]">
                       <bdi>{countBooks(count, locale)}</bdi>
                     </div>
                   </div>
@@ -370,7 +370,7 @@ export function SearchScopeSheet({
               );
             })
           ) : (
-            <p className="text-xs text-[#737373] text-center py-10">
+            <p className="text-xs text-[#6F6B60] text-center py-10">
               {pick(locale, 'No matching categories', 'ഫന്ന് കണ്ടെത്തിയില്ല', 'لا توجد فنون مطابقة')}
             </p>
           )}
@@ -421,7 +421,7 @@ export function SelectedScopeBadges({
         return (
           <span
             key={`book-${id}`}
-            className="inline-flex items-center gap-1.5 max-w-full rounded-full bg-[#292929] dark:bg-[#333333] text-[#FFFDF7] px-2.5 py-1 text-[11px] font-medium shadow-xs"
+            className="inline-flex items-center gap-1.5 max-w-full rounded-full bg-[#211C10] dark:bg-[#2A261C] text-[#FFFFFF] px-2.5 py-1 text-[11px] font-medium shadow-xs"
           >
             <BookOpen className="w-3 h-3 text-[#E2BF6B] shrink-0" />
             <span dir="rtl" className="font-arabic truncate max-w-[180px]">
@@ -445,7 +445,7 @@ export function SelectedScopeBadges({
         return (
           <span
             key={`author-${id}`}
-            className="inline-flex items-center gap-1.5 max-w-full rounded-full bg-[#292929] dark:bg-[#333333] text-[#FFFDF7] px-2.5 py-1 text-[11px] font-medium shadow-xs"
+            className="inline-flex items-center gap-1.5 max-w-full rounded-full bg-[#211C10] dark:bg-[#2A261C] text-[#FFFFFF] px-2.5 py-1 text-[11px] font-medium shadow-xs"
           >
             <Users className="w-3 h-3 text-[#E2BF6B] shrink-0" />
             <span dir="rtl" className="font-arabic truncate max-w-[160px]">
@@ -469,7 +469,7 @@ export function SelectedScopeBadges({
         return (
           <span
             key={`cat-${id}`}
-            className="inline-flex items-center gap-1.5 max-w-full rounded-full bg-[#292929] dark:bg-[#333333] text-[#FFFDF7] px-2.5 py-1 text-[11px] font-medium shadow-xs"
+            className="inline-flex items-center gap-1.5 max-w-full rounded-full bg-[#211C10] dark:bg-[#2A261C] text-[#FFFFFF] px-2.5 py-1 text-[11px] font-medium shadow-xs"
           >
             <Tag className="w-3 h-3 text-[#E2BF6B] shrink-0" />
             <span className="truncate max-w-[150px]">{c.name_ar}</span>

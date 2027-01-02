@@ -15,7 +15,7 @@ interface ModalProps {
 }
 
 const primaryClass =
-  'flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[#A77D24] px-4 text-sm font-semibold text-white disabled:opacity-50';
+  'flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[#745814] px-4 text-sm font-semibold text-white disabled:opacity-50';
 const inputClass =
   'w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-base text-foreground focus:border-primary focus:outline-none';
 
@@ -51,7 +51,7 @@ export function TextErrorHelpModal({ open, onClose }: ModalProps) {
       <ol className="space-y-3">
         {steps.map((step, i) => (
           <li key={i} className="flex items-start gap-3 text-sm leading-relaxed text-foreground">
-            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#F5EEDB] dark:bg-[#2E2616] text-xs font-bold text-[#84611B] dark:text-primary-strong">
+            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#F6EFDD] dark:bg-[#35301F] text-xs font-bold text-primary dark:text-primary-strong">
               {i + 1}
             </span>
             {step}

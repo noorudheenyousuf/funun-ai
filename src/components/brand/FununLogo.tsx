@@ -125,11 +125,11 @@ export function FununLogo({
       {!iconOnly && (
         <div className="flex flex-col leading-tight min-w-0">
           {locale === 'ar' ? (
-            <span className={onGold ? 'text-[#1A140B]' : 'text-foreground dark:text-primary-strong'}>
+            <span className={onGold ? 'text-white' : 'text-foreground dark:text-primary-strong'}>
               <BrandLettering art={ALFUNOON} scale={dimensions.arHeight / ALFUNOON.height} label="الفنون" />
             </span>
           ) : (
-            <span className={`flex flex-col gap-[7px] ${onGold ? 'text-[#1A140B]' : 'text-foreground'}`}>
+            <span className={`flex flex-col gap-[7px] ${onGold ? 'text-white' : 'text-foreground'}`}>
               <BrandLettering art={WORDMARK} scale={dimensions.scale} label="Funoon AI" />
               {withSlogan && (
                 <BrandLettering

@@ -123,7 +123,7 @@ export function ProPlans({
       </Link>
       <header className="text-center">
         <h1 className="inline-flex items-center gap-2 text-xl font-bold text-foreground">
-          <Crown aria-hidden="true" className="h-6 w-6 text-[#A77D24]" />
+          <Crown aria-hidden="true" className="h-6 w-6 text-primary" />
           Funoon AI Pro
         </h1>
       </header>

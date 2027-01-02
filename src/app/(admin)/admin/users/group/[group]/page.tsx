@@ -19,14 +19,14 @@ export default async function AdminUserGroupPage({ params }: { params: Promise<{
   return (
     <div className="max-w-xl md:max-w-none mx-auto space-y-2.5 lg:space-y-4">
       <div className="flex items-center gap-2">
-        <Link href="/admin/users" aria-label="Back to Users" className="grid h-11 w-11 place-items-center rounded-full border border-[#E8E3D6] bg-white text-[#292929]">
+        <Link href="/admin/users" aria-label="Back to Users" className="grid h-11 w-11 place-items-center rounded-full border border-[#E8E3D6] bg-white text-[#211C10]">
           <ArrowLeft className="h-5 w-5 rtl:rotate-180" />
         </Link>
-        <h1 className="text-xl lg:text-2xl font-bold text-[#292929]">{found.label} users</h1>
+        <h1 className="text-xl lg:text-2xl font-bold text-[#211C10]">{found.label} users</h1>
       </div>
 
       {found.id === 'beta' && (
-        <Link href="/admin/users/beta" className="flex min-h-12 items-center justify-between gap-2 rounded-2xl border border-[#E8E3D6] bg-white px-3.5 text-[13.5px] font-bold text-[#292929] hover:border-[#bd9d4f]">
+        <Link href="/admin/users/beta" className="flex min-h-12 items-center justify-between gap-2 rounded-2xl border border-[#E8E3D6] bg-white px-3.5 text-[13.5px] font-bold text-[#211C10] hover:border-[#bd9d4f]">
           Manage Beta 20 (add, remove, daily limit)
           <ChevronRight aria-hidden className="h-4 w-4 text-[#77736a]" />
         </Link>

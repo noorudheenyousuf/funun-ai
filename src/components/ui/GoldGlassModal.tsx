@@ -80,10 +80,10 @@ export function GoldGlassModal({
       <div
         className={`relative z-10 w-full overflow-hidden max-h-[85dvh] flex flex-col border ${
           centered
-            ? `max-w-sm rounded-[28px] bg-gradient-to-br from-white/90 via-[#FFF8E6]/80 to-[#F3E2B3]/75 dark:from-[#2A2620]/90 dark:via-[#211E18]/85 dark:to-[#2E2616]/80 backdrop-blur-2xl border-white/70 dark:border-[#C49A3A]/35 ring-1 ring-[#C49A3A]/35 shadow-[0_24px_70px_-12px_rgba(167,125,36,0.55),inset_0_1px_0_rgba(255,255,255,0.7)] dark:shadow-[0_24px_70px_-12px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.08)] ${
+            ? `max-w-sm rounded-[28px] bg-gradient-to-br from-white/90 via-[#FFF8E6]/80 to-[#F3E2B3]/75 dark:from-[#2A261C]/90 dark:via-[#211E16]/85 dark:to-[#35301F]/80 backdrop-blur-2xl border-white/70 dark:border-[#DCB95F]/35 ring-1 ring-[#8C6B1F]/35 shadow-[0_24px_70px_-12px_rgba(167,125,36,0.55),inset_0_1px_0_rgba(255,255,255,0.7)] dark:shadow-[0_24px_70px_-12px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.08)] ${
                 closing ? 'animate-gold-glass-out' : 'animate-gold-glass-in'
               }`
-            : `${SM_WIDTH[maxWidthClass]} rounded-t-3xl sm:rounded-3xl bg-[#FFFDF7] dark:bg-[#1E1E1E] border-[#E8DFC8] dark:border-[#383838] shadow-2xl ${
+            : `${SM_WIDTH[maxWidthClass]} rounded-t-3xl sm:rounded-3xl bg-[#FFFFFF] dark:bg-[#211E16] border-[#EEEEEA] dark:border-[#332F24] shadow-2xl ${
                 closing ? 'animate-gold-sheet-out' : 'animate-gold-sheet-in'
               }`
         }`}
@@ -91,12 +91,12 @@ export function GoldGlassModal({
         {/* Top Drag Handle (Mobile) */}
         {!centered && (
           <div className="flex justify-center pt-2.5 pb-1 shrink-0 sm:hidden">
-            <span className="w-10 h-1 rounded-full bg-[#D5C9A8] dark:bg-[#4A4A4A]" />
+            <span className="w-10 h-1 rounded-full bg-[#E6E6E1] dark:bg-[#4A4535]" />
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-[#E8DFC8]/70 dark:border-[#383838] shrink-0">
-          <div className="flex items-center gap-2 text-sm font-bold text-[#171717] dark:text-[#F5F5F5] min-w-0 flex-1 overflow-hidden">
+        <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-[#EEEEEA]/70 dark:border-[#332F24] shrink-0">
+          <div className="flex items-center gap-2 text-sm font-bold text-[#211C10] dark:text-[#F3EDDD] min-w-0 flex-1 overflow-hidden">
             {icon && <span className="shrink-0">{icon}</span>}
             <div className="min-w-0 flex-1 truncate">{title}</div>
           </div>
@@ -104,7 +104,7 @@ export function GoldGlassModal({
             type="button"
             onClick={onClose}
             aria-label={pick(locale, 'Close', 'അടയ്ക്കുക', 'إغلاق')}
-            className="p-1.5 rounded-xl hover:bg-[#C49A3A]/15 text-[#737373] hover:text-[#171717] dark:text-[#A3A3A3] dark:hover:text-white transition-colors shrink-0"
+            className="p-1.5 rounded-xl hover:bg-[#745814]/15 text-[#6F6B60] hover:text-[#211C10] dark:text-[#ABA491] dark:hover:text-white transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>

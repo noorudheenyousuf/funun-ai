@@ -3,7 +3,7 @@ import React from 'react';
 function Bar({ label, value, share, color }: { label: string; value: string; share: number; color: string }) {
   return (
     <div>
-      <div className="flex justify-between gap-2 text-[13px] text-[#292929] mb-1.5">
+      <div className="flex justify-between gap-2 text-[13px] text-[#211C10] mb-1.5">
         <span className="truncate">{label}</span>
         <b className="shrink-0">{value}</b>
       </div>
@@ -35,7 +35,7 @@ export function FeedbackSummary({
         className="w-[116px] h-[116px] rounded-full grid place-items-center"
         style={{ background: rated ? `conic-gradient(#2f8a62 ${pct}%, #c93a32 0)` : '#f1ecdd' }}
       >
-        <div className="w-[84px] h-[84px] rounded-full bg-white grid place-content-center text-center text-[25px] leading-tight font-extrabold text-[#292929]">
+        <div className="w-[84px] h-[84px] rounded-full bg-white grid place-content-center text-center text-[25px] leading-tight font-extrabold text-[#211C10]">
           {rated ? `${pct}%` : '–'}
           <small className="text-[11.5px] font-normal text-[#777777]">{rated ? 'helpful' : 'no ratings'}</small>
         </div>

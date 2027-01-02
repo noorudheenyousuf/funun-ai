@@ -65,7 +65,7 @@ export function ContinueReadingSection({
       <section aria-labelledby="continue-reading-heading" className="space-y-3">
         {heading}
         <div className="rounded-3xl border border-dashed border-[#e8dfc4] dark:border-border bg-surface p-6 text-center space-y-3">
-          <div className="w-11 h-11 mx-auto rounded-2xl bg-[#F5EEDB] dark:bg-[#2E2616] text-primary-strong flex items-center justify-center">
+          <div className="w-11 h-11 mx-auto rounded-2xl bg-[#F6EFDD] dark:bg-[#35301F] text-primary-strong flex items-center justify-center">
             <BookOpen className="w-5 h-5" />
           </div>
           <div className="space-y-1">
@@ -79,7 +79,7 @@ export function ContinueReadingSection({
           <button
             type="button"
             onClick={onBrowseBooks}
-            className="inline-flex items-center justify-center px-5 min-h-[44px] rounded-2xl bg-[#A77D24] text-white text-sm font-semibold"
+            className="inline-flex items-center justify-center px-5 min-h-[44px] rounded-2xl bg-[#745814] text-white text-sm font-semibold"
           >
             {pick(locale, 'Browse Books', 'കിതാബുകൾ കാണുക', 'تصفح الكتب')}
           </button>

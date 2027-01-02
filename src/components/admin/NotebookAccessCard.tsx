@@ -61,7 +61,7 @@ export function NotebookAccessCard({
           <NotebookPen className="w-5 h-5 text-[#967323]" />
         </span>
         <div className="min-w-0">
-          <h2 className="text-sm font-bold text-[#292929]">Who can use FUNOON NOTEBOOK</h2>
+          <h2 className="text-sm font-bold text-[#211C10]">Who can use FUNOON NOTEBOOK</h2>
           <p className="text-xs text-[#777777] leading-relaxed mt-1">{limits}</p>
         </div>
       </div>
@@ -89,7 +89,7 @@ export function NotebookAccessCard({
               mode === m.id ? 'border-[#C29D3D] bg-[#F7F0DE]' : 'border-[#E8E3D6] hover:border-[#C29D3D]'
             }`}
           >
-            <span className="flex items-center gap-2 text-sm font-semibold text-[#292929]">
+            <span className="flex items-center gap-2 text-sm font-semibold text-[#211C10]">
               {m.label}
               {busy === m.id && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#967323]" />}
             </span>
@@ -126,7 +126,7 @@ export function NotebookAccessCard({
                   {busy === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : r.tester && <Check className="w-3.5 h-3.5" />}
                 </span>
                 <span className="min-w-0">
-                  <span dir="auto" className="block truncate text-sm text-[#292929]">{r.name || r.email}</span>
+                  <span dir="auto" className="block truncate text-sm text-[#211C10]">{r.name || r.email}</span>
                   <span className="block truncate text-xs text-[#777777]">{r.email}</span>
                 </span>
               </button>

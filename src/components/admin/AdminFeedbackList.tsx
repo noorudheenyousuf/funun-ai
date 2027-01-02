@@ -54,7 +54,7 @@ export function FeedbackFilterBar({
             href={s.href}
             scroll={false}
             aria-current={s.active ? 'true' : undefined}
-            className={`h-9 rounded-[9px] flex items-center justify-center text-xs whitespace-nowrap text-[#292929] ${
+            className={`h-9 rounded-[9px] flex items-center justify-center text-xs whitespace-nowrap text-[#211C10] ${
               s.active ? 'bg-white font-bold shadow-sm' : ''
             }`}
           >
@@ -66,7 +66,7 @@ export function FeedbackFilterBar({
           type="button"
           onClick={() => setOpen(true)}
           aria-label={`Filter by ${optionsTitle.toLowerCase()}${filtered ? ', active' : ''}`}
-          className={`h-9 rounded-[9px] flex items-center justify-center ${filtered ? 'bg-[#292929] text-white' : 'text-[#292929]'}`}
+          className={`h-9 rounded-[9px] flex items-center justify-center ${filtered ? 'bg-[#211C10] text-white' : 'text-[#211C10]'}`}
         >
           <ListFilter className="w-[18px] h-[18px]" />
         </button>
@@ -81,8 +81,8 @@ export function FeedbackFilterBar({
               scroll={false}
               onClick={() => setOpen(false)}
               aria-current={o.active ? 'true' : undefined}
-              className={`flex items-center justify-between gap-3 p-3 rounded-xl border bg-white text-sm text-[#292929] ${
-                o.active ? 'border-[#292929] font-bold' : 'border-[#E8E3D6]'
+              className={`flex items-center justify-between gap-3 p-3 rounded-xl border bg-white text-sm text-[#211C10] ${
+                o.active ? 'border-[#211C10] font-bold' : 'border-[#E8E3D6]'
               }`}
             >
               <bdi className={`min-w-0 break-words ${isArabic(o.label) ? 'font-classical text-base' : ''}`}>{o.label}</bdi>
@@ -125,7 +125,7 @@ export function FeedbackRow({
       <span className="min-w-0">
         <span
           dir={arabic ? 'rtl' : 'ltr'}
-          className={`block truncate text-[#292929] ${
+          className={`block truncate text-[#211C10] ${
             arabic ? 'font-classical text-[17px] leading-[1.7] text-right lg:text-left' : 'text-[13.5px] leading-[1.8] text-left'
           }`}
         >

@@ -17,8 +17,6 @@ import {
   PanelRight,
   Menu,
   MoreHorizontal,
-  Moon,
-  Sun,
   Pin,
   Printer,
   Home,
@@ -431,7 +429,7 @@ function renderFormattedParagraphs(
               if (!cit) {
                 return (
                   <span
-                    className="inline-block px-1.5 py-0.5 mx-0.5 rounded-md text-[11px] font-bold bg-[#F5F1E6] text-[#525252]"
+                    className="inline-block px-1.5 py-0.5 mx-0.5 rounded-md text-[11px] font-bold bg-[#F4F5F3] text-[#6F6B60]"
                   >
                     [{num}]
                   </span>
@@ -511,7 +509,7 @@ function renderFormattedParagraphs(
     }
 
     if (/^-{3,}$/.test(trimmed) || /^\*{3,}$/.test(trimmed)) {
-      return <hr key={idx} className="my-4 border-[#E8DFC8]" />;
+      return <hr key={idx} className="my-4 border-[#EEEEEA]" />;
     }
 
     if (trimmed.startsWith('### ')) {
@@ -554,7 +552,7 @@ function renderFormattedParagraphs(
         <blockquote
           key={idx}
           dir={dirAttr}
-          className={`border-s-4 border-[#8C6B1F]/60 bg-[#FAF3E0]/60 rounded-e-lg ps-3 pe-2 py-1.5 text-[#211C10] leading-[1.95] ${alignClass}`}
+          className={`border-s-4 border-[#8C6B1F]/60 bg-[#F4F5F3]/60 rounded-e-lg ps-3 pe-2 py-1.5 text-[#211C10] leading-[1.95] ${alignClass}`}
         >
           {renderInline(trimmed.slice(2), idx)}
         </blockquote>
@@ -580,9 +578,9 @@ function renderFormattedParagraphs(
       if (rows.length > 0) {
         const [head, ...body] = rows;
         out.push(
-          <div key={`tbl-${start}`} className="overflow-x-auto rounded-xl border border-[#E8DFC8] bg-white">
+          <div key={`tbl-${start}`} className="overflow-x-auto rounded-xl border border-[#EEEEEA] bg-white">
             <table dir={dirAttr} className={`w-full text-[13px] ${alignClass}`}>
-              <thead className="bg-[#FAF3E0]">
+              <thead className="bg-[#F4F5F3]">
                 <tr>
                   {head.map((h, c) => (
                     <th key={c} className="px-3 py-2 font-bold text-[#8C6B1F] align-top">
@@ -670,7 +668,7 @@ export function ResearchWorkspace({
   const router = useRouter();
   const searchParams = useSearchParams();
   const newSessionRequestedRef = useRef(false);
-  const { locale, haptic, dict, theme, toggleTheme } = useUI();
+  const { locale, haptic, dict } = useUI();
   const [paidPlan, loadPlan] = usePaidPlan();
   const [deepAnswer, setDeepAnswer] = useState(false);
   // A question arriving from the first screen brings its own choice, before the state has caught up
@@ -1749,7 +1747,7 @@ export function ResearchWorkspace({
   const activeModelMeta = geminiModels.find((m) => m.id === selectedModel) || geminiModels[0];
 
   return (
-    <div className="m-chat min-h-[calc(100dvh-7.5rem)] md:min-h-0 md:h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-4rem)] bg-[#FFFDF7] text-[#171717] flex flex-col lg:flex-row md:overflow-hidden">
+    <div className="m-chat min-h-[calc(100dvh-7.5rem)] md:min-h-0 md:h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-4rem)] bg-[#FFFFFF] text-[#211C10] flex flex-col lg:flex-row md:overflow-hidden">
       {/* Fixed-Height Recent Chats Modal (Matches Search Scope Filter Modal) */}
       <RecentChatsModal
         open={drawerOpen}
@@ -1787,7 +1785,7 @@ export function ResearchWorkspace({
             headerSlot
           )}
         {/* Phone and tablet sub-header: New Chat, the topic, 3-dot menu */}
-        <div className="m-chat-bar lg:hidden sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] md:static md:z-auto z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
+        <div className="m-chat-bar lg:hidden sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] md:static md:z-auto z-20 bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#EEEEEA] px-3 sm:px-6 py-2 shrink-0 print:hidden">
           <div className="max-w-5xl xl:max-w-6xl mx-auto flex items-center justify-between gap-2">
             {/* Left: New Chat */}
             <button
@@ -1796,7 +1794,7 @@ export function ResearchWorkspace({
               onClick={handleNewSession}
               aria-label={pick(locale, 'New Chat', 'പുതിയ ചാറ്റ്', 'محادثة جديدة')}
               title={pick(locale, 'New Chat', 'പുതിയ ചാറ്റ്', 'محادثة جديدة')}
-              className="w-9 h-9 rounded-xl border border-[#E8DFC8] bg-white hover:border-[#C49A3A] text-[#A77D24] flex items-center justify-center transition-colors shrink-0"
+              className="w-9 h-9 rounded-xl border border-[#EEEEEA] bg-white hover:border-[#8C6B1F] text-[#8C6B1F] flex items-center justify-center transition-colors shrink-0"
             >
               <SquarePen className="w-4 h-4" />
             </button>
@@ -1804,11 +1802,11 @@ export function ResearchWorkspace({
             {/* Center: Current Topic Name + New Chat Button right beside it */}
             <div className="flex items-center justify-center gap-1.5 min-w-0 flex-1 px-1">
               {isCurrentPinned && (
-                <Pin className="w-3.5 h-3.5 text-[#C49A3A] shrink-0" />
+                <Pin className="w-3.5 h-3.5 text-[#8C6B1F] shrink-0" />
               )}
               <h1
                 dir="auto"
-                className="text-xs sm:text-sm font-semibold text-[#171717] truncate font-arabic max-w-[180px] sm:max-w-md"
+                className="text-sm font-semibold text-[#211C10] truncate font-arabic max-w-[180px] sm:max-w-md"
                 title={activeTopicTitle}
               >
                 {activeTopicTitle}
@@ -1820,7 +1818,7 @@ export function ResearchWorkspace({
                 disabled={!activeConversationId}
                 aria-label={pick(locale, 'Rename', 'പേര് മാറ്റുക', 'إعادة تسمية')}
                 title={pick(locale, 'Rename', 'പേര് മാറ്റുക', 'إعادة تسمية')}
-                className="w-7 h-7 rounded-lg hover:bg-[#C49A3A]/15 text-[#A77D24] flex items-center justify-center transition-colors shrink-0 disabled:opacity-40 disabled:hover:bg-transparent"
+                className="w-7 h-7 rounded-lg hover:bg-[#745814]/15 text-[#8C6B1F] flex items-center justify-center transition-colors shrink-0 disabled:opacity-40 disabled:hover:bg-transparent"
               >
                 <Pencil className="w-3.5 h-3.5" />
               </button>
@@ -1833,33 +1831,20 @@ export function ResearchWorkspace({
                 data-haptic="selection"
                 onClick={() => setChatMenuOpen((v) => !v)}
                 aria-label={pick(locale, 'Chat options', 'ചാറ്റ് ഓപ്ഷനുകൾ', 'خيارات المحادثة')}
-                className="w-9 h-9 rounded-xl border border-[#E8DFC8] bg-white hover:border-[#C49A3A] text-[#171717] flex items-center justify-center transition-colors"
+                className="w-9 h-9 rounded-xl border border-[#EEEEEA] bg-white hover:border-[#8C6B1F] text-[#211C10] flex items-center justify-center transition-colors"
               >
                 <MoreHorizontal className="w-5 h-5" />
               </button>
 
               {chatMenuOpen && (
-                <div className="absolute end-0 mt-2 w-52 rounded-2xl border border-[#E8DFC8] bg-[#FFFDF7] shadow-xl py-1.5 z-50 animate-gold-glass-in">
-                  {/* Phones have no app header on the chat, so the theme switch is here */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setChatMenuOpen(false);
-                      toggleTheme();
-                    }}
-                    className="md:hidden w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-start transition-colors"
-                  >
-                    {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-[#C49A3A]" /> : <Moon className="w-3.5 h-3.5 text-[#C49A3A]" />}
-                    <span>{theme === 'dark' ? pick(locale, 'Light mode', 'ലൈറ്റ് മോഡ്', 'الوضع الفاتح') : pick(locale, 'Dark mode', 'ഡാർക്ക് മോഡ്', 'الوضع الداكن')}</span>
-                  </button>
-
+                <div className="absolute end-0 mt-2 w-52 rounded-[18px] border border-[#EEEEEA] bg-white shadow-xl py-1.5 z-50 animate-gold-glass-in">
                   <button
                     type="button"
                     disabled={!activeConversationId}
                     onClick={handleTogglePin}
-                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 disabled:opacity-40 flex items-center gap-2.5 text-start transition-colors"
+                    className="w-full px-3.5 py-2 text-xs font-medium text-[#211C10] hover:bg-[#745814]/10 disabled:opacity-40 flex items-center gap-2.5 text-start transition-colors"
                   >
-                    <Pin className="w-3.5 h-3.5 text-[#C49A3A]" />
+                    <Pin className="w-3.5 h-3.5 text-[#8C6B1F]" />
                     <span>{isCurrentPinned
                         ? pick(locale, 'Unpin Chat', 'പിൻ മാറ്റുക', 'إلغاء التثبيت')
                         : pick(locale, 'Pin Chat', 'പിൻ ചെയ്യുക', 'تثبيت')}</span>
@@ -1868,9 +1853,9 @@ export function ResearchWorkspace({
                   <button
                     type="button"
                     onClick={() => void handleShareActiveChat()}
-                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-start transition-colors"
+                    className="w-full px-3.5 py-2 text-xs font-medium text-[#211C10] hover:bg-[#745814]/10 flex items-center gap-2.5 text-start transition-colors"
                   >
-                    <Share2 className="w-3.5 h-3.5 text-[#C49A3A]" />
+                    <Share2 className="w-3.5 h-3.5 text-[#8C6B1F]" />
                     <span>{pick(locale, 'Share', 'ഷെയർ', 'مشاركة')}</span>
                   </button>
 
@@ -1878,9 +1863,9 @@ export function ResearchWorkspace({
                     type="button"
                     disabled={!activeConversationId}
                     onClick={handleOpenRenameModal}
-                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 disabled:opacity-40 flex items-center gap-2.5 text-start transition-colors"
+                    className="w-full px-3.5 py-2 text-xs font-medium text-[#211C10] hover:bg-[#745814]/10 disabled:opacity-40 flex items-center gap-2.5 text-start transition-colors"
                   >
-                    <Pencil className="w-3.5 h-3.5 text-[#C49A3A]" />
+                    <Pencil className="w-3.5 h-3.5 text-[#8C6B1F]" />
                     <span>{pick(locale, 'Rename', 'പേര് മാറ്റുക', 'إعادة تسمية')}</span>
                   </button>
 
@@ -1890,9 +1875,9 @@ export function ResearchWorkspace({
                       setChatMenuOpen(false);
                       window.print();
                     }}
-                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-start transition-colors"
+                    className="w-full px-3.5 py-2 text-xs font-medium text-[#211C10] hover:bg-[#745814]/10 flex items-center gap-2.5 text-start transition-colors"
                   >
-                    <Printer className="w-3.5 h-3.5 text-[#C49A3A]" />
+                    <Printer className="w-3.5 h-3.5 text-[#8C6B1F]" />
                     <span>{pick(locale, 'Print', 'പ്രിന്റ്', 'طباعة')}</span>
                   </button>
 
@@ -1902,13 +1887,13 @@ export function ResearchWorkspace({
                       setChatMenuOpen(false);
                       router.push('/');
                     }}
-                    className="w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-start transition-colors"
+                    className="w-full px-3.5 py-2 text-xs font-medium text-[#211C10] hover:bg-[#745814]/10 flex items-center gap-2.5 text-start transition-colors"
                   >
-                    <Home className="w-3.5 h-3.5 text-[#C49A3A]" />
+                    <Home className="w-3.5 h-3.5 text-[#8C6B1F]" />
                     <span>{pick(locale, 'Add to Home', 'ഹോമിൽ ചേർക്കുക', 'إضافة إلى الرئيسية')}</span>
                   </button>
 
-                  <div className="my-1 border-t border-[#E8DFC8]" />
+                  <div className="my-1 border-t border-[#EEEEEA]" />
 
                   <button
                     type="button"
@@ -1933,7 +1918,7 @@ export function ResearchWorkspace({
         <div className="flex-1 w-full md:overflow-y-auto">
           <div className="w-full max-w-5xl xl:max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 pt-5 pb-52 md:pb-8 space-y-6">
         {activeProviderMeta && !activeProviderMeta.configured && (
-          <div className="rounded-xl border border-amber-500/40 bg-amber-50 px-4 py-3 text-xs text-[#171717] flex items-start gap-2.5">
+          <div className="rounded-xl border border-amber-500/40 bg-amber-50 px-4 py-3 text-xs text-[#211C10] flex items-start gap-2.5">
             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <span>
               <strong>{activeProviderMeta.label}</strong>{' '}
@@ -1948,10 +1933,10 @@ export function ResearchWorkspace({
           </div>
         ) : isEmptyChat ? (
           <div className="min-h-[calc(100dvh-24rem)] md:min-h-[calc(100dvh-20rem)] flex flex-col items-center justify-center text-center">
-            <h2 className="text-2xl lg:text-3xl font-bold text-[#84611B] font-arabic">
+            <h2 className="text-2xl lg:text-3xl font-bold text-[#8C6B1F] font-arabic">
               {pick(locale, 'What would you like to know?', 'എന്താണ് അറിയേണ്ടത്?', 'ماذا تريد أن تعرف؟')}
             </h2>
-            <p className="mt-2 text-sm lg:text-base text-[#737373] font-arabic">
+            <p className="mt-2 text-sm lg:text-base text-[#6F6B60] font-arabic">
               {pick(
                 locale,
                 'Answers from the classical books, with their references',
@@ -1971,7 +1956,7 @@ export function ResearchWorkspace({
                     setPrompt(q);
                     promptRef.current?.focus();
                   }}
-                  className="m-chat-example w-full rounded-xl border border-[#E8DFC8] bg-white hover:border-[#C49A3A] px-4 py-3 text-sm text-center text-[#171717] font-arabic leading-relaxed transition-colors"
+                  className="m-chat-example w-full rounded-xl border border-[#EEEEEA] bg-white hover:border-[#8C6B1F] px-4 py-3 text-sm text-center text-[#211C10] font-arabic leading-relaxed transition-colors"
                 >
                   {q}
                 </button>
@@ -2064,7 +2049,7 @@ export function ResearchWorkspace({
                         className={`grid h-[34px] w-9 place-items-center rounded-[11px] transition-colors ${
                           feedbackByMsgId[msg.id] === 'up'
                             ? 'text-emerald-600 bg-emerald-50'
-                            : 'text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6]'
+                            : 'text-[#6F6B60] hover:text-[#211C10] hover:bg-[#F4F5F3]'
                         }`}
                       >
                         <ThumbsUp className="w-[18px] h-[18px]" />
@@ -2079,7 +2064,7 @@ export function ResearchWorkspace({
                         className={`grid h-[34px] w-9 place-items-center rounded-[11px] transition-colors ${
                           feedbackByMsgId[msg.id] === 'down'
                             ? 'text-red-600 bg-red-50'
-                            : 'text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6]'
+                            : 'text-[#6F6B60] hover:text-[#211C10] hover:bg-[#F4F5F3]'
                         }`}
                       >
                         <ThumbsDown className="w-[18px] h-[18px]" />
@@ -2091,7 +2076,7 @@ export function ResearchWorkspace({
                         onClick={() => handleCopy(msg.id, msg.content)}
                         title={pick(locale, 'Copy', 'കോപ്പി', 'نسخ')}
                         aria-label={pick(locale, 'Copy', 'കോപ്പി', 'نسخ')}
-                        className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
+                        className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#6F6B60] hover:text-[#211C10] hover:bg-[#F4F5F3] transition-colors"
                       >
                         {copiedId === msg.id ? (
                           <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -2106,7 +2091,7 @@ export function ResearchWorkspace({
                         onClick={() => void handleShare(msg.id, msg.content)}
                         title={pick(locale, 'Share', 'ഷെയർ', 'مشاركة')}
                         aria-label={pick(locale, 'Share', 'ഷെയർ', 'مشاركة')}
-                        className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
+                        className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#6F6B60] hover:text-[#211C10] hover:bg-[#F4F5F3] transition-colors"
                       >
                         <Share2 className="w-[18px] h-[18px]" />
                       </button>
@@ -2118,7 +2103,7 @@ export function ResearchWorkspace({
                         disabled={loading}
                         title={pick(locale, 'Retry', 'വീണ്ടും', 'إعادة المحاولة')}
                         aria-label={pick(locale, 'Retry', 'വീണ്ടും', 'إعادة المحاولة')}
-                        className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors disabled:opacity-40"
+                        className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#6F6B60] hover:text-[#211C10] hover:bg-[#F4F5F3] transition-colors disabled:opacity-40"
                       >
                         <RotateCcw className="w-[18px] h-[18px]" />
                       </button>
@@ -2134,7 +2119,7 @@ export function ResearchWorkspace({
                   {feedbackNoticeMsgId === msg.id && (
                     <p
                       dir={locale === 'ar' ? 'rtl' : 'ltr'}
-                      className="text-[11px] text-[#737373] leading-relaxed"
+                      className="text-[11px] text-[#6F6B60] leading-relaxed"
                     >
                       {FEEDBACK_NOTICE[locale]}
                     </p>
@@ -2148,7 +2133,7 @@ export function ResearchWorkspace({
               !messages.some((m) => m.id.startsWith('stream-') && m.content.trim().length > 0) && (
                 <div className="flex items-center gap-2.5" role="status" aria-live="polite">
                   <StarMark />
-                  <p dir={locale === 'ar' ? 'rtl' : 'ltr'} className="text-sm font-semibold text-[#6F6B60]">
+                  <p dir={locale === 'ar' ? 'rtl' : 'ltr'} className="text-[12px] font-normal leading-snug text-[#6F6B60]">
                     <TypedLine text={loadingLabel(loadingStatus, locale)} />
                   </p>
                 </div>
@@ -2171,7 +2156,7 @@ export function ResearchWorkspace({
                       className={`grid h-[34px] w-9 place-items-center rounded-[11px] transition-colors ${
                         feedbackByMsgId['error-response'] === 'up'
                           ? 'text-emerald-600 bg-emerald-50'
-                          : 'text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6]'
+                          : 'text-[#6F6B60] hover:text-[#211C10] hover:bg-[#F4F5F3]'
                       }`}
                     >
                       <ThumbsUp className="w-[18px] h-[18px]" />
@@ -2186,7 +2171,7 @@ export function ResearchWorkspace({
                       className={`grid h-[34px] w-9 place-items-center rounded-[11px] transition-colors ${
                         feedbackByMsgId['error-response'] === 'down'
                           ? 'text-red-600 bg-red-50'
-                          : 'text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6]'
+                          : 'text-[#6F6B60] hover:text-[#211C10] hover:bg-[#F4F5F3]'
                       }`}
                     >
                       <ThumbsDown className="w-[18px] h-[18px]" />
@@ -2198,7 +2183,7 @@ export function ResearchWorkspace({
                       onClick={() => handleCopy('error-response', translateMessage(error, locale))}
                       title={pick(locale, 'Copy', 'കോപ്പി', 'نسخ')}
                       aria-label={pick(locale, 'Copy', 'കോപ്പി', 'نسخ')}
-                      className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
+                      className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#6F6B60] hover:text-[#211C10] hover:bg-[#F4F5F3] transition-colors"
                     >
                       {copiedId === 'error-response' ? (
                         <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -2213,7 +2198,7 @@ export function ResearchWorkspace({
                       onClick={() => void handleShare('error-response', translateMessage(error, locale))}
                       title={pick(locale, 'Share', 'ഷെയർ', 'مشاركة')}
                       aria-label={pick(locale, 'Share', 'ഷെയർ', 'مشاركة')}
-                      className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
+                      className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#6F6B60] hover:text-[#211C10] hover:bg-[#F4F5F3] transition-colors"
                     >
                       <Share2 className="w-[18px] h-[18px]" />
                     </button>
@@ -2225,7 +2210,7 @@ export function ResearchWorkspace({
                       disabled={loading}
                       title={pick(locale, 'Retry', 'വീണ്ടും', 'إعادة المحاولة')}
                       aria-label={pick(locale, 'Retry', 'വീണ്ടും', 'إعادة المحاولة')}
-                      className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors disabled:opacity-40"
+                      className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#6F6B60] hover:text-[#211C10] hover:bg-[#F4F5F3] transition-colors disabled:opacity-40"
                     >
                       <RotateCcw className="w-[18px] h-[18px]" />
                     </button>
@@ -2243,11 +2228,11 @@ export function ResearchWorkspace({
         </div>
 
         {/* Bottom-Docked Unified AI Search Input (Fixed on Mobile with breathing gap above Bottom Nav, Docked on Desktop) */}
-        <div className="fixed bottom-[74px] inset-x-0 z-30 bg-gradient-to-t from-[#FFFDF7] via-[#FFFDF7]/95 to-transparent pt-4 pb-2 px-4 sm:px-6 md:static md:inset-auto md:z-auto md:bg-none md:bg-[#FFFDF7] md:border-t md:border-[#E8DFC8]/70 md:pt-3 md:pb-[max(1rem,env(safe-area-inset-bottom))] lg:px-8 shrink-0">
+        <div className="fixed bottom-[74px] inset-x-0 z-30 bg-gradient-to-t from-[#FFFFFF] via-[#FFFFFF]/95 to-transparent pt-4 pb-2 px-4 sm:px-6 md:static md:inset-auto md:z-auto md:bg-none md:bg-[#FFFFFF] md:border-t md:border-[#EEEEEA]/70 md:pt-3 md:pb-[max(1rem,env(safe-area-inset-bottom))] lg:px-8 shrink-0">
         {aiClosed ? <AiClosedNotice /> : (
         <form
           onSubmit={handleSubmit}
-          className="app-ask max-w-5xl xl:max-w-6xl mx-auto rounded-2xl border border-[#A77D24]/30 bg-white px-3.5 py-2.5 space-y-2.5 shadow-md focus-within:border-[#A77D24] transition-colors"
+          className="app-ask max-w-5xl xl:max-w-6xl mx-auto rounded-2xl border border-[#8C6B1F]/30 bg-white px-3.5 py-2.5 space-y-2.5 shadow-md focus-within:border-[#8C6B1F] transition-colors"
         >
           <SelectedScopeBadges
             locale={locale}
@@ -2284,10 +2269,10 @@ export function ResearchWorkspace({
               pick(locale, 'Ask a scholarly question in Arabic, Malayalam, or English...', 'മലയാളത്തിലോ അറബിയിലോ ഇംഗ്ലീഷിലോ ചോദിക്കൂ...', 'اطرح سؤالك العلمي...')
             }
             disabled={loading}
-            className="w-full resize-none bg-transparent text-sm sm:text-[15px] text-[#171717] placeholder:text-[#737373] focus:outline-none leading-relaxed font-arabic"
+            className="w-full resize-none bg-transparent text-sm sm:text-[15px] text-[#211C10] placeholder:text-[#6F6B60] focus:outline-none leading-relaxed font-arabic"
           />
 
-          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E8DFC8]">
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#EEEEEA]">
             {/* Left: Compact Recent Chats Icon */}
             <div className="flex items-center gap-1.5">
               <button
@@ -2296,9 +2281,9 @@ export function ResearchWorkspace({
                 onClick={() => setDrawerOpen(true)}
                 aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
                 title={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
-                className="w-9 h-9 rounded-xl border border-[#E6E6E1] bg-white hover:border-[#C49A3A] text-[#171717] flex lg:hidden items-center justify-center transition-colors shrink-0"
+                className="w-9 h-9 rounded-xl border border-[#E6E6E1] bg-white hover:border-[#8C6B1F] text-[#211C10] flex lg:hidden items-center justify-center transition-colors shrink-0"
               >
-                <History className="w-4 h-4 text-[#C49A3A]" />
+                <History className="w-4 h-4 text-[#8C6B1F]" />
               </button>
               <button
                 type="button"
@@ -2308,8 +2293,8 @@ export function ResearchWorkspace({
                 title={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
                 className={`hidden lg:flex w-9 h-9 rounded-xl border items-center justify-center transition-colors shrink-0 ${
                   recentsShown
-                    ? 'border-[#C49A3A] bg-[#C49A3A]/15 text-[#84611B]'
-                    : 'border-[#E6E6E1] bg-white hover:border-[#C49A3A] text-[#171717]'
+                    ? 'border-[#8C6B1F] bg-[#8C6B1F]/15 text-[#8C6B1F]'
+                    : 'border-[#E6E6E1] bg-white hover:border-[#8C6B1F] text-[#211C10]'
                 }`}
               >
                 <PanelRight className="w-4 h-4 rtl:-scale-x-100" />
@@ -2327,13 +2312,13 @@ export function ResearchWorkspace({
                 title={pick(locale, 'Search scope', 'തിരയേണ്ട ഇടം', 'نطاق البحث')}
                 className={`relative w-9 h-9 rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
                   activeFilterCount > 0
-                    ? 'border-[#C49A3A] bg-[#C49A3A]/15 text-[#84611B]'
-                    : 'border-[#E6E6E1] bg-white hover:border-[#C49A3A] text-[#171717]'
+                    ? 'border-[#8C6B1F] bg-[#8C6B1F]/15 text-[#8C6B1F]'
+                    : 'border-[#E6E6E1] bg-white hover:border-[#8C6B1F] text-[#211C10]'
                 }`}
               >
                 <SlidersHorizontal className="w-4 h-4" />
                 {activeFilterCount > 0 && (
-                  <span className="absolute -top-1 -end-1 w-4 h-4 rounded-full bg-[#C49A3A] text-white text-[10px] font-bold flex items-center justify-center">
+                  <span className="absolute -top-1 -end-1 w-4 h-4 rounded-full bg-[#8C6B1F] text-white text-[10px] font-bold flex items-center justify-center">
                     {activeFilterCount}
                   </span>
                 )}
@@ -2356,7 +2341,7 @@ export function ResearchWorkspace({
                   data-haptic="medium"
                   disabled={prompt.trim().length < 2}
                   aria-label={pick(locale, 'Send AI Search', 'ചോദ്യം അയക്കുക', 'إرسال السؤال')}
-                  className="w-9 h-9 rounded-xl bg-[#C49A3A] hover:bg-[#A77D24] text-white flex items-center justify-center transition-colors disabled:opacity-45 shrink-0"
+                  className="w-9 h-9 rounded-xl bg-[#8C6B1F] hover:bg-[#745814] text-white flex items-center justify-center transition-colors disabled:opacity-45 shrink-0"
                 >
                   <ArrowUp className="w-4 h-4" />
                 </button>
@@ -2374,7 +2359,7 @@ export function ResearchWorkspace({
         className={`hidden ${recentsShown || aiClosed ? 'lg:flex' : ''} lg:flex-col w-64 xl:w-80 shrink-0 h-full bg-surface border-s border-border overflow-hidden print:!hidden`}
       >
         <div className="px-4 py-3.5 border-b border-border flex items-center justify-between gap-2 shrink-0">
-          <h2 className="text-base font-bold text-[#C49A3A] tracking-tight truncate">
+          <h2 className="text-base font-bold text-[#8C6B1F] tracking-tight truncate">
             {pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
           </h2>
           <button
@@ -2382,7 +2367,7 @@ export function ResearchWorkspace({
             data-haptic="medium"
             onClick={handleNewSession}
             title={pick(locale, 'New Chat', 'പുതിയ ചാറ്റ്', 'محادثة جديدة')}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#C49A3A] hover:bg-[#A77D24] text-white text-xs font-semibold transition-colors shrink-0"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#8C6B1F] hover:bg-[#745814] text-white text-xs font-semibold transition-colors shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>{pick(locale, 'New', 'പുതിയത്', 'جديد')}</span>
@@ -2391,7 +2376,7 @@ export function ResearchWorkspace({
 
         <div className="flex-1 overflow-y-auto px-3 py-1">
           {conversations.length > 0 ? (
-            <div className="divide-y divide-[#E8DFC8]/65">
+            <div className="divide-y divide-[#EEEEEA]/65">
               {conversations.map((conv) => {
                 const isActive = conv.id === activeConversationId;
                 const timeLabel = formatCompactTime(conv.updated_at || conv.created_at, locale);
@@ -2402,8 +2387,8 @@ export function ResearchWorkspace({
                     onClick={() => void loadConversation(conv.id)}
                     className={`w-full py-3 px-2 flex items-center justify-between gap-2.5 text-start transition-colors rounded-lg ${
                       isActive
-                        ? 'bg-[#C49A3A]/12 text-[#84611B]'
-                        : 'hover:bg-[#C49A3A]/8 text-[#171717]'
+                        ? 'bg-[#8C6B1F]/12 text-[#8C6B1F]'
+                        : 'hover:bg-[#745814]/8 text-[#211C10]'
                     }`}
                   >
                     <span
@@ -2413,7 +2398,7 @@ export function ResearchWorkspace({
                       {conv.title}
                     </span>
                     {timeLabel && (
-                      <span className="text-[10px] font-medium text-[#737373] tabular-nums shrink-0">
+                      <span className="text-[10px] font-medium text-[#6F6B60] tabular-nums shrink-0">
                         {timeLabel}
                       </span>
                     )}
@@ -2422,7 +2407,7 @@ export function ResearchWorkspace({
               })}
             </div>
           ) : (
-            <p className="text-xs text-[#737373] text-center py-8">
+            <p className="text-xs text-[#6F6B60] text-center py-8">
               {pick(locale, 'No recent chats yet.', 'ചാറ്റുകളൊന്നും ഇല്ല', 'لا توجد محادثات سابقة')}
             </p>
           )}

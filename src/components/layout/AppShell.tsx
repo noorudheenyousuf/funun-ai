@@ -319,7 +319,7 @@ export function AppShell({
       >
         {/* Permanently Fixed Gold Theme Header (Full-width edge-to-edge, locked at top: 0) */}
         <header
-          className={`app-chrome-top m-header fixed top-0 inset-x-0 ${sidebarExpanded ? 'lg:start-56' : 'lg:start-[72px]'} z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#C49A3A] text-[#292929] border-[#A77D24]/30 v2:bg-[var(--head)] v2:text-[var(--head-ink)] v2:border-b-0`}
+          className={`app-chrome-top m-header fixed top-0 inset-x-0 ${sidebarExpanded ? 'lg:start-56' : 'lg:start-[72px]'} z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#86661F] text-white border-[#6B5017]/30 v2:bg-[var(--head)] v2:text-[var(--head-ink)] v2:border-b-0`}
         >
           <div className="m-header-in h-14 sm:h-16 w-full px-4 sm:px-6 lg:px-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
@@ -329,7 +329,7 @@ export function AppShell({
                     <span
                       aria-hidden="true"
                       lang="ar"
-                      className="grid h-10 w-10 place-items-center rounded-xl bg-[#FFFAF0] pb-1.5 text-[25px] font-bold leading-none text-[#8C6D20] [font-family:var(--font-ruqaa)]"
+                      className="grid h-10 w-10 place-items-center rounded-xl bg-[#FFFFFF] pb-1.5 text-[25px] font-bold leading-none text-[#8C6D20] [font-family:var(--font-ruqaa)]"
                     >
                       ف
                     </span>
@@ -349,7 +349,7 @@ export function AppShell({
                 type="button"
                 onClick={toggleTheme}
                 aria-label={dict.nav.toggleTheme}
-                className="w-9 h-9 rounded-xl border border-[#292929]/20 bg-[#FFFDF7]/35 hover:bg-[#FFFDF7]/60 flex items-center justify-center text-[#292929] transition-colors v2:w-10 v2:h-10 v2:rounded-full v2:bg-transparent v2:text-[var(--head-ink)] v2:border-current/30"
+                className="w-9 h-9 rounded-xl border border-white/30 bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors v2:w-10 v2:h-10 v2:rounded-full v2:bg-transparent v2:text-[var(--head-ink)] v2:border-current/30"
               >
                 <Sun className="w-4 h-4 v2:w-[22px] v2:h-[22px]" />
               </button>
@@ -363,7 +363,7 @@ export function AppShell({
                   prefetch={true}
                   aria-label={effectiveUser.fullName || dict.nav.profile}
                   title={effectiveUser.fullName || dict.nav.profile}
-                  className="m-account w-9 h-9 rounded-xl v2:w-10 v2:h-10 v2:rounded-full overflow-hidden ring-1 ring-[#292929]/20 flex items-center justify-center shrink-0 hover:opacity-90 transition-opacity"
+                  className="m-account w-9 h-9 rounded-xl v2:w-10 v2:h-10 v2:rounded-full overflow-hidden ring-1 ring-white/40 flex items-center justify-center shrink-0 hover:opacity-90 transition-opacity"
                 >
                   {effectiveUser.avatarUrl && !avatarFailed ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -375,7 +375,7 @@ export function AppShell({
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <span className="w-full h-full bg-[#292929] text-[#FFFDF7] flex items-center justify-center text-xs font-bold">
+                    <span className="w-full h-full bg-[#211C10] text-[#FFFFFF] flex items-center justify-center text-xs font-bold">
                       {(effectiveUser.fullName || 'S').charAt(0).toUpperCase()}
                     </span>
                   )}
@@ -389,9 +389,9 @@ export function AppShell({
               ) : (
                 <Link
                   href="/login"
-                  className="m-account inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl v2:w-10 v2:h-10 v2:justify-center v2:rounded-full v2:!bg-transparent v2:!text-[var(--head-ink)] v2:p-0 v2:border v2:border-current/30 bg-[#292929] hover:bg-[#171717] text-[#FFFDF7] text-xs font-semibold transition-colors"
+                  className="m-account inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl v2:w-10 v2:h-10 v2:justify-center v2:rounded-full v2:!bg-transparent v2:!text-[var(--head-ink)] v2:p-0 v2:border v2:border-current/30 bg-[#211C10] hover:bg-[#211C10] text-[#FFFFFF] text-xs font-semibold transition-colors"
                 >
-                  <LogIn className={`w-3.5 h-3.5 text-[#E8D5A5] max-md:hidden`} />
+                  <LogIn className={`w-3.5 h-3.5 text-[#F6EFDD] max-md:hidden`} />
                   <span className="max-md:sr-only">{dict.nav.signIn}</span>
                   <User aria-hidden="true" className="w-[22px] h-[22px] md:hidden" />
                 </Link>

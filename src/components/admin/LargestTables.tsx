@@ -19,7 +19,7 @@ export function LargestTables({
 
   return (
     <section className="rounded-[20px] border border-[#e8e2d2] bg-white p-4">
-      <h2 className="flex items-center justify-between text-[15px] font-bold text-[#292929] mb-2.5">
+      <h2 className="flex items-center justify-between text-[15px] font-bold text-[#211C10] mb-2.5">
         Largest tables
         <span className="text-xs font-semibold text-[#77736a]">{total} total</span>
       </h2>

@@ -99,7 +99,7 @@ function Seg({
           type="button"
           onClick={() => onChange(v)}
           className={`h-10 px-4 rounded-xl border text-sm font-semibold transition-colors ${
-            value === v ? 'bg-[#292929] text-white border-[#292929]' : 'bg-white text-[#555555] border-[#E8E3D6] hover:border-[#C29D3D]'
+            value === v ? 'bg-[#211C10] text-white border-[#211C10]' : 'bg-white text-[#555555] border-[#E8E3D6] hover:border-[#C29D3D]'
           }`}
         >
           {label}
@@ -325,7 +325,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
       aria-pressed={on}
       onClick={run}
       className={`flex items-center gap-2.5 h-14 px-3 rounded-xl text-start transition-colors ${
-        on ? 'bg-[#292929] text-white' : 'bg-white text-[#292929] hover:bg-[#F7F0DE]'
+        on ? 'bg-[#211C10] text-white' : 'bg-white text-[#211C10] hover:bg-[#F7F0DE]'
       } shadow-[0_1px_6px_rgba(61,50,16,0.07)]`}
     >
       <Icon className={`w-3.5 h-3.5 shrink-0 ${on ? 'text-[#D6B45F]' : 'text-[#967323]'}`} />
@@ -340,7 +340,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
 
   return (
     <div className="space-y-4 pb-16">
-      <h1 className="text-2xl font-bold tracking-tight text-[#292929]">
+      <h1 className="text-2xl font-bold tracking-tight text-[#211C10]">
         All books{' '}
         <span className="text-sm font-normal text-[#777777]">
           ({result.length} of {books.length})
@@ -357,7 +357,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
             onChange={(e) => apply({ q: e.target.value })}
             placeholder="Search title or author"
             aria-label="Search books"
-            className="w-full h-12 rounded-xl border border-[#E8E3D6] bg-white ps-12 pe-4 text-sm text-[#292929] placeholder:text-[#999999] focus:outline-none focus:border-[#C29D3D] focus:ring-2 focus:ring-[#C29D3D]/20"
+            className="w-full h-12 rounded-xl border border-[#E8E3D6] bg-white ps-12 pe-4 text-sm text-[#211C10] placeholder:text-[#999999] focus:outline-none focus:border-[#C29D3D] focus:ring-2 focus:ring-[#C29D3D]/20"
           />
         </div>
         <button
@@ -373,7 +373,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
           <SlidersHorizontal className="w-5 h-5" />
           <span className="hidden lg:inline">Filters</span>
           {active.length > 0 && (
-            <span className="absolute -top-1.5 -end-1.5 min-w-5 h-5 px-1 rounded-full bg-[#292929] text-white text-[11px] font-bold flex items-center justify-center">
+            <span className="absolute -top-1.5 -end-1.5 min-w-5 h-5 px-1 rounded-full bg-[#211C10] text-white text-[11px] font-bold flex items-center justify-center">
               {active.length}
             </span>
           )}
@@ -463,7 +463,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
                   </span>
                 </div>
                 <div className="min-w-0 flex-1 flex flex-col">
-                  <h3 lang="ar" className="font-classical text-lg font-bold leading-snug text-[#292929] line-clamp-2">
+                  <h3 lang="ar" className="font-classical text-lg font-bold leading-snug text-[#211C10] line-clamp-2">
                     {b.title_ar}
                   </h3>
                   {b.authorNames.length > 0 && (
@@ -500,7 +500,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
           <button
             type="button"
             onClick={() => setVisible((v) => v + PAGE)}
-            className="h-11 px-6 rounded-xl bg-white shadow-[0_1px_6px_rgba(61,50,16,0.1)] hover:bg-[#F7F0DE] text-sm font-semibold text-[#292929] transition-colors"
+            className="h-11 px-6 rounded-xl bg-white shadow-[0_1px_6px_rgba(61,50,16,0.1)] hover:bg-[#F7F0DE] text-sm font-semibold text-[#211C10] transition-colors"
           >
             Show more ({result.length - visible} left)
           </button>
@@ -513,7 +513,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
           bulk ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'
         }`}
       >
-        <div className="mx-auto max-w-3xl bg-[#292929] text-white px-3 py-2.5 flex flex-wrap items-center gap-2 lg:rounded-t-2xl shadow-lg">
+        <div className="mx-auto max-w-3xl bg-[#211C10] text-white px-3 py-2.5 flex flex-wrap items-center gap-2 lg:rounded-t-2xl shadow-lg">
           <span className="text-sm font-semibold me-auto ps-1">{selected.size} selected</span>
           <button type="button" className="h-9 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold" onClick={() => setSelected(new Set(result.map((b) => b.id)))}>
             All {result.length}
@@ -553,7 +553,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
       {(toast || pending) && (
         <div
           role="status"
-          className="fixed left-1/2 md:left-[calc(50%+44px)] lg:left-[calc(50%+7rem)] -translate-x-1/2 z-[1300] bottom-[calc(9rem+env(safe-area-inset-bottom))] md:bottom-16 bg-[#292929] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
+          className="fixed left-1/2 md:left-[calc(50%+44px)] lg:left-[calc(50%+7rem)] -translate-x-1/2 z-[1300] bottom-[calc(9rem+env(safe-area-inset-bottom))] md:bottom-16 bg-[#211C10] text-white text-sm px-4 py-2 rounded-full shadow-lg inline-flex items-center gap-2"
         >
           {pending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           {toast || 'Saving'}
@@ -653,7 +653,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
         {current && (
           <div className="space-y-3">
             <div dir="rtl">
-              <h2 lang="ar" className="font-classical text-xl font-bold text-[#292929] leading-snug">{current.title_ar}</h2>
+              <h2 lang="ar" className="font-classical text-xl font-bold text-[#211C10] leading-snug">{current.title_ar}</h2>
               {current.authorNames.length > 0 && <p lang="ar" className="text-sm text-[#777777]">{current.authorNames.join('، ')}</p>}
             </div>
             <p className="text-xs text-[#777777]">
@@ -734,7 +734,7 @@ export function AdminBooksClient({ books: initialBooks, categories, authors, ini
           <button type="button" onClick={() => setSheet(null)} className="flex-1 h-12 rounded-xl border border-[#E8E3D6] bg-white text-sm font-semibold">
             Cancel
           </button>
-          <button type="button" onClick={() => setStatus(confirmIds, 'draft')} className="flex-1 h-12 rounded-xl bg-[#292929] text-white text-sm font-bold">
+          <button type="button" onClick={() => setStatus(confirmIds, 'draft')} className="flex-1 h-12 rounded-xl bg-[#211C10] text-white text-sm font-bold">
             Unpublish
           </button>
         </div>

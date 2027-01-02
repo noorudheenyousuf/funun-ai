@@ -9,7 +9,7 @@ export function HfStorageCard({ stats }: { stats: HfStorageStats | null }) {
   if (!stats) {
     return (
       <section className={card}>
-        <h2 className="text-[15px] font-bold text-[#292929] mb-2 flex items-center gap-2">
+        <h2 className="text-[15px] font-bold text-[#211C10] mb-2 flex items-center gap-2">
           <CloudUpload className="w-4 h-4 text-[#C29D3D]" /> Book files (Hugging Face)
         </h2>
         <p className="text-xs text-[#777777]">Could not read Hugging Face right now. Check HF_TOKEN and try again in a minute.</p>
@@ -21,12 +21,12 @@ export function HfStorageCard({ stats }: { stats: HfStorageStats | null }) {
   const stat = (label: string, value: string) => (
     <div className="rounded-xl bg-[#FCFBF7] border border-[#f0ebdc] px-3 py-2.5">
       <p className="text-[11px] text-[#77736a]">{label}</p>
-      <p className="text-base font-bold text-[#292929] tabular-nums">{value}</p>
+      <p className="text-base font-bold text-[#211C10] tabular-nums">{value}</p>
     </div>
   );
   return (
     <section className={`${card} md:col-span-2`}>
-      <h2 className="flex items-center justify-between gap-2 text-[15px] font-bold text-[#292929] mb-3">
+      <h2 className="flex items-center justify-between gap-2 text-[15px] font-bold text-[#211C10] mb-3">
         <span className="flex items-center gap-2">
           <CloudUpload className="w-4 h-4 text-[#C29D3D]" /> Book files (Hugging Face)
         </span>

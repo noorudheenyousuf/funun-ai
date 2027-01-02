@@ -7,7 +7,7 @@ import { PLANS, isQuestionTokens } from '@/lib/ai/plans';
 import type { ModelPrice } from '@/lib/ai/pricing';
 import type { PriceSettings } from '@/lib/admin/aiCost';
 
-const input = 'mt-1 min-h-10 w-full min-w-0 rounded-xl border border-[#E8E3D6] bg-white px-3 text-sm tabular-nums text-[#292929]';
+const input = 'mt-1 min-h-10 w-full min-w-0 rounded-xl border border-[#E8E3D6] bg-white px-3 text-sm tabular-nums text-[#211C10]';
 const label = 'block min-w-0 text-[11.5px] text-[#777777]';
 const PARTS = [
   ['input', 'Input $'],
@@ -101,7 +101,7 @@ export function AiPricesCard({
 
   return (
     <section className="rounded-[20px] border border-[#E8E3D6] bg-white p-4">
-      <h2 className="text-[15px] font-bold text-[#292929]">Prices and tokens</h2>
+      <h2 className="text-[15px] font-bold text-[#211C10]">Prices and tokens</h2>
       <p className="text-xs text-[#777777]">Change these when Google or Anthropic change a price.</p>
 
       <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -120,7 +120,7 @@ export function AiPricesCard({
               />
             </label>
             {k.plans.map((p) => (
-              <p key={p.rupees} className="mt-1.5 text-[12.5px] text-[#292929]">
+              <p key={p.rupees} className="mt-1.5 text-[12.5px] text-[#211C10]">
                 <b>₹{p.rupees}</b>: {p.questions} questions,{' '}
                 <b className={p.worst < 0 ? 'text-red-700' : 'text-[#2f7d57]'}>
                   {p.worst < 0 ? 'loss' : 'profit'} ₹{Math.abs(Math.round(p.worst))}
@@ -153,7 +153,7 @@ export function AiPricesCard({
         <div className="space-y-3">
           {settings.models.map(({ model, next }) => (
             <fieldset key={model} className="min-w-0">
-              <legend className="text-[13px] font-semibold text-[#292929] [overflow-wrap:anywhere]">{model}</legend>
+              <legend className="text-[13px] font-semibold text-[#211C10] [overflow-wrap:anywhere]">{model}</legend>
               <div className="grid grid-cols-3 gap-2">
                 {PARTS.map(([part, name]) => (
                   <label key={part} className={label}>

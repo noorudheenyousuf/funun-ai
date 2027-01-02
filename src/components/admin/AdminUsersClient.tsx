@@ -229,7 +229,7 @@ function PlanBox({ user }: { user: AdminUserRow }) {
 
   return (
     <section className="rounded-[20px] border border-[#E8E3D6] bg-white p-3.5">
-      <h3 className="text-sm font-bold text-[#292929]">Plan</h3>
+      <h3 className="text-sm font-bold text-[#211C10]">Plan</h3>
       <p className="mt-1">
         {plan
           ? `${formatTokens(plan.left)} of ${formatTokens(plan.total)} tokens left · ${plan.source === 'payment' ? 'paid' : 'given by admin'}`
@@ -252,7 +252,7 @@ function PlanBox({ user }: { user: AdminUserRow }) {
               disabled={busy || current}
               onClick={() => void save(id)}
               className={`min-h-10 rounded-lg border text-[13px] font-bold ${
-                current ? 'border-[#967323] bg-[#967323] text-white' : 'border-[#E8E3D6] text-[#292929] disabled:opacity-50'
+                current ? 'border-[#967323] bg-[#967323] text-white' : 'border-[#E8E3D6] text-[#211C10] disabled:opacity-50'
               }`}
             >
               {label}
@@ -313,7 +313,7 @@ const Dot = ({ color }: { color: string }) => (
 function MiniMeter({ value, ratio, color }: { value: React.ReactNode; ratio: number; color: string }) {
   return (
     <>
-      <span className="block font-semibold tabular-nums whitespace-nowrap text-[#292929]">{value}</span>
+      <span className="block font-semibold tabular-nums whitespace-nowrap text-[#211C10]">{value}</span>
       <span className="mt-1.5 block h-1.5 rounded-full bg-[#f5f0df] overflow-hidden">
         {ratio > 0 && (
           <span className="block h-full min-w-[5px] rounded-full" style={{ width: `${Math.min(100, ratio * 100)}%`, background: color }} />
@@ -371,7 +371,7 @@ function UsersTable({
                     <button
                       type="button"
                       onClick={() => onSort(sort)}
-                      className={`inline-flex items-center gap-1 text-start hover:text-[#292929] ${active ? 'font-bold text-[#292929]' : ''}`}
+                      className={`inline-flex items-center gap-1 text-start hover:text-[#211C10] ${active ? 'font-bold text-[#211C10]' : ''}`}
                     >
                       {label}
                       <Icon aria-hidden className={`w-3 h-3 shrink-0 ${active ? 'text-[#967323]' : 'opacity-40'}`} />
@@ -400,7 +400,7 @@ function UsersTable({
                     </span>
                     <span className="min-w-0">
                       <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="truncate text-[13.5px] font-bold text-[#292929]">{p.full_name}</span>
+                        <span className="truncate text-[13.5px] font-bold text-[#211C10]">{p.full_name}</span>
                         {!p.roles.includes('admin') && <PlanPill user={p} />}
                       </span>
                       <span className="block truncate text-[11px]" title={p.email}>
@@ -493,7 +493,7 @@ export function AdminUsersClient({
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Name, ID or email"
           aria-label="Search users"
-          className="flex-1 min-w-0 h-[38px] border-0 bg-transparent text-sm text-[#292929] placeholder:text-[#77736a] outline-none focus:outline-none focus:ring-0"
+          className="flex-1 min-w-0 h-[38px] border-0 bg-transparent text-sm text-[#211C10] placeholder:text-[#77736a] outline-none focus:outline-none focus:ring-0"
         />
         <button
           type="button"
@@ -512,7 +512,7 @@ export function AdminUsersClient({
             type="button"
             aria-pressed={status === t.key}
             onClick={() => setStatus(t.key)}
-            className={`h-[34px] rounded-full text-[12.5px] text-[#292929] whitespace-nowrap ${
+            className={`h-[34px] rounded-full text-[12.5px] text-[#211C10] whitespace-nowrap ${
               status === t.key ? 'bg-white font-bold shadow-sm' : ''
             }`}
           >
@@ -559,7 +559,7 @@ export function AdminUsersClient({
                 {(p.full_name || p.email || '?').trim().charAt(0).toUpperCase()}
               </span>
               <span className="flex-1 min-w-0">
-                <b className="block text-[14.5px] leading-snug text-[#292929] [overflow-wrap:anywhere]">{p.full_name}</b>
+                <b className="block text-[14.5px] leading-snug text-[#211C10] [overflow-wrap:anywhere]">{p.full_name}</b>
                 <span className="block text-[12px] text-[#77736a]" suppressHydrationWarning>
                   <span className="font-bold text-[#8a6a1f]">{p.user_code}</span>, {ago(p.storage.lastActiveAt).replace(/^Active /, 'active ')}
                 </span>
@@ -575,7 +575,7 @@ export function AdminUsersClient({
                 [formatBytes(p.savedBytes), p.savedLimitBytes ? `of ${formatBytes(p.savedLimitBytes)} saved` : 'saved'],
               ].map(([value, label]) => (
                 <span key={label} className="min-w-0">
-                  <b className="block text-[17px] leading-snug text-[#292929] tabular-nums">{value}</b>
+                  <b className="block text-[17px] leading-snug text-[#211C10] tabular-nums">{value}</b>
                   <span className="block text-[11.5px] text-[#77736a]">{label}</span>
                 </span>
               ))}
@@ -633,8 +633,8 @@ export function AdminUsersClient({
                 setReversed(false);
                 setSheet(null);
               }}
-              className={`w-full rounded-xl border bg-white p-3 text-start text-sm text-[#292929] ${
-                sortBy === s.key ? 'border-[#292929] font-bold' : 'border-[#E8E3D6]'
+              className={`w-full rounded-xl border bg-white p-3 text-start text-sm text-[#211C10] ${
+                sortBy === s.key ? 'border-[#211C10] font-bold' : 'border-[#E8E3D6]'
               }`}
             >
               {s.label}
@@ -648,7 +648,7 @@ export function AdminUsersClient({
           <div className="space-y-2.5 text-[12.5px] text-[#77736a]">
             <section className="flex items-start justify-between gap-2 rounded-[20px] border border-[#E8E3D6] bg-white p-3.5">
               <div className="min-w-0 space-y-0.5">
-                <p className="font-semibold text-[#292929] [overflow-wrap:anywhere]">{selected.email}</p>
+                <p className="font-semibold text-[#211C10] [overflow-wrap:anywhere]">{selected.email}</p>
                 <p>
                   <span className="font-mono font-bold text-[#8a6a1f]">{selected.user_code}</span>
                   {selected.roles.includes('admin') && ', admin'}
@@ -675,7 +675,7 @@ export function AdminUsersClient({
             )}
 
             <section className="rounded-[20px] border border-[#E8E3D6] bg-white p-3.5">
-              <h3 className="text-sm font-bold text-[#292929]">Usage</h3>
+              <h3 className="text-sm font-bold text-[#211C10]">Usage</h3>
               <UsageMeters user={selected} />
               <PlanSpend cost={costs?.[selected.id]} />
               <p className="mt-3">AI answers in the last 7 days: {selected.storage.aiAnswers7d}</p>
@@ -687,15 +687,15 @@ export function AdminUsersClient({
             </section>
 
             <section className="rounded-[20px] border border-[#E8E3D6] bg-white p-3.5">
-              <h3 className="mb-1.5 text-sm font-bold text-[#292929]">What they store</h3>
+              <h3 className="mb-1.5 text-sm font-bold text-[#211C10]">What they store</h3>
               {buckets(selected.storage).map((b) => (
                 <div key={b.key} className="flex items-center justify-between gap-2 border-t border-[#F0EBDC] py-2">
-                  <span className="inline-flex items-center gap-2 text-[#292929]">
+                  <span className="inline-flex items-center gap-2 text-[#211C10]">
                     <Dot color={b.color} />
                     {b.label}
                   </span>
                   <span className="whitespace-nowrap tabular-nums">
-                    <b className="text-[#292929]">{b.count}</b>
+                    <b className="text-[#211C10]">{b.count}</b>
                     {b.bytes !== null && `, ${formatBytes(b.bytes)}`}
                   </span>
                 </div>
@@ -760,12 +760,12 @@ export function AdminUsersClient({
             className="relative w-full max-w-xs space-y-3 rounded-3xl bg-[#FCFBF7] p-5 text-center shadow-2xl"
           >
             <input type="hidden" name="target_user_id" value={selected.id} />
-            <h2 className="text-base font-bold text-[#292929]">Delete {selected.full_name}?</h2>
+            <h2 className="text-base font-bold text-[#211C10]">Delete {selected.full_name}?</h2>
             <p className="text-[12.5px] text-[#77736a]">
               The account and everything in it, including any paid plan, is deleted for good. They can sign up again as a new user.
             </p>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-xl border border-[#E8E3D6] bg-white p-2.5 text-sm font-bold text-[#292929]">
+              <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-xl border border-[#E8E3D6] bg-white p-2.5 text-sm font-bold text-[#211C10]">
                 Cancel
               </button>
               <button type="submit" className="rounded-xl bg-red-700 p-2.5 text-sm font-bold text-white">

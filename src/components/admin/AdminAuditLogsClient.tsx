@@ -90,7 +90,7 @@ function collapse(items: ActivityEvent[]): ActivityEvent[][] {
 }
 
 const field =
-  'block w-full min-w-0 h-11 mt-1 rounded-xl border border-[#E8E3D6] bg-white px-3 text-sm text-[#292929] focus:outline-none focus:border-[#C29D3D] focus:ring-2 focus:ring-[#C29D3D]/20';
+  'block w-full min-w-0 h-11 mt-1 rounded-xl border border-[#E8E3D6] bg-white px-3 text-sm text-[#211C10] focus:outline-none focus:border-[#C29D3D] focus:ring-2 focus:ring-[#C29D3D]/20';
 const sheetButton = 'flex-1 h-11 rounded-xl border text-sm font-semibold transition-colors';
 
 export function AdminAuditLogsClient({ initial, people }: { initial: ActivityPage; people: ActivityPerson[] }) {
@@ -181,7 +181,7 @@ export function AdminAuditLogsClient({ initial, people }: { initial: ActivityPag
     <div className="max-w-2xl lg:max-w-none mx-auto">
       <div className="adm-headbar sticky z-20 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] -mx-4 -mt-4 sm:-mt-6 lg:-mt-8 px-4 lg:-mx-8 lg:px-8 pt-3 lg:pt-5 bg-[#FCFBF7] border-b border-[#E8E3D6]">
         <div className="lg:flex lg:items-center lg:justify-between lg:gap-6">
-        <h1 className="text-xl lg:text-2xl font-bold text-[#292929] mb-2 lg:mb-0">Activity log</h1>
+        <h1 className="text-xl lg:text-2xl font-bold text-[#211C10] mb-2 lg:mb-0">Activity log</h1>
         <div className="flex gap-2 lg:w-[26rem]">
           <input
             type="search"
@@ -192,7 +192,7 @@ export function AdminAuditLogsClient({ initial, people }: { initial: ActivityPag
             }}
             placeholder="Search entries"
             aria-label="Search entries"
-            className="flex-1 min-w-0 h-11 rounded-xl border border-[#E8E3D6] bg-white px-3 text-sm text-[#292929] focus:outline-none focus:border-[#C29D3D] focus:ring-2 focus:ring-[#C29D3D]/20"
+            className="flex-1 min-w-0 h-11 rounded-xl border border-[#E8E3D6] bg-white px-3 text-sm text-[#211C10] focus:outline-none focus:border-[#C29D3D] focus:ring-2 focus:ring-[#C29D3D]/20"
           />
           <button
             type="button"
@@ -201,11 +201,11 @@ export function AdminAuditLogsClient({ initial, people }: { initial: ActivityPag
               setFilterOpen(true);
             }}
             aria-label={activeFilters ? `Filters, ${activeFilters} active` : 'Filters'}
-            className="relative w-11 h-11 shrink-0 rounded-xl border border-[#E8E3D6] bg-white hover:border-[#C29D3D] flex items-center justify-center text-[#292929] transition-colors"
+            className="relative w-11 h-11 shrink-0 rounded-xl border border-[#E8E3D6] bg-white hover:border-[#C29D3D] flex items-center justify-center text-[#211C10] transition-colors"
           >
             <ListFilter className="w-5 h-5" />
             {activeFilters > 0 && (
-              <span className="absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#292929] text-white text-[11px] leading-[18px] text-center">
+              <span className="absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#211C10] text-white text-[11px] leading-[18px] text-center">
                 {activeFilters}
               </span>
             )}
@@ -220,7 +220,7 @@ export function AdminAuditLogsClient({ initial, people }: { initial: ActivityPag
               aria-pressed={tab === t.key}
               onClick={() => pickTab(t.key)}
               className={`py-2.5 text-[13px] border-b-[3px] transition-colors ${
-                tab === t.key ? 'border-[#C29D3D] text-[#292929] font-bold' : 'border-transparent text-[#777777]'
+                tab === t.key ? 'border-[#C29D3D] text-[#211C10] font-bold' : 'border-transparent text-[#777777]'
               }`}
             >
               {t.label}
@@ -244,7 +244,7 @@ export function AdminAuditLogsClient({ initial, people }: { initial: ActivityPag
             return (
               <section key={key}>
                 <div className="pt-3.5 pb-1">
-                  <h2 className="flex justify-between items-baseline gap-3 text-[15px] font-bold text-[#292929]">
+                  <h2 className="flex justify-between items-baseline gap-3 text-[15px] font-bold text-[#211C10]">
                     {dayLabel(items[0].created_at)}
                     <span className="text-xs font-normal text-[#777777] text-end">
                       {sel === null
@@ -303,7 +303,7 @@ export function AdminAuditLogsClient({ initial, people }: { initial: ActivityPag
                       <span className="min-w-0 py-1.5 border-b border-[#F0EBDC] lg:self-stretch lg:grid lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-6 lg:items-center">
                         <span
                           dir={arabic ? 'rtl' : 'ltr'}
-                          className={`block truncate text-[#292929] ${
+                          className={`block truncate text-[#211C10] ${
                             arabic ? 'font-classical font-bold text-[17px] leading-[1.6] text-right lg:text-left' : 'text-[13px] leading-[1.8] text-left'
                           }`}
                         >
@@ -417,11 +417,11 @@ export function AdminAuditLogsClient({ initial, people }: { initial: ActivityPag
             <button
               type="button"
               onClick={() => applyFilters(NO_FILTERS)}
-              className={`${sheetButton} border-[#E8E3D6] bg-white text-[#292929]`}
+              className={`${sheetButton} border-[#E8E3D6] bg-white text-[#211C10]`}
             >
               Reset
             </button>
-            <button type="submit" className={`${sheetButton} border-[#292929] bg-[#292929] text-white`}>
+            <button type="submit" className={`${sheetButton} border-[#211C10] bg-[#211C10] text-white`}>
               Apply
             </button>
           </div>
@@ -434,7 +434,7 @@ export function AdminAuditLogsClient({ initial, people }: { initial: ActivityPag
             {(shown.subject || shown.detail) && (
               <p
                 dir={isArabic(mainText(shown)) ? 'rtl' : 'ltr'}
-                className={`break-words text-[#292929] ${
+                className={`break-words text-[#211C10] ${
                   isArabic(mainText(shown)) ? 'font-classical font-bold text-[22px] leading-[1.7]' : 'text-sm'
                 }`}
               >
@@ -446,16 +446,16 @@ export function AdminAuditLogsClient({ initial, people }: { initial: ActivityPag
                 {shown.detail}
               </p>
             )}
-            <p className="text-sm text-[#292929] mt-1">{shown.actor}</p>
+            <p className="text-sm text-[#211C10] mt-1">{shown.actor}</p>
             <div className="flex flex-wrap gap-1.5 my-3">
               {detail.map((e) => (
-                <span key={e.id} className="rounded-[10px] border border-[#E8E3D6] bg-white px-2.5 py-1 text-[13px] text-[#292929]">
+                <span key={e.id} className="rounded-[10px] border border-[#E8E3D6] bg-white px-2.5 py-1 text-[13px] text-[#211C10]">
                   {dayLabel(e.created_at)} {timeOf(e)}
                 </span>
               ))}
             </div>
             <div className="flex">
-              <button type="button" onClick={closeDetail} className={`${sheetButton} border-[#E8E3D6] bg-white text-[#292929]`}>
+              <button type="button" onClick={closeDetail} className={`${sheetButton} border-[#E8E3D6] bg-white text-[#211C10]`}>
                 Close
               </button>
             </div>

@@ -40,7 +40,7 @@ export function DeepSwitch({ plan, deep, onToggle }: { plan: PaidPlan; deep: boo
         aria-checked={deep}
         onClick={onToggle}
         className={`h-9 rounded-xl border px-3 text-[13px] font-semibold shrink-0 ${
-          deep ? 'border-[#84611B] bg-[#84611B] text-white' : 'border-border bg-background text-foreground'
+          deep ? 'border-[#8C6B1F] bg-[#6B5017] text-white' : 'border-border bg-background text-foreground'
         }`}
       >
         {pick(locale, 'Deep', 'ആഴത്തിൽ', 'معمّق')}
