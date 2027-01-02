@@ -147,8 +147,24 @@ async function fetchLibraryCatalogFromSupabase(): Promise<CachedLibraryCatalog> 
   return { books, authors, categories };
 }
 
-export const getCachedLibraryCatalog = unstable_cache(
-  fetchLibraryCatalogFromSupabase,
-  ['library-catalog-v4'],
-  { revalidate: 600, tags: ['library-catalog'] }
-);
+// The catalog is bigger than the 2 MB Next.js allows for one data cache entry, and a value that
+// is too big is never saved, so the old list stays. Only a small stamp goes in the data cache (it
+// keeps the 10 minute refresh and the 'library-catalog' tag); the catalog stays in memory.
+const getCatalogStamp = unstable_cache(async () => Date.now(), ['library-catalog-stamp'], {
+  revalidate: 600,
+  tags: ['library-catalog'],
+});
+
+let memo: { stamp: number; catalog: Promise<CachedLibraryCatalog> } | null = null;
+
+export async function getCachedLibraryCatalog(): Promise<CachedLibraryCatalog> {
+  const stamp = await getCatalogStamp();
+  if (memo?.stamp !== stamp) {
+    const entry = { stamp, catalog: fetchLibraryCatalogFromSupabase() };
+    memo = entry;
+    entry.catalog.catch(() => {
+      if (memo === entry) memo = null;
+    });
+  }
+  return memo.catalog;
+}
