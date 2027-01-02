@@ -188,7 +188,7 @@ export function AdminDashboardShell({
     badge: badges[href],
   });
   // The pages reached through the Admin Panel keep it lit
-  const inPanel = !['/admin/books', '/admin/users', '/admin/feedback'].some((p) => pathname.startsWith(p)) && pathname !== '/admin';
+  const inPanel = !['/admin/books', '/admin/users', '/admin/feedback', '/admin/ai-config', '/admin/ai-cost'].some((p) => pathname.startsWith(p)) && pathname !== '/admin';
   const sideSections = [
     {
       items: [
@@ -206,6 +206,8 @@ export function AdminDashboardShell({
       title: 'Manage',
       items: [
         item('/admin', 'Dashboard', LayoutDashboard, pathname === '/admin'),
+        item('/admin/ai-config', 'AI models', Cpu),
+        item('/admin/ai-cost', 'AI cost', IndianRupee),
         item('/admin/books', 'Books', BookCopy),
         item('/admin/users', 'Users', Users),
         item('/admin/feedback', 'Feedback', Flag),
@@ -364,7 +366,7 @@ export function AdminDashboardShell({
 
   return (
     <div className="ui-admin ui-head min-h-screen flex bg-[#FCFBF7] text-[#211C10]">
-      {/* Desktop: the app's own side menu, so nothing is a dead end */}
+      {/* Desktop and tablet: the app's own side menu, so nothing is a dead end */}
       <DesktopSidebar
         sections={sideSections}
         user={{ name: fullName, role: `Admin · ${userCode}`, href: '/profile' }}
@@ -381,100 +383,25 @@ export function AdminDashboardShell({
         }
       />
 
-      {/* Tablet rail (700-1023px): icons with labels; groups open the same bottom sheet as on phones */}
-      <aside className="hidden md:flex lg:hidden flex-col fixed top-[calc(4rem+env(safe-area-inset-top))] bottom-0 start-0 z-[1096] w-[88px] border-e border-[#E8E3D6] bg-white pb-[env(safe-area-inset-bottom)]">
-        <nav aria-label="Admin Navigation" className="flex-1 overflow-y-auto px-2 py-4 space-y-2">
-          <Link href="/" className="w-full flex flex-col items-center gap-1 rounded-2xl py-1.5 text-[#6b675e] hover:text-[#211C10]">
-            <span className="w-14 h-9 rounded-full flex items-center justify-center">
-              <Home className="w-[22px] h-[22px]" />
-            </span>
-            <span className="text-xs leading-snug">Home</span>
-          </Link>
-          {ADMIN_NAV_SECTIONS.map((sec) => {
-            const Icon = sec.icon;
-            const direct =
-              Boolean(sec.href) &&
-              (pendingHref
-                ? pendingHref === sec.href
-                : sec.href === '/admin'
-                  ? pathname === '/admin'
-                  : pathname === sec.href || pathname.startsWith(`${sec.href}/`));
-            const active = direct || (sec.items?.some((it) => isSubItemActive(it)) ?? false) || openGroup === sec.id;
-            const badge = sec.href
-              ? badgeFor(sec.href)
-              : (sec.items ?? []).reduce((n, it) => n + badgeFor(it.href), 0);
-            const cls = `w-full flex flex-col items-center gap-1 rounded-2xl py-1.5 transition-colors ${
-              active ? 'text-[#7a5c17] font-semibold' : 'text-[#6b675e] hover:text-[#211C10]'
-            }`;
-            const inner = (
-              <>
-                <span
-                  className={`relative w-14 h-9 rounded-full flex items-center justify-center transition-colors ${
-                    active ? 'bg-[#F0E2BC]' : ''
-                  }`}
-                >
-                  <Icon className="w-[22px] h-[22px]" />
-                  {badge > 0 && (
-                    <span className="absolute -top-1 end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">
-                      {badge > 99 ? '99+' : badge}
-                    </span>
-                  )}
-                </span>
-                <span className="text-xs leading-snug flex items-center gap-0.5">
-                  {sec.label}
-                  {sec.items && <ChevronDown aria-hidden className="w-3 h-3 -rotate-90 rtl:rotate-90" />}
-                </span>
-              </>
-            );
-            return sec.href ? (
-              <Link
-                key={sec.id}
-                href={sec.href}
-                prefetch={true}
-                aria-current={direct ? 'page' : undefined}
-                onClick={() => {
-                  setPendingHref(sec.href!);
-                  setOpenGroup(null);
-                }}
-                className={cls}
-              >
-                {inner}
-              </Link>
-            ) : (
-              <button
-                key={sec.id}
-                type="button"
-                aria-expanded={openGroup === sec.id}
-                aria-haspopup="dialog"
-                onClick={() => setOpenGroup((g) => (g === sec.id ? null : sec.id))}
-                className={cls}
-              >
-                {inner}
-              </button>
-            );
-          })}
-        </nav>
-      </aside>
-
       {/* Main Content Area (No user-facing MobileBottomNav inside Admin Console) */}
       <div className="flex-1 flex flex-col min-w-0 md:ps-[88px] lg:ps-56 pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))]">
-        <header className="adm-header app-chrome-top fixed top-0 inset-x-0 lg:start-56 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#86661F] text-white border-[#6B5017]/30 px-4 sm:px-8 flex items-center justify-between gap-4">
+        <header className="adm-header app-chrome-top fixed top-0 inset-x-0 md:start-[88px] lg:start-56 z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#86661F] text-white border-[#6B5017]/30 px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            {/* Phones have no sidebar, so the logo lives here; on desktop the sidebar carries it */}
-            <Link href="/admin" aria-label="Funoon AI admin" className="lg:hidden flex items-center gap-2.5 min-w-0">
+            {/* Phones have no sidebar, so the logo lives here; elsewhere the sidebar carries it */}
+            <Link href="/admin" aria-label="Funoon AI admin" className="md:hidden flex items-center gap-2.5 min-w-0">
               <FununLogo size="sm" onGold />
               <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#211C10] text-[#FCFBF7]">
                 <ShieldCheck className="w-3 h-3 text-[#D6B45F]" />
                 ADMIN
               </span>
             </Link>
-            <h2 className="hidden lg:block text-sm font-bold truncate">Admin Console</h2>
+            <h2 className="hidden md:block text-sm font-bold truncate">Admin Console</h2>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <Link
               href="/library"
-              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#211C10]/20 bg-[#FCFBF7]/45 hover:bg-[#FCFBF7]/75 text-xs font-semibold text-[#211C10] transition-colors"
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#211C10]/20 bg-[#FCFBF7]/45 hover:bg-[#FCFBF7]/75 text-xs font-semibold text-[#211C10] transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Back to Funoon AI</span>
@@ -493,7 +420,7 @@ export function AdminDashboardShell({
         <main key={pathname} className="admin-page-in relative flex-1 p-4 sm:p-6 lg:p-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-8 max-w-7xl 2xl:max-w-[96rem] w-full mx-auto">{children}</main>
       </div>
 
-      {/* Phone navigation: five tabs (Home leaves for the app); Library and System open a sheet from the bottom (tablets use it from the rail) */}
+      {/* Phone navigation: five tabs (Home leaves for the app); Library and System open a sheet from the bottom  (tablets have the side menu) */}
       <div className="lg:hidden">
         <div
           aria-hidden="true"

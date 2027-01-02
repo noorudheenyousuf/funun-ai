@@ -8,7 +8,8 @@ import {
   BookOpen,
   Library,
   User,
-  ShieldCheck,
+  Cpu,
+  IndianRupee,
   Home,
   Sparkles,
   NotebookPen,
@@ -22,7 +23,7 @@ import {
 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { useTabState, type MainTabKey } from '@/components/layout/TabStateProvider';
-import { BrandLettering, FununLogo } from '@/components/brand/FununLogo';
+import { BrandLettering } from '@/components/brand/FununLogo';
 import { ALFUNOON, WORDMARK } from '@/components/brand/wordmarkPaths';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 import { DesktopSidebar, type SideItem, type SideSection } from '@/components/layout/DesktopSidebar';
@@ -208,6 +209,8 @@ export function AppShell({
             title: pick(locale, 'Manage', 'മാനേജ്', 'الإدارة'),
             items: [
               { ...pageItem('/admin', 'Dashboard', LayoutDashboard), active: false },
+              pageItem('/admin/ai-config', 'AI models', Cpu),
+              pageItem('/admin/ai-cost', 'AI cost', IndianRupee),
               pageItem('/admin/books', 'Books', BookCopy),
               pageItem('/admin/users', 'Users', Users),
               pageItem('/admin/feedback', 'Feedback', Flag),
@@ -226,6 +229,7 @@ export function AppShell({
   const isNotebook = pathname === '/gister';
 
   // The reader keeps the phone-style bottom bar on tablets, so the text gets the full width
+  // (elsewhere a tablet held upright has the side menu as a narrow rail)
   const showTabletRail = !isReaderPage;
 
   // The four main pages (and the library's own) wear the phone design (.ui-v2)
@@ -248,59 +252,9 @@ export function AppShell({
 
   return (
     <div className={`min-h-screen flex flex-col bg-background text-foreground ${appPage ? 'ui-v2' : `ui-head ${isReaderPage ? 'ui-reader' : ''}`}`}>
-      {/* Tablet rail (700-1023px, a tablet held upright): touch screens have no hover, so every icon carries its label */}
-      {showTabletRail && (
-        <aside
-          aria-label={pick(locale, 'Primary Navigation', 'പ്രധാന മെനു', 'القائمة الرئيسية')}
-          className="hidden md:flex lg:hidden flex-col fixed top-[calc(4rem+env(safe-area-inset-top))] bottom-0 start-0 z-30 w-[88px] bg-surface border-e border-border pb-[env(safe-area-inset-bottom)]"
-        >
-          <nav className="flex-1 overflow-y-auto overflow-x-hidden px-1 py-4 space-y-2">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = pendingHref ? pendingHref === item.key : item.match(pathname);
-              return (
-                <Link
-                  key={item.key}
-                  href={active ? item.href : lastRouteByTab[item.key] || item.href}
-                  prefetch={true}
-                  data-haptic="selection"
-                  onClick={(e) => handleNavClick(e, item.key, active)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`flex flex-col items-center gap-1 rounded-2xl py-1.5 transition-colors ${
-                    active ? 'text-primary-strong font-semibold' : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  <span
-                    className={`w-14 h-9 rounded-full flex items-center justify-center transition-colors ${
-                      active ? 'bg-primary-soft' : ''
-                    }`}
-                  >
-                    <Icon className={`w-[22px] h-[22px] ${active ? 'text-primary-strong' : ''}`} />
-                  </span>
-                  <span className={`leading-snug text-center whitespace-nowrap ${locale === 'ml' ? 'text-[10px] tracking-tight' : 'text-xs'}`}>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-          {user.isAdmin && (
-            <div className="border-t border-border px-2 py-3 shrink-0">
-              <Link
-                href="/admin"
-                aria-label={dict.nav.adminConsole}
-                className="flex flex-col items-center gap-1 rounded-2xl py-1.5 text-primary-strong"
-              >
-                <span className="w-14 h-9 rounded-full flex items-center justify-center bg-primary-soft">
-                  <ShieldCheck className="w-[22px] h-[22px]" />
-                </span>
-                <span className="text-xs leading-snug">{pick(locale, 'Admin', 'അഡ്മിൻ', 'الإدارة')}</span>
-              </Link>
-            </div>
-          )}
-        </aside>
-      )}
-
-      {/* Desktop: every page one click away */}
+      {/* Desktop and tablet: every page one click away */}
       <DesktopSidebar
+        tablet={showTabletRail}
         collapsed={!sidebarExpanded}
         toggle={{ onClick: toggleSidebar, label: sidebarExpanded ? dict.nav.collapseSidebar : dict.nav.expandSidebar }}
         sections={sideSections}
@@ -319,13 +273,12 @@ export function AppShell({
       >
         {/* Permanently Fixed Gold Theme Header (Full-width edge-to-edge, locked at top: 0) */}
         <header
-          className={`app-chrome-top m-header fixed top-0 inset-x-0 ${sidebarExpanded ? 'lg:start-56' : 'lg:start-[72px]'} z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#86661F] text-white border-[#6B5017]/30 v2:bg-[var(--head)] v2:text-[var(--head-ink)] v2:border-b-0`}
+          className={`app-chrome-top m-header fixed top-0 inset-x-0 ${showTabletRail ? 'md:start-[88px]' : ''} ${sidebarExpanded ? 'lg:start-56' : 'lg:start-[72px]'} z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#86661F] text-white border-[#6B5017]/30 v2:bg-[var(--head)] v2:text-[var(--head-ink)] v2:border-b-0`}
         >
           <div className="m-header-in h-14 sm:h-16 w-full px-4 sm:px-6 lg:px-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
               <Link href="/" className={`shrink-0 flex items-center ${isFullBleedResearch ? 'lg:hidden' : ''}`}>
-                <FununLogo size="sm" onGold className="max-md:!hidden lg:!hidden" />
-                <span className="flex items-center gap-2.5 md:max-lg:hidden">
+                <span className="flex items-center gap-2.5">
                     <span
                       aria-hidden="true"
                       lang="ar"
@@ -379,7 +332,7 @@ export function AppShell({
                       {(effectiveUser.fullName || 'S').charAt(0).toUpperCase()}
                     </span>
                   )}
-                  <span className="hidden lg:block text-start text-[13.5px] font-bold leading-tight">
+                  <span className="hidden md:block text-start text-[13.5px] font-bold leading-tight">
                     {effectiveUser.fullName || dict.nav.profile}
                     {effectiveUser.isAdmin && (
                       <span className="block text-[12px] font-medium opacity-80">{pick(locale, 'Admin', 'അഡ്മിൻ', 'الإدارة')}</span>

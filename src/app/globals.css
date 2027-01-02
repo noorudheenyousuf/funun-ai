@@ -83,7 +83,7 @@
 
 /* The app pages' look on phones (AppShell; not the reader, not admin). The same width is
    the `v2:` variant in tailwind.config.ts. */
-@media (max-width: 699px), (min-width: 1024px) {
+@media all {
   .ui-v2 {
     --background: #F4F5F3;
     --foreground: #211C10;
@@ -361,8 +361,8 @@ html.dark:not([data-reader-mode]) {
   --muted: #1B1912; --muted-foreground: #ABA491;
 }
 
-/* Desktop: the phone design (above) laid out wide, from the owner's funoon-desktop.html */
-@media (min-width: 1024px) {
+/* Tablet and desktop: the phone design (above) laid out wide, from the owner's funoon-desktop.html */
+@media (min-width: 700px) {
   /* One brown gold for the header and what hangs from it */
   html:not([data-reader-mode]) { --cap: #86661F; --cap-deep: #6B5017; --cap-ink: #FFFFFF; }
   html.dark:not([data-reader-mode]) { --cap: #34290F; --cap-deep: #241D0E; }
@@ -388,8 +388,6 @@ html.dark:not([data-reader-mode]) {
   .ui-v2 .m-band h1 { font-size: 30px; }
   .ui-v2 .m-band p { font-size: 14.5px; }
   .app-band + * { margin-top: -50px; }
-  .m-prof-band, .ui-v2 .m-prof-band { display: block; height: 7rem; border-radius: 0 0 34px 34px !important; }
-  .m-prof-band + div { margin-top: -4rem; }
   html:not(.dark) .app-cap { display: block; height: 9rem; margin-bottom: -9rem; background: linear-gradient(180deg, var(--cap), var(--cap-deep)); border-radius: 0 0 34px 34px; }
   html:not(.dark) .app-cap + main :is(h1, h1 ~ p, h1 + div p) { color: var(--cap-ink); }
   html:not(.dark) .app-cap + main div:has(> div > h1) { border-bottom-width: 0; }
@@ -421,6 +419,11 @@ html.dark:not([data-reader-mode]) {
 
   /* My Shelf and Profile */
   .ui-v2 .m-tabs3 { max-width: 640px; border-radius: 24px; margin-inline: 0; }
+}
+/* Profile is two columns only from 1024px */
+@media (min-width: 1024px) {
+  .m-prof-band, .ui-v2 .m-prof-band { display: block; height: 7rem; border-radius: 0 0 34px 34px !important; }
+  .m-prof-band + div { margin-top: -4rem; }
   .ui-v2 .m-prof-right { padding-top: 58px; }
   .ui-v2 .m-who { margin-top: 0; padding: 0 22px 22px; }
   .ui-v2 .m-avatar { width: 112px; height: 112px; margin-top: -56px; border-radius: 36px; font-size: 44px; }
@@ -478,7 +481,7 @@ html.dark:not([data-reader-mode]) {
 }
 
 /* Desktop: the AI chat asks in the same box as Home */
-@media (min-width: 1024px) {
+@media (min-width: 700px) {
   .ui-head .m-chat .app-ask { max-width: 820px; }
   html:not(.dark) div:has(> .app-ask) { background: #FFFFFF; border-top: 0; }
 }
@@ -895,7 +898,7 @@ html[data-reader-mode='single'] .reader-canvas {
   to { opacity: 1; transform: none; }
 }
 /* A book's page (funoon-book.html): the gold head carries the page's own bar, the card hangs over it */
-@media (max-width: 699px), (min-width: 1024px) {
+@media all {
   .ui-v2 .bk-cover { filter: drop-shadow(0 9px 10px #2b241359); }
   .ui-v2 .bk-bar { border-bottom-width: 0; background: transparent; backdrop-filter: none; padding-inline: 14px; }
   .ui-v2 .bk-bar > div > a, .ui-v2 .bk-bar > div > div > button, .ui-v2 .bk-bar > div > div > div > button { border-radius: 13px; background: rgb(255 255 255 / 0.15); color: #fff; }
@@ -926,7 +929,7 @@ html[data-reader-mode='single'] .reader-canvas {
   .ui-v2 .bk-cap ~ * { position: relative; }
   .ui-v2 .bk-tabs { top: calc(68px + env(safe-area-inset-top)); padding-block: 0; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 700px) {
   .ui-v2 .bk-bar { position: relative; top: auto; }
   .ui-v2 main .bk-page h1 { color: var(--foreground) !important; }
   .ui-v2 .bk-tabs { padding-inline: 0; }
@@ -934,7 +937,7 @@ html[data-reader-mode='single'] .reader-canvas {
 
 /* Admin, from the owner's design: gold head that curves down behind the page's title, white
    soft cards on light grey, a floating bar on phones. Admin keeps its one light theme. */
-@media (max-width: 699px), (min-width: 1024px) {
+@media all {
   .ui-admin { --head: #86661F; --head-deep: #6B5017; --head-glow: #D9B964; background: #F4F5F3; font-family: var(--font-jakarta), var(--font-malayalam), var(--font-ibm-arabic), sans-serif; }
   html:has(.ui-admin) body { background: #F4F5F3; }
   .ui-admin .font-sans { font-family: inherit; }
@@ -984,7 +987,7 @@ html[data-reader-mode='single'] .reader-canvas {
   .ui-admin .adm-nav li[data-active='true'] > * { background: #2B2413; color: #F7E9BF; }
   .ui-admin .adm-nav li[data-active='true'] svg { color: #F7E9BF; transform: none; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 700px) {
   /* The desktop side menu is shared with the app; the title lines up under the header */
   .ui-admin .adm-cap { height: 10rem; margin-bottom: -10rem; }
 }
@@ -1137,3 +1140,14 @@ html[lang='ml'] :is(.leading-none, .leading-tight) {
 :where(html:not(.dark):not([data-reader-mode])) .hover\:text-\[\#84611B\]:hover { color: #745814; }
 :where(html:not(.dark)) .app-chrome-side .bg-\[\#C49A3A\] { background-color: #86661F; }
 /* END desktop-old-colours */
+
+/* The side menu on a short window (a laptop, a tablet): closer rows, so the admin's AI models and AI cost stay in view */
+@media (min-width: 1024px) and (max-height: 840px) {
+  .app-chrome-side > div:first-child { height: 3.25rem; }
+  .app-chrome-side nav a { height: 2rem; }
+  .app-chrome-side nav > div + div { margin-top: 0.25rem; padding-top: 0.25rem; }
+  .app-chrome-side nav p { display: none; }
+  .app-chrome-side > div:last-child { padding-bottom: 0.25rem; }
+  .app-chrome-side > div:last-child > a { padding-block: 0.25rem; }
+  .app-chrome-side > div:last-child > * + * { margin-top: 0.125rem; }
+}
