@@ -35,7 +35,7 @@ import { GoldGlassModal } from '@/components/ui/GoldGlassModal';
 import { PAGE_WIDTH, PageBand, SectionTitle } from '@/components/ui/PageBand';
 import { LibraryBookCard } from '@/components/library/LibraryBookCard';
 import { ContinueReadingSection } from '@/components/library/ContinueReadingSection';
-import type { LibraryBookWithMeta } from '@/components/library/LibraryBrowser';
+import type { LibraryCardBook } from '@/lib/library/libraryTypes';
 import {
   RECENT_BOOKS_STORAGE_KEY,
   type RecentBookEntry,
@@ -62,8 +62,8 @@ interface WorkspaceHubProps {
   annotationNotes: PersonalNoteRecord[];
   favoriteNotes: PersonalNoteRecord[];
   initialRecentBooks?: RecentBookEntry[];
-  coverBySlug?: Record<string, { coverUrl?: string | null; disciplineKey?: string | null }>;
-  catalogBooks?: LibraryBookWithMeta[];
+  /** The catalog entries of the books on this shelf, not the whole catalog */
+  catalogBooks?: LibraryCardBook[];
   initialTab?: WorkspaceTabKey;
   isAuthenticated: boolean;
 }
@@ -181,7 +181,6 @@ export function WorkspaceHub({
   annotationNotes,
   favoriteNotes,
   initialRecentBooks = [],
-  coverBySlug = {},
   catalogBooks = [],
   initialTab,
   isAuthenticated,
@@ -207,17 +206,20 @@ export function WorkspaceHub({
   const isDesktop = useSyncExternalStore(subscribeDesktop, () => window.matchMedia(DESKTOP).matches, () => false);
   const noteFilter = isDesktop ? 'all' : savedFilter;
 
+  // Books read on this device but not yet in the profile: the server did not send them
+  const [extraBooks, setExtraBooks] = useState<LibraryCardBook[]>([]);
+
   const catalogByBookId = useMemo(() => {
-    const map = new Map<string, LibraryBookWithMeta>();
+    const map = new Map<string, LibraryCardBook>();
     for (const b of catalogBooks) map.set(b.id, b);
     return map;
   }, [catalogBooks]);
 
   const catalogBySlug = useMemo(() => {
-    const map = new Map<string, LibraryBookWithMeta>();
-    for (const b of catalogBooks) map.set(b.slug, b);
+    const map = new Map<string, LibraryCardBook>();
+    for (const b of [...extraBooks, ...catalogBooks]) map.set(b.slug, b);
     return map;
-  }, [catalogBooks]);
+  }, [catalogBooks, extraBooks]);
 
   const [recentBooks, setRecentBooks] = useState<RecentBookEntry[]>(initialRecentBooks);
 
@@ -242,10 +244,21 @@ export function WorkspaceHub({
         .sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0))
         .slice(0, MAX_RECENT_BOOKS);
       setRecentBooks(merged);
+
+      const sent = new Set(catalogBooks.map((b) => b.slug));
+      const missing = merged.map((b) => b.slug).filter((slug) => !sent.has(slug));
+      if (missing.length) {
+        void fetch(`/api/v1/library/books?${new URLSearchParams({ slugs: missing.join(',') })}`)
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data: { books: LibraryCardBook[] } | null) => {
+            if (data) setExtraBooks(data.books);
+          })
+          .catch(() => {});
+      }
     } catch {
       setRecentBooks(initialRecentBooks);
     }
-  }, [initialRecentBooks]);
+  }, [initialRecentBooks, catalogBooks]);
 
   const handleRemoveRecent = (slug: string) => {
     const next = recentBooks.filter((b) => b.slug !== slug);
@@ -530,7 +543,6 @@ export function WorkspaceHub({
 
   const renderRecentCard = (item: RecentBookEntry) => {
               const matched = catalogBySlug.get(item.slug);
-              const cover = coverBySlug[item.slug];
               const existingFav = favorites.find(
                 (f) => (matched?.id && f.bookId === matched.id) || f.slug === item.slug
               );
@@ -547,8 +559,8 @@ export function WorkspaceHub({
                     item.author_name_ar ||
                     null
                   }
-                  coverImageUrl={matched?.cover_image_url || cover?.coverUrl}
-                  disciplineKey={matched?.categorySlug || matched?.madhhab || cover?.disciplineKey}
+                  coverImageUrl={matched?.cover_image_url}
+                  disciplineKey={matched?.categorySlug || matched?.madhhab}
                   disciplineLabel={matched?.categoryNameAr}
                   volumeCount={matched?.total_volumes}
                   deathYearHijri={matched?.authorDeathHijri}
