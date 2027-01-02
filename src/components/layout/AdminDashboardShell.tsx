@@ -415,7 +415,7 @@ export function AdminDashboardShell({
           </div>
         )}
 
-        {pathname !== '/admin/panel' && <div aria-hidden="true" className="adm-cap hidden" />}
+        <div aria-hidden="true" className="adm-cap hidden" />
 
         <main key={pathname} className="admin-page-in relative flex-1 p-4 sm:p-6 lg:p-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-8 max-w-7xl 2xl:max-w-[96rem] w-full mx-auto">{children}</main>
       </div>

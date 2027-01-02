@@ -29,10 +29,6 @@ interface Tile {
   figure?: string;
 }
 
-const STAR = `url("data:image/svg+xml,${encodeURIComponent(
-  "<svg xmlns='http://www.w3.org/2000/svg' width='72' height='72' fill='none' stroke='#fff' stroke-opacity='.17' stroke-width='1.2'><path d='M22 22h28v28H22zM36 16.2 55.8 36 36 55.8 16.2 36zM36 0v16M36 56v16M0 36h16M56 36h16'/></svg>"
-)}")`;
-
 export default async function AdminPanelPage() {
   const ctx = await requireAdminUser();
   const count = async (table: 'books' | 'profiles' | 'categories') => {
@@ -81,10 +77,8 @@ export default async function AdminPanelPage() {
 
   return (
     <div className="space-y-6">
-      <header
-        className="rounded-3xl bg-[#B8912F] px-6 py-6 text-white lg:-mx-8 lg:-mt-8 lg:rounded-t-none lg:rounded-b-[40px] lg:px-8 lg:pb-10 lg:!bg-none lg:!bg-[var(--cap)] lg:text-[var(--cap-ink)]"
-        style={{ backgroundImage: `${STAR}, linear-gradient(105deg,#9C7A24,#C49A3A 55%,#CFA94C)` }}
-      >
+      {/* The shell's gold cap sits behind this; the padding keeps the first group below it */}
+      <header className="pb-14 lg:pb-12">
         <h1 className="text-2xl font-bold">Admin Panel</h1>
         <p className="mt-1 text-sm">Everything you manage, in one place</p>
       </header>
