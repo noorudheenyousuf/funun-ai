@@ -98,6 +98,12 @@ function stripInvalidRefNumbers(text: string, max: number): string {
 }
 
 /**
+ * Off (the owner's choice, for the cost): the ordinary cheap search finds the pages and the deep model is called once,
+ * to read them and write. On, in the admin's Paid mode it also searches the books and checks its draft (up to 7 calls).
+ */
+const DEEP_MODEL_RESEARCH = false;
+
+/**
  * POST /api/v1/research/chat
  * Runs the shared Zero-Hallucination Scholarly RAG pipeline across Gemini, ChatGPT, or Claude.
  * Admins bypass rate limits and context restrictions; standard users have quota protection.
@@ -130,9 +136,8 @@ export async function POST(request: Request) {
   const provider = normalizeProvider(body.provider);
   const access = await getAiAccess({ id: ctx.user.id, isAdmin: ctx.isAdmin });
   const deep = access.mode !== 'free' && body.deep === true;
-  // It costs three to five times a plain deep answer, so only the admin's Paid mode has it for now
-  const deepReading = deep && access.mode === 'admin';
-  const stopWritingAt = deepReading ? 285_000 : 54_000;
+  const deepReading = DEEP_MODEL_RESEARCH && deep && access.mode === 'admin';
+  const stopWritingAt = deepReading ? 285_000 : deep ? 150_000 : 54_000;
   let tier = tierFor(access, deep);
   // On the billed keys the deep switch picks the model. Otherwise admins answer on the stronger model
   // and readers stay on the fast one, except for their first questions of the day (below).
@@ -466,7 +471,7 @@ export async function POST(request: Request) {
           // Immediate 0ms first-byte heartbeat so Vercel never aborts pre-stream
           safeEnqueue(sse('status', { stage: 'searching', conversationId }));
           // Between two rounds of a deep answer nothing else is sent for up to a minute
-          if (deepReading) pulse = setInterval(() => safeEnqueue(sse('pulse', {})), 15_000);
+          if (deep) pulse = setInterval(() => safeEnqueue(sse('pulse', {})), 15_000);
 
           const ragStream = await runScholarlyRagStream({
             startedAt,

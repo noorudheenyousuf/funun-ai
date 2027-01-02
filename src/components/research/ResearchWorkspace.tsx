@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { DeepSwitch, usePaidPlan } from '@/components/research/DeepSwitch';
@@ -631,6 +632,12 @@ function ThreeSquareDotsLoader() {
   );
 }
 
+const EXAMPLE_QUESTIONS = [
+  'വുളൂഇന്റെ ഫർളുകൾ എത്ര?',
+  'حكم اقتناء الكلب في المذاهب الأربعة',
+  'യാത്രയിൽ നിസ്കാരം ജംഅ് ചെയ്യാനുള്ള നിബന്ധനകൾ',
+];
+
 export function ResearchWorkspace({
   conversations: initialConversations,
   isAdmin = false,
@@ -713,6 +720,10 @@ export function ResearchWorkspace({
   // Left Slide-Over Drawer (Recent Chats ONLY)
   const [drawerOpen, setDrawerOpen] = useState(urlDrawer === 'recents');
 
+  // Desktop: the app header's left corner, where the topic's name is shown
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setHeaderSlot(document.getElementById('app-header-title')), []);
+
   // Desktop: the recent chats panel on the right can be put away
   const [recentsShown, setRecentsShown] = useState(true);
   useEffect(() => {
@@ -762,6 +773,10 @@ export function ResearchWorkspace({
   const [loadingConv, setLoadingConv] = useState(false);
   const convCacheRef = useRef<Map<string, { conversation: Record<string, unknown> | null; messages: ChatMessageItem[] }>>(new Map());
   const [error, setError] = useState<string | null>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+  // Nothing asked yet: a short welcome with example questions fills the page
+  const isEmptyChat =
+    !aiClosed && !loading && !error && messages.length === 0 && !activeConversationId && !urlConversationId && !urlQuery;
   const [bookSelectionWarning, setBookSelectionWarning] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedbackByMsgId, setFeedbackByMsgId] = useState<Record<string, 'up' | 'down'>>({});
@@ -1710,7 +1725,7 @@ export function ResearchWorkspace({
   const activeModelMeta = geminiModels.find((m) => m.id === selectedModel) || geminiModels[0];
 
   return (
-    <div className="min-h-[calc(100dvh-7.5rem)] md:min-h-0 md:h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-4rem)] bg-[#FFFDF7] text-[#171717] flex flex-col md:overflow-hidden lg:relative">
+    <div className="min-h-[calc(100dvh-7.5rem)] md:min-h-0 md:h-[calc(100dvh-4rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-4rem)] bg-[#FFFDF7] text-[#171717] flex flex-col lg:flex-row md:overflow-hidden">
       {/* Fixed-Height Recent Chats Modal (Matches Search Scope Filter Modal) */}
       <RecentChatsModal
         open={drawerOpen}
@@ -1723,14 +1738,31 @@ export function ResearchWorkspace({
       />
 
       {/* Main Clean Light-Theme Q&A Column (Scrollable independently on desktop) */}
-      {/* On desktop the recent chats sit under this column's sub header, which keeps the full width */}
-      <div
-        className={`flex-1 min-w-0 flex flex-col md:h-full md:overflow-hidden ${
-          recentsShown ? 'lg:[&>*:not(.app-cap-bar)]:pe-64 xl:[&>*:not(.app-cap-bar)]:pe-80' : ''
-        }`}
-      >
-        {/* Chat Sub-Header: Left 3-line Recents, Center Topic + New Chat, Right 3-Dot Hanging Menu */}
-        <div className="app-cap-bar lg:h-14 sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] md:static md:z-auto z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
+      <div className="flex-1 min-w-0 flex flex-col md:h-full md:overflow-hidden">
+        {/* Desktop: the topic's name alone, in the left corner of the app header */}
+        {headerSlot &&
+          createPortal(
+            <div className="flex items-center gap-1.5 min-w-0">
+              {isCurrentPinned && <Pin className="w-4 h-4 shrink-0" />}
+              <h1 dir="auto" className="text-base font-semibold truncate font-arabic" title={activeTopicTitle}>
+                {activeTopicTitle}
+              </h1>
+              {activeConversationId && (
+                <button
+                  type="button"
+                  onClick={handleOpenRenameModal}
+                  aria-label={pick(locale, 'Rename', 'പേര് മാറ്റുക', 'إعادة تسمية')}
+                  title={pick(locale, 'Rename', 'പേര് മാറ്റുക', 'إعادة تسمية')}
+                  className="w-8 h-8 rounded-lg hover:bg-black/10 flex items-center justify-center transition-colors shrink-0"
+                >
+                  <Pencil className="w-4 h-4" />
+                </button>
+              )}
+            </div>,
+            headerSlot
+          )}
+        {/* Phone and tablet sub-header: New Chat, the topic, 3-dot menu */}
+        <div className="lg:hidden sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] md:static md:z-auto z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
           <div className="max-w-5xl xl:max-w-6xl mx-auto flex items-center justify-between gap-2">
             {/* Left: New Chat */}
             <button
@@ -1769,23 +1801,7 @@ export function ResearchWorkspace({
               </button>
             </div>
 
-            {/* Right: recent chats panel (desktop) and the 3-dot action menu */}
-            <button
-              type="button"
-              data-haptic="selection"
-              onClick={toggleRecents}
-              aria-pressed={recentsShown}
-              aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
-              title={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
-              className={`hidden lg:flex h-9 px-3 rounded-xl border items-center gap-1.5 text-xs font-semibold transition-colors shrink-0 ${
-                recentsShown
-                  ? 'border-[#1D180B]/40 bg-[#FFFDF8] text-[#1D180B]'
-                  : 'border-[#1D180B]/30 bg-transparent text-[#1D180B]'
-              }`}
-            >
-              <PanelRight className="w-4 h-4 rtl:-scale-x-100" />
-              <span>{pick(locale, 'Recent', 'മുൻ ചാറ്റ്', 'السابقة')}</span>
-            </button>
+            {/* Right: the 3-dot action menu */}
             <div className="relative shrink-0" ref={chatMenuRef}>
               <button
                 type="button"
@@ -1891,6 +1907,38 @@ export function ResearchWorkspace({
         {loadingConv ? (
           <div className="py-16 flex justify-center">
             <ThreeSquareDotsLoader />
+          </div>
+        ) : isEmptyChat ? (
+          <div className="min-h-[calc(100dvh-24rem)] md:min-h-[calc(100dvh-20rem)] flex flex-col items-center justify-center text-center">
+            <h2 className="text-2xl lg:text-3xl font-bold text-[#84611B] font-arabic">
+              {pick(locale, 'What would you like to know?', 'എന്താണ് അറിയേണ്ടത്?', 'ماذا تريد أن تعرف؟')}
+            </h2>
+            <p className="mt-2 text-sm lg:text-base text-[#737373] font-arabic">
+              {pick(
+                locale,
+                'Answers from the classical books, with their references',
+                'കിതാബുകളിൽ നിന്നുള്ള ഉത്തരം, ഉദ്ധരണി സഹിതം',
+                'إجابات من كتب التراث مع ذكر المصادر'
+              )}
+            </p>
+            {/* A tap only fills the question box; nothing is sent or counted */}
+            <div className="mt-6 w-full max-w-md flex flex-col gap-2.5">
+              {EXAMPLE_QUESTIONS.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  dir="auto"
+                  data-haptic="selection"
+                  onClick={() => {
+                    setPrompt(q);
+                    promptRef.current?.focus();
+                  }}
+                  className="w-full rounded-xl border border-[#E8DFC8] bg-white hover:border-[#C49A3A] px-4 py-3 text-sm text-center text-[#171717] font-arabic leading-relaxed transition-colors"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
           <div className="space-y-6">
@@ -2183,6 +2231,7 @@ export function ResearchWorkspace({
           />
 
           <textarea
+            ref={promptRef}
             rows={2}
             dir={prompt ? 'auto' : undefined}
             value={prompt}
@@ -2212,6 +2261,20 @@ export function ResearchWorkspace({
                 className="w-9 h-9 rounded-xl border border-[#E8DFC8] bg-[#FFFDF7] hover:border-[#C49A3A] text-[#171717] flex lg:hidden items-center justify-center transition-colors shrink-0"
               >
                 <History className="w-4 h-4 text-[#C49A3A]" />
+              </button>
+              <button
+                type="button"
+                onClick={toggleRecents}
+                aria-pressed={recentsShown}
+                aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
+                title={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
+                className={`hidden lg:flex w-9 h-9 rounded-xl border items-center justify-center transition-colors shrink-0 ${
+                  recentsShown
+                    ? 'border-[#C49A3A] bg-[#C49A3A]/15 text-[#84611B]'
+                    : 'border-[#E8DFC8] bg-[#FFFDF7] hover:border-[#C49A3A] text-[#171717]'
+                }`}
+              >
+                <PanelRight className="w-4 h-4 rtl:-scale-x-100" />
               </button>
               <DeepSwitch plan={paidPlan} deep={deepAnswer} onToggle={() => setDeepAnswer((v) => !v)} />
             </div>
@@ -2270,7 +2333,7 @@ export function ResearchWorkspace({
       {/* Desktop: recent chats, on the right */}
       <aside
         aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
-        className={`hidden ${recentsShown ? 'lg:flex' : ''} lg:flex-col lg:absolute lg:top-14 lg:bottom-0 lg:end-0 w-64 xl:w-80 bg-surface border-s border-border overflow-hidden print:!hidden`}
+        className={`hidden ${recentsShown || aiClosed ? 'lg:flex' : ''} lg:flex-col w-64 xl:w-80 shrink-0 h-full bg-surface border-s border-border overflow-hidden print:!hidden`}
       >
         <div className="px-4 py-3.5 border-b border-border flex items-center justify-between gap-2 shrink-0">
           <h2 className="text-base font-bold text-[#C49A3A] tracking-tight truncate">

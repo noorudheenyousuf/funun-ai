@@ -342,6 +342,8 @@ export function AppShell({
                     )}
                   </span>
               </Link>
+              {/* Desktop: a page may put its title here (AI chat) */}
+              <div id="app-header-title" className="hidden lg:block min-w-0 text-[var(--cap-ink)]" />
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">

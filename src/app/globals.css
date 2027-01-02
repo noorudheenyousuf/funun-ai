@@ -387,8 +387,6 @@
   .app-band + * { margin-top: -56px; }
   .m-prof-band { display: block; height: 10rem; background: var(--cap) !important; border-radius: 0 0 40px 40px !important; }
   .m-prof-band + div { margin-top: -7rem; }
-  .app-cap-bar { background: var(--cap) !important; border-bottom-width: 0 !important; border-radius: 0 0 28px 28px; padding-bottom: 14px !important; }
-  .app-cap-bar h1 { color: var(--cap-ink); }
   html:not(.dark) .app-cap { display: block; height: 9rem; margin-bottom: -9rem; background: var(--cap); border-radius: 0 0 40px 40px; }
   html:not(.dark) .app-cap + main :is(h1, h1 ~ p, h1 + div p) { color: var(--cap-ink); }
   html:not(.dark) .app-cap + main div:has(> div > h1) { border-bottom-width: 0; }
@@ -406,7 +404,6 @@
   html:not(.dark) .app-ask textarea { flex: 1; min-height: 66px; padding: 8px 10px; font-size: 17px; }
   html:not(.dark) .app-ask > div:last-child { border-top: 0; padding-top: 0; }
   /* Tools on the left and send at the far end, as on Home */
-  html:not(.dark) .app-ask > div:last-child > div:first-child:not(:has(button:not([aria-label='Recent Chats']))) { display: none; }
   html:not(.dark) .app-ask > div:last-child > div:last-child { flex: 1; gap: 8px; }
   html:not(.dark) .app-ask > div:last-child > div:last-child > button:last-child { margin-inline-start: auto; }
   html:not(.dark) .app-ask > div:last-child button { height: 46px; min-width: 46px; border-radius: 14px; }
