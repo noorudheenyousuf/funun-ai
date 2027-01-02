@@ -428,7 +428,7 @@ export function AppShell({
       </div>
 
       {/* Mobile 4-Item Fixed Bottom Navigation */}
-      <MobileBottomNav hideOnTablet={showTabletRail} floating={appPage} />
+      <MobileBottomNav hideOnTablet={showTabletRail} floating={appPage || isFullBleedResearch} />
     </div>
   );
 }

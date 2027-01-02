@@ -16,7 +16,10 @@ import {
   History,
   PanelRight,
   Menu,
-  MoreVertical,
+  MoreHorizontal,
+  Info,
+  Moon,
+  Sun,
   Pin,
   Printer,
   Home,
@@ -249,16 +252,16 @@ function ReferencesPanel({
   const [readOpen, setReadOpen] = useState(false);
   if (refs.length === 0 && !modelLabel) return null;
   return (
-    <div className="rounded-xl border border-[#E8DFC8] bg-white overflow-hidden">
+    <div className="ch-refs overflow-hidden rounded-[20px] bg-[#F4F5F3]">
       <button
         type="button"
         data-haptic="selection"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="w-full min-h-[48px] flex items-center justify-between gap-2 px-4 py-3 text-[13px] font-semibold text-[#84611B] hover:bg-[#C49A3A]/8 transition-colors"
+        className="w-full min-h-[58px] flex items-center justify-between gap-2 px-[17px] py-3 text-[15px] font-bold text-[#211C10]"
       >
         <span className="inline-flex items-center gap-1.5">
-          <BookOpen className="w-3.5 h-3.5 text-[#C49A3A]" />
+          <BookOpen className="w-[18px] h-[18px] text-[#8C6B1F]" />
           {pick(locale, 'References', 'അവലംബങ്ങൾ', 'المراجع')} ({refs.length})
         </span>
         <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -418,7 +421,7 @@ function renderFormattedParagraphs(
 
         // [10][11] would read as 1011: put a comma between numbers that touch
         const followsNumber = parts[idx - 1] === '' && /^\[\d+(?:\s*[,،]\s*\d+)*\]$/.test(parts[idx - 2] || '');
-        const comma = <span className="relative -top-[0.55em] text-[10px] leading-none text-[#A77D24]">,</span>;
+        const comma = null;
 
         return (
           <span key={`${keyPrefix}-${idx}`} className="inline align-baseline">
@@ -441,7 +444,7 @@ function renderFormattedParagraphs(
                   data-haptic="selection"
                   onClick={() => onOpenCitation(num, cit)}
                   title={`${cit.book_title_ar} — ج ${cit.volume_number} ص ${cit.printed_page_number || cit.page_number}`}
-                  className="relative -top-[0.55em] inline-block px-0.5 text-[10px] leading-none font-bold text-[#A77D24] hover:text-[#171717] cursor-pointer after:absolute after:-inset-2"
+                  className="relative -top-[3px] mx-0.5 inline-grid h-[19px] min-w-[19px] place-items-center rounded-[6px] bg-[#F6EFDD] px-1 align-middle text-[11.5px] leading-none font-bold text-[#8C6B1F] cursor-pointer after:absolute after:-inset-2"
                 >
                   {num}
                 </button>
@@ -473,7 +476,7 @@ function renderFormattedParagraphs(
             data-haptic="selection"
             onClick={() => onOpenCitation(matched.refNumber, matched.citation)}
             title={`${matched.citation.book_title_ar} — ج ${matched.citation.volume_number} ص ${matched.citation.printed_page_number || matched.citation.page_number}`}
-            className="relative -top-[0.55em] inline-block px-0.5 text-[10px] leading-none font-bold text-[#A77D24] hover:text-[#171717] cursor-pointer after:absolute after:-inset-2"
+            className="relative -top-[3px] mx-0.5 inline-grid h-[19px] min-w-[19px] place-items-center rounded-[6px] bg-[#F6EFDD] px-1 align-middle text-[11.5px] leading-none font-bold text-[#8C6B1F] cursor-pointer after:absolute after:-inset-2"
           >
             <span>{matched.refNumber}</span>
           </button>
@@ -632,6 +635,12 @@ function ThreeSquareDotsLoader() {
   );
 }
 
+/** The model's whole answer is its "not found in the passages" sentence. */
+function isNotFoundNote(text: string): boolean {
+  const t = text.trim();
+  return t.length < 160 && !t.includes('[') && /(لم أقف على|ഭാഗങ്ങളിൽ ഇത് കണ്ടില്ല|not found in the retrieved passages)/.test(t);
+}
+
 const EXAMPLE_QUESTIONS = [
   'വുളൂഇന്റെ ഫർളുകൾ എത്ര?',
   'حكم اقتناء الكلب في المذاهب الأربعة',
@@ -646,7 +655,7 @@ export function ResearchWorkspace({
   const router = useRouter();
   const searchParams = useSearchParams();
   const newSessionRequestedRef = useRef(false);
-  const { locale, haptic, dict } = useUI();
+  const { locale, haptic, dict, theme, toggleTheme } = useUI();
   const [paidPlan, loadPlan] = usePaidPlan();
   const [deepAnswer, setDeepAnswer] = useState(false);
   // A question arriving from the first screen brings its own choice, before the state has caught up
@@ -1731,6 +1740,7 @@ export function ResearchWorkspace({
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         conversations={sortedConversations}
+        pinnedIds={pinnedIds}
         activeConversationId={activeConversationId}
         onSelectConversation={(id) => void loadConversation(id)}
         onNewChat={handleNewSession}
@@ -1810,11 +1820,24 @@ export function ResearchWorkspace({
                 aria-label={pick(locale, 'Chat options', 'ചാറ്റ് ഓപ്ഷനുകൾ', 'خيارات المحادثة')}
                 className="w-9 h-9 rounded-xl border border-[#E8DFC8] bg-white hover:border-[#C49A3A] text-[#171717] flex items-center justify-center transition-colors"
               >
-                <MoreVertical className="w-4 h-4" />
+                <MoreHorizontal className="w-5 h-5" />
               </button>
 
               {chatMenuOpen && (
                 <div className="absolute end-0 mt-2 w-52 rounded-2xl border border-[#E8DFC8] bg-[#FFFDF7] shadow-xl py-1.5 z-50 animate-gold-glass-in">
+                  {/* Phones have no app header on the chat, so the theme switch is here */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChatMenuOpen(false);
+                      toggleTheme();
+                    }}
+                    className="md:hidden w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-start transition-colors"
+                  >
+                    {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-[#C49A3A]" /> : <Moon className="w-3.5 h-3.5 text-[#C49A3A]" />}
+                    <span>{theme === 'dark' ? pick(locale, 'Light mode', 'ലൈറ്റ് മോഡ്', 'الوضع الفاتح') : pick(locale, 'Dark mode', 'ഡാർക്ക് മോഡ്', 'الوضع الداكن')}</span>
+                  </button>
+
                   <button
                     type="button"
                     disabled={!activeConversationId}
@@ -1963,7 +1986,7 @@ export function ResearchWorkspace({
                   <div key={msg.id} data-msg-id={msg.id} className="flex justify-end scroll-mt-24">
                     <div
                       dir={isArabicMsg ? 'rtl' : 'ltr'}
-                      className={`max-w-[88%] rounded-2xl rounded-ee-sm bg-[#C49A3A] text-white px-4 py-3 text-sm font-arabic leading-relaxed shadow-sm ${
+                      className={`ch-q max-w-[84%] rounded-[19px] rounded-ee-md bg-[linear-gradient(120deg,#7A5C19,#A07C2A)] text-white px-[17px] py-[9px] text-base font-arabic leading-[1.7] ${
                         isArabicMsg ? 'text-right' : 'text-left'
                       }`}
                     >
@@ -1978,14 +2001,21 @@ export function ResearchWorkspace({
               return (
                 <div key={msg.id} className="space-y-3">
                   {/* Direct Scholarly Answer: Strict RTL Right-Aligned for Arabic, Strict LTR Left-Aligned for Malayalam/English */}
+                  {isNotFoundNote(content) ? (
+                    <div dir={isArabicMsg ? 'rtl' : 'ltr'} className="flex items-center gap-3 rounded-[18px] bg-[#F4F5F3] px-4 py-3 text-[15.5px] leading-[1.7] text-[#211C10] font-arabic">
+                      <Info className="h-5 w-5 shrink-0 text-[#8C6B1F]" />
+                      <span>{content.trim()}</span>
+                    </div>
+                  ) : (
                   <div
                     dir={isArabicMsg ? 'rtl' : 'ltr'}
-                    className={`text-[15px] text-[#171717] space-y-2 font-arabic ${
+                    className={`ch-an text-[16.5px] leading-loose text-[#211C10] space-y-2 font-arabic ${
                       isArabicMsg ? 'text-right' : 'text-left'
                     }`}
                   >
                     {renderFormattedParagraphs(content, citations, isArabicMsg, openCitation)}
                   </div>
+                  )}
 
                   {/* Collapsible References: one numbered row per cited book + volume */}
                   {!(loading && msg.id.startsWith('stream-')) && (
@@ -2023,13 +2053,13 @@ export function ResearchWorkspace({
                         onClick={() => toggleFeedback(msg.id, 'up')}
                         title={pick(locale, 'Helpful', 'ഉപകാരപ്പെട്ടു', 'مفيد')}
                         aria-label={pick(locale, 'Thumbs up', 'ഉപകാരപ്പെട്ടു', 'مفيد')}
-                        className={`p-1.5 rounded-lg transition-colors ${
+                        className={`grid h-[34px] w-9 place-items-center rounded-[11px] transition-colors ${
                           feedbackByMsgId[msg.id] === 'up'
                             ? 'text-emerald-600 bg-emerald-50'
                             : 'text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6]'
                         }`}
                       >
-                        <ThumbsUp className="w-3.5 h-3.5" />
+                        <ThumbsUp className="w-[18px] h-[18px]" />
                       </button>
 
                       <button
@@ -2038,13 +2068,13 @@ export function ResearchWorkspace({
                         onClick={() => toggleFeedback(msg.id, 'down')}
                         title={pick(locale, 'Not helpful', 'ഉപകാരപ്പെട്ടില്ല', 'غير مفيد')}
                         aria-label={pick(locale, 'Thumbs down', 'ഉപകാരപ്പെട്ടില്ല', 'غير مفيد')}
-                        className={`p-1.5 rounded-lg transition-colors ${
+                        className={`grid h-[34px] w-9 place-items-center rounded-[11px] transition-colors ${
                           feedbackByMsgId[msg.id] === 'down'
                             ? 'text-red-600 bg-red-50'
                             : 'text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6]'
                         }`}
                       >
-                        <ThumbsDown className="w-3.5 h-3.5" />
+                        <ThumbsDown className="w-[18px] h-[18px]" />
                       </button>
 
                       <button
@@ -2053,12 +2083,12 @@ export function ResearchWorkspace({
                         onClick={() => handleCopy(msg.id, msg.content)}
                         title={pick(locale, 'Copy', 'കോപ്പി', 'نسخ')}
                         aria-label={pick(locale, 'Copy', 'കോപ്പി', 'نسخ')}
-                        className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
+                        className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
                       >
                         {copiedId === msg.id ? (
                           <Check className="w-3.5 h-3.5 text-emerald-600" />
                         ) : (
-                          <Copy className="w-3.5 h-3.5" />
+                          <Copy className="w-[18px] h-[18px]" />
                         )}
                       </button>
 
@@ -2068,9 +2098,9 @@ export function ResearchWorkspace({
                         onClick={() => void handleShare(msg.id, msg.content)}
                         title={pick(locale, 'Share', 'ഷെയർ', 'مشاركة')}
                         aria-label={pick(locale, 'Share', 'ഷെയർ', 'مشاركة')}
-                        className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
+                        className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
                       >
-                        <Share2 className="w-3.5 h-3.5" />
+                        <Share2 className="w-[18px] h-[18px]" />
                       </button>
 
                       <button
@@ -2080,9 +2110,9 @@ export function ResearchWorkspace({
                         disabled={loading}
                         title={pick(locale, 'Retry', 'വീണ്ടും', 'إعادة المحاولة')}
                         aria-label={pick(locale, 'Retry', 'വീണ്ടും', 'إعادة المحاولة')}
-                        className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors disabled:opacity-40"
+                        className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors disabled:opacity-40"
                       >
-                        <RotateCcw className="w-3.5 h-3.5" />
+                        <RotateCcw className="w-[18px] h-[18px]" />
                       </button>
                     </div>
                   )}
@@ -2108,11 +2138,18 @@ export function ResearchWorkspace({
             {/* 3 Theme-Colored Square Dots Loading Animation (hidden once text starts streaming) */}
             {loading &&
               !messages.some((m) => m.id.startsWith('stream-') && m.content.trim().length > 0) && (
-                <div className="space-y-2" role="status" aria-live="polite">
-                  <ThreeSquareDotsLoader />
-                  <p dir={locale === 'ar' ? 'rtl' : 'ltr'} className="text-xs text-[#737373]">
-                    {loadingLabel(loadingStatus, locale)}
-                  </p>
+                <div className="flex items-start gap-3" role="status" aria-live="polite">
+                  <span aria-hidden className="ch-mark grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[linear-gradient(145deg,#E3C46F,#8A6A22)] font-[family-name:var(--font-ruqaa)] text-[21px] font-bold leading-none text-white">
+                    ف
+                  </span>
+                  <div className="min-w-0 flex-1 pt-1.5">
+                    <p dir={locale === 'ar' ? 'rtl' : 'ltr'} className="text-sm font-semibold text-[#6F6B60]">
+                      {loadingLabel(loadingStatus, locale)}
+                    </p>
+                    <span aria-hidden className="ch-bar mt-3 block h-2.5 rounded-md" />
+                    <span aria-hidden className="ch-bar mt-3 block h-2.5 w-[86%] rounded-md" />
+                    <span aria-hidden className="ch-bar mt-3 block h-2.5 w-[58%] rounded-md" />
+                  </div>
                 </div>
               )}
 
@@ -2130,13 +2167,13 @@ export function ResearchWorkspace({
                       onClick={() => toggleFeedback('error-response', 'up')}
                       title={pick(locale, 'Helpful', 'ഉപകാരപ്പെട്ടു', 'مفيد')}
                       aria-label={pick(locale, 'Thumbs up', 'ഉപകാരപ്പെട്ടു', 'مفيد')}
-                      className={`p-1.5 rounded-lg transition-colors ${
+                      className={`grid h-[34px] w-9 place-items-center rounded-[11px] transition-colors ${
                         feedbackByMsgId['error-response'] === 'up'
                           ? 'text-emerald-600 bg-emerald-50'
                           : 'text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6]'
                       }`}
                     >
-                      <ThumbsUp className="w-3.5 h-3.5" />
+                      <ThumbsUp className="w-[18px] h-[18px]" />
                     </button>
 
                     <button
@@ -2145,13 +2182,13 @@ export function ResearchWorkspace({
                       onClick={() => toggleFeedback('error-response', 'down')}
                       title={pick(locale, 'Not helpful', 'ഉപകാരപ്പെട്ടില്ല', 'غير مفيد')}
                       aria-label={pick(locale, 'Thumbs down', 'ഉപകാരപ്പെട്ടില്ല', 'غير مفيد')}
-                      className={`p-1.5 rounded-lg transition-colors ${
+                      className={`grid h-[34px] w-9 place-items-center rounded-[11px] transition-colors ${
                         feedbackByMsgId['error-response'] === 'down'
                           ? 'text-red-600 bg-red-50'
                           : 'text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6]'
                       }`}
                     >
-                      <ThumbsDown className="w-3.5 h-3.5" />
+                      <ThumbsDown className="w-[18px] h-[18px]" />
                     </button>
 
                     <button
@@ -2160,12 +2197,12 @@ export function ResearchWorkspace({
                       onClick={() => handleCopy('error-response', translateMessage(error, locale))}
                       title={pick(locale, 'Copy', 'കോപ്പി', 'نسخ')}
                       aria-label={pick(locale, 'Copy', 'കോപ്പി', 'نسخ')}
-                      className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
+                      className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
                     >
                       {copiedId === 'error-response' ? (
                         <Check className="w-3.5 h-3.5 text-emerald-600" />
                       ) : (
-                        <Copy className="w-3.5 h-3.5" />
+                        <Copy className="w-[18px] h-[18px]" />
                       )}
                     </button>
 
@@ -2175,9 +2212,9 @@ export function ResearchWorkspace({
                       onClick={() => void handleShare('error-response', translateMessage(error, locale))}
                       title={pick(locale, 'Share', 'ഷെയർ', 'مشاركة')}
                       aria-label={pick(locale, 'Share', 'ഷെയർ', 'مشاركة')}
-                      className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
+                      className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors"
                     >
-                      <Share2 className="w-3.5 h-3.5" />
+                      <Share2 className="w-[18px] h-[18px]" />
                     </button>
 
                     <button
@@ -2187,9 +2224,9 @@ export function ResearchWorkspace({
                       disabled={loading}
                       title={pick(locale, 'Retry', 'വീണ്ടും', 'إعادة المحاولة')}
                       aria-label={pick(locale, 'Retry', 'വീണ്ടും', 'إعادة المحاولة')}
-                      className="p-1.5 rounded-lg text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors disabled:opacity-40"
+                      className="grid h-[34px] w-9 place-items-center rounded-[11px] text-[#737373] hover:text-[#171717] hover:bg-[#F5F1E6] transition-colors disabled:opacity-40"
                     >
-                      <RotateCcw className="w-3.5 h-3.5" />
+                      <RotateCcw className="w-[18px] h-[18px]" />
                     </button>
                   </div>
                 )}
@@ -2258,7 +2295,7 @@ export function ResearchWorkspace({
                 onClick={() => setDrawerOpen(true)}
                 aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
                 title={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
-                className="w-9 h-9 rounded-xl border border-[#E8DFC8] bg-[#FFFDF7] hover:border-[#C49A3A] text-[#171717] flex lg:hidden items-center justify-center transition-colors shrink-0"
+                className="w-9 h-9 rounded-xl border border-[#E6E6E1] bg-white hover:border-[#C49A3A] text-[#171717] flex lg:hidden items-center justify-center transition-colors shrink-0"
               >
                 <History className="w-4 h-4 text-[#C49A3A]" />
               </button>
@@ -2271,7 +2308,7 @@ export function ResearchWorkspace({
                 className={`hidden lg:flex w-9 h-9 rounded-xl border items-center justify-center transition-colors shrink-0 ${
                   recentsShown
                     ? 'border-[#C49A3A] bg-[#C49A3A]/15 text-[#84611B]'
-                    : 'border-[#E8DFC8] bg-[#FFFDF7] hover:border-[#C49A3A] text-[#171717]'
+                    : 'border-[#E6E6E1] bg-white hover:border-[#C49A3A] text-[#171717]'
                 }`}
               >
                 <PanelRight className="w-4 h-4 rtl:-scale-x-100" />
@@ -2290,7 +2327,7 @@ export function ResearchWorkspace({
                 className={`relative w-9 h-9 rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
                   activeFilterCount > 0
                     ? 'border-[#C49A3A] bg-[#C49A3A]/15 text-[#84611B]'
-                    : 'border-[#E8DFC8] bg-[#FFFDF7] hover:border-[#C49A3A] text-[#171717]'
+                    : 'border-[#E6E6E1] bg-white hover:border-[#C49A3A] text-[#171717]'
                 }`}
               >
                 <SlidersHorizontal className="w-4 h-4" />
@@ -2308,7 +2345,7 @@ export function ResearchWorkspace({
                   onClick={handleStopAsk}
                   aria-label={pick(locale, 'Stop AI Search', 'നിർത്തുക', 'إيقاف البحث')}
                   title={pick(locale, 'Stop', 'നിർത്തുക', 'إيقاف البحث')}
-                  className="w-9 h-9 rounded-xl bg-[#C49A3A] hover:bg-[#A77D24] text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                  className="w-9 h-9 rounded-xl bg-[linear-gradient(120deg,#5D4512,#A98634)] text-white flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   <span className="w-3 h-3 rounded-[2px] bg-white block" />
                 </button>

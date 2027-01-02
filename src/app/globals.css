@@ -318,12 +318,13 @@
   .ui-v2 .m-nav a[aria-current='page'] svg { color: var(--on-dark); }
 
   /* AI chat (light in both themes, as before): the same grey page, white cards and gradient send button */
-  .ui-head .m-chat { background: #F4F5F3; }
+  .ui-head .m-chat { background: #FFFFFF; }
   .ui-head .m-chat-bar { background: #FFFFFF; border-color: #EEEEEA; }
   .ui-head .m-chat-bar button { border: 0; border-radius: 13px; background: #F4F5F3; }
-  .ui-head .m-chat-example { border: 0; border-radius: 19px; box-shadow: 0 10px 24px -14px #3a2f1447, 0 1px 2px #3a2f140a; }
-  .ui-head .m-chat .app-ask { border: 0; border-radius: 22px; box-shadow: 0 10px 24px -14px #3a2f1466, 0 1px 2px #3a2f140a; }
-  .ui-head .m-chat .app-ask button { border-radius: 13px; }
+  .ui-head .m-chat-example { background: #F4F5F3; border: 0; border-radius: 19px; box-shadow: 0 10px 24px -14px #3a2f1447, 0 1px 2px #3a2f140a; }
+  .ui-head .m-chat .app-ask { border: 1px solid #E6E6E1; border-radius: 24px; box-shadow: 0 10px 24px -14px #3a2f1466, 0 1px 2px #3a2f140a; }
+  .ui-head .m-chat .app-ask > div:last-child button:not([role='switch']) { width: 40px; height: 40px; border-radius: 14px; }
+  .ui-head .m-chat .app-ask > div { border-color: #EEEEEA; }
   .ui-head .m-chat .app-ask button[type='submit'] { background: linear-gradient(120deg, #5D4512, #A98634); color: #fff; }
   .ui-head .m-chat .app-ask button[type='submit']:disabled { background: #E9E9E4; color: #6F6B60; opacity: 1; }
 
@@ -430,10 +431,43 @@
   .ui-v2 .m-cont .m-ticket-stub { width: auto; padding-block: 10px; }
 }
 
+/* AI chat (funoon-chat-2.html): the waiting lines, and on phones its own bar is the gold head */
+.ch-mark { animation: ch-pulse 1.5s ease-in-out infinite; }
+.ch-bar { background: linear-gradient(90deg, #F4F5F3 25%, #F6EFDD 50%, #F4F5F3 75%) 0 0 / 300% 100%; animation: ch-shine 1.6s linear infinite; }
+@keyframes ch-pulse { 50% { transform: scale(0.88); opacity: 0.75; } }
+@keyframes ch-shine { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+@media (prefers-reduced-motion: reduce) { .ch-mark, .ch-bar { animation: none; } }
+@media (max-width: 699px) {
+  .ui-head:has(.m-chat) .m-header { display: none; }
+  .ui-head:has(.m-chat) .m-header-pad { padding-top: 0; }
+  .ui-head .m-chat { min-height: calc(100dvh - 60px); }
+  .ui-head .m-chat .m-chat-bar {
+    top: 0; border: 0; border-radius: 0 0 24px 24px; padding: calc(11px + env(safe-area-inset-top)) 14px 11px; backdrop-filter: none;
+    background: radial-gradient(circle at 96% 0, #D9B964, transparent 52%), linear-gradient(150deg, #8A6A22, #6B5017);
+  }
+  .ui-head .m-chat .m-chat-bar h1 { color: #fff; font-size: 16px; }
+  .ui-head .m-chat .m-chat-bar button { background: rgb(255 255 255 / 0.15); color: #fff; width: 38px; height: 38px; }
+  .ui-head .m-chat .m-chat-bar svg { color: #fff; }
+  .ui-head .m-chat .m-chat-bar h1 + button { background: transparent; width: 28px; height: 28px; }
+  .ui-head .m-chat .m-chat-bar [class*='gold-glass'] button { width: 100%; height: auto; background: transparent; color: #171717; }
+  .ui-head .m-chat .m-chat-bar [class*='gold-glass'] button.text-red-600 { color: #DC2626; }
+  .ui-head .m-chat .m-chat-bar [class*='gold-glass'] svg { color: #8C6B1F; }
+  .ui-head .m-chat .m-chat-bar [class*='gold-glass'] .text-red-600 svg { color: #DC2626; }
+  .ui-head .m-chat div:has(> .app-ask) { background: linear-gradient(transparent, #FFFFFF 16px); }
+  /* the same floating bottom bar as the other main pages */
+  .ui-head:has(.m-chat) .m-nav { inset-inline: 14px; margin-inline: auto; bottom: calc(12px + env(safe-area-inset-bottom)); max-width: 402px; border: 0; border-radius: 24px; background: var(--surface); box-shadow: 0 14px 34px -12px #2b241366, 0 0 0 1px #0000000a; }
+  .ui-head:has(.m-chat) .m-nav > div { height: auto; padding: 6px; }
+  .ui-head:has(.m-chat) .m-nav a, .ui-head:has(.m-chat) .m-nav button { gap: 2px; padding-block: 7px 6px; border-radius: 18px; font-weight: 600; }
+  .ui-head:has(.m-chat) .m-nav a[aria-current='page'] { background: #2B2413; color: #F7E9BF; }
+  .ui-head:has(.m-chat) .m-nav a[aria-current='page'] svg { color: #F7E9BF; }
+  .ui-head:has(.m-chat) .m-nav span { font-size: 11px; }
+  .ui-head:has(.m-chat) .m-nav svg { width: 20px; height: 20px; stroke-width: 1.9; }
+}
+
 /* Desktop: the AI chat asks in the same box as Home */
 @media (min-width: 1024px) {
   .ui-head .m-chat .app-ask { max-width: 820px; }
-  html:not(.dark) div:has(> .app-ask) { background: #F4F5F3; border-top: 0; }
+  html:not(.dark) div:has(> .app-ask) { background: #FFFFFF; border-top: 0; }
 }
 
 .app-cap { display: none; }
