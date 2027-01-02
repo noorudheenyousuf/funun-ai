@@ -256,10 +256,10 @@ export function UIProvider({
     [hapticsEnabled]
   );
 
-  // The phone's status bar takes the header's colour
+  // The phone's status bar (and an installed desktop window's title bar) takes the header's colour
   useEffect(() => {
-    if (!window.matchMedia('(max-width: 699px)').matches) return;
-    const colour = resolvedTheme === 'dark' ? '#1E1B13' : '#B99A4B';
+    if (!window.matchMedia('(max-width: 699px), (min-width: 1024px)').matches) return;
+    const colour = resolvedTheme === 'dark' ? '#34290F' : '#86661F';
     document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', colour));
   }, [resolvedTheme]);
 

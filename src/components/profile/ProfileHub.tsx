@@ -194,11 +194,11 @@ export function ProfileHub({
     <div className="w-full pb-24 md:pb-12">
       <div aria-hidden="true" className="m-prof-band h-24 rounded-b-[30px] lg:rounded-b-[40px] bg-gradient-to-b from-[#C49A3A] to-[#84611B] v2:bg-none v2:bg-[var(--head)]" />
 
-      {/* One column; two on desktop: card | Notebook over Pro, then Account and settings | Help */}
-      <div className="mx-auto max-w-xl md:max-lg:max-w-2xl lg:max-w-[1440px] px-4 sm:px-6 lg:px-10 lg:pt-6 space-y-6 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
-        <div className="space-y-6 lg:contents">
+      {/* One column; two on desktop: card with Notebook and Pro | Account, settings and Help */}
+      <div className="mx-auto max-w-xl md:max-lg:max-w-2xl lg:max-w-[1440px] px-4 sm:px-6 lg:px-10 lg:pt-6 space-y-6 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-6 lg:items-start">
+        <div className="space-y-6">
         {/* 1. Who is signed in */}
-        <section className={`folio m-who relative -mt-9 lg:mt-0 lg:self-stretch lg:flex lg:flex-col lg:justify-center lg:py-6 ${extras.pro || extras.notebook ? '' : 'lg:col-span-2'} rounded-[28px] border border-[#e8dfc4] dark:border-border bg-surface px-4 pb-4 text-center shadow-[0_6px_20px_rgba(90,70,20,0.12)] dark:shadow-none`}>
+        <section className={`folio m-who relative -mt-9 lg:mt-0 rounded-[28px] border border-[#e8dfc4] dark:border-border bg-surface px-4 pb-4 text-center shadow-[0_6px_20px_rgba(90,70,20,0.12)] dark:shadow-none`}>
           {avatarUrl && !avatarFailed ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -265,7 +265,7 @@ export function ProfileHub({
           {isAdmin && (
             <Link
               href="/admin"
-              className="m-admin lg:hidden mt-4 flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-[#B58B2E] to-[#84611B] px-4 text-[15px] font-semibold text-white shadow-[0_8px_18px_rgba(156,122,46,0.32)] dark:shadow-none"
+              className="m-admin mt-4 flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-[#B58B2E] to-[#84611B] px-4 text-[15px] font-semibold text-white shadow-[0_8px_18px_rgba(156,122,46,0.32)] dark:shadow-none"
             >
               {dict.profilePage.openAdmin}
               <ArrowUpRight className="h-[18px] w-[18px]" />
@@ -274,13 +274,13 @@ export function ProfileHub({
         </section>
 
         {message === 'profile_updated' && (
-          <div role="status" className="lg:order-first lg:col-span-2 flex items-center gap-2 rounded-2xl border border-primary bg-primary-soft p-3.5 text-xs text-foreground">
+          <div role="status" className="flex items-center gap-2 rounded-2xl border border-primary bg-primary-soft p-3.5 text-xs text-foreground">
             <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
             <span>{dict.profilePage.updatedSuccess}</span>
           </div>
         )}
         {error && (
-          <div role="alert" className="lg:order-first lg:col-span-2 flex items-center gap-2 rounded-2xl border border-red-500/40 bg-red-500/10 p-3.5 text-xs text-red-700 dark:text-red-300">
+          <div role="alert" className="flex items-center gap-2 rounded-2xl border border-red-500/40 bg-red-500/10 p-3.5 text-xs text-red-700 dark:text-red-300">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{translateMessage(error, locale)}</span>
           </div>
@@ -288,7 +288,7 @@ export function ProfileHub({
 
         {/* 2. Notebook and Pro (both still being built) */}
         {(extras.pro || extras.notebook) && (
-        <section dir="ltr" lang="en" className={`m-duo grid gap-3 lg:!mt-0 lg:grid-cols-1 lg:self-stretch ${extras.pro && extras.notebook ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        <section dir="ltr" lang="en" className={`m-duo grid gap-3 ${extras.pro && extras.notebook ? 'grid-cols-2' : 'grid-cols-1'}`}>
           {extras.notebook && (
             <Link
               href="/gister"
@@ -316,7 +316,7 @@ export function ProfileHub({
 
         </div>
 
-        <div className="space-y-6 lg:contents">
+        <div className="m-prof-right space-y-6">
         <div className="space-y-6">
         {/* 3. Account */}
         <section className="space-y-3">
@@ -375,7 +375,7 @@ export function ProfileHub({
         </div>
 
         {/* 5. Help */}
-        <section className="space-y-3 lg:!mt-0">
+        <section className="space-y-3">
           <SectionTitle>{pick(locale, 'Help & support', 'സഹായം', 'المساعدة والدعم')}</SectionTitle>
           <div className={groupClass}>
             <LinkRow

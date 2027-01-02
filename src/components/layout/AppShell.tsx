@@ -325,9 +325,9 @@ export function AppShell({
         >
           <div className="m-header-in h-14 sm:h-16 w-full px-4 sm:px-6 lg:px-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
-              <Link href="/" className="shrink-0 flex items-center lg:hidden">
-                <FununLogo size="sm" onGold className="max-md:!hidden" />
-                <span className="flex items-center gap-2.5 md:hidden">
+              <Link href="/" className={`shrink-0 flex items-center ${isFullBleedResearch ? 'lg:hidden' : ''}`}>
+                <FununLogo size="sm" onGold className="max-md:!hidden lg:!hidden" />
+                <span className="flex items-center gap-2.5 md:max-lg:hidden">
                     <span
                       aria-hidden="true"
                       lang="ar"
@@ -381,6 +381,12 @@ export function AppShell({
                       {(effectiveUser.fullName || 'S').charAt(0).toUpperCase()}
                     </span>
                   )}
+                  <span className="hidden lg:block text-start text-[13.5px] font-bold leading-tight">
+                    {effectiveUser.fullName || dict.nav.profile}
+                    {effectiveUser.isAdmin && (
+                      <span className="block text-[12px] font-medium opacity-80">{pick(locale, 'Admin', 'അഡ്മിൻ', 'الإدارة')}</span>
+                    )}
+                  </span>
                 </Link>
               ) : (
                 <Link

@@ -328,7 +328,7 @@ export function LibraryBrowser({
       {/* 1. Gold band: continues the app header's colour, the search row sits half over its edge */}
       <PageBand title={t.title} subtitle={t.subtitle} />
 
-      <div className={`${PAGE_WIDTH} space-y-6`}>
+      <div className={`m-lib ${PAGE_WIDTH} space-y-6`}>
         <div className="folio m-find relative -mt-7 flex items-center gap-2.5">
           <div className="flex-1 min-w-0 flex items-center gap-3 rounded-[18px] border border-[#e8dfc4] dark:border-border bg-white dark:bg-surface px-4 h-[54px] sm:h-[58px] shadow-[0_6px_20px_rgba(90,70,20,0.12)] focus-within:border-[#bd9638] focus-within:ring-2 focus-within:ring-[#bd9638]/15 transition-all">
             <Search className="w-5 h-5 text-[#bd9638] shrink-0" />
@@ -373,7 +373,7 @@ export function LibraryBrowser({
 
       {/* 2. Continue reading (last opened book, local history) */}
       {lastRead && !searchQuery.trim() && (
-        <section aria-label={t.continueReading} className="space-y-3">
+        <section aria-label={t.continueReading} className="m-cont space-y-3">
           <SectionTitle>{t.continueReading}</SectionTitle>
           <ContinueReadingCard book={lastRead} />
         </section>

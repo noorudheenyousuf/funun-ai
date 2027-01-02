@@ -684,8 +684,8 @@ export function WorkspaceHub({
       {tab === 'reading' && (
         // Desktop: three columns. Continue reading takes two, the latest earlier books sit beside it
         // and the rest run below at the same card size
-        <div className={`space-y-6 ${recentBooks.length > 0 ? 'lg:grid lg:grid-cols-3 lg:gap-x-3 lg:gap-y-3 lg:space-y-0 lg:items-start' : ''}`}>
-          <div className="lg:col-span-2 lg:[&_.max-w-2xl]:max-w-none">
+        <div className={`space-y-6 ${recentBooks.length > 0 ? 'm-shelf lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-x-3 lg:gap-y-3 lg:space-y-0 lg:items-start' : ''}`}>
+          <div className="lg:[&_.max-w-2xl]:max-w-none">
           <ContinueReadingSection
             book={recentBooks[0] ?? null}
             catalogBook={recentBooks[0] && catalogBySlug.get(recentBooks[0].slug)}
@@ -721,7 +721,7 @@ export function WorkspaceHub({
             </section>
           )}
           {recentBooks.length > sideEnd && (
-            <div className="col-span-full grid grid-cols-3 gap-3">
+            <div className="m-rest col-span-full grid grid-cols-3 gap-3">
               {recentBooks.slice(sideEnd).map(renderRecentCard)}
             </div>
           )}

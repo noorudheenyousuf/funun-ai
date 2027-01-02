@@ -26,7 +26,7 @@ function shortTitle(title: string): string {
   return head.split(/\s+/).length >= 2 ? head : title;
 }
 
-/** My Shelf: the last opened book as a green card with a drawn book and its position. */
+/** My Shelf: the last opened book as a short green card: drawn book, position chips, resume and menu. */
 export function ContinueReadingSection({
   book,
   catalogBook,
@@ -91,60 +91,72 @@ export function ContinueReadingSection({
   const title = catalogBook?.title_ar || book.title_ar;
   const author = catalogBook?.authorNameAr || book.author_name_ar;
   const discipline = catalogBook?.categoryNameAr;
-  const stats = [
-    book.volume_label && {
-      label: pick(locale, 'Volume · الجزء', 'വാല്യം · الجزء', 'الجزء'),
-      value: book.volume_label,
-    },
-    { label: pick(locale, 'Page · الصفحة', 'പേജ് · الصفحة', 'الصفحة'), value: String(book.page_number || 1) },
-  ].filter((s): s is { label: string; value: string } => Boolean(s));
+  const chip = 'whitespace-nowrap rounded-lg bg-white/[0.09] px-[9px] py-px';
 
   return (
     <section aria-labelledby="continue-reading-heading" className="space-y-3">
       {heading}
       <div
         dir="ltr"
-        className="m-now relative max-w-2xl rounded-[30px] border border-[#E3C473]/35 bg-[radial-gradient(circle_at_15%_0,#3B7D63,transparent_55%),linear-gradient(155deg,#1F4D3A,#0D241A)] p-4 text-[#F8F0D4] shadow-[0_18px_36px_rgba(13,36,26,0.3)] dark:shadow-none"
+        className="relative max-w-2xl rounded-[22px] bg-[radial-gradient(circle_at_0_0,#47705C,transparent_68%),linear-gradient(#22382D,#22382D)] p-3 text-white shadow-[0_14px_26px_-18px_#22382D] dark:shadow-none lg:p-4"
       >
-        <div className="m-now-top flex gap-4">
+        <div dir="rtl" lang="ar" className="flex items-center gap-3.5">
           {catalogBook?.cover_image_url ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={catalogBook.cover_image_url}
               alt=""
-              className="m-now-cover h-[146px] w-[100px] shrink-0 -rotate-[4deg] rounded-[5px_12px_12px_5px] object-cover shadow-[8px_10px_18px_rgba(0,0,0,0.4)]"
+              className="h-20 w-[60px] shrink-0 -rotate-3 rounded-[4px_9px_9px_4px] object-cover shadow-[5px_7px_12px_-4px_#0009] lg:h-[104px] lg:w-[78px]"
             />
           ) : (
             <div
               aria-hidden="true"
-              dir="rtl"
-              lang="ar"
-              className="m-now-cover flex h-[146px] w-[100px] shrink-0 -rotate-[4deg] flex-col items-center justify-center gap-1 overflow-hidden rounded-[5px_12px_12px_5px] bg-[linear-gradient(90deg,#7A5C1C_0_9px,#E3C473_9px_11px,#B89443_11px,#D9B866)] pl-3.5 pr-1.5 text-center font-card text-[#1D2E22] shadow-[8px_10px_18px_rgba(0,0,0,0.4)]"
+              className="grid h-20 w-[60px] shrink-0 -rotate-3 place-items-center overflow-hidden rounded-[4px_9px_9px_4px] bg-[linear-gradient(90deg,#775A18_0_7px,#E6CA7D_7px_8.5px,#B9984A_8.5px,#DCC07A)] pl-2 pr-0.5 text-center font-card text-[#2B2413] shadow-[5px_7px_12px_-4px_#0009] lg:h-[104px] lg:w-[78px]"
             >
-              <span className="font-arabic text-base leading-none">۞</span>
-              <span className="line-clamp-3 text-[17px] font-bold leading-[1.5]">{shortTitle(title)}</span>
-              {author && <span className="line-clamp-1 text-[11px] leading-[1.6]">{author}</span>}
+              <span className="line-clamp-3 text-[11.5px] font-bold leading-[1.55] lg:text-[14px]">{shortTitle(title)}</span>
             </div>
           )}
 
-          <div className="flex min-w-0 flex-1 flex-col">
-            <div dir={locale === 'ar' ? 'rtl' : 'ltr'} className="m-now-when flex items-center justify-between gap-2 text-xs">
-              <span className="flex min-w-0 items-center gap-2 text-[#F8F0D4]/85">
-                <span aria-hidden="true" className="h-[7px] w-[7px] shrink-0 rounded-full bg-[#6EE7A8] ring-4 ring-[#6EE7A8]/20" />
-                <span className="truncate">{formatRelativeTime(book.openedAt, locale)}</span>
+          <div className="min-w-0 flex-1 text-right font-card">
+            <h3 className="line-clamp-2 text-[15px] font-bold leading-[1.6] text-[#FDF3D7] lg:text-[19px]">{title}</h3>
+            {author && <p className="truncate text-xs leading-[1.6] text-[#D8CFB8] lg:text-sm">{author}</p>}
+            <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11.5px] font-bold leading-[1.9] text-[#F0D68D] lg:text-[13px]">
+              {discipline && <span className={chip}>{discipline}</span>}
+              {book.volume_label && (
+                <span className={chip}>
+                  ج <bdi>{book.volume_label}</bdi>
+                </span>
+              )}
+              <span className={chip}>
+                ص <bdi>{book.page_number || 1}</bdi>
               </span>
-              <div ref={menuRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => setMenuOpen((v) => !v)}
-                  aria-expanded={menuOpen}
-                  aria-label={pick(locale, 'Recent book options', 'ഓപ്ഷനുകൾ', 'خيارات')}
-                  className="-my-2 -me-2 flex h-10 w-10 items-center justify-center rounded-xl"
-                >
-                  <MoreHorizontal className="h-5 w-5" />
-                </button>
-                {menuOpen && (
-                  <div className="absolute end-0 top-full z-20 mt-1 w-52 rounded-2xl border border-border bg-surface p-1.5 text-[13px] font-semibold text-foreground shadow-lg">
+            </div>
+          </div>
+        </div>
+
+        <div dir={locale === 'ar' ? 'rtl' : 'ltr'} className="mt-3 flex items-center gap-2.5">
+          <Link
+            href={href}
+            onPointerEnter={(e) => e.pointerType === 'mouse' && warmBookFromHref(href)}
+            onPointerDown={() => warmBookFromHref(href)}
+            className="flex h-[38px] flex-1 items-center justify-center gap-2 rounded-[13px] bg-[#E6CA7D] px-2 text-[13.5px] font-bold text-[#2B2413] lg:h-11 lg:text-sm"
+          >
+            <Play className="h-3.5 w-3.5 shrink-0 fill-current rtl:rotate-180" />
+            <span className="truncate">{pick(locale, 'Resume reading', 'വായന തുടരുക', 'متابعة القراءة')}</span>
+          </Link>
+          <span className="shrink-0 text-xs text-[#D8CFB8]">{formatRelativeTime(book.openedAt, locale)}</span>
+          <div ref={menuRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-expanded={menuOpen}
+              aria-label={pick(locale, 'Recent book options', 'ഓപ്ഷനുകൾ', 'خيارات')}
+              className="grid h-[38px] w-[38px] place-items-center rounded-[13px] bg-white/[0.09] lg:h-11 lg:w-11"
+            >
+              <MoreHorizontal className="h-5 w-5" />
+            </button>
+            {menuOpen && (
+              <div className="absolute end-0 bottom-full z-20 mb-1 w-52 rounded-2xl border border-border bg-surface p-1.5 text-[13px] font-semibold text-foreground shadow-lg">
                     {catalogBook && (
                       <Link
                         href={`/library/books/${book.slug}`}
@@ -165,48 +177,10 @@ export function ContinueReadingSection({
                       <Trash2 className="h-4 w-4 shrink-0" />
                       <span>{pick(locale, 'Remove from history', 'ഇവിടെനിന്ന് മാറ്റുക', 'إزالة من السجل')}</span>
                     </button>
-                  </div>
-                )}
               </div>
-            </div>
-            <div dir="rtl" lang="ar" className="m-now-title mt-1.5 text-right font-card">
-              <h3 className="line-clamp-3 text-[19px] font-bold leading-[1.7]">{title}</h3>
-              {author && <p className="truncate text-[15px] leading-[1.7] text-[#F8F0D4]/75">{author}</p>}
-            </div>
+            )}
           </div>
         </div>
-
-        <dl
-          dir={locale === 'ar' ? 'rtl' : 'ltr'}
-          className="mb-3.5 mt-4 flex divide-x divide-white/10 rounded-[18px] bg-white/[0.07] py-2.5 text-center rtl:divide-x-reverse"
-        >
-          {stats.map((s) => (
-            <div key={s.label} className="min-w-0 flex-1 px-1.5">
-              <dt className="text-[11px] leading-normal text-[#F8F0D4]/75">{s.label}</dt>
-              <dd className="truncate text-[21px] font-bold leading-[1.6] text-[#ECD48D]">
-                <bdi>{s.value}</bdi>
-              </dd>
-            </div>
-          ))}
-          {discipline && (
-            <div className="min-w-0 flex-[1.4] px-1.5">
-              <dt className="text-[11px] leading-normal text-[#F8F0D4]/75">{pick(locale, 'Discipline', 'ഫന്ന്', 'الفن')}</dt>
-              <dd lang="ar" dir="rtl" className="truncate font-card text-base font-bold leading-[2.1] text-[#ECD48D]">
-                {discipline}
-              </dd>
-            </div>
-          )}
-        </dl>
-
-        <Link
-          href={href}
-          onPointerEnter={(e) => e.pointerType === 'mouse' && warmBookFromHref(href)}
-          onPointerDown={() => warmBookFromHref(href)}
-          className="m-now-go flex min-h-[50px] items-center justify-center gap-2.5 rounded-[18px] bg-gradient-to-br from-[#F0D68C] to-[#C7A14A] text-[15px] font-extrabold text-[#22190A]"
-        >
-          <Play className="h-4 w-4 fill-current rtl:rotate-180" />
-          <span>{pick(locale, 'Resume reading', 'വായന തുടരുക', 'متابعة القراءة')}</span>
-        </Link>
       </div>
     </section>
   );
