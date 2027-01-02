@@ -6,7 +6,7 @@ import { BookOpen, Info, MoreHorizontal, Play, Trash2 } from 'lucide-react';
 import { useUI } from '@/components/layout/UIProvider';
 import { SectionTitle } from '@/components/ui/PageBand';
 import type { RecentBookEntry } from '@/components/home/RecentBooksSection';
-import type { LibraryBookWithMeta } from '@/components/library/LibraryBrowser';
+import type { LibraryCardBook } from '@/lib/library/libraryTypes';
 import { formatRelativeTime, pick } from '@/lib/i18n/locale';
 import { warmBookFromHref } from '@/lib/library/warmBook';
 
@@ -14,7 +14,7 @@ interface ContinueReadingSectionProps {
   /** The last opened book, if there is one. */
   book: RecentBookEntry | null;
   /** The same book in the catalog, when it is still published. */
-  catalogBook?: LibraryBookWithMeta;
+  catalogBook?: LibraryCardBook;
   onRemoveBook: (slug: string) => void;
   onBrowseBooks: () => void;
 }
