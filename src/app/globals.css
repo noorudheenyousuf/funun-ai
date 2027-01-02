@@ -398,6 +398,7 @@ html.dark:not([data-reader-mode]) {
   /* Search: the gold hero, the white card hanging over its foot */
   .ui-v2 main:has(> .m-home), .ui-v2 main:has(> div > .m-home) { max-width: none; padding: 0; }
   .ui-v2 .m-home { container-type: size; padding-inline: 0; background: var(--background); }
+  .ui-v2 .m-home { height: calc(100dvh - 4.5rem - env(safe-area-inset-top)); } /* the header here is 4.5rem tall, so the page never scrolls */
   .ui-v2 .m-home .search-controls { width: calc(100% - 80px); max-width: 820px; margin-inline: auto; top: 0; }
   .ui-v2 .m-home .search-controls::before { width: 100cqw; margin-left: -50cqw; transform: none; bottom: calc(100% - 92px); border-radius: 0 0 34px 34px; }
   .ui-v2 .m-home .m-calli { font-size: clamp(64px, 12vh, 104px); line-height: 1.5; }
