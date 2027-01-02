@@ -1211,3 +1211,10 @@ html[lang='ml'] :is(.leading-none, .leading-tight) {
   .app-chrome-side > div:last-child > a { padding-block: 0.25rem; }
   .app-chrome-side > div:last-child > * + * { margin-top: 0.125rem; }
 }
+
+/* Tablet held upright: the search card sits near the foot, as on the phone, and the gold comes down to it */
+@media (min-width: 700px) and (max-width: 1023px) {
+  .ui-v2 .m-home { padding-block: 0 24px; }
+  .ui-v2 .m-home > div { justify-content: space-between; }
+  .ui-v2 .m-home .m-hero { margin-block: auto; }
+}
