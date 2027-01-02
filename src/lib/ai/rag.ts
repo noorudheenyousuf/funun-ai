@@ -12,6 +12,7 @@ import { createQuoteGuard, latinRefs, type QuoteGuard } from '@/lib/arabic/quote
 import { extractQuotesByRef, findFirstQuoteRange, normalizeWithIndex } from '@/lib/arabic/quoteMatch';
 import { embedSearchQuery } from '@/lib/search/embed';
 import { readDeeply } from './deepReading';
+import { findListPages } from './listPages';
 import { aiTier } from './tier';
 import {
   DEFAULT_QDRANT_LIMIT,
@@ -2081,6 +2082,49 @@ async function addNextPages(supabase: SupabaseClient, rows: RawHybridRow[], top:
 }
 
 /**
+ * A Shafi'i list whole and in one place: worship from al-Muqaddima al-Hadramiyya, which ends at worship,
+ * the rest from Abu Shuja', and the page of Fath al-Mu'in that gives its own number. [] = neither has it.
+ */
+async function shafiiListPages(supabase: SupabaseClient, query: string): Promise<RawHybridRow[]> {
+  try {
+    const [catalog, routing] = await Promise.all([getCachedLibraryCatalog(), loadDynamicBookRoutingState(supabase)]);
+    const shelf = catalog.books.filter((b) => b.categorySlug === MADHHAB_CATEGORY.shafii);
+    const read = async (title: string, countOnly = false): Promise<RawHybridRow[]> => {
+      const id = pickByTitle(shelf, title)?.id;
+      const book = id ? routing.byId.get(id) : undefined;
+      const volume = id ? routing.volumesByBook.get(id)?.[0] : undefined;
+      if (!book || !volume) return [];
+      const pages = (await loadCompressedVolume(volume.storage_path))?.pages || {};
+      return findListPages(pages, query, normalizeArabicForSearch, countOnly).map((page) => ({
+        text_block_id: `gz-${book.slug}-v${volume.volume_number}-p${page}`,
+        book_id: book.id,
+        book_slug: book.slug,
+        book_title_ar: book.title_ar,
+        author_name_ar: null,
+        edition_name_ar: null,
+        volume_number: volume.volume_number,
+        volume_label: volume.volume_label,
+        page_number: page,
+        printed_page_number: null,
+        section_title_ar: null,
+        original_text: pages[String(page)],
+        book_shorts: book.shorts,
+      }));
+    };
+    const [worship, all, count] = await Promise.all([
+      read('المقدمة الحضرمية'),
+      read('متن أبي شجاع'),
+      read('فتح المعين', true),
+    ]);
+    const list = worship.length > 0 ? worship : all;
+    return list.length > 0 ? [...list, ...count] : [];
+  } catch (err) {
+    console.error('[RAG] list pages failed:', err instanceof Error ? err.message : err);
+    return [];
+  }
+}
+
+/**
  * The pages of one book that name the subject most, read straight from its volumes (a search may never
  * surface them). The main text naming it counts double: a Hashiyah also mentions it in passing.
  * `volumes` limits the reading to those volumes (null = the whole book, for a one or two volume work).
@@ -2983,7 +3027,15 @@ export async function prepareScholarlyRagPrompt(
       rawRows = focused;
       maxCharsPerPassage = 9000;
     } else {
-      rawRows = await within(addNextPages(options.supabase, kept, 5), 3_000, kept);
+      const list =
+        questionType === 'list' && expanded.discipline === 'fiqh' && (madhhabs.length === 0 || madhhabs.includes('shafii'))
+          ? await within(shafiiListPages(options.supabase, expanded.standaloneQuery), 4_000, [] as RawHybridRow[])
+          : [];
+      // The whole list stands first; only a few other books beside it when nothing but Shafi'i is asked
+      const inList = new Set(list.map((r) => r.text_block_id));
+      const others = kept.filter((r) => !inList.has(r.text_block_id));
+      const rest = list.length > 0 && madhhabs.length === 1 ? others.slice(0, 5) : others;
+      rawRows = [...list, ...(list.length > 0 ? rest : await within(addNextPages(options.supabase, rest, 5), 3_000, rest))];
     }
   }
 
