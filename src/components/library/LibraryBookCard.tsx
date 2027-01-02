@@ -56,7 +56,7 @@ export function LibraryBookCard({
     <article
       dir="rtl"
       style={{ borderRightColor: colour }}
-      className="relative flex items-center gap-3.5 rounded-[18px] border border-r-[5px] border-[#e8dfc4] dark:border-border bg-surface p-3.5 shadow-[0_6px_20px_rgba(90,70,20,0.08)] dark:shadow-none transition-transform hover:-translate-y-0.5 v2:gap-3 v2:p-3 v2:border-border"
+      className="m-book relative flex items-center gap-3.5 rounded-[18px] border border-r-[5px] border-[#e8dfc4] dark:border-border bg-surface p-3.5 shadow-[0_6px_20px_rgba(90,70,20,0.08)] dark:shadow-none transition-transform hover:-translate-y-0.5 v2:gap-3 v2:p-3 v2:border-border"
     >
       {coverImageUrl ? (
         // eslint-disable-next-line @next/next/no-img-element

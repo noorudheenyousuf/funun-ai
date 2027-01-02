@@ -7,6 +7,7 @@ import {
   Noto_Naskh_Arabic,
   IBM_Plex_Sans_Arabic,
   Playfair_Display,
+  Plus_Jakarta_Sans,
   Noto_Sans_Malayalam,
   Aref_Ruqaa,
 } from 'next/font/google';
@@ -67,6 +68,14 @@ const malayalam = Noto_Sans_Malayalam({
   preload: false,
 });
 
+// The phone design's own face (.ui-v2 pages)
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  variable: '--font-jakarta',
+  display: 'swap',
+  preload: false,
+});
+
 // The 'ruqaa' book card font and the wordmark lettering
 const ruqaa = Aref_Ruqaa({
   subsets: ['arabic'],
@@ -119,7 +128,7 @@ export default async function RootLayout({
       data-card-font={display.cardFont}
       data-category-font={display.categoryFont}
       suppressHydrationWarning
-      className={`${inter.variable} ${ibmArabic.variable} ${amiri.variable} ${scheherazade.variable} ${notoNaskh.variable} ${playfair.variable} ${malayalam.variable} ${ruqaa.variable}`}
+      className={`${inter.variable} ${ibmArabic.variable} ${amiri.variable} ${scheherazade.variable} ${notoNaskh.variable} ${playfair.variable} ${malayalam.variable} ${ruqaa.variable} ${jakarta.variable}`}
     >
       <body
         className={`min-h-screen bg-background text-foreground antialiased ${
