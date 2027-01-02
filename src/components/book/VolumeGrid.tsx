@@ -2,7 +2,6 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { BookOpen } from 'lucide-react';
 import type { BookDetailVolume } from '@/components/book/types';
 import { pick } from '@/lib/i18n/locale';
 import { useUI } from '@/components/layout/UIProvider';
@@ -28,7 +27,7 @@ export function VolumeGrid({
   }
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
+    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 2xl:grid-cols-3 gap-2.5">
       {volumes.map((vol) => {
         const isCurrent = currentVolumeNumber === vol.volume_number;
         const targetPage = vol.start_page && vol.start_page > 0 ? vol.start_page : 1;
@@ -42,58 +41,40 @@ export function VolumeGrid({
             key={vol.volume_number}
             href={`/read/${slug}/${targetPage}`}
             data-haptic="selection"
-            className={`rounded-2xl border p-3.5 min-h-[68px] flex flex-col justify-between gap-1.5 transition-colors ${
-              isCurrent
-                ? 'border-[#C49A3A] bg-[#C49A3A]/12 shadow-xs'
-                : 'border-border bg-surface hover:border-[#C49A3A]/70'
+            className={`folio flex items-center gap-2.5 min-w-0 rounded-[18px] border p-2.5 transition-colors ${
+              isCurrent ? 'border-[#C49A3A] bg-[#C49A3A]/12' : 'border-border bg-surface hover:border-[#C49A3A]/70'
             }`}
           >
-            <div className="flex items-center justify-between gap-2">
-              <span
-                dir="rtl"
-                className={`font-arabic text-sm font-bold ${
-                  isCurrent ? 'text-primary-strong' : 'text-foreground'
-                }`}
-              >
+            <span dir="rtl" className="grid w-10 h-10 shrink-0 place-items-center rounded-[13px] bg-primary-soft font-arabic text-[15px] font-semibold text-primary-strong">
+              <span>
                 ج <bdi>{vol.volume_number}</bdi>
               </span>
-              <BookOpen
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  isCurrent ? 'text-[#C49A3A]' : 'text-muted-foreground'
-                }`}
-              />
-            </div>
-
-            {vol.title_ar && (
-              <p
-                dir="rtl"
-                lang="ar"
-                className="text-right font-arabic text-[11px] text-muted-foreground truncate"
-              >
-                {vol.title_ar}
-              </p>
-            )}
-
-            {hasRange ? (
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                <span dir="rtl" className="font-arabic">
-                  ص <bdi>{vol.start_page}</bdi>–<bdi>{vol.end_page}</bdi>
+            </span>
+            <span className="min-w-0 flex-1">
+              {hasRange ? (
+                <b className="block truncate text-[13.5px] text-foreground tabular-nums">
+                  <bdi dir="ltr">
+                    {vol.start_page}–{vol.end_page}
+                  </bdi>
+                </b>
+              ) : (
+                <b className="block truncate text-[13.5px] text-foreground">
+                  {pick(locale, 'Open volume', 'തുറക്കുക', 'فتح المجلد')}
+                </b>
+              )}
+              {vol.title_ar && (
+                <span dir="rtl" lang="ar" className="block truncate text-start font-arabic text-[11px] text-muted-foreground">
+                  {vol.title_ar}
                 </span>
-                {vol.total_pages ? <span>{pick(locale, `${vol.total_pages}p`, `${vol.total_pages} പേജ്`, `${vol.total_pages} ص`)}</span> : null}
-              </div>
-            ) : (
-              <span className="text-[11px] text-muted-foreground">
+              )}
+              <span className="block truncate text-xs text-muted-foreground">
                 {isCurrent
                   ? pick(locale, 'Reading now', 'ഇപ്പോൾ വായിക്കുന്നു', 'تقرؤه الآن')
-                  : pick(locale, 'Open volume', 'തുറക്കുക', 'فتح المجلد')}
+                  : vol.total_pages
+                    ? pick(locale, `${vol.total_pages} pages`, `${vol.total_pages} പേജ്`, `${vol.total_pages} ص`)
+                    : null}
               </span>
-            )}
-
-            {isCurrent && (
-              <div className="h-1 w-full rounded-full bg-[#C49A3A]/25 overflow-hidden">
-                <div className="h-full w-1/2 rounded-full bg-[#C49A3A]" />
-              </div>
-            )}
+            </span>
           </Link>
         );
       })}

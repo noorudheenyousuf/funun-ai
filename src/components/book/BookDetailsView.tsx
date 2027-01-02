@@ -10,6 +10,8 @@ import {
   Check,
   Flag,
   Heart,
+  Moon,
+  Sun,
 } from 'lucide-react';
 import {
   getFavoriteBooksAction,
@@ -31,7 +33,7 @@ interface BookDetailsViewProps {
 }
 
 export function BookDetailsView({ book }: BookDetailsViewProps) {
-  const { locale } = useUI();
+  const { locale, theme, toggleTheme } = useUI();
   const [activeTab, setActiveTab] = useState<BookTabKey>('volumes');
   const [menuOpen, setMenuOpen] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
@@ -178,16 +180,16 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
     : null;
 
   return (
-    <div className="w-full min-h-screen bg-background pb-28 space-y-5">
+    <div className="bk-page w-full min-h-screen pb-28 space-y-3.5">
       {/* Top Bar */}
-      <div className="m-under-header sticky top-14 sm:top-16 z-20 bg-[#FBF4E2]/95 dark:bg-[#2C2314]/95 backdrop-blur-md border-b border-[#E8D5A5]/60 dark:border-border/60 px-4 sm:px-6 lg:px-10">
+      <div className="bk-bar sticky top-14 sm:top-16 z-20 bg-[#FBF4E2]/95 dark:bg-[#2C2314]/95 backdrop-blur-md border-b border-[#E8D5A5]/60 dark:border-border/60 px-4 sm:px-6 lg:px-10">
         <div className="max-w-[1440px] mx-auto h-12 flex items-center justify-between gap-2">
           <Link
             href="/library?view=books"
             aria-label={pick(locale, 'Back to Library', 'ലൈബ്രറിയിലേക്ക്', 'العودة إلى المكتبة')}
             className="inline-flex items-center gap-1 min-h-[44px] px-1 text-xs font-semibold text-primary-strong hover:underline"
           >
-            <ChevronLeft className="w-4 h-4 shrink-0 rtl:rotate-180" />
+            <ChevronLeft className="w-[18px] h-[18px] shrink-0 rtl:rotate-180" />
             <span>{pick(locale, 'Library', 'ലൈബ്രറി', 'المكتبة')}</span>
           </Link>
 
@@ -225,6 +227,18 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
 
               {menuOpen && (
                 <div className="absolute end-0 mt-1 w-52 rounded-2xl gold-glass-surface p-1.5 shadow-xl z-40">
+                  {/* Phones have no app header on this page, so the theme switch is here */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      toggleTheme();
+                    }}
+                    className="md:hidden w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-foreground hover:bg-[#C49A3A]/15 transition-colors"
+                  >
+                    {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-[#C49A3A]" /> : <Moon className="w-3.5 h-3.5 text-[#C49A3A]" />}
+                    <span>{theme === 'dark' ? pick(locale, 'Light mode', 'ലൈറ്റ് മോഡ്', 'الوضع الفاتح') : pick(locale, 'Dark mode', 'ഡാർക്ക് മോഡ്', 'الوضع الداكن')}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => void handleCopyTitle()}
@@ -258,6 +272,9 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
         </div>
       </div>
 
+      {/* Phones: the foot of the gold head, which the book's card hangs over */}
+      <div aria-hidden="true" className="bk-cap hidden" />
+
       {/* Subtle Toast Notice */}
       {statusNotice && (
         <div className="fixed top-28 left-1/2 -translate-x-1/2 z-50 w-max max-w-[90vw] px-4 py-2 rounded-2xl bg-[#292929] text-[#FFFDF7] text-xs font-semibold shadow-lg flex items-center gap-1.5">
@@ -267,26 +284,21 @@ export function BookDetailsView({ book }: BookDetailsViewProps) {
       )}
 
       {/* Main Responsive Container: Single-column on mobile, 2-column on lg, 3-column scholarly overview on xl */}
-      <div className="max-w-[1440px] mx-auto md:px-6 lg:px-10 md:pt-4 md:grid md:grid-cols-[256px_1fr] lg:grid-cols-[360px_1fr] xl:grid-cols-[360px_1fr_320px] 2xl:grid-cols-[380px_1fr_360px] md:gap-5 lg:gap-8 md:items-start space-y-5 md:space-y-0">
+      <div className="max-w-[1440px] mx-auto md:px-6 lg:px-10 md:pt-4 md:grid md:grid-cols-[256px_1fr] lg:grid-cols-[360px_1fr] xl:grid-cols-[360px_1fr_320px] 2xl:grid-cols-[380px_1fr_360px] md:gap-5 lg:gap-8 md:items-start space-y-3.5 md:space-y-0">
         {/* Left Sticky Column on Desktop */}
         <div className="space-y-5 md:sticky md:top-[7.5rem]">
-          {/* Hero Section */}
-          <div className="-mt-5 md:mt-0">
+          <div className="folio mx-3.5 md:mx-0 space-y-3.5 rounded-[22px] border border-border bg-surface p-3.5">
             <BookHero book={book} />
+            <BookStats book={book} />
+            <BookActions
+              slug={book.slug}
+              progress={progress}
+              bookmarkCount={book.bookmarkCount}
+              noteCount={book.noteCount}
+              onJumpToNotes={handleJumpToNotes}
+              showStickyBar={showStickyBar}
+            />
           </div>
-
-          {/* Stats Row */}
-          <BookStats book={book} />
-
-          {/* Primary & Secondary Actions */}
-          <BookActions
-            slug={book.slug}
-            progress={progress}
-            bookmarkCount={book.bookmarkCount}
-            noteCount={book.noteCount}
-            onJumpToNotes={handleJumpToNotes}
-            showStickyBar={showStickyBar}
-          />
 
           {/* Sentinel for Sticky Bottom CTA visibility */}
           <div ref={heroEndRef} aria-hidden="true" className="h-px" />

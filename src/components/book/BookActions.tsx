@@ -35,13 +35,13 @@ export function BookActions({
 
   return (
     <>
-      <section className="w-full px-4 sm:px-6 md:px-0 space-y-3">
+      <section className="w-full space-y-3">
         <div className="max-w-3xl mx-auto space-y-3">
           {/* Primary Read / Continue CTA */}
           <Link
             href={primaryHref}
             data-haptic="medium"
-            className="w-full min-h-[52px] px-5 md:max-lg:px-3.5 py-3 rounded-2xl bg-[#C49A3A] hover:bg-[#A77D24] text-white flex items-center justify-between gap-3 shadow-sm transition-colors"
+            className={`bk-go w-full min-h-[48px] px-5 md:max-lg:px-3.5 py-3 rounded-[14px] bg-[#C49A3A] hover:bg-[#A77D24] text-white flex items-center gap-3 shadow-sm transition-colors ${hasProgress ? 'justify-between' : 'justify-center'}`}
           >
             <span className="flex items-center gap-2.5 font-bold text-sm sm:text-base md:max-lg:text-sm">
               {hasProgress ? (
@@ -126,12 +126,12 @@ export function BookActions({
 
       {/* Sticky Bottom CTA Bar above MobileBottomNav once user scrolls past Hero (phones only; from md the book column is sticky) */}
       {showStickyBar && (
-        <div className="md:hidden fixed bottom-[60px] inset-x-0 z-30 bg-surface/95 backdrop-blur-md border-t border-border px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-lg animate-fade-in">
+        <div className="md:hidden fixed bottom-[calc(86px+env(safe-area-inset-bottom))] inset-x-3.5 z-30 rounded-[20px] bg-surface/95 backdrop-blur-md p-2 shadow-xl animate-fade-in">
           <div className="max-w-3xl mx-auto">
             <Link
               href={primaryHref}
               data-haptic="medium"
-              className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#C49A3A] hover:bg-[#A77D24] text-white flex items-center justify-between gap-3 text-sm font-bold transition-colors"
+              className="bk-go w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#C49A3A] hover:bg-[#A77D24] text-white flex items-center justify-between gap-3 text-sm font-bold transition-colors"
             >
               <span className="flex items-center gap-2">
                 {hasProgress ? (

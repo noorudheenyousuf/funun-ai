@@ -32,7 +32,7 @@ export function BookStats({ book }: BookStatsProps) {
     });
   }
 
-  if (book.author?.death_year_hijri) {
+  if (book.author?.death_year_hijri && !book.author.name_ar) {
     cells.push({
       label: pick(locale, 'Died', 'വഫാത്ത്', 'وفاة المؤلف'),
       value: (
@@ -53,14 +53,14 @@ export function BookStats({ book }: BookStatsProps) {
   if (cells.length === 0) return null;
 
   return (
-    <section aria-label={pick(locale, 'Book statistics', 'കിതാബിന്റെ വിവരങ്ങൾ', 'بيانات الكتاب')} className="w-full px-4 sm:px-6 md:px-0">
+    <section aria-label={pick(locale, 'Book statistics', 'കിതാബിന്റെ വിവരങ്ങൾ', 'بيانات الكتاب')} className="w-full">
       <div
-        className="max-w-3xl mx-auto grid divide-x rtl:divide-x-reverse divide-border rounded-2xl border border-[#E8D5A5]/70 dark:border-border bg-surface py-3 shadow-xs"
+        className="grid divide-x rtl:divide-x-reverse divide-border"
         style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}
       >
         {cells.map((cell) => (
           <div key={cell.label} className="px-2 text-center space-y-0.5">
-            <div className="text-sm sm:text-base font-bold text-foreground truncate">
+            <div className="text-[17px] md:max-lg:text-sm font-bold text-foreground truncate">
               {cell.value}
             </div>
             <div className="text-[11px] font-medium text-muted-foreground truncate">

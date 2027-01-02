@@ -44,7 +44,7 @@ export function BookTabs({
   return (
     <section id="book-tabs-section" className="w-full space-y-4">
       {/* Sticky Segmented Tab Bar */}
-      <div className="sticky top-[104px] sm:top-[112px] md:top-[7.5rem] z-10 bg-background/95 backdrop-blur-md border-y md:border md:rounded-2xl border-border px-4 sm:px-6 md:px-2 py-2">
+      <div className="bk-tabs sticky top-[104px] sm:top-[112px] md:top-[7.5rem] z-10 bg-background/95 backdrop-blur-md border-y md:border md:rounded-2xl border-border px-4 sm:px-6 md:px-2 py-2">
         <div
           role="tablist"
           aria-label={pick(locale, 'Book sections', 'കിതാബിന്റെ ഭാഗങ്ങൾ', 'أقسام الكتاب')}

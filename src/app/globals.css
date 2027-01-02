@@ -853,6 +853,44 @@ html[data-reader-mode='single'] .reader-canvas {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
 }
+/* A book's page (funoon-book.html): the gold head carries the page's own bar, the card hangs over it */
+@media (max-width: 699px), (min-width: 1024px) {
+  .ui-v2 .bk-cover { filter: drop-shadow(0 9px 10px #2b241359); }
+  .ui-v2 .bk-bar { border-bottom-width: 0; background: transparent; backdrop-filter: none; padding-inline: 14px; }
+  .ui-v2 .bk-bar > div > a, .ui-v2 .bk-bar > div > div > button, .ui-v2 .bk-bar > div > div > div > button { border-radius: 13px; background: rgb(255 255 255 / 0.15); color: #fff; }
+  .ui-v2 .bk-bar > div > a { padding-inline: 9px 15px; min-height: 40px; font-size: 14.5px; font-weight: 700; text-decoration: none; }
+  .ui-v2 .bk-bar > div > div > button, .ui-v2 .bk-bar > div > div > div > button { width: 40px; height: 40px; }
+  .ui-v2 .bk-bar > div { height: 100%; gap: 10px; }
+  .ui-v2 .bk-bar > div > div { gap: 10px; }
+  .ui-v2 .bk-bar svg:not(.fill-red-500) { color: #fff; }
+  .ui-v2 .bk-bar [class*='gold-glass'] { background: var(--surface); }
+  .ui-v2 .bk-bar [class*='gold-glass'] :is(button, svg) { color: var(--foreground); }
+  .ui-v2 .bk-go { background-image: linear-gradient(120deg, #5D4512, #A98634); }
+  .ui-v2 .bk-tabs { border: 0; background: transparent; backdrop-filter: none; padding: 0 14px; }
+  .ui-v2 .bk-tabs [role='tablist'] { border: 0; border-radius: 15px; background: var(--muted); }
+  .ui-v2 .bk-tabs [role='tab'] { min-height: 36px; font-size: 13px; }
+  .ui-v2 .bk-tabs [role='tab'][aria-selected='true'] { background: var(--seg-on); box-shadow: 0 2px 6px #0000000f; }
+}
+@media (max-width: 699px) {
+  /* No app header here: the page's bar is the head, with the theme switch in its More menu */
+  .ui-v2:has(.bk-page) .m-header { display: none; }
+  .ui-v2:has(.bk-page) .m-header-pad { padding-top: 0; }
+  .ui-v2 .bk-bar {
+    top: 0; z-index: 25; height: calc(68px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top);
+    background: var(--pattern) left bottom, var(--head);
+  }
+  /* The gold runs on below the bar and curves, behind the card */
+  .ui-v2 .bk-cap { display: block; height: 64px; margin-top: 0 !important; margin-bottom: -64px !important; background: var(--pattern), var(--head); border-radius: 0 0 30px 30px; }
+  .ui-v2 .bk-cap + * { position: relative; }
+  .ui-v2 .bk-cap ~ * { position: relative; }
+  .ui-v2 .bk-tabs { top: calc(68px + env(safe-area-inset-top)); padding-block: 0; }
+}
+@media (min-width: 1024px) {
+  .ui-v2 .bk-bar { position: relative; top: auto; }
+  .ui-v2 main .bk-page h1 { color: var(--foreground) !important; }
+  .ui-v2 .bk-tabs { padding-inline: 0; }
+}
+
 /* Admin, from the owner's design: gold head that curves down behind the page's title, white
    soft cards on light grey, a floating bar on phones. Admin keeps its one light theme. */
 @media (max-width: 699px), (min-width: 1024px) {
