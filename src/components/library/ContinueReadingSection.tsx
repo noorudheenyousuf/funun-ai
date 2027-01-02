@@ -94,11 +94,11 @@ export function ContinueReadingSection({
   const chip = 'whitespace-nowrap rounded-lg bg-white/[0.09] px-[9px] py-px';
 
   return (
-    <section aria-labelledby="continue-reading-heading" className="space-y-3">
+    <section aria-labelledby="continue-reading-heading" className="flex h-full flex-col gap-3">
       {heading}
       <div
         dir="ltr"
-        className="relative max-w-2xl rounded-[22px] bg-[radial-gradient(circle_at_0_0,#47705C,transparent_68%),linear-gradient(#22382D,#22382D)] p-3 text-white shadow-[0_14px_26px_-18px_#22382D] dark:shadow-none lg:p-4"
+        className="relative max-w-2xl rounded-[22px] bg-[radial-gradient(circle_at_0_0,#47705C,transparent_68%),linear-gradient(#22382D,#22382D)] p-3 text-white shadow-[0_14px_26px_-18px_#22382D] dark:shadow-none lg:flex lg:flex-1 lg:flex-col lg:justify-between"
       >
         <div dir="rtl" lang="ar" className="flex items-center gap-3.5">
           {catalogBook?.cover_image_url ? (
@@ -106,21 +106,21 @@ export function ContinueReadingSection({
             <img
               src={catalogBook.cover_image_url}
               alt=""
-              className="h-20 w-[60px] shrink-0 -rotate-3 rounded-[4px_9px_9px_4px] object-cover shadow-[5px_7px_12px_-4px_#0009] lg:h-[104px] lg:w-[78px]"
+              className="h-20 w-[60px] shrink-0 -rotate-3 rounded-[4px_9px_9px_4px] object-cover shadow-[5px_7px_12px_-4px_#0009]"
             />
           ) : (
             <div
               aria-hidden="true"
-              className="grid h-20 w-[60px] shrink-0 -rotate-3 place-items-center overflow-hidden rounded-[4px_9px_9px_4px] bg-[linear-gradient(90deg,#775A18_0_7px,#E6CA7D_7px_8.5px,#B9984A_8.5px,#DCC07A)] pl-2 pr-0.5 text-center font-card text-[#2B2413] shadow-[5px_7px_12px_-4px_#0009] lg:h-[104px] lg:w-[78px]"
+              className="grid h-20 w-[60px] shrink-0 -rotate-3 place-items-center overflow-hidden rounded-[4px_9px_9px_4px] bg-[linear-gradient(90deg,#775A18_0_7px,#E6CA7D_7px_8.5px,#B9984A_8.5px,#DCC07A)] pl-2 pr-0.5 text-center font-card text-[#2B2413] shadow-[5px_7px_12px_-4px_#0009]"
             >
-              <span className="line-clamp-3 text-[11.5px] font-bold leading-[1.55] lg:text-[14px]">{shortTitle(title)}</span>
+              <span className="line-clamp-3 text-[11.5px] font-bold leading-[1.55]">{shortTitle(title)}</span>
             </div>
           )}
 
           <div className="min-w-0 flex-1 text-right font-card">
-            <h3 className="line-clamp-2 text-[15px] font-bold leading-[1.6] text-[#FDF3D7] lg:text-[19px]">{title}</h3>
-            {author && <p className="truncate text-xs leading-[1.6] text-[#D8CFB8] lg:text-sm">{author}</p>}
-            <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11.5px] font-bold leading-[1.9] text-[#F0D68D] lg:text-[13px]">
+            <h3 className="line-clamp-2 text-[15px] font-bold leading-[1.6] text-[#FDF3D7]">{title}</h3>
+            {author && <p className="truncate text-xs leading-[1.6] text-[#D8CFB8]">{author}</p>}
+            <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11.5px] font-bold leading-[1.9] text-[#F0D68D]">
               {discipline && <span className={chip}>{discipline}</span>}
               {book.volume_label && (
                 <span className={chip}>
@@ -139,19 +139,19 @@ export function ContinueReadingSection({
             href={href}
             onPointerEnter={(e) => e.pointerType === 'mouse' && warmBookFromHref(href)}
             onPointerDown={() => warmBookFromHref(href)}
-            className="flex h-[38px] flex-1 items-center justify-center gap-2 rounded-[13px] bg-[#E6CA7D] px-2 text-[13.5px] font-bold text-[#2B2413] lg:h-11 lg:text-sm"
+            className="flex h-[38px] flex-1 items-center justify-center gap-2 rounded-[13px] bg-[#E6CA7D] px-2 text-[13.5px] font-bold text-[#2B2413] lg:h-11"
           >
             <Play className="h-3.5 w-3.5 shrink-0 fill-current rtl:rotate-180" />
             <span className="truncate">{pick(locale, 'Resume reading', 'വായന തുടരുക', 'متابعة القراءة')}</span>
           </Link>
-          <span className="shrink-0 text-xs text-[#D8CFB8]">{formatRelativeTime(book.openedAt, locale)}</span>
+          <span className="shrink-0 text-xs text-[#D8CFB8] lg:max-xl:hidden">{formatRelativeTime(book.openedAt, locale)}</span>
           <div ref={menuRef} className="relative shrink-0">
             <button
               type="button"
               onClick={() => setMenuOpen((v) => !v)}
               aria-expanded={menuOpen}
               aria-label={pick(locale, 'Recent book options', 'ഓപ്ഷനുകൾ', 'خيارات')}
-              className="grid h-[38px] w-[38px] place-items-center rounded-[13px] bg-white/[0.09] lg:h-11 lg:w-11"
+              className="grid h-[38px] w-[38px] place-items-center rounded-[13px] bg-white/[0.09]"
             >
               <MoreHorizontal className="h-5 w-5" />
             </button>

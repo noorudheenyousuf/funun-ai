@@ -682,10 +682,10 @@ export function WorkspaceHub({
 
       {/* TAB: READING (continue card + earlier books, one list) */}
       {tab === 'reading' && (
-        // Desktop: three columns. Continue reading takes two, the latest earlier books sit beside it
-        // and the rest run below at the same card size
-        <div className={`space-y-6 ${recentBooks.length > 0 ? 'm-shelf lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-x-3 lg:gap-y-3 lg:space-y-0 lg:items-start' : ''}`}>
-          <div className="lg:[&_.max-w-2xl]:max-w-none">
+        // Desktop: one grid of equal cards (three columns from xl). Continue reading is one column wide
+        // and two cards tall in the start corner; the earlier books fill the rest
+        <div className={`space-y-6 ${recentBooks.length > 0 ? 'lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3 lg:space-y-0' : ''}`}>
+          <div className="lg:row-span-3 lg:[&_.max-w-2xl]:max-w-none">
           <ContinueReadingSection
             book={recentBooks[0] ?? null}
             catalogBook={recentBooks[0] && catalogBySlug.get(recentBooks[0].slug)}
@@ -694,10 +694,12 @@ export function WorkspaceHub({
           />
           </div>
           {recentBooks.length > 0 && (
-            <section className="space-y-3">
-              <SectionTitle>{pick(locale, 'Recent', 'ഈയിടെ വായിച്ചവ', 'الأخيرة')}</SectionTitle>
+            <section className="space-y-3 lg:contents">
+              <div className="lg:col-span-1 xl:col-span-2 lg:self-end">
+                <SectionTitle>{pick(locale, 'Recent', 'ഈയിടെ വായിച്ചവ', 'الأخيرة')}</SectionTitle>
+              </div>
             {recentBooks.length === 1 ? (
-              <div className="flex items-center gap-4 rounded-3xl border border-[#e8dfc4] dark:border-border bg-surface p-5">
+              <div className="flex items-center gap-4 rounded-3xl border border-[#e8dfc4] dark:border-border bg-surface p-5 lg:row-span-2 xl:col-span-2">
                 <EmptyIcon>
                   <Clock className="w-6 h-6" />
                 </EmptyIcon>
@@ -714,14 +716,14 @@ export function WorkspaceHub({
                 </div>
               </div>
             ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:contents">
             {recentBooks.slice(1, sideEnd).map(renderRecentCard)}
             </div>
             )}
             </section>
           )}
           {recentBooks.length > sideEnd && (
-            <div className="m-rest col-span-full grid grid-cols-3 gap-3">
+            <div className="col-span-full grid grid-cols-3 gap-3 lg:contents">
               {recentBooks.slice(sideEnd).map(renderRecentCard)}
             </div>
           )}

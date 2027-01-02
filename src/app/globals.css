@@ -352,19 +352,26 @@
   html.dark:not([data-reader-mode]) { --cap: #34290F; --cap-deep: #241D0E; }
   html:not([data-reader-mode]) .app-chrome-top { background-color: var(--cap); border-bottom-width: 0; }
 
-  /* The header: logo tile, theme button, who is signed in */
-  .ui-v2 .m-header a.m-account[title], .ui-head .m-header a.m-account[title] { width: auto; min-width: 40px; height: 44px; gap: 10px; border-radius: 15px; background: transparent; box-shadow: none; overflow: visible; }
+  /* The header: logo tile, theme button, who is signed in. Only the photo has a ring; the name is plain text */
+  .ui-v2 .m-header a.m-account[title], .ui-head .m-header a.m-account[title] { width: auto !important; min-width: 40px; height: 44px; gap: 10px; border-radius: 0 !important; background: transparent; box-shadow: none !important; overflow: visible; white-space: nowrap; }
   .ui-v2 .m-header a.m-account[title] > :first-child, .ui-head .m-header a.m-account[title] > :first-child { width: 42px; height: 42px; border-radius: 999px; box-shadow: 0 0 0 2px #F3DC9C; flex: none; }
   .ui-v2 .m-header a.m-account:not([title]), .ui-head .m-header a.m-account:not([title]) { width: auto; height: 44px; border-radius: 15px; padding-inline: 14px; white-space: nowrap; }
   .ui-v2 .m-header button, .ui-head .m-header button { width: 44px; height: 44px; border-radius: 15px; }
 
-  /* The header reaches down into the page and ends in a curve; what follows sits inside it */
-  .app-band, .ui-v2 .app-band { background: var(--pattern, none), linear-gradient(180deg, var(--cap), var(--cap-deep)) !important; color: var(--cap-ink) !important; border-radius: 0 0 34px 34px !important; }
+  /* The header reaches down into the page and ends in a curve. Both paint the same fixed
+     background (measured from the window), so no seam shows where one ends and the other begins */
+  .app-band, .ui-v2 .app-band,
+  .m-prof-band, .ui-v2 .m-prof-band,
+  html:not([data-reader-mode]) .ui-v2 .m-header, html:not([data-reader-mode]) .ui-head .m-header,
+  .ui-v2 .m-home .search-controls::before {
+    background: var(--pattern, none) fixed, radial-gradient(900px 420px at 96% 0, var(--head-glow, transparent), transparent) fixed, var(--cap) !important;
+  }
+  .app-band, .ui-v2 .app-band { color: var(--cap-ink) !important; border-radius: 0 0 34px 34px !important; }
   .app-band > div, .ui-v2 .m-band { padding: 8px 40px 80px; }
   .ui-v2 .m-band h1 { font-size: 30px; }
   .ui-v2 .m-band p { font-size: 14.5px; }
   .app-band + * { margin-top: -50px; }
-  .m-prof-band, .ui-v2 .m-prof-band { display: block; height: 7rem; background: var(--pattern, none), linear-gradient(180deg, var(--cap), var(--cap-deep)) !important; border-radius: 0 0 34px 34px !important; }
+  .m-prof-band, .ui-v2 .m-prof-band { display: block; height: 7rem; border-radius: 0 0 34px 34px !important; }
   .m-prof-band + div { margin-top: -4rem; }
   html:not(.dark) .app-cap { display: block; height: 9rem; margin-bottom: -9rem; background: linear-gradient(180deg, var(--cap), var(--cap-deep)); border-radius: 0 0 34px 34px; }
   html:not(.dark) .app-cap + main :is(h1, h1 ~ p, h1 + div p) { color: var(--cap-ink); }
@@ -375,7 +382,7 @@
   .ui-v2 main:has(> .m-home), .ui-v2 main:has(> div > .m-home) { max-width: none; padding: 0; }
   .ui-v2 .m-home { container-type: size; padding-inline: 0; background: var(--background); }
   .ui-v2 .m-home .search-controls { width: calc(100% - 80px); max-width: 820px; margin-inline: auto; top: 0; }
-  .ui-v2 .m-home .search-controls::before { width: 100cqw; bottom: calc(100% - 92px); background: var(--pattern), radial-gradient(900px 520px at 96% 0, var(--head-glow), transparent), linear-gradient(0deg, var(--head-deep), var(--head) 520px); border-radius: 0 0 34px 34px; }
+  .ui-v2 .m-home .search-controls::before { width: 100cqw; margin-left: -50cqw; transform: none; bottom: calc(100% - 92px); border-radius: 0 0 34px 34px; }
   .ui-v2 .m-home .m-calli { font-size: clamp(64px, 12vh, 104px); line-height: 1.5; }
   .ui-v2 .m-home .m-hero h1 { font-size: 30px; }
   .ui-v2 .m-home .m-hero p { max-width: none; font-size: 15.5px; }
@@ -396,8 +403,6 @@
 
   /* My Shelf and Profile */
   .ui-v2 .m-tabs3 { max-width: 640px; border-radius: 24px; margin-inline: 0; }
-  .ui-v2 .m-shelf > * { grid-column: auto; }
-  .ui-v2 .m-shelf > .m-rest { grid-column: 1 / -1; }
   .ui-v2 .m-prof-right { padding-top: 58px; }
   .ui-v2 .m-who { margin-top: 0; padding: 0 22px 22px; }
   .ui-v2 .m-avatar { width: 112px; height: 112px; margin-top: -44px; border-radius: 36px; font-size: 44px; }
