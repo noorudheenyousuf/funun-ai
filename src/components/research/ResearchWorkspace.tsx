@@ -17,8 +17,6 @@ import {
   PanelRight,
   Menu,
   MoreHorizontal,
-  Moon,
-  Sun,
   Pin,
   Printer,
   Home,
@@ -670,7 +668,7 @@ export function ResearchWorkspace({
   const router = useRouter();
   const searchParams = useSearchParams();
   const newSessionRequestedRef = useRef(false);
-  const { locale, haptic, dict, theme, toggleTheme } = useUI();
+  const { locale, haptic, dict } = useUI();
   const [paidPlan, loadPlan] = usePaidPlan();
   const [deepAnswer, setDeepAnswer] = useState(false);
   // A question arriving from the first screen brings its own choice, before the state has caught up
@@ -1808,7 +1806,7 @@ export function ResearchWorkspace({
               )}
               <h1
                 dir="auto"
-                className="text-xs sm:text-sm font-semibold text-[#171717] truncate font-arabic max-w-[180px] sm:max-w-md"
+                className="text-sm font-semibold text-[#171717] truncate font-arabic max-w-[180px] sm:max-w-md"
                 title={activeTopicTitle}
               >
                 {activeTopicTitle}
@@ -1840,19 +1838,6 @@ export function ResearchWorkspace({
 
               {chatMenuOpen && (
                 <div className="absolute end-0 mt-2 w-52 rounded-2xl border border-[#E8DFC8] bg-[#FFFDF7] shadow-xl py-1.5 z-50 animate-gold-glass-in">
-                  {/* Phones have no app header on the chat, so the theme switch is here */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setChatMenuOpen(false);
-                      toggleTheme();
-                    }}
-                    className="md:hidden w-full px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#C49A3A]/10 flex items-center gap-2.5 text-start transition-colors"
-                  >
-                    {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-[#C49A3A]" /> : <Moon className="w-3.5 h-3.5 text-[#C49A3A]" />}
-                    <span>{theme === 'dark' ? pick(locale, 'Light mode', 'ലൈറ്റ് മോഡ്', 'الوضع الفاتح') : pick(locale, 'Dark mode', 'ഡാർക്ക് മോഡ്', 'الوضع الداكن')}</span>
-                  </button>
-
                   <button
                     type="button"
                     disabled={!activeConversationId}
