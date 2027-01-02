@@ -35,6 +35,7 @@ export interface CachedBookVolume {
   start_page: number;
   end_page: number;
   total_pages: number;
+  compressed_bytes: number | null;
   storage_path: string | null;
 }
 
@@ -105,7 +106,7 @@ async function fetchBookStaticBundle(slug: string): Promise<CachedBookStaticBund
       .maybeSingle(),
     supabase
       .from('volumes')
-      .select('id, volume_number, volume_label, title_ar, start_page, end_page, total_pages, storage_path')
+      .select('id, volume_number, volume_label, title_ar, start_page, end_page, total_pages, compressed_bytes, storage_path')
       .eq('book_id', book.id)
       .order('volume_number', { ascending: true }),
     supabase
@@ -140,6 +141,6 @@ async function fetchBookStaticBundle(slug: string): Promise<CachedBookStaticBund
  */
 export const getCachedBookStaticBundle = unstable_cache(
   fetchBookStaticBundle,
-  ['book-static-bundle-v1'],
+  ['book-static-bundle-v2'],
   { revalidate: 600, tags: ['library-catalog'] }
 );

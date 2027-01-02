@@ -40,6 +40,18 @@ import {
   type ParsedBookLayer,
 } from '@/lib/arabic/shamelaMarkup';
 import { BOOKS_WITH_PRINTED_LINES, joinPrintedLines } from '@/lib/arabic/printedLines';
+import {
+  BRACKET_MATN_BOOKS,
+  DEFAULT_TYPE,
+  LINE_HEIGHT,
+  isReaderFont,
+  parseReaderFonts,
+  sheetFontSize,
+  type ReaderFont,
+  type ReaderFonts,
+  type StyleType,
+  type TypeByStyle,
+} from '@/lib/reader/typography';
 import { countLetters, groupScreens, startsKitab } from '@/lib/arabic/screenGroups';
 import { MATN_SHARH_BOOKS, splitMatnSharh } from '@/lib/arabic/matnSharh';
 import {
@@ -81,6 +93,8 @@ export interface ReaderVolume {
   title_ar: string;
   start_page: number;
   end_page: number;
+  compressed_bytes?: number | null;
+  total_pages?: number | null;
 }
 
 export interface ReaderSection {
@@ -152,6 +166,7 @@ interface TurathiReaderProps {
     readerTheme: 'light' | 'parchment' | 'dark';
     zoom?: number;
     pageMode?: 'single' | 'scrollable';
+    readerFonts?: ReaderFonts;
   };
 }
 
@@ -300,6 +315,36 @@ type CoalescedPageEntry = {
   layeredItems: LayeredBlockItem[];
 };
 
+// Book style draws each page as a sheet of paper: same shape and line breaks on every screen
+function SheetFrame({
+  title,
+  font,
+  volume,
+  pageNumber,
+  children,
+}: {
+  title: string | null;
+  font: number;
+  volume: string;
+  pageNumber: number;
+  children: React.ReactNode;
+}) {
+  if (title === null) return <>{children}</>;
+  return (
+    <div className="reader-sheet-box">
+      <div className="reader-sheet" style={{ '--sheet-font': font } as React.CSSProperties}>
+        <div className="reader-sheet-head" dir="rtl">
+          <span className="truncate">{title}</span>
+          <span className="reader-sheet-number">
+            ج <bdi>{volume}</bdi> ، ص <bdi>{pageNumber}</bdi>
+          </span>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 // Flip mode: how many pages on each side of the current one have their text drawn
 const NEAR_SLIDES = 2;
 
@@ -319,7 +364,15 @@ interface ReaderSlideProps {
   emptyText: string;
   /** The book marks matn and commentary with «ص» / «ش» (lib/arabic/matnSharh.ts) */
   matnSharh: boolean;
+  /** Book style: the running head of the printed sheet; null in digital style */
+  sheetTitle: string | null;
+  sheetFont: number;
+  /** Book style of a book whose brackets hold the matn (lib/reader/typography.ts) */
+  boldMatn: boolean;
 }
+
+const BRACKETED = /(\([^()]{2,}\))/;
+const BRACKETED_QAWLUH = /(\([\s\u064B-\u065F]*ق[\u064B-\u065F]*و[\u064B-\u065F]*ل[^()]*\))/;
 
 function sameSlide(a: ReaderSlideProps, b: ReaderSlideProps): boolean {
   return (Object.keys(b) as Array<keyof ReaderSlideProps>).every((key) => {
@@ -349,7 +402,18 @@ const ReaderSlide = React.memo(function ReaderSlide({
   locale,
   emptyText,
   matnSharh,
+  sheetTitle,
+  sheetFont,
+  boldMatn,
 }: ReaderSlideProps) {
+  const renderText = (text: string, brackets?: RegExp) => {
+    const marked = renderReaderHighlightedText(text, phraseHighlights, jumpHighlightQuery, jumpHighlightMode);
+    // A highlight may cross a bracket, so highlighted text is left as it is
+    if (!boldMatn || !brackets || typeof marked !== 'string') return marked;
+    return marked.split(brackets).map((part, i) =>
+      i % 2 === 1 ? <b key={i}>{part}</b> : <React.Fragment key={i}>{part}</React.Fragment>
+    );
+  };
   const entryItems = entry.layeredItems;
   const matnItems = entryItems.filter(
     (item) =>
@@ -373,6 +437,11 @@ const ReaderSlide = React.memo(function ReaderSlide({
   const entryVolDisplay =
     entry.page.volume_label || String(entry.page.volume_number);
 
+  const body =
+    entry.blocks.length === 0 ? (
+      <p className="text-center text-sm font-sans text-muted-foreground py-12">{emptyText}</p>
+    ) : null;
+
   return (
     <div
       data-page-num={entry.page.page_number}
@@ -383,7 +452,7 @@ const ReaderSlide = React.memo(function ReaderSlide({
           : '[content-visibility:auto] [contain-intrinsic-size:auto_160px]'
       }
     >
-      {pageMode === 'scrollable' && !isFirst && (
+      {pageMode === 'scrollable' && !isFirst && sheetTitle === null && (
         /* Design #1 + Clean White Gap Band Between Pages */
         <div
           dir="rtl"
@@ -404,11 +473,14 @@ const ReaderSlide = React.memo(function ReaderSlide({
         </div>
       )}
 
-      {!isNear ? null : entry.blocks.length === 0 ? (
-        <p className="text-center text-sm font-sans text-muted-foreground py-12">
-          {emptyText}
-        </p>
-      ) : (
+      {!isNear ? null : (
+        <SheetFrame
+          title={sheetTitle}
+          font={sheetFont}
+          volume={entryVolDisplay}
+          pageNumber={entryPageNum}
+        >
+          {body ?? (
         <div className="space-y-4">
           {/* LAYER 1: Main Text (المتن) — Clean Unified Page Card (No Top Pill) */}
           {matnItems.length > 0 && (
@@ -464,12 +536,7 @@ const ReaderSlide = React.memo(function ReaderSlide({
                             key={sIdx}
                             className="text-justify whitespace-pre-line"
                           >
-                            {renderReaderHighlightedText(
-                              displayText,
-                              phraseHighlights,
-                              jumpHighlightQuery,
-                              jumpHighlightMode
-                            )}
+                            {renderText(displayText, BRACKETED)}
                           </p>
                         );
                       })}
@@ -484,7 +551,7 @@ const ReaderSlide = React.memo(function ReaderSlide({
           {/* LAYERS 2 & 3+: Unified Nihayah-Style Commentaries (الحواشي) — No Side Color, Centered Gold Title */}
           {hashiyahItems.length > 0 && (
             <section
-              className={matnItems.length > 0 ? 'pt-3 space-y-[0.6em]' : 'space-y-[0.6em]'}
+              className={`reader-hashiyah space-y-[0.6em] ${matnItems.length > 0 ? 'pt-3' : ''}`}
             >
               {hashiyahItems.map(({ block, layer, itemKey }, hIdx) => {
                 const prevLayerKey =
@@ -549,12 +616,7 @@ const ReaderSlide = React.memo(function ReaderSlide({
                             key={sIdx}
                             className="text-justify whitespace-pre-line"
                           >
-                            {renderReaderHighlightedText(
-                              displayText,
-                              phraseHighlights,
-                              jumpHighlightQuery,
-                              jumpHighlightMode
-                            )}
+                            {renderText(displayText, BRACKETED_QAWLUH)}
                           </p>
                         );
                       })}
@@ -566,10 +628,12 @@ const ReaderSlide = React.memo(function ReaderSlide({
             </section>
           )}
         </div>
+          )}
+        </SheetFrame>
       )}
 
       {/* Modern Centered Pill Page Footer for Single/Last Page */}
-      {pageMode === 'scrollable' && isLast && (
+      {pageMode === 'scrollable' && isLast && sheetTitle === null && (
         <div
           dir="rtl"
           className="mt-7 flex items-center gap-3 select-none"
@@ -609,23 +673,28 @@ export function TurathiReader({
   const [pageMode, setPageMode] = useState<PageDisplayMode>('single');
   const [layerFilter, setLayerFilter] = useState<string>('all');
   const [showHarakat, setShowHarakat] = useState<boolean>(true);
-  // 3 reading fonts only. Default = Scheherazade New with "heavier text" on (the bolder Nuqayah/Turath
-  // look). Readers can change both; the choice is always saved (localStorage) and restored.
-  const [fontFamily, setFontFamily] = useState<'naskh' | 'amiri' | 'scheherazade'>('scheherazade');
-  const [heavierText, setHeavierText] = useState(true);
+  // Text settings are kept per style (digital | book). Default = Scheherazade New, heavier text on.
+  const [typeByStyle, setTypeByStyle] = useState<TypeByStyle>({ digital: DEFAULT_TYPE, book: DEFAULT_TYPE });
+  const [readerStyle, setReaderStyle] = useState<ReaderStyle>('digital');
+  const fontsChangedRef = useRef(false);
+  const fontsAtRef = useRef(0);
+  const sheetAutoFont = useMemo(() => sheetFontSize(volumes), [volumes]);
+  const { fontFamily, heavy: heavierText, fontSize: customFontSize, lineHeight: customLineHeight } =
+    typeByStyle[readerStyle];
+  const changeType = (patch: Partial<StyleType>) => {
+    if (patch.fontFamily !== undefined || patch.heavy !== undefined) fontsChangedRef.current = true;
+    setTypeByStyle((prev) => ({ ...prev, [readerStyle]: { ...prev[readerStyle], ...patch } }));
+  };
   const minFontSize = 12;
   const maxFontSize = 36;
-  const defaultFontSize = 17;
-  const [customFontSize, setCustomFontSize] = useState<number | null>(null);
+  const defaultFontSize = readerStyle === 'book' ? sheetAutoFont : 17;
   const activeFontSize = Math.min(
     maxFontSize,
     Math.max(minFontSize, customFontSize ?? defaultFontSize)
   );
-  const defaultLineHeight = 2.1;
-  const [customLineHeight, setCustomLineHeight] = useState<number | null>(null);
-  const activeLineHeight = customLineHeight ?? defaultLineHeight;
+  const lineHeightRange = LINE_HEIGHT[readerStyle];
+  const activeLineHeight = customLineHeight ?? lineHeightRange.def;
   // Reader look = style (digital | book) x tone (light | dark | auto = follow the app theme)
-  const [readerStyle, setReaderStyle] = useState<ReaderStyle>('digital');
   const [readerTone, setReaderTone] = useState<'auto' | 'light' | 'dark'>('auto');
   const [appIsDark, setAppIsDark] = useState(false);
   // Starts hidden so the text begins at the very top; a tap on the text toggles the bars; scrolling (scrollable mode) or a left/right page swipe (flip mode) only tucks them away, never brings them back
@@ -734,6 +803,8 @@ export function TurathiReader({
           customLineHeight: number | null;
           fontFamily: 'amiri' | 'markazi' | 'lateef' | 'scheherazade' | 'naskh';
           heavyText: boolean;
+          byStyle: Partial<TypeByStyle>;
+          fontsAt: number;
           prefsVersion: number;
           showHarakat: boolean;
           readerTheme: 'white' | 'cream' | 'dark' | 'light' | 'parchment';
@@ -748,31 +819,26 @@ export function TurathiReader({
         ) {
           setPageMode(parsed.pageMode);
         }
-        if (typeof parsed.customFontSize === 'number' && parsed.customFontSize >= 12 && parsed.customFontSize <= 36) {
-          setCustomFontSize(parsed.customFontSize);
-        }
-        if (
-          typeof parsed.customLineHeight === 'number' &&
-          parsed.customLineHeight >= 1.8 &&
-          parsed.customLineHeight <= 2.6
-        ) {
-          setCustomLineHeight(Number(parsed.customLineHeight.toFixed(1)));
-        }
-        // Font choice is restored only from saves made after the new defaults (prefsVersion 2), so
-        // everyone starts once on Scheherazade New + heavier text and keeps their own choice from then on.
-        // Removed fonts (markazi, lateef) fall back to the default.
-        if ((parsed.prefsVersion ?? 0) >= 2) {
-          if (
-            parsed.fontFamily === 'amiri' ||
-            parsed.fontFamily === 'scheherazade' ||
-            parsed.fontFamily === 'naskh'
-          ) {
-            setFontFamily(parsed.fontFamily);
-          }
-          if (typeof parsed.heavyText === 'boolean') {
-            setHeavierText(parsed.heavyText);
+        const saved = { digital: { ...DEFAULT_TYPE }, book: { ...DEFAULT_TYPE } };
+        const version = parsed.prefsVersion ?? 0;
+        for (const style of ['digital', 'book'] as const) {
+          // Before version 4 there was one setting for both; its size and spacing were made for digital
+          const from = version >= 4 ? parsed.byStyle?.[style] : parsed;
+          if (!from) continue;
+          const size = version >= 4 ? parsed.byStyle?.[style]?.fontSize : parsed.customFontSize;
+          const spacing = version >= 4 ? parsed.byStyle?.[style]?.lineHeight : parsed.customLineHeight;
+          const heavy = version >= 4 ? parsed.byStyle?.[style]?.heavy : parsed.heavyText;
+          if (version >= 2 && isReaderFont(from.fontFamily)) saved[style].fontFamily = from.fontFamily;
+          if (version >= 2 && typeof heavy === 'boolean') saved[style].heavy = heavy;
+          if (version < 4 && style === 'book') continue;
+          if (typeof size === 'number' && size >= 12 && size <= 36) saved[style].fontSize = size;
+          const range = LINE_HEIGHT[style];
+          if (typeof spacing === 'number' && spacing >= range.min && spacing <= range.max) {
+            saved[style].lineHeight = Number(spacing.toFixed(1));
           }
         }
+        fontsAtRef.current = parsed.fontsAt ?? 0;
+        setTypeByStyle(saved);
         if (typeof parsed.showHarakat === 'boolean') {
           setShowHarakat(parsed.showHarakat);
         }
@@ -793,20 +859,50 @@ export function TurathiReader({
     } catch {
       // Ignore storage errors
     } finally {
+      // The account's fonts win when they were chosen after this device's
+      const account = parseReaderFonts(initialPrefs.readerFonts);
+      if (account && account.at > fontsAtRef.current) {
+        fontsAtRef.current = account.at;
+        setTypeByStyle((prev) => ({
+          digital: { ...prev.digital, ...account.digital },
+          book: { ...prev.book, ...account.book },
+        }));
+      }
       prefsHydratedRef.current = true;
     }
+    // initialPrefs is read once with the device's own settings
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefsStorageKey]);
+
+  // A font the reader chose goes to the account too, so other devices get it (before the save below)
+  useEffect(() => {
+    if (!prefsHydratedRef.current || !fontsChangedRef.current) return;
+    fontsChangedRef.current = false;
+    fontsAtRef.current = Date.now();
+    if (!userId) return;
+    const pickFont = ({ fontFamily: family, heavy }: StyleType) => ({ fontFamily: family, heavy });
+    void fetch('/api/v1/auth/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        readerFonts: {
+          digital: pickFont(typeByStyle.digital),
+          book: pickFont(typeByStyle.book),
+          at: fontsAtRef.current,
+        },
+      }),
+      keepalive: true,
+    }).catch(() => {});
+  }, [typeByStyle, userId]);
 
   // Auto-save reader settings to localStorage
   useEffect(() => {
     if (!prefsHydratedRef.current) return;
 
     const payload = {
-      customFontSize,
-      customLineHeight,
-      prefsVersion: 3,
-      fontFamily,
-      heavyText: heavierText,
+      byStyle: typeByStyle,
+      fontsAt: fontsAtRef.current,
+      prefsVersion: 4,
       showHarakat,
       readerStyle,
       readerTone,
@@ -817,7 +913,7 @@ export function TurathiReader({
     } catch {
       // Ignore storage errors
     }
-  }, [customFontSize, customLineHeight, fontFamily, heavierText, showHarakat, readerStyle, readerTone, pageMode, prefsStorageKey]);
+  }, [typeByStyle, showHarakat, readerStyle, readerTone, pageMode, prefsStorageKey]);
 
   // Follow the app theme when the reader tone is "auto"
   useEffect(() => {
@@ -1609,10 +1705,8 @@ export function TurathiReader({
   };
 
   const handleResetDefaults = () => {
-    setFontFamily('scheherazade');
-    setHeavierText(true);
-    setCustomFontSize(null);
-    setCustomLineHeight(null);
+    fontsChangedRef.current = true;
+    setTypeByStyle({ digital: DEFAULT_TYPE, book: DEFAULT_TYPE });
     setReaderStyle('digital');
     setReaderTone('auto');
     setShowHarakat(true);
@@ -1823,11 +1917,12 @@ export function TurathiReader({
       ),
     }));
     const anchor = Math.max(0, result.findIndex((e) => e.coveredPageNumbers.includes(page.page_number)));
-    let groups = groupScreens(units, anchor);
+    // A sheet is one printed page, so book style never joins records
+    let groups = readerStyle === 'book' ? units.map((_, i) => [i]) : groupScreens(units, anchor);
 
     // In flip mode a screen at the edge of the loaded window may still grow; hold it back until
     // the records beside it arrive, so text never moves under the reader
-    if (pageMode === 'single' && result.length > 0) {
+    if (pageMode === 'single' && readerStyle !== 'book' && result.length > 0) {
       const firstPage = result[0].coveredPageNumbers[0];
       const lastPage = result[result.length - 1].coveredPageNumbers.slice(-1)[0];
       const holdFirst = firstPage > firstBookPage && !groups[0].includes(anchor);
@@ -1845,7 +1940,14 @@ export function TurathiReader({
         layeredItems: members.flatMap((m) => m.layeredItems),
       };
     });
-  }, [rawSourcePages, buildLayeredItems, pageMode, page.page_number, horizEndReached, maxBookPage, firstBookPage]);
+  }, [rawSourcePages, buildLayeredItems, pageMode, readerStyle, page.page_number, horizEndReached, maxBookPage, firstBookPage]);
+
+  // The two styles split the text into slides differently: stay on the page being read
+  useLayoutEffect(() => {
+    if (pageMode === 'single') scrollToHorizSlide(activeHorizPageNumRef.current, true);
+    // Only a change of style moves the view
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readerStyle]);
 
   // A string, so the effect below runs only when the records on screen really change
   const onScreenKey =
@@ -2203,7 +2305,8 @@ export function TurathiReader({
                 WebkitTextStroke: readerTextStroke,
                 fontSize: `${activeFontSize}px`,
                 lineHeight: activeLineHeight,
-                touchAction: 'pan-y',
+                // A sheet's letters are small on a phone, so pinch zoom must work there
+                touchAction: readerStyle === 'book' ? 'manipulation' : 'pan-y',
               }}
               className={
                 pageMode === 'single'
@@ -2235,6 +2338,9 @@ export function TurathiReader({
                     locale={locale}
                     emptyText={dict.reader.emptyPage}
                     matnSharh={MATN_SHARH_BOOKS.has(book.slug)}
+                    sheetTitle={readerStyle === 'book' ? book.title_ar : null}
+                    sheetFont={activeFontSize}
+                    boldMatn={readerStyle === 'book' && BRACKET_MATN_BOOKS.has(book.slug)}
                   />
                 ));
               })()}
@@ -2446,7 +2552,7 @@ export function TurathiReader({
                   variant="popover"
                   ariaLabel={dict.reader.fontFamily}
                   value={fontFamily}
-                  onChange={(val) => setFontFamily(val as 'naskh' | 'amiri' | 'scheherazade')}
+                  onChange={(val) => changeType({ fontFamily: val as ReaderFont })}
                   options={[
                     { value: 'scheherazade', label: 'Scheherazade New' },
                     { value: 'naskh', label: 'Noto Naskh Arabic' },
@@ -2465,7 +2571,7 @@ export function TurathiReader({
                     type="button"
                     disabled={activeFontSize <= minFontSize}
                     onClick={() =>
-                      setCustomFontSize(Math.max(minFontSize, activeFontSize - 1))
+                      changeType({ fontSize: Math.max(minFontSize, activeFontSize - 1) })
                     }
                     aria-label={pick(locale, 'Decrease Font Size', 'അക്ഷരം ചെറുതാക്കുക', 'تصغير الخط')}
                     className="p-1.5 rounded-lg hover:bg-[#C49A3A]/20 disabled:opacity-35"
@@ -2473,13 +2579,15 @@ export function TurathiReader({
                     <ZoomOut className="w-4 h-4 text-primary-strong" />
                   </button>
                   <span className="font-mono text-xs font-bold tabular-nums">
-                    {activeFontSize}px
+                    {readerStyle === 'book'
+                      ? `${Math.round((activeFontSize / sheetAutoFont) * 100)}%`
+                      : `${activeFontSize}px`}
                   </span>
                   <button
                     type="button"
                     disabled={activeFontSize >= maxFontSize}
                     onClick={() =>
-                      setCustomFontSize(Math.min(maxFontSize, activeFontSize + 1))
+                      changeType({ fontSize: Math.min(maxFontSize, activeFontSize + 1) })
                     }
                     aria-label={pick(locale, 'Increase Font Size', 'അക്ഷരം വലുതാക്കുക', 'تكبير الخط')}
                     className="p-1.5 rounded-lg hover:bg-[#C49A3A]/20 disabled:opacity-35"
@@ -2500,12 +2608,12 @@ export function TurathiReader({
                 <div className="rounded-xl gold-glass-item px-3 py-2.5">
                   <input
                     type="range"
-                    min={1.8}
-                    max={2.6}
+                    min={lineHeightRange.min}
+                    max={lineHeightRange.max}
                     step={0.1}
                     value={activeLineHeight}
                     onChange={(e) =>
-                      setCustomLineHeight(Number(Number.parseFloat(e.target.value).toFixed(1)))
+                      changeType({ lineHeight: Number(Number.parseFloat(e.target.value).toFixed(1)) })
                     }
                     aria-label={pick(locale, 'Line Spacing', 'വരി അകലം', 'تباعد الأسطر')}
                     className="w-full accent-[#C49A3A] cursor-pointer"
@@ -2572,7 +2680,7 @@ export function TurathiReader({
                 type="button"
                 role="switch"
                 aria-checked={heavierText}
-                onClick={() => setHeavierText((v) => !v)}
+                onClick={() => changeType({ heavy: !heavierText })}
                 className="w-full rounded-xl gold-glass-item px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold"
               >
                 <span>{pick(locale, 'Heavier text', 'കട്ടിയുള്ള അക്ഷരം', 'تثخين الخط')}</span>

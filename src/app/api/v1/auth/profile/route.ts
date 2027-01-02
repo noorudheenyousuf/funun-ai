@@ -1,6 +1,7 @@
 import { asMadhhab } from '@/lib/ai/fiqhPlan';
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/guards';
+import { parseReaderFonts } from '@/lib/reader/typography';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
 /**
@@ -124,6 +125,7 @@ export async function PATCH(request: Request) {
     showHarakat,
     pageMode,
     recentBooks,
+    readerFonts: parseReaderFonts(body.readerFonts) ?? current.readerFonts,
     welcomeSeen: body.welcomeSeen === true || current.welcomeSeen === true,
     // '' clears it; anything else unknown leaves it as it was
     madhhab: body.madhhab === '' ? undefined : (asMadhhab(body.madhhab) ?? current.madhhab),
