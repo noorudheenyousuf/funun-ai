@@ -149,13 +149,21 @@
   html:not([data-reader-mode]):has(.ui-v2) body { background: #F4F5F3; }
   html.dark:not([data-reader-mode]):has(.ui-v2) body { background: #14120D; }
 
-  /* Text search results: the whole page in the header's colour, white cards on it */
-  .ui-v2 .m-results { background: var(--head); color: var(--head-ink); }
-  .ui-v2:has(.m-results) { background-color: var(--head); }
-  .ui-v2 .m-results { --muted-foreground: #F1E6C6; }
-  .dark .ui-v2 .m-results { --muted-foreground: #BDB294; }
-  html:not([data-reader-mode]):has(.ui-v2 .m-results) body { background: #86661F; }
-  html.dark:not([data-reader-mode]):has(.ui-v2 .m-results) body { background: #34290F; }
+  /* Text search results (funoon-text-search.html): the gold head curves behind the search bar */
+  .ui-v2 .m-results { background: var(--background); padding: 0 0 24px; }
+  .ui-v2 .m-results::before { content: ''; flex: none; height: 40px; margin-bottom: -36px; background: var(--pattern), var(--head); border-radius: 0 0 30px 30px; }
+  .ui-v2 .m-results .sr-col { position: relative; padding-inline: 14px; }
+  .ui-v2 .m-results .m-textform { border: 0; border-radius: 20px; padding: 6px; gap: 4px; box-shadow: var(--shadow); }
+  .ui-v2 .m-results .m-textform input { padding-inline: 10px; font-size: 18px; }
+  .ui-v2 .m-results .m-textform button { width: 40px; height: 42px; flex: none; border-radius: 14px; display: grid; place-items: center; }
+  .ui-v2 .m-results .m-textform button[type='submit'] { width: 44px; background: var(--dark); color: var(--on-dark); }
+  .ui-v2 .m-results .sr-chips { margin-inline: -14px; padding: 0 14px 3px; gap: 7px; }
+  .ui-v2 .m-results .sr-chips small { margin: 0; }
+  .ui-v2 main:has(> .m-results), .ui-v2 main:has(> div > .m-results) { max-width: none; padding: 0; }
+  .ui-v2 .m-results .sr-chips button { display: inline-flex; align-items: center; gap: 6px; height: 34px; border: 0; border-radius: 12px; padding-inline: 13px; font-size: 13px; background: var(--surface); color: var(--foreground); box-shadow: 0 1px 3px #3a2f1414; }
+  .ui-v2 .m-results .sr-chips button[aria-pressed='true'] { background: var(--dark); color: var(--on-dark); }
+  .ui-v2 .sr-card mark { background: #FFE58A !important; border-radius: 5px; padding: 0 3px; }
+  .dark .ui-v2 .sr-card mark { background: #E6CA7D !important; }
 
   /* Header: 16px above the 40px mark, 16px below */
   .ui-v2 .m-header { height: calc(4.5rem + env(safe-area-inset-top)); }
@@ -200,7 +208,7 @@
   .ui-v2 .m-tools button[role='switch'][aria-checked='true'] { border-color: #9c3826; color: #9c3826; }
 
   /* Text Search wears the same shape: the words on top, the tools in a row below */
-  .ui-v2 .m-search-card form.m-textform { flex-wrap: wrap; gap: 8px; }
+  .ui-v2 .m-search-card form.m-textform { flex-wrap: wrap; gap: 8px; row-gap: 18px; } /* same height as the AI box, so the switch moves nothing */
   .ui-v2 .m-search-card .m-textform input { flex-basis: 100%; height: 84px; padding: 0 8px 36px; font-size: 16px; }
   .ui-v2 .m-search-card .m-textform button { width: 40px; height: 40px; border: 0; border-radius: 13px; background: var(--background); color: var(--muted-foreground); display: flex; align-items: center; justify-content: center; }
   .ui-v2 .m-search-card .m-textform button svg { width: 20px; height: 20px; }

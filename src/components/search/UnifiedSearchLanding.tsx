@@ -21,6 +21,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Check,
+  X,
 } from 'lucide-react';
 import { AiClosedNotice } from '@/components/research/AiAccessNotice';
 import { useUI } from '@/components/layout/UIProvider';
@@ -40,6 +41,7 @@ import {
   type RecentChatItem,
 } from '@/components/research/RecentChatsModal';
 import { DeepSwitch, usePaidPlan } from '@/components/research/DeepSwitch';
+import { disciplineColour } from '@/lib/library/disciplineColours';
 import { cleanShamelaPlainText } from '@/lib/arabic/shamelaMarkup';
 import type { AIProviderKey, ConversationRecord } from '@/types/database';
 import { countBooks, pick, type Locale } from '@/lib/i18n/locale';
@@ -91,6 +93,7 @@ function GroupedBookSearchCard({
   openExactPageLabel: string;
   onLoadMoreForBook: (bookId: string, offset: number) => Promise<void>;
 }) {
+  const { disciplineColours } = useUI();
   const [activeIndex, setActiveIndex] = useState(0);
   const [loadingMoreBook, setLoadingMoreBook] = useState(false);
 
@@ -120,74 +123,77 @@ function GroupedBookSearchCard({
     setActiveIndex(nextIdx);
   };
 
+  const colour = disciplineColour(group.book_slug || group.book_title_ar, disciplineColours);
+  const volume = hit.volume_label || hit.volume_number;
+  const pageNo = hit.printed_page_number ?? hit.page_number;
+
   return (
-    <div className="rounded-xl border border-border bg-surface p-3.5 sm:p-4 space-y-2.5 hover:border-primary/70 transition-colors shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-border/70 pb-2">
-        <div
-          dir="rtl"
-          lang="ar"
-          className="font-arabic font-bold text-primary-strong truncate"
+    <article className="folio sr-card rounded-[22px] border border-border bg-surface px-3.5 pt-3 pb-2.5">
+      <div dir="rtl" className="flex items-center gap-[11px]">
+        <span
+          aria-hidden="true"
+          className="grid h-[42px] w-8 shrink-0 place-items-center rounded-[4px_8px_8px_4px] font-classical text-lg font-bold text-[#F8E7AE] shadow-[inset_-4px_0_rgba(0,0,0,0.2)]"
+          style={{ background: colour }}
         >
-          {group.book_title_ar}
-          {group.author_name_ar ? ` — ${group.author_name_ar}` : ''}
-        </div>
-        <span className="font-mono text-[11px] px-2 py-0.5 rounded-full bg-muted text-foreground shrink-0">
-          {pick(locale, `Vol. ${hit.volume_label || hit.volume_number} · p. ${hit.printed_page_number ?? hit.page_number}`, `വാല്യം ${hit.volume_label || hit.volume_number} · പേജ് ${hit.printed_page_number ?? hit.page_number}`, `ج ${hit.volume_label || hit.volume_number} / ص ${hit.printed_page_number ?? hit.page_number}`)}
+          {group.book_title_ar.trim().charAt(0)}
         </span>
+        <div className="min-w-0 flex-1 text-right">
+          <h2 lang="ar" title={group.book_title_ar} className="truncate font-arabic text-[14.5px] font-semibold leading-normal tracking-normal text-foreground">
+            {group.book_title_ar}
+          </h2>
+          <p lang="ar" className="truncate font-arabic text-[12.5px] leading-normal text-muted-foreground">
+            ج <bdi>{volume}</bdi>، ص <bdi>{pageNo}</bdi>
+            {group.author_name_ar ? ` · ${group.author_name_ar}` : ''}
+          </p>
+        </div>
       </div>
 
-      <p
-        dir="rtl"
-        lang="ar"
-        className="arabic-classical text-base text-foreground leading-relaxed"
-      >
+      <p dir="rtl" lang="ar" className="arabic-classical mt-2 mb-1.5 text-[19.5px] leading-[1.95] text-foreground">
         {highlightMatch(snippet, queryForHighlight, activeMatchMode)}
       </p>
 
-      <div className="flex items-center justify-between pt-0.5 text-xs">
-        <span className="text-muted-foreground font-arabic truncate">
+      {(hit.section_title_ar || hit.edition_name_ar) && (
+        <p dir="rtl" lang="ar" className="mb-2 truncate text-right font-arabic text-xs text-muted-foreground">
           {hit.section_title_ar || hit.edition_name_ar}
-        </span>
+        </p>
+      )}
+
+      <div className="flex items-center gap-1 border-t border-border pt-2.5">
+        {group.totalMatches > 1 && (
+          <div className="flex items-center gap-0.5 text-[13px] font-semibold tabular-nums">
+            <button
+              type="button"
+              onClick={() => void handleStep(-1)}
+              disabled={safeIndex === 0 || loadingMoreBook}
+              aria-label={pick(locale, 'Previous match in book', 'മുമ്പത്തേത്', 'النتيجة السابقة')}
+              className="grid h-9 w-9 place-items-center rounded-[11px] bg-background disabled:opacity-35"
+            >
+              <ChevronLeft className="h-[17px] w-[17px] rtl:rotate-180" />
+            </button>
+            <span className="inline-flex items-center gap-1.5 px-2 text-muted-foreground">
+              {loadingMoreBook && <Loader2 className="h-3 w-3 animate-spin text-primary" />}
+              {pick(locale, `${safeIndex + 1} of ${group.totalMatches}`, `${safeIndex + 1} / ${group.totalMatches}`, `${safeIndex + 1} من ${group.totalMatches}`)}
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleStep(1)}
+              disabled={safeIndex >= group.totalMatches - 1 || loadingMoreBook}
+              aria-label={pick(locale, 'Next match in book', 'അടുത്തത്', 'النتيجة التالية')}
+              className="grid h-9 w-9 place-items-center rounded-[11px] bg-background disabled:opacity-35"
+            >
+              <ChevronRight className="h-[17px] w-[17px] rtl:rotate-180" />
+            </button>
+          </div>
+        )}
         <Link
           href={jumpUrl}
-          className="inline-flex items-center gap-1 font-semibold text-primary-strong hover:underline shrink-0"
+          className="ms-auto inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[11px] bg-primary-soft px-3.5 text-[13px] font-bold text-primary-strong"
         >
           <span>{openExactPageLabel}</span>
-          <ArrowUpRight className="w-3.5 h-3.5" />
+          <ArrowUpRight className="h-[15px] w-[15px] rtl:-scale-x-100" />
         </Link>
       </div>
-
-      {group.totalMatches > 1 && (
-        <div className="flex items-center justify-between pt-2.5 mt-1 border-t border-border/60">
-          <button
-            type="button"
-            onClick={() => void handleStep(-1)}
-            disabled={safeIndex === 0 || loadingMoreBook}
-            aria-label={pick(locale, 'Previous match in book', 'മുമ്പത്തേത്', 'النتيجة السابقة')}
-            className="w-8 h-8 rounded-lg border border-border bg-muted/40 hover:bg-primary/10 hover:border-primary/50 disabled:opacity-35 flex items-center justify-center transition-colors"
-          >
-            <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
-          </button>
-
-          <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-muted-foreground">
-            {loadingMoreBook && <Loader2 className="w-3 h-3 animate-spin text-primary" />}
-            <span>
-              {safeIndex + 1} / {group.totalMatches}
-            </span>
-          </span>
-
-          <button
-            type="button"
-            onClick={() => void handleStep(1)}
-            disabled={safeIndex >= group.totalMatches - 1 || loadingMoreBook}
-            aria-label={pick(locale, 'Next match in book', 'അടുത്തത്', 'النتيجة التالية')}
-            className="w-8 h-8 rounded-lg border border-border bg-muted/40 hover:bg-primary/10 hover:border-primary/50 disabled:opacity-35 flex items-center justify-center transition-colors"
-          >
-            <ChevronRight className="w-4 h-4 rtl:rotate-180" />
-          </button>
-        </div>
-      )}
-    </div>
+    </article>
   );
 }
 
@@ -906,7 +912,7 @@ interface DisciplineOption {
       <div
         className={`w-full mx-auto flex flex-col flex-1 ${
           showingResults
-            ? 'max-w-6xl xl:max-w-[1360px] justify-start gap-4'
+            ? 'sr-col max-w-3xl justify-start gap-4'
             : // Desktop: free space is split 5:2 above and below, so the box sits a little under the middle
               'max-w-5xl xl:max-w-6xl justify-between md:justify-center gap-8 lg:before:flex-[5] lg:after:flex-[2]'
         }`}
@@ -1113,6 +1119,24 @@ interface DisciplineOption {
                   placeholder={isPhone ? pick(locale, 'Search a word or phrase in the kitabs…', 'വാക്കോ വാചകമോ തിരയൂ...', 'ابحث عن كلمة أو عبارة...') : dict.searchPage.placeholder}
                   className="flex-1 min-w-0 bg-transparent text-sm sm:text-base text-foreground placeholder:text-muted-foreground focus:outline-none font-arabic"
                 />
+                {showingResults && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      searchRunIdRef.current += 1;
+                      setScanProgress(null);
+                      setHasSearched(false);
+                      setTextHits([]);
+                      setCatalogHits([]);
+                      setNextPageOffset(null);
+                      setTextQuery('');
+                    }}
+                    aria-label={dict.searchPage.clearResults}
+                    className="p-2 rounded-xl text-muted-foreground hover:bg-muted"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowFilters(true)}
@@ -1143,7 +1167,7 @@ interface DisciplineOption {
               </form>
 
               {/* Horizontal Scrollable Discipline Filter Chips (hidden when scoped to a specific book from Reader) */}
-              <div className={`flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1 ${showingResults || textScopedBookIds.length > 0 ? '' : 'v2:hidden lg:hidden'}`}>
+              <div className={`sr-chips flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1 ${showingResults || textScopedBookIds.length > 0 ? '' : 'v2:hidden lg:hidden'}`}>
                 {textScopedBookIds.length === 0 ? (
                   <>
                     <button
@@ -1154,6 +1178,7 @@ interface DisciplineOption {
                           void executeTextSearch(textQuery, null, undefined, []);
                         }
                       }}
+                      aria-pressed={selectedDisciplineIds.length === 0}
                       className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
                         selectedDisciplineIds.length === 0
                           ? 'border-[#292929] bg-[#292929] text-[#FFFDF7] dark:border-primary dark:bg-primary dark:text-[#171717]'
@@ -1174,6 +1199,7 @@ interface DisciplineOption {
                               void executeTextSearch(textQuery, null, undefined, [disc.id]);
                             }
                           }}
+                          aria-pressed={isActive}
                           className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
                             isActive
                               ? 'border-[#292929] bg-[#292929] text-[#FFFDF7] dark:border-primary dark:bg-primary dark:text-[#171717]'
@@ -1183,7 +1209,7 @@ interface DisciplineOption {
                           <span lang="ar" className="font-arabic">
                             {disc.name_ar}
                           </span>
-                          <span className="ms-1 opacity-70">({disc.book_count})</span>
+                          <small className="ms-1.5 text-[11px] opacity-70">{disc.book_count}</small>
                         </button>
                       );
                     })}
@@ -1198,6 +1224,7 @@ interface DisciplineOption {
                         void executeTextSearch(textQuery, null, []);
                       }
                     }}
+                    aria-pressed
                     className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border border-[#292929] bg-[#292929] text-[#FFFDF7] dark:border-primary dark:bg-primary dark:text-[#171717] transition-colors"
                   >
                     <BookOpen className="w-3.5 h-3.5 shrink-0" />
@@ -1217,43 +1244,26 @@ interface DisciplineOption {
               )}
 
               {hasSearched && !loading && (
-                <div className="space-y-4 pt-2">
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#292929] dark:text-muted-foreground font-medium">
-                    <span className="inline-flex items-center gap-2 flex-wrap">
+                <div className="space-y-2.5 pt-1">
+                  <div className="px-1">
+                    <div className="flex items-baseline justify-between gap-3 text-[13px] text-muted-foreground">
                       <span>
-                        {dict.searchPage.foundResults.replace(
-                          '{count}',
-                          String(totalTextMatchCount + catalogHits.length)
-                        )}
-                        {groupedBookResults.length > 0 && (
-                          <span className="ms-1.5 opacity-80">
-                            ({countBooks(groupedBookResults.length, locale)})
-                          </span>
-                        )}
+                        <b className="text-[15.5px] text-foreground">
+                          {dict.searchPage.foundResults.replace('{count}', String(totalTextMatchCount + catalogHits.length))}
+                        </b>
+                        {groupedBookResults.length > 0 && <span className="ms-1.5">({countBooks(groupedBookResults.length, locale)})</span>}
                       </span>
                       {scanProgress && scanProgress.scannedBooks < scanProgress.totalBooks && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFFDF7]/80 dark:bg-surface border border-border text-[11px]">
-                          <Loader2 className="w-3 h-3 animate-spin text-primary" />
-                          <span>
-                            {pick(locale, `Scanning (${scanProgress.scannedBooks}/${scanProgress.totalBooks})`, `തിരയുന്നു (${scanProgress.scannedBooks}/${scanProgress.totalBooks})`, `جاري البحث (${scanProgress.scannedBooks}/${scanProgress.totalBooks})`)}
-                          </span>
+                        <span className="text-[12.5px] tabular-nums text-end">
+                          {pick(locale, `Scanning ${scanProgress.scannedBooks} of ${scanProgress.totalBooks}`, `തിരയുന്നു ${scanProgress.scannedBooks}/${scanProgress.totalBooks}`, `جاري البحث ${scanProgress.scannedBooks} من ${scanProgress.totalBooks}`)}
                         </span>
                       )}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        searchRunIdRef.current += 1;
-                        setScanProgress(null);
-                        setHasSearched(false);
-                        setTextHits([]);
-                        setCatalogHits([]);
-                        setNextPageOffset(null);
-                      }}
-                      className="font-semibold underline hover:opacity-80 shrink-0"
-                    >
-                      {dict.searchPage.clearResults}
-                    </button>
+                    </div>
+                    {scanProgress && scanProgress.scannedBooks < scanProgress.totalBooks && (
+                      <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
+                        <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${(scanProgress.scannedBooks / scanProgress.totalBooks) * 100}%` }} />
+                      </div>
+                    )}
                   </div>
 
                   {textHits.length === 0 && catalogHits.length === 0 && !error && (
