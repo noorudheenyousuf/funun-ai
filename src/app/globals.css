@@ -136,7 +136,7 @@
   .ui-v2, .ui-v2 .font-sans, .ui-v2 .m-nav, .ui-head .app-chrome-bottom { font-family: var(--font-jakarta), var(--font-malayalam), var(--font-ibm-arabic), sans-serif; }
 
   .ui-v2 .m-header, .ui-head .m-header {
-    background: radial-gradient(190px 34px at 88% calc(100% - 36px), color-mix(in srgb, var(--head-glow) 38%, transparent), transparent), var(--pattern) left bottom, var(--head);
+    background: var(--pattern) left bottom, var(--head);
     border-bottom-width: 0;
     color: var(--head-ink);
   }
@@ -974,7 +974,7 @@ html[data-reader-mode='single'] .reader-canvas {
   .ui-admin main :is(a, button).bg-\[\#C29D3D\] { background-image: linear-gradient(120deg, #5D4512, #A98634); color: #fff; }
 }
 @media (max-width: 699px) {
-  .ui-admin .adm-header { background: radial-gradient(190px 30px at 88% calc(100% - 32px), color-mix(in srgb, var(--head-glow) 38%, transparent), transparent), var(--pattern) left bottom, var(--head) !important; }
+  .ui-admin .adm-header { background: var(--pattern) left bottom, var(--head) !important; }
   .ui-admin .adm-cap, .ui-admin main .adm-headbar { background: var(--pattern), var(--head) !important; }
   .ui-admin .adm-nav { bottom: calc(10px + env(safe-area-inset-bottom)); inset-inline: 14px; border: 0; border-radius: 24px; padding: 6px; box-shadow: 0 14px 34px -12px #2b241366, 0 0 0 1px #0000000a; }
   .ui-admin .adm-nav ul { height: 58px; gap: 4px; padding: 0; }
@@ -1136,3 +1136,20 @@ html[lang='ml'] :is(.leading-none, .leading-tight) {
 :where(html:not(.dark):not([data-reader-mode])) .hover\:text-\[\#84611B\]:hover { color: #745814; }
 :where(html:not(.dark)) .app-chrome-side .bg-\[\#C49A3A\] { background-color: #86661F; }
 /* END desktop-old-colours */
+
+/* Phones: a light spreading from the top corner, one piece across the header and the gold below it
+   (the desktop look). It is gone by the top edge, so the flat status bar above shows no seam.
+   Not on iOS, which ignores `fixed` backgrounds and would show each piece with its own light */
+@supports not (-webkit-touch-callout: none) {
+  @media (max-width: 699px) {
+    .ui-v2, .ui-head, .ui-admin { --glow: radial-gradient(520px 340px at 96% calc(env(safe-area-inset-top) + 170px), color-mix(in srgb, var(--head-glow) 72%, transparent), color-mix(in srgb, var(--head-glow) 30%, transparent) 55%, transparent) fixed; }
+    .ui-v2 .m-header, .ui-head .m-header, .ui-v2 .bk-bar { background: var(--pattern) left bottom, var(--glow), var(--head); }
+    /* the class twice: it must beat the element's own `v2:bg-none` */
+    .ui-v2 .app-band.app-band, .ui-v2 .m-prof-band.m-prof-band { background: var(--pattern), var(--glow), linear-gradient(180deg, var(--head), var(--head-deep)); }
+    /* placed without a transform, which would unfix the light */
+    .ui-v2 .search-controls::before { left: calc(50% - 50vw); transform: none; background: var(--pattern), var(--glow), linear-gradient(0deg, var(--head-deep), var(--head) min(420px, 30vh)); }
+    .ui-v2 .m-results::before, .ui-v2 .bk-cap { background: var(--pattern), var(--glow), var(--head); }
+    .ui-admin .adm-header { background: var(--pattern) left bottom, var(--glow), var(--head) !important; }
+    .ui-admin .adm-cap, .ui-admin main .adm-headbar { background: var(--pattern), var(--glow), var(--head) !important; }
+  }
+}
