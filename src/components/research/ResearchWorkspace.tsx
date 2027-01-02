@@ -627,6 +627,26 @@ function StarMark() {
   );
 }
 
+/** One line that writes itself in, and fades out before the next one takes its place. */
+function TypedLine({ text }: { text: string }) {
+  const [shown, setShown] = useState(text);
+  useEffect(() => {
+    if (text === shown) return;
+    const timer = setTimeout(() => setShown(text), 300);
+    return () => clearTimeout(timer);
+  }, [text, shown]);
+  return (
+    <span
+      key={shown}
+      className={`ch-type ${text === shown ? '' : 'ch-type-out'}`}
+      // Faster than a hand would type: a stage of the search can be over in a second or two
+      style={{ '--t': `${Math.min(shown.length * 28, 1200)}ms` } as React.CSSProperties}
+    >
+      {shown}
+    </span>
+  );
+}
+
 function StarLoader() {
   const { locale } = useUI();
   return (
@@ -2129,7 +2149,7 @@ export function ResearchWorkspace({
                 <div className="flex items-center gap-2.5" role="status" aria-live="polite">
                   <StarMark />
                   <p dir={locale === 'ar' ? 'rtl' : 'ltr'} className="text-sm font-semibold text-[#6F6B60]">
-                    {loadingLabel(loadingStatus, locale)}
+                    <TypedLine text={loadingLabel(loadingStatus, locale)} />
                   </p>
                 </div>
               )}

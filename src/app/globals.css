@@ -437,6 +437,26 @@
 @keyframes ch-turn { 0% { transform: rotate(0); } 45%, 55% { transform: rotate(90deg); } 100% { transform: rotate(180deg); } }
 @keyframes ch-glow { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .ch-star, .ch-star circle { animation: none; } }
+/* What the AI is doing writes itself in, then a gold light keeps passing over it */
+@media (prefers-reduced-motion: no-preference) {
+  .ch-type {
+    display: inline-block; padding-block: 2px; color: transparent; transition: opacity 0.3s;
+    background: linear-gradient(100deg, #6F6B60 36%, #D2A544 50%, #6F6B60 64%) 100% 0 / 260% 100%;
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-mask: linear-gradient(90deg, #000 42%, transparent 58%) 100% 0 / 240% 100%;
+    mask: linear-gradient(90deg, #000 42%, transparent 58%) 100% 0 / 240% 100%;
+    animation: ch-write var(--t) linear forwards, ch-shine 2.2s var(--t) linear infinite;
+  }
+  [dir='rtl'] > .ch-type {
+    -webkit-mask-image: linear-gradient(270deg, #000 42%, transparent 58%); mask-image: linear-gradient(270deg, #000 42%, transparent 58%);
+    -webkit-mask-position: 0 0; mask-position: 0 0;
+    animation-name: ch-write-rtl, ch-shine;
+  }
+  .ch-type-out { opacity: 0; }
+}
+@keyframes ch-write { to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
+@keyframes ch-write-rtl { to { -webkit-mask-position: 100% 0; mask-position: 100% 0; } }
+@keyframes ch-shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (max-width: 699px) {
   .ui-head:has(.m-chat) .m-header { display: none; }
   .ui-head:has(.m-chat) .m-header-pad { padding-top: 0; }
