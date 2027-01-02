@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import {
   BookOpen,
   Search,
@@ -24,7 +24,10 @@ import {
   RECENT_BOOKS_STORAGE_KEY,
   type RecentBookEntry,
 } from '@/components/home/RecentBooksSection';
-import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
+import {
+  type LibraryBooksPage,
+  type LibraryCardBook,
+} from '@/lib/library/libraryTypes';
 import dynamic from 'next/dynamic';
 import type { LibraryFilters, LibrarySortOption } from '@/components/library/LibraryFilterSheet';
 
@@ -38,10 +41,18 @@ import type { AuthorRecord, BookRecord, CategoryRecord } from '@/types/database'
 import { countBooks, countDisciplines, pick } from '@/lib/i18n/locale';
 import { categoryHelpName, categoryMatches, madhhabNameAr } from '@/lib/i18n/categoryNames';
 
-const PAGE_SIZE = 48;
-const arCollator = new Intl.Collator('ar');
+/** Typing waits this long before the server is asked. */
+const SEARCH_DELAY_MS = 250;
 
-/** Renders a "load more" sentinel: grows the visible count when scrolled near, or on tap. */
+async function fetchBooks(query: string, offset: number, signal?: AbortSignal): Promise<LibraryBooksPage> {
+  const params = new URLSearchParams(query);
+  if (offset) params.set('offset', String(offset));
+  const res = await fetch(`/api/v1/library/books?${params}`, { signal });
+  if (!res.ok) throw new Error(`Library books: ${res.status}`);
+  return res.json();
+}
+
+/** Renders a "load more" sentinel: asks for the next books when scrolled near, or on tap. */
 function LoadMore({ shown, total, onMore }: { shown: number; total: number; onMore: () => void }) {
   const { locale } = useUI();
   const ref = useRef<HTMLButtonElement>(null);
@@ -158,17 +169,21 @@ export interface LibraryAuthorWithBooks extends AuthorRecord {
 }
 
 interface LibraryBrowserProps {
-  books: LibraryBookWithMeta[];
-  authors: LibraryAuthorWithBooks[];
+  /** The first books of the list; the rest come from /api/v1/library/books */
+  initialPage: LibraryBooksPage;
   categories: CategoryRecord[];
+  /** Books per discipline, by category id */
+  categoryCounts: Record<string, number>;
+  madhhabs: string[];
   initialCategorySlug?: string;
   initialView?: string;
 }
 
 export function LibraryBrowser({
-  books,
-  authors,
+  initialPage,
   categories,
+  categoryCounts,
+  madhhabs,
   initialCategorySlug = '',
   initialView = '',
 }: LibraryBrowserProps) {
@@ -184,7 +199,6 @@ export function LibraryBrowser({
   const [activeTab, setActiveTabRaw] = useState<BrowseTab>(initialTab);
   const [, startTransition] = useTransition();
   const setActiveTab = (tab: BrowseTab) => startTransition(() => setActiveTabRaw(tab));
-  const [visibleBooks, setVisibleBooks] = useState(PAGE_SIZE);
   const [lastRead, setLastRead] = useState<RecentBookEntry | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
@@ -200,7 +214,7 @@ export function LibraryBrowser({
     };
   }, []);
 
-  const handleToggleBookFavorite = async (book: LibraryBookWithMeta) => {
+  const handleToggleBookFavorite = async (book: LibraryCardBook) => {
     const wasFav = favoriteBookIds.has(book.id);
     setFavoriteBookIds((prev) => {
       const next = new Set(prev);
@@ -231,9 +245,6 @@ export function LibraryBrowser({
   });
 
   useEffect(() => {
-    setVisibleBooks(PAGE_SIZE);
-  }, [searchQuery, filters]);
-  useEffect(() => {
     try {
       const raw = localStorage.getItem(RECENT_BOOKS_STORAGE_KEY);
       const list: RecentBookEntry[] = raw ? JSON.parse(raw) : [];
@@ -246,59 +257,68 @@ export function LibraryBrowser({
     }
   }, []);
 
-  const authorBookIdSet = useMemo(() => {
-    if (!filters.authorId) return null;
-    const found = authors.find((a) => a.id === filters.authorId);
-    return new Set((found?.books || []).map((b) => b.id));
-  }, [authors, filters.authorId]);
-
-  const availableMadhhabs = useMemo(
-    () => Array.from(new Set(books.map((b) => b.madhhab).filter(Boolean))),
-    [books]
-  );
-
   // Inside one discipline the admin's Top 10 leads; the mixed list stays alphabetical
   const defaultSort: LibrarySortOption = filters.categorySlug ? 'recommended' : 'title';
 
-  const filteredBooks = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    const value = searchQuery.trim();
+    const timer = setTimeout(() => setSearch(value), value ? SEARCH_DELAY_MS : 0);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
-    const list = books.filter((book) => {
-      if (filters.categorySlug && book.categorySlug !== filters.categorySlug) return false;
-      if (authorBookIdSet && !authorBookIdSet.has(book.id)) return false;
-      if (filters.madhhab && book.madhhab !== filters.madhhab) return false;
+  // The server searches, sorts and cuts the list; `result.query` says what `result` answers
+  const query = new URLSearchParams(
+    Object.entries({
+      q: search,
+      category: filters.categorySlug,
+      author: filters.authorId,
+      madhhab: filters.madhhab,
+      sort: filters.sort === defaultSort ? '' : filters.sort,
+    }).filter(([, value]) => value)
+  ).toString();
+  const [result, setResult] = useState(() => ({
+    ...initialPage,
+    query: new URLSearchParams(initialCategorySlug ? { category: initialCategorySlug } : {}).toString(),
+  }));
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const loadingMore = useRef('');
+  const stale = result.query !== query;
 
-      if (!q) return true;
-      return matchesBookSearchQuery(q, {
-        titleAr: book.title_ar,
-        titleEn: book.title_en,
-        authorAr: book.authorNameAr,
-        authorEn: book.authorNameEn,
+  useEffect(() => {
+    setFailed(false);
+    if (!stale) return;
+    const abort = new AbortController();
+    fetchBooks(query, 0, abort.signal)
+      .then((page) => setResult({ ...page, query }))
+      .catch(() => {
+        if (!abort.signal.aborted) setFailed(true);
       });
-    });
+    return () => abort.abort();
+    // `stale` is left out on purpose: it turns false as soon as the answer is in
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, attempt]);
 
-    const ts = new Map<string, number>();
-    let sort = filters.sort || defaultSort;
-    if (sort === 'recommended' && !filters.categorySlug) sort = 'title';
-    if (sort === 'recent') for (const b of list) ts.set(b.id, new Date(b.created_at).getTime());
-    return [...list].sort((a, b) => {
-      switch (sort) {
-        case 'recommended':
-          return (a.topRank ?? 99) - (b.topRank ?? 99) || arCollator.compare(a.title_ar, b.title_ar);
-        case 'popular':
-          return (b.openCount ?? 0) - (a.openCount ?? 0) || arCollator.compare(a.title_ar, b.title_ar);
-        case 'title':
-          return arCollator.compare(a.title_ar, b.title_ar);
-        case 'author':
-          return arCollator.compare(a.authorNameAr || '', b.authorNameAr || '');
-        case 'death_year':
-          return (a.authorDeathHijri ?? 9999) - (b.authorDeathHijri ?? 9999);
-        case 'recent':
-        default:
-          return (ts.get(b.id) ?? 0) - (ts.get(a.id) ?? 0);
-      }
-    });
-  }, [books, searchQuery, filters, authorBookIdSet, defaultSort]);
+  const shownCount = result.books.length;
+  const loadMore = useCallback(() => {
+    const key = `${query}@${shownCount}`;
+    if (stale || loadingMore.current === key) return;
+    loadingMore.current = key;
+    setFailed(false);
+    fetchBooks(query, shownCount)
+      .then((page) =>
+        setResult((prev) =>
+          prev.query === query && prev.books.length === shownCount
+            ? { query, total: page.total, books: [...prev.books, ...page.books] }
+            : prev
+        )
+      )
+      .catch(() => setFailed(true))
+      .finally(() => {
+        loadingMore.current = '';
+      });
+  }, [query, shownCount, stale]);
 
   const filteredCategories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -308,12 +328,6 @@ export function LibraryBrowser({
     );
   }, [categories, searchQuery]);
 
-  const categoryCounts = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const b of books) m.set(b.category_id, (m.get(b.category_id) ?? 0) + 1);
-    return m;
-  }, [books]);
-
   const activeFilterCount =
     (filters.categorySlug ? 1 : 0) +
     (filters.authorId ? 1 : 0) +
@@ -321,7 +335,6 @@ export function LibraryBrowser({
     (filters.sort && filters.sort !== defaultSort ? 1 : 0);
 
   const activeCategoryObj = categories.find((c) => c.slug === filters.categorySlug);
-  const activeAuthorObj = authors.find((a) => a.id === filters.authorId);
 
   return (
     <div className="w-full pb-24 md:pb-12">
@@ -389,7 +402,7 @@ export function LibraryBrowser({
           {(
             [
               { id: 'disciplines', label: t.disciplines, count: filteredCategories.length },
-              { id: 'books', label: t.books, count: filteredBooks.length },
+              { id: 'books', label: t.books, count: result.total },
             ] as const
           ).map((tab) => {
             const selected = activeTab === tab.id;
@@ -422,7 +435,7 @@ export function LibraryBrowser({
           <span className="text-xs text-[#77766f] dark:text-muted-foreground">
             {activeTab === 'disciplines'
               ? countDisciplines(filteredCategories.length, locale)
-              : countBooks(filteredBooks.length, locale)}
+              : countBooks(result.total, locale)}
           </span>
         </div>
 
@@ -435,9 +448,9 @@ export function LibraryBrowser({
                 label: activeCategoryObj.name_ar,
                 clear: () => setFilters((f) => ({ ...f, categorySlug: '' })),
               },
-              activeAuthorObj && {
+              filters.authorId && {
                 key: 'author',
-                label: activeAuthorObj.name_ar,
+                label: filters.authorName || '',
                 clear: () => setFilters((f) => ({ ...f, authorId: '' })),
               },
               filters.madhhab && {
@@ -463,11 +476,29 @@ export function LibraryBrowser({
 
         {/* BOOKS TAB */}
         {activeTab === 'books' && (
-          <div role="tabpanel" className="space-y-4">
-            {filteredBooks.length > 0 ? (
+          <div
+            role="tabpanel"
+            aria-busy={stale}
+            className={`space-y-4 transition-opacity ${stale && !failed ? 'opacity-60' : ''}`}
+          >
+            {failed && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (stale) {
+                    setFailed(false);
+                    setAttempt((n) => n + 1);
+                  } else loadMore();
+                }}
+                className="w-full py-3 text-sm font-semibold text-red-600 dark:text-red-400"
+              >
+                {pick(locale, 'Could not load the books. Tap to try again.', 'കിതാബുകൾ ലോഡ് ആയില്ല. വീണ്ടും ശ്രമിക്കാൻ തൊടുക.', 'تعذّر تحميل الكتب. اضغط لإعادة المحاولة.')}
+              </button>
+            )}
+            {result.books.length > 0 ? (
               <>
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
-                  {filteredBooks.slice(0, visibleBooks).map((book) => (
+                  {result.books.map((book) => (
                     <LibraryBookCard
                       key={book.id}
                       href={`/library/books/${book.slug}`}
@@ -485,13 +516,11 @@ export function LibraryBrowser({
                     />
                   ))}
                 </div>
-                <LoadMore
-                  shown={Math.min(visibleBooks, filteredBooks.length)}
-                  total={filteredBooks.length}
-                  onMore={() => setVisibleBooks((n) => n + PAGE_SIZE)}
-                />
+                {!stale && (
+                  <LoadMore shown={result.books.length} total={result.total} onMore={loadMore} />
+                )}
               </>
-            ) : (
+            ) : stale ? null : (
               <div className="col-span-full rounded-2xl border border-[#E8D5A5] dark:border-border bg-surface p-8 text-center space-y-2">
                 <p className="text-sm font-bold text-foreground">{t.noBooksTitle}</p>
                 <p className="text-xs text-muted-foreground">{t.noBooksDesc}</p>
@@ -505,7 +534,7 @@ export function LibraryBrowser({
           <div role="tabpanel" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-3.5">
             {filteredCategories.length > 0 ? (
               filteredCategories.map((cat) => {
-                const count = categoryCounts.get(cat.id) ?? 0;
+                const count = categoryCounts[cat.id] ?? 0;
                 const helpName = showCategoryLocalNames ? categoryHelpName(cat, locale) : null;
                 const DiscIcon = getDisciplineIcon(cat.slug);
                 return (
@@ -568,9 +597,8 @@ export function LibraryBrowser({
           setActiveTab('books');
         }}
         categories={categories}
-        authors={authors.map((a) => ({ id: a.id, name_ar: a.name_ar, name_en: a.name_en }))}
-        availableMadhhabs={availableMadhhabs}
-        resultCount={filteredBooks.length}
+        availableMadhhabs={madhhabs}
+        resultCount={result.total}
         defaultSort={defaultSort}
       />
       </div>

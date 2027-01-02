@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Layers, PenLine, RotateCcw, Sparkles, type LucideIcon, Flame, Star } from 'lucide-react';
 import type { CategoryRecord } from '@/types/database';
 import { useUI } from '@/components/layout/UIProvider';
-import { matchesBookSearchQuery } from '@/lib/arabic/transliterate';
+import type { LibraryAuthorName, LibraryAuthorsPage } from '@/lib/library/libraryTypes';
 import { categoryMatches, madhhabNameAr } from '@/lib/i18n/categoryNames';
 import { countBooks } from '@/lib/i18n/locale';
 
@@ -16,6 +16,8 @@ export interface LibraryFilters {
   sort: LibrarySortOption | '';
   categorySlug: string;
   authorId: string;
+  /** The picked author's name, for the chip and the closed picker */
+  authorName?: string;
   madhhab: string;
 }
 
@@ -25,7 +27,6 @@ interface LibraryFilterSheetProps {
   filters: LibraryFilters;
   onChangeFilters: (next: LibraryFilters) => void;
   categories: CategoryRecord[];
-  authors: Array<{ id: string; name_ar: string; name_en?: string | null }>;
   availableMadhhabs: string[];
   resultCount: number;
   defaultSort: LibrarySortOption;
@@ -117,6 +118,8 @@ function InlinePicker({
   value,
   options,
   matches,
+  remote,
+  selectedLabel,
   open,
   onToggle,
   onPick,
@@ -128,7 +131,11 @@ function InlinePicker({
   noMatchLabel: string;
   value: string;
   options: PickerOption[];
-  matches: (query: string, value: string) => boolean;
+  /** For a list that is already here: which options the typed text keeps */
+  matches?: (query: string, value: string) => boolean;
+  /** For a list the server searches: `options` is what it has sent so far */
+  remote?: { loading: boolean; onQuery: (query: string) => void; onNearEnd: () => void };
+  selectedLabel?: string;
   open: boolean;
   onToggle: () => void;
   onPick: (value: string) => void;
@@ -145,8 +152,10 @@ function InlinePicker({
   }, [open]);
 
   const q = query.trim();
-  const shown = open && q ? options.filter((o) => matches(q, o.value)) : options;
-  const selected = options.find((o) => o.value === value);
+  const shown = open && q && matches ? options.filter((o) => matches(q, o.value)) : options;
+  const selected = value
+    ? options.find((o) => o.value === value) ?? (selectedLabel ? { value, label: selectedLabel } : undefined)
+    : undefined;
 
   const row = (optionValue: string, text: string, arabic: boolean) => {
     const on = value === optionValue;
@@ -201,6 +210,7 @@ function InlinePicker({
             onChange={(e) => {
               setQuery(e.target.value);
               setVisible(PAGE_SIZE);
+              remote?.onQuery(e.target.value);
             }}
             placeholder={searchLabel}
             aria-label={searchLabel}
@@ -212,14 +222,14 @@ function InlinePicker({
             className="max-h-[190px] overflow-y-auto overscroll-contain"
             onScroll={(e) => {
               const el = e.currentTarget;
-              if (visible < shown.length && el.scrollHeight - el.scrollTop - el.clientHeight < 300) {
-                setVisible((n) => n + PAGE_SIZE);
-              }
+              if (el.scrollHeight - el.scrollTop - el.clientHeight >= 300) return;
+              if (remote) remote.onNearEnd();
+              else if (visible < shown.length) setVisible((n) => n + PAGE_SIZE);
             }}
           >
             {!q && row('', allLabel, false)}
-            {shown.slice(0, visible).map((o) => row(o.value, o.label, true))}
-            {q && shown.length === 0 && (
+            {(remote ? shown : shown.slice(0, visible)).map((o) => row(o.value, o.label, true))}
+            {q && shown.length === 0 && !remote?.loading && (
               <p className="py-5 text-center text-sm text-muted-foreground">{noMatchLabel}</p>
             )}
           </div>
@@ -227,6 +237,63 @@ function InlinePicker({
       )}
     </div>
   );
+}
+
+/** The author list of the picker, asked from the server as it is opened, searched and scrolled. */
+function useAuthorSearch(open: boolean) {
+  const [query, setQuery] = useState('');
+  const [list, setList] = useState<{ query: string; authors: LibraryAuthorName[]; total: number } | null>(null);
+  const [more, setMore] = useState(0);
+  const loaded = list?.query === query ? list.authors.length : 0;
+  const total = list?.query === query ? list.total : 0;
+
+  useEffect(() => {
+    if (open) setQuery('');
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || (list?.query === query && more === 0)) return;
+    const abort = new AbortController();
+    const timer = setTimeout(
+      () => {
+        const params = new URLSearchParams({ q: query, offset: String(loaded) });
+        fetch(`/api/v1/library/authors?${params}`, { signal: abort.signal })
+          .then((res) => {
+            if (!res.ok) throw new Error(`Library authors: ${res.status}`);
+            return res.json() as Promise<LibraryAuthorsPage>;
+          })
+          .then((page) => {
+            setList((prev) => ({
+              query,
+              total: page.total,
+              authors: loaded && prev ? [...prev.authors, ...page.authors] : page.authors,
+            }));
+            setMore(0);
+          })
+          // The next keystroke, scroll or opening asks again
+          .catch(() => setMore(0));
+      },
+      query && !loaded ? 250 : 0
+    );
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+    // `list` and `loaded` only change with an answer, which must not ask again
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, query, more]);
+
+  return {
+    authors: list?.authors ?? [],
+    loading: list?.query !== query,
+    onQuery: (value: string) => {
+      setMore(0);
+      setQuery(value.trim());
+    },
+    onNearEnd: () => {
+      if (loaded < total) setMore(1);
+    },
+  };
 }
 
 export function LibraryFilterSheet(props: LibraryFilterSheetProps) {
@@ -238,7 +305,6 @@ function LibraryFilterDialog({
   filters,
   onChangeFilters,
   categories,
-  authors,
   availableMadhhabs,
   resultCount,
   defaultSort,
@@ -264,7 +330,7 @@ function LibraryFilterDialog({
   }, []);
 
   const categoryBySlug = useMemo(() => new Map(categories.map((c) => [c.slug, c])), [categories]);
-  const authorById = useMemo(() => new Map(authors.map((a) => [a.id, a])), [authors]);
+  const authorSearch = useAuthorSearch(openPicker === 'author');
 
   const isDirty =
     Boolean(filters.sort && filters.sort !== defaultSort) ||
@@ -276,7 +342,7 @@ function LibraryFilterDialog({
 
   const resetAll = () => {
     setOpenPicker(null);
-    onChangeFilters({ sort: '', categorySlug: '', authorId: '', madhhab: '' });
+    onChangeFilters({ sort: '', categorySlug: '', authorId: '', authorName: '', madhhab: '' });
   };
 
   const togglePicker = (key: 'discipline' | 'author') =>
@@ -376,18 +442,16 @@ function LibraryFilterDialog({
             searchLabel={t.searchAuthor}
             noMatchLabel={t.noMatch}
             value={filters.authorId}
-            options={authors.map((a) => ({ value: a.id, label: a.name_ar }))}
-            matches={(query, id) => {
-              const author = authorById.get(id);
-              return matchesBookSearchQuery(query, {
-                authorAr: author?.name_ar,
-                authorEn: author?.name_en,
-              });
-            }}
+            options={authorSearch.authors.map((a) => ({ value: a.id, label: a.name_ar }))}
+            remote={authorSearch}
+            selectedLabel={filters.authorName}
             open={openPicker === 'author'}
             onToggle={() => togglePicker('author')}
             onPick={(authorId) => {
-              update({ authorId });
+              update({
+                authorId,
+                authorName: authorSearch.authors.find((a) => a.id === authorId)?.name_ar || '',
+              });
               setOpenPicker(null);
             }}
           />
