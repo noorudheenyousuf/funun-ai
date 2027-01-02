@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { DeepSwitch, usePaidPlan } from '@/components/research/DeepSwitch';
@@ -712,6 +713,10 @@ export function ResearchWorkspace({
 
   // Left Slide-Over Drawer (Recent Chats ONLY)
   const [drawerOpen, setDrawerOpen] = useState(urlDrawer === 'recents');
+
+  // Desktop: the app header's left corner, where the topic's name is shown
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setHeaderSlot(document.getElementById('app-header-title')), []);
 
   // Desktop: the recent chats panel on the right can be put away
   const [recentsShown, setRecentsShown] = useState(true);
@@ -1724,8 +1729,30 @@ export function ResearchWorkspace({
 
       {/* Main Clean Light-Theme Q&A Column (Scrollable independently on desktop) */}
       <div className="flex-1 min-w-0 flex flex-col md:h-full md:overflow-hidden">
-        {/* Chat Sub-Header: Left 3-line Recents, Center Topic + New Chat, Right 3-Dot Hanging Menu */}
-        <div className="app-cap-bar sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] md:static md:z-auto z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
+        {/* Desktop: the topic's name alone, in the left corner of the app header */}
+        {headerSlot &&
+          createPortal(
+            <div className="flex items-center gap-1.5 min-w-0">
+              {isCurrentPinned && <Pin className="w-4 h-4 shrink-0" />}
+              <h1 dir="auto" className="text-base font-semibold truncate font-arabic" title={activeTopicTitle}>
+                {activeTopicTitle}
+              </h1>
+              {activeConversationId && (
+                <button
+                  type="button"
+                  onClick={handleOpenRenameModal}
+                  aria-label={pick(locale, 'Rename', 'പേര് മാറ്റുക', 'إعادة تسمية')}
+                  title={pick(locale, 'Rename', 'പേര് മാറ്റുക', 'إعادة تسمية')}
+                  className="w-8 h-8 rounded-lg hover:bg-black/10 flex items-center justify-center transition-colors shrink-0"
+                >
+                  <Pencil className="w-4 h-4" />
+                </button>
+              )}
+            </div>,
+            headerSlot
+          )}
+        {/* Phone and tablet sub-header: New Chat, the topic, 3-dot menu */}
+        <div className="lg:hidden sticky top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] md:static md:z-auto z-20 bg-[#FFFDF7]/95 backdrop-blur-md border-b border-[#E8DFC8] px-3 sm:px-6 py-2 shrink-0 print:hidden">
           <div className="max-w-5xl xl:max-w-6xl mx-auto flex items-center justify-between gap-2">
             {/* Left: New Chat */}
             <button
@@ -1764,23 +1791,7 @@ export function ResearchWorkspace({
               </button>
             </div>
 
-            {/* Right: recent chats panel (desktop) and the 3-dot action menu */}
-            <button
-              type="button"
-              data-haptic="selection"
-              onClick={toggleRecents}
-              aria-pressed={recentsShown}
-              aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
-              title={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
-              className={`hidden lg:flex h-9 px-3 rounded-xl border items-center gap-1.5 text-xs font-semibold transition-colors shrink-0 ${
-                recentsShown
-                  ? 'border-[#1D180B]/40 bg-[#FFFDF8] text-[#1D180B]'
-                  : 'border-[#1D180B]/30 bg-transparent text-[#1D180B]'
-              }`}
-            >
-              <PanelRight className="w-4 h-4 rtl:-scale-x-100" />
-              <span>{pick(locale, 'Recent', 'മുൻ ചാറ്റ്', 'السابقة')}</span>
-            </button>
+            {/* Right: the 3-dot action menu */}
             <div className="relative shrink-0" ref={chatMenuRef}>
               <button
                 type="button"
@@ -2208,6 +2219,20 @@ export function ResearchWorkspace({
               >
                 <History className="w-4 h-4 text-[#C49A3A]" />
               </button>
+              <button
+                type="button"
+                onClick={toggleRecents}
+                aria-pressed={recentsShown}
+                aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
+                title={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
+                className={`hidden lg:flex w-9 h-9 rounded-xl border items-center justify-center transition-colors shrink-0 ${
+                  recentsShown
+                    ? 'border-[#C49A3A] bg-[#C49A3A]/15 text-[#84611B]'
+                    : 'border-[#E8DFC8] bg-[#FFFDF7] hover:border-[#C49A3A] text-[#171717]'
+                }`}
+              >
+                <PanelRight className="w-4 h-4 rtl:-scale-x-100" />
+              </button>
               <DeepSwitch plan={paidPlan} deep={deepAnswer} onToggle={() => setDeepAnswer((v) => !v)} />
             </div>
 
@@ -2265,7 +2290,7 @@ export function ResearchWorkspace({
       {/* Desktop: recent chats, on the right */}
       <aside
         aria-label={pick(locale, 'Recent Chats', 'മുൻ ചാറ്റുകൾ', 'المحادثات السابقة')}
-        className={`hidden ${recentsShown ? 'lg:flex' : ''} lg:flex-col w-64 xl:w-80 shrink-0 h-full bg-surface border-s border-border overflow-hidden print:!hidden`}
+        className={`hidden ${recentsShown || aiClosed ? 'lg:flex' : ''} lg:flex-col w-64 xl:w-80 shrink-0 h-full bg-surface border-s border-border overflow-hidden print:!hidden`}
       >
         <div className="px-4 py-3.5 border-b border-border flex items-center justify-between gap-2 shrink-0">
           <h2 className="text-base font-bold text-[#C49A3A] tracking-tight truncate">
