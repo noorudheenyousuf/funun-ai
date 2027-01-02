@@ -9,7 +9,7 @@ import { useTabState, type MainTabKey } from '@/components/layout/TabStateProvid
 import { pick } from '@/lib/i18n/locale';
 
 /** `floating`: a rounded bar above the page's edge; the reader and pages with their own bottom bar keep the flat one. */
-export function MobileBottomNav({ hideOnTablet = false, floating = false }: { hideOnTablet?: boolean; floating?: boolean }) {
+export function MobileBottomNav({ floating = false }: { floating?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const { dict, locale } = useUI();
@@ -71,7 +71,7 @@ export function MobileBottomNav({ hideOnTablet = false, floating = false }: { hi
   return (
     <nav
       aria-label={pick(locale, 'Bottom Navigation', 'താഴത്തെ മെനു', 'القائمة السفلية')}
-      className={`app-chrome-bottom ${hideOnTablet ? 'md:hidden' : 'lg:hidden'} fixed z-40 ${
+      className={`app-chrome-bottom md:hidden fixed z-40 ${
         floating
           ? 'm-nav inset-x-3.5 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] mx-auto max-w-md rounded-3xl border border-border bg-surface shadow-[0_12px_30px_-14px_rgba(0,0,0,0.35)]'
           : 'bottom-0 inset-x-0 bg-[#FFFFFF] dark:bg-[#211E16] border-t border-[#EEEEEA] dark:border-[#332F24] safe-area-bottom'

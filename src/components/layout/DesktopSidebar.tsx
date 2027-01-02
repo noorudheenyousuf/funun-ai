@@ -25,17 +25,15 @@ interface DesktopSidebarProps {
   /** Without it the sidebar cannot be folded */
   toggle?: { onClick: () => void; label: string };
   footer?: React.ReactNode;
-  /** The reader keeps the phone's bottom bar on tablets */
-  tablet?: boolean;
 }
 
 /** The side menu, the same in the app and in the admin. From lg the wide desktop menu; from md to lg (a tablet held
  *  upright, no hover) the same items as a narrow rail, every icon with its label. */
-export function DesktopSidebar({ sections, user, collapsed = false, toggle, footer, tablet = true }: DesktopSidebarProps) {
+export function DesktopSidebar({ sections, user, collapsed = false, toggle, footer }: DesktopSidebarProps) {
   const Fold = collapsed ? PanelLeftOpen : PanelLeftClose;
   return (
     <aside
-      className={`app-chrome-side hidden ${tablet ? 'md:flex' : ''} lg:flex flex-col fixed inset-y-0 start-0 z-30 bg-[#2B2312] text-[#D9CDAA] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-[width] duration-200 ease-out w-[88px] ${
+      className={`app-chrome-side hidden md:flex flex-col fixed inset-y-0 start-0 z-30 bg-[#2B2312] text-[#D9CDAA] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-[width] duration-200 ease-out w-[88px] ${
         collapsed ? 'lg:w-[72px]' : 'lg:w-56'
       }`}
     >

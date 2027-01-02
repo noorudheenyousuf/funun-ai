@@ -1212,10 +1212,19 @@ html[lang='ml'] :is(.leading-none, .leading-tight) {
   .app-chrome-side > div:last-child > * + * { margin-top: 0.125rem; }
 }
 
-/* Tablet held upright: the search card is in the middle of the screen and the gold ends just under it */
+/* Tablet held upright: the search card sits a little below the middle (about a quarter of the screen
+   above the foot), and the gold ends half way down it */
 @media (min-width: 700px) and (max-width: 1023px) {
-  .ui-v2 .m-home { padding-block: 0 clamp(0px, 24vh, 260px); }
-  .ui-v2 .m-home > div { justify-content: center; }
+  .ui-v2 .m-home { padding-block: 0 22vh; }
+  .ui-v2 .m-home > div { justify-content: flex-end; }
   .ui-v2 .m-home .m-hero { margin-block: 0; }
-  .ui-v2 .m-home .search-controls::before { top: -100cqh; bottom: -32px; height: auto; }
+  .ui-v2 .m-home .search-controls::before { bottom: 50%; }
+}
+
+/* Reader on a tablet held upright: the side menu lies over the page and leaves with the other bars */
+@media (min-width: 700px) and (max-width: 1023px) {
+  html[data-reader-mode] .app-chrome-side { transition: transform 0.25s ease; }
+  html[data-reader-chrome='hidden'] .app-chrome-side { transform: translateX(-100%); }
+  html[dir='rtl'][data-reader-chrome='hidden'] .app-chrome-side { transform: translateX(100%); }
+  html[data-reader-mode] .reader-chrome-sub { padding-inline-start: 88px; }
 }

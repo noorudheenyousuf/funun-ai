@@ -2381,7 +2381,7 @@ export function TurathiReader({
 
                 return (
                   <div
-                    className={`reader-chrome-pager pointer-events-none fixed bottom-[calc(4rem+env(safe-area-inset-bottom)+0.75rem)] lg:bottom-4 inset-x-0 z-30 flex items-center justify-center ${
+                    className={`reader-chrome-pager pointer-events-none fixed bottom-[calc(4rem+env(safe-area-inset-bottom)+0.75rem)] md:bottom-4 inset-x-0 z-30 flex items-center justify-center ${
                       sidebarExpanded ? 'lg:ps-56' : 'lg:ps-[72px]'
                     }`}
                   >
@@ -2420,10 +2420,11 @@ export function TurathiReader({
       {/* LEFT SLIDE-OVER DRAWER: Reading Settings (Strict 9-Item Order)     */}
       {/* ================================================================== */}
       {leftDrawerOpen && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex">
+        // On a tablet held upright the panel opens after the side menu
+        <div role="dialog" aria-modal="true" className="fixed inset-0 md:max-lg:start-[88px] z-50 flex">
           <div
             onClick={() => setLeftDrawerOpen(false)}
-            className="fixed inset-0 bg-black/40 backdrop-blur-[2px] animate-gold-backdrop-in"
+            className="fixed inset-0 md:max-lg:start-[88px] bg-black/40 backdrop-blur-[2px] animate-gold-backdrop-in"
           />
           <aside className="relative z-10 w-80 max-w-[86vw] h-full gold-glass-surface flex flex-col justify-between overflow-y-auto animate-gold-glass-in">
             <div className="p-4 space-y-4">

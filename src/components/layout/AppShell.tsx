@@ -228,9 +228,6 @@ export function AppShell({
   const isFullBleedResearch = pathname === '/research' || pathname.startsWith('/research/');
   const isNotebook = pathname === '/gister';
 
-  // The reader keeps the phone-style bottom bar on tablets, so the text gets the full width
-  // (elsewhere a tablet held upright has the side menu as a narrow rail)
-  const showTabletRail = !isReaderPage;
 
   // The four main pages (and the library's own) wear the phone design (.ui-v2)
   const appPage = pathname === '/' || pathname === '/search' || pathname.startsWith('/library') || pathname === '/workspace' || pathname === '/profile';
@@ -254,7 +251,6 @@ export function AppShell({
     <div className={`min-h-screen flex flex-col bg-background text-foreground ${appPage ? 'ui-v2' : `ui-head ${isReaderPage ? 'ui-reader' : ''}`}`}>
       {/* Desktop and tablet: every page one click away */}
       <DesktopSidebar
-        tablet={showTabletRail}
         collapsed={!sidebarExpanded}
         toggle={{ onClick: toggleSidebar, label: sidebarExpanded ? dict.nav.collapseSidebar : dict.nav.expandSidebar }}
         sections={sideSections}
@@ -267,13 +263,13 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div
-        className={`app-chrome-pad m-header-pad flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))] ${appPage ? 'max-md:pb-24 pb-[60px]' : 'pb-[60px]'} lg:pb-0 ${showTabletRail ? 'md:ps-[88px] md:pb-0' : ''} ${
+        className={`app-chrome-pad m-header-pad flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))] ${appPage ? 'max-md:pb-24 pb-[60px]' : 'pb-[60px]'} lg:pb-0 md:pb-0 ${isReaderPage ? '' : 'md:ps-[88px]'} ${
           sidebarExpanded ? 'lg:ps-56' : 'lg:ps-[72px]'
         }`}
       >
         {/* Permanently Fixed Gold Theme Header (Full-width edge-to-edge, locked at top: 0) */}
         <header
-          className={`app-chrome-top m-header fixed top-0 inset-x-0 ${showTabletRail ? 'md:start-[88px]' : ''} ${sidebarExpanded ? 'lg:start-56' : 'lg:start-[72px]'} z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#86661F] text-white border-[#6B5017]/30 v2:bg-[var(--head)] v2:text-[var(--head-ink)] v2:border-b-0`}
+          className={`app-chrome-top m-header fixed top-0 inset-x-0 md:start-[88px] ${sidebarExpanded ? 'lg:start-56' : 'lg:start-[72px]'} z-[1000] pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] sm:h-[calc(4rem+env(safe-area-inset-top))] border-b bg-[#86661F] text-white border-[#6B5017]/30 v2:bg-[var(--head)] v2:text-[var(--head-ink)] v2:border-b-0`}
         >
           <div className="m-header-in h-14 sm:h-16 w-full px-4 sm:px-6 lg:px-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
@@ -381,7 +377,7 @@ export function AppShell({
       </div>
 
       {/* Mobile 4-Item Fixed Bottom Navigation */}
-      <MobileBottomNav hideOnTablet={showTabletRail} floating={appPage || isFullBleedResearch} />
+      <MobileBottomNav floating={appPage || isFullBleedResearch} />
     </div>
   );
 }
