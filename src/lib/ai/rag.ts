@@ -3155,6 +3155,14 @@ export async function prepareScholarlyRagPrompt(
   // The free models need to be reminded to quote; the paid ones have it in their few rules
   const quoteReminder =
     ' Before each source number put the deciding Arabic words from that source inside «»: one short unbroken quote with no dots, then the number, such as «نص» [1] or «نص» [2][5].';
+  const listReminder =
+    questionType === 'list' && !isGister && !detailed
+      ? ` Each item of the list: ${responseLanguage === 'ar' ? '' : `its name in ${langLabel}, then `}the book's own short words inside «», then the source number; no «كما في» in an item, and no item said twice.${
+          listPages.size > 0
+            ? ' The sources are only the pages of the book where the list stands, so say nothing about what its matn or its commentary names or leaves out.'
+            : ''
+        }`
+      : '';
   // The sentences that rule on the very thing, set out before the question: in a long page the small model took one side
   // («ويجوز …») and passed over the other («يحرم …»)
   let lineRoom = 9_000;
@@ -3188,7 +3196,7 @@ export async function prepareScholarlyRagPrompt(
       : '';
   const userPromptWithSources =
     citations.length > 0
-      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${rulingBlock}${questionProfile}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape}${aiTier().paid ? '' : quoteReminder}${rulingReminder}`
+      ? `<SOURCES>\n${evidenceBlock}\n</SOURCES>${rulingBlock}${questionProfile}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape}${aiTier().paid ? '' : quoteReminder}${listReminder}${rulingReminder}`
       : `<SOURCES>\n(No new matching passages were found in the selected Funoon AI library books for search terms: "${searchTermsUsed}".)\n</SOURCES>\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nRespond strictly in **${langLabel}**. If this is a follow-up request analyzing or summarizing the previous conversation turn, answer directly using the verified facts from the previous assistant message. Otherwise, clearly inform the user in ${langLabel} that no matching passages were found in the selected books, and suggest refined Arabic search terms.`;
 
   const messages: ChatTurn[] = [
@@ -3212,7 +3220,7 @@ export async function prepareScholarlyRagPrompt(
         : rawTierEvidence;
     const tierUserPrompt =
       tierCitations.length > 0
-        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${questionProfile}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape}${quoteReminder}${rulingReminder}`
+        ? `<SOURCES>\n${tierEvidence}\n</SOURCES>${questionProfile}\n<USER_QUESTION>\n${options.question.trim()}\n</USER_QUESTION>\n\nAnswer in **${langLabel}**, ${answerShape}${quoteReminder}${listReminder}${rulingReminder}`
         : userPromptWithSources;
     return [...recentHistory.slice(-maxHistoryTurns), { role: 'user', content: tierUserPrompt }];
   };

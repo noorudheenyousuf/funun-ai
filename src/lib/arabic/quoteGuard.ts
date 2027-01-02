@@ -219,13 +219,17 @@ const ITEM = /^\s*[\d٠-٩۰-۹]{1,2}[.)]\s+/;
 const NAME_LENGTH = 80;
 
 const withoutCount = (quote: string): string => {
-  const rest = quote.replace(ITEM_COUNT, '');
+  // «أركان الصلاة: ١- نية»: the heading goes with the count
+  const rest = quote.replace(/^[^:«»\d٠-٩]{1,40}:\s*(?=[٠-٩\d]{1,2}\s*[-–])/, '').replace(ITEM_COUNT, '');
   return ARABIC_LETTER.test(rest) ? rest : quote;
 };
 
-const sameWords = (a: string, b: string): boolean => {
+/** «كما في» with no book after it, straight before a quote. */
+const AS_IN = /[،,]?\s*(?:وذلك\s+)?كما\s+(?:في|قال|جاء(?:\s+في)?|ورد(?:\s+في)?)\s*:?\s*$/;
+
+const beginsWith = (quote: string, name: string): boolean => {
   const key = (t: string) => toWords(t).map((w) => w.near.replace(/^ال(?=..)/, '')).join(' ');
-  return key(a) !== '' && key(a) === key(b);
+  return key(name) !== '' && `${key(quote)} `.startsWith(`${key(name)} `);
 };
 
 type Verdict =
@@ -338,14 +342,14 @@ export function createQuoteGuard(sources: GuardSource[], names: string[] = []): 
     let at = 0;
     let moved: number | null = null;
     for (const m of quotes) {
-      const before = text.slice(at, m.index);
+      const before = inList ? text.slice(at, m.index).replace(AS_IN, ' ') : text.slice(at, m.index);
       out += before;
       at = m.index + m[0].length;
       const quote = inList ? withoutCount(m[1]) : m[1];
       const verdict = judge(quote, refs, shown + out, inList);
-      // «ركوع «ركوع»»: an item whose quote only repeats its name is shown once, in the book's words
+      // «ركوع «ركوع بانحناء»»: an item whose quote begins with its name is shown once, in the book's words
       const words = verdict.kind === 'book' ? verdict.text : quote;
-      if (marker && m === quotes[0] && verdict.kind !== 'drop' && sameWords(before.slice(marker.length), words)) out = marker;
+      if (marker && m === quotes[0] && verdict.kind !== 'drop' && beginsWith(words, before.slice(marker.length))) out = marker;
       if (verdict.kind === 'keep' || verdict.kind === 'book') {
         out += `«${words}»`;
         if (refs.length > 0 && verdict.source !== undefined && !refs.includes(verdict.source)) {
