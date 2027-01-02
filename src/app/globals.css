@@ -530,6 +530,66 @@ html.dark:not([data-reader-mode]) {
   content: ' )';
 }
 
+/* Book style: one page = one sheet of paper. Sizes follow the sheet's width, so lines break
+   the same way on a phone and a tablet */
+.reader-sheet-box {
+  container-type: inline-size;
+  width: 100%;
+  max-width: 46rem;
+  margin-inline: auto;
+}
+.reader-sheet {
+  font-size: calc(var(--sheet-font) * 1px);
+  font-size: calc(var(--sheet-font) * 100cqw / 600);
+  min-height: 141cqw;
+  padding: 4.5cqw 5cqw 6cqw;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12);
+}
+.reader-sheet .reader-hashiyah {
+  font-size: 0.8em;
+  padding-top: 0;
+}
+/* Spacing in em, so a sheet keeps its proportions at every width */
+.reader-sheet section > div {
+  padding: 0;
+}
+.reader-sheet section + section {
+  margin-top: 0;
+}
+.reader-sheet [role='separator'] {
+  margin-block: 0.6em;
+}
+.reader-sheet b {
+  font-weight: 700;
+  -webkit-text-stroke: 0.025em currentColor;
+}
+.reader-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8em;
+  margin-bottom: 0.7em;
+  padding-bottom: 0.25em;
+  border-bottom: 0.12em solid currentColor;
+  font-size: 0.78em;
+  font-weight: 700;
+  line-height: 1.6;
+  user-select: none;
+}
+.reader-sheet-number {
+  flex-shrink: 0;
+  padding: 0 0.6em;
+  border: 1px solid currentColor;
+}
+/* Sheets stacked in scroll mode */
+[data-page-num] + [data-page-num] > .reader-sheet-box {
+  margin-top: 1rem;
+}
+html[data-reader-mode='single'] [data-page-num] + [data-page-num] > .reader-sheet-box {
+  margin-top: 0;
+}
+
 .reader-theme-light {
   background-color: #FFFFFF;
   color: #1A1A1A;

@@ -28,6 +28,8 @@ export interface ReadingPreferences {
   readerTheme: 'light' | 'parchment' | 'dark';
   zoom?: number;
   pageMode?: 'single' | 'scrollable';
+  /** Reader font per style (digital, book), shared between devices */
+  readerFonts?: import('@/lib/reader/typography').ReaderFonts;
   recentBooks?: RecentBookPreference[];
   /** The first-visit welcome cards were closed. */
   welcomeSeen?: boolean;
